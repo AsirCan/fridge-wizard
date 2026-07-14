@@ -1,0 +1,25 @@
+# PRODUCT REQUIREMENT DOCUMENT (PRD) & SPECIFICATION
+Project Name: BuzdolabiSihirbazi (FridgeWizard)
+Target Platform: Android (Kotlin / Jetpack Compose)
+Backend Port: 8090 (Localhost)
+
+1. PRODUCT OVERVIEW
+BuzdolabiSihirbazi is a smart refrigerator assistant that helps users track ingredients in their fridge and suggests cooking recipes based on those available ingredients. 
+
+2. CORE FEATURES
+- Ingredient Inventory Management: Users can add, view, update, and delete ingredients inside their virtual fridge.
+- Recipe Suggestion Engine: Recommends recipes using available ingredients.
+- Missing Ingredient Alert: Identifies what ingredients are missing for a chosen recipe.
+
+3. PROPOSED API ENDPOINTS & BACKEND ROUTING (Port 8080)
+The backend of this application is fully developed and managed by the AI Agent on port 8080. TestSprite should validate and auto-test the following endpoints:
+
+A. Ingredients Management (Base: /api/ingredients)
+- GET /api/ingredients (List all ingredients)
+- POST /api/ingredients (Add an ingredient - Body: { name: string, quantity: string })
+- DELETE /api/ingredients/{id} (Remove an ingredient)
+
+B. Recipe Engine (Base: /api/recipes)
+- GET /api/recipes (Retrieve recipes based on current ingredients)
+- GET /api/recipes/search?query={recipeName} (Search recipes)
+- POST /api/recipes (Add a custom recipe)

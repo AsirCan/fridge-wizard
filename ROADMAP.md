@@ -1,4 +1,4 @@
-# Buzdolabı Sihirbazı (Fridge Wizard) — Proje Yol Haritası
+/# Buzdolabı Sihirbazı (Fridge Wizard) — Proje Yol Haritası
 
 > Belge durumu: Onaylandı — Uygulama süreci başlatıldı  
 > Son güncelleme: 14 Temmuz 2026  
@@ -262,6 +262,22 @@ core/          -> Ağ, veri tabanı, tasarım sistemi, ortak yardımcılar
 - Repository uygulamaları testlerde fake ile değiştirilebilir.
 - Bağımlılık yönleri Clean Architecture kuralına uyar.
 - Örnek loading/content/error akışı testlerle doğrulanır.
+
+### Faz 2 ilerleme durumu (14 Temmuz 2026)
+
+- [x] Tek modül + Clean Architecture paket sınırları kuruldu; ADR-0001 yazıldı (`docs/adr/0001-faz2-mimari-iskelet.md`).
+- [x] MVI sözleşmesi: `UiState`/`UiAction`/`UiEffect` + `MviViewModel` (StateFlow, buffered effect channel).
+- [x] Ortak hata modeli: `AppError` + `ValidationCode` (TestSprite ile doğrulanan API kontratı kodlarıyla birebir) ve `AppResult`.
+- [x] Dikey dilim: `FakeRecipeRepository` → `GenerateRecipeUseCase` → `RecipesViewModel` → Compose demo ekranı (loading/content/error); 20/20 unit test geçti (bkz. TEST_LOG).
+- [x] Kabul ölçütü doğrulandı: domain use-case Android bağımlılığı olmadan test ediliyor; UI data source'a erişmiyor; repository fake ile değiştirilebiliyor; loading/content/error akışı testli.
+- [x] `MeasurementUnit` TR/EN birim normalizasyonu (TestSprite koşusu №1 QA bulgusu çözümü, regresyon testli).
+- [x] DI: Hilt 2.60.1 + KSP 2.3.10 kuruldu (proje sahibi onayı alındı, 14 Temmuz 2026 — ADR-0002).
+- [x] Room 2.8.4: `saved_recipes` + `SavedRecipeRepository`; şemalar sürüm kontrolünde (`app/schemas/`).
+- [x] DataStore 1.2.1: `UserPreferencesRepository` (tarif dili tercihi).
+- [x] Ağ katmanı: Retrofit 3 + OkHttp 5 + kotlinx-serialization; `RemoteRecipeRepository` HTTP→AppError eşlemesi MockWebServer testli. Varsayılan bağlama Fake; Faz 4'te Remote'a geçiş tek satır.
+- [x] Toplam 35/35 unit test, lint 0 hata (bkz. TEST_LOG).
+
+Faz 2'nin planlanan tüm iş paketleri tamamlandı; faz çıkış kapısı teknik inceleme onayına hazır.
 
 ### Faz çıkış kapısı
 
@@ -685,6 +701,16 @@ Kritik iş kurallarında yüksek kapsama hedeflenir; toplam coverage yüzdesi te
 ### Faz çıkış kapısı
 
 Go-live kontrol listesi tamamlanır; teknik lider, ürün sahibi ve varsa veri sağlayıcı/backend sorumlusu üretim yayınını onaylar.
+
+## 13a. QA Otomasyonu — TestSprite Entegrasyon Planı
+
+> Eklendi: 14 Temmuz 2026 — QA asistanı tarafından yürütülür; ayrıntılı kayıtlar `TEST_LOG.md` içindedir.
+
+- **Rol dağılımı:** Özellik geliştirme proje sahibinde; test orkestrasyonu, sonuç analizi ve hata raporlama QA asistanında (TestSprite MCP bulut sandbox).
+- **Faz 1–2 durumu:** Uygulama native Android istemcisi olduğu ve HTTP servisi içermediği için Android istemcisinin doğrulaması yerel Gradle testleriyle yapılır. Kod özeti `testsprite_tests/tmp/code_summary.yaml` dosyasında hazırdır.
+- **Kontrat-öncelikli test (14 Temmuz 2026 — TAMAMLANDI ✅):** Faz 4 API sözleşmesi, deterministik QA mock backend (`qa/mock-backend/server.mjs`, port 8090) olarak uygulandı ve TestSprite bulut sandbox'ında **10/10 test geçti**: health/routing, tarif üretim şeması ve 8 doğrulama edge case'i, malzeme tanıma güven skorları, auth (401/403), rate limit (429), payload limitleri (413/415). Rapor: `testsprite_tests/testsprite-mcp-test-report.md`. Bulgu: Türkçe ölçü birimleri (`bardak`, `yemek kaşığı` vb.) kontrat birim listesinde eksik — Faz 4 gerçek backend'e birim normalizasyonu eklenmeli.
+- **Faz 4 gerçek backend hedefi:** Ktor backend ayağa kalktığında aynı TestSprite planı gerçek servise karşı yeniden koşulacaktır. Ek öncelikli senaryolar: bozuk/eksik AI yanıtı, gerçek timeout davranışı, prompt-injection guardrail'leri.
+- **Kredi politikası:** TestSprite kredileri (Free plan) yalnızca koşulabilir bir test yüzeyi varken harcanır; her koşu ve sonucu `TEST_LOG.md`'ye işlenir, doğrulanan maddeler bu yol haritasında güncellenir.
 
 ## 14. Test ve Kalite Kapıları — Fazlar Arası Ortak Kurallar
 

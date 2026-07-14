@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Fridge Wizard</string>
+    <string name="sample_recipe_button">Generate sample recipe</string>
+    <string name="sample_recipe_loading">Generating recipe…</string>
+    <string name="sample_recipe_servings">Servings: %1$d</string>
+    <string name="sample_recipe_total_time">Total time: %1$d min</string>
+    <string name="sample_slice_note">Phase 2 architecture demo — final UI will be designed in Phase 5.</string>
+    <string name="error_validation">The request is not valid. Please check the ingredients.</string>
+    <string name="error_network">No connection. Check your internet and try again.</string>
+    <string name="error_timeout">The request took too long. Please try again.</string>
+    <string name="error_rate_limited">Too many requests. Please wait a moment and try again.</string>
+    <string name="error_unauthorized">Session problem. Please restart the app.</string>
+    <string name="error_invalid_response">We received an unexpected response. Please try again.</string>
+    <string name="error_unknown">Something went wrong. Please try again.</string>
 </resources>

@@ -1,0 +1,34 @@
+package com.fridgewizard.app.domain.usecase
+
+import com.fridgewizard.app.core.common.AppError
+import com.fridgewizard.app.core.common.AppResult
+import com.fridgewizard.app.core.common.ValidationCode
+import com.fridgewizard.app.domain.model.Recipe
+import com.fridgewizard.app.domain.model.RecipeRequest
+import com.fridgewizard.app.domain.repository.RecipeRepository
+
+/**
+ * Doğrulanmış malzemelerden tarif üretir. İstek, ağa çıkmadan önce
+ * API kontratıyla aynı kurallarla yerelde doğrulanır; böylece geçersiz
+ * istekler için AI çağrısı maliyeti oluşmaz (ROADMAP 9.3.6).
+ */
+class GenerateRecipeUseCase(
+    private val repository: RecipeRepository,
+) {
+    suspend operator fun invoke(request: RecipeRequest): AppResult<Recipe> {
+        validate(request)?.let { return AppResult.failure(AppError.Validation(it)) }
+        return repository.generateRecipe(request)
+    }
+
+    private fun validate(request: RecipeRequest): ValidationCode? = when {
+        request.ingredients.isEmpty() -> ValidationCode.EMPTY_INGREDIENTS
+        request.ingredients.size > RecipeRequest.MAX_INGREDIENTS -> ValidationCode.TOO_MANY_INGREDIENTS
+        request.ingredients.any { it.name.isBlank() || it.name.length > RecipeRequest.MAX_INGREDIENT_NAME_LENGTH } ->
+            ValidationCode.INVALID_INGREDIENT_NAME
+        request.ingredients.any { it.quantity != null && it.quantity <= 0.0 } -> ValidationCode.NEGATIVE_QUANTITY
+        request.servings !in RecipeRequest.SERVINGS_RANGE -> ValidationCode.INVALID_SERVINGS
+        request.maxTimeMinutes != null && request.maxTimeMinutes !in RecipeRequest.MAX_TIME_RANGE ->
+            ValidationCode.INVALID_MAX_TIME
+        else -> null
+    }
+}

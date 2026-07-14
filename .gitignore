@@ -13,3 +13,8 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+testsprite_tests\tmp\config.json
+.idea/deploymentTargetSelector.xml
+.idea/deviceManager.xml
+.idea/markdown.xml
