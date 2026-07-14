@@ -1,0 +1,807 @@
+# Buzdolabı Sihirbazı (Fridge Wizard) — Proje Yol Haritası
+
+> Belge durumu: Onaylandı — Uygulama süreci başlatıldı  
+> Son güncelleme: 14 Temmuz 2026  
+> Platform: Android  
+> Ana teknoloji: Kotlin, Jetpack Compose, Material 3, MVVM/MVI, Clean Architecture, Kotlin DSL
+
+## 1. Proje Vizyonu
+
+Buzdolabı Sihirbazı; kullanıcının buzdolabını kamera ile taramasını, görüntüdeki malzemeleri yapay zekâ yardımıyla belirlemesini, bu malzemelerden kişiselleştirilmiş ve hızlı tarifler üretmesini, eksik malzemeleri alışveriş listesine eklemesini ve desteklenen yerel marketlerde fiyat karşılaştırması yapmasını sağlayan bir Android uygulamasıdır.
+
+Temel kullanıcı akışı:
+
+1. Kullanıcı kamera veya galeriden bir buzdolabı görseli sağlar.
+2. Uygulama görseli işler ve olası malzemeleri güven skorlarıyla çıkarır.
+3. Kullanıcı sonuçları gözden geçirir; yanlış sonuçları düzeltir, eksikleri ekler.
+4. AI tarif motoru; malzemeler, tercihler ve kısıtlarla tarif önerir.
+5. Kullanıcı tarifi kaydeder veya eksik malzemeleri alışveriş listesine ekler.
+6. Veri sağlayıcı mevcutsa market fiyatları; birim fiyat, güncellik ve mağaza bilgisiyle karşılaştırılır.
+
+## 2. Başarı Tanımı ve MVP Kapsamı
+
+### 2.1 MVP hedefleri
+
+- Türkçe ve İngilizce çalışan, erişilebilir ve kararlı bir Android uygulaması.
+- Kamera/galeri üzerinden görüntü alma ve kullanıcı onaylı malzeme listesi oluşturma.
+- AI destekli, yapılandırılmış ve doğrulanabilir tarif üretimi.
+- Tarif detayında malzemeler, adımlar, süre, porsiyon ve eksik malzemelerin gösterimi.
+- Yerel ve çevrimdışı kullanılabilen alışveriş listesi.
+- En az bir yasal ve sürdürülebilir fiyat veri kaynağı bulunursa fiyat karşılaştırma pilotu.
+- Google Play iç test, kapalı test ve üretim dağıtımına hazır AAB paketi.
+
+### 2.2 İlk sürüm dışında tutulabilecek konular
+
+Aşağıdaki işler MVP başarısı için zorunlu değildir ve ayrı ürün kararıyla sonraki sürümlere bırakılabilir:
+
+- iOS ve web istemcileri.
+- Sosyal ağ, takip sistemi ve kullanıcılar arası tarif paylaşımı.
+- Otomatik market siparişi veya ödeme alma.
+- Çok geniş ülke/market kapsamı.
+- Tıbbi beslenme tavsiyesi ya da kalori doğruluğu garantisi.
+- Görüntüden yüzde yüz doğru miktar, gramaj veya son kullanma tarihi tespiti.
+
+## 3. Mevcut Proje Durumu
+
+14 Temmuz 2026 itibarıyla proje:
+
+- Tek `:app` modülünden oluşan temel Android iskeletidir.
+- `applicationId` ve `namespace` değeri `com.fridgewizard.app` olarak tanımlıdır.
+- Başlangıçta `minSdk` 24, `targetSdk` 36 ve `compileSdk` 36.1 olarak ayarlanmıştır; Faz 1 uyumluluk kontrolünde `targetSdk` ve `compileSdk` 37'ye yükseltilmiştir.
+- Gradle yapılandırması Kotlin DSL ve Version Catalog kullanmaktadır.
+- Kotlin, Jetpack Compose, Material 3 Compose, DI, navigasyon, ağ, veri tabanı ve AI bağımlılıkları henüz kurulmamıştır.
+- Sürüm kodu `1`, sürüm adı `1.0` durumundadır; yayın politikası Faz 7'de kesinleştirilecektir.
+
+Bu yol haritası, mevcut iskeletin kontrollü biçimde üretim kalitesinde bir uygulamaya dönüştürülmesini planlar.
+
+## 4. Teknik ve Ürün İlkeleri
+
+1. **UI/UX onay kapısı:** Ekranlar, kullanıcı akışları veya görsel dil proje sahibinin açık onayı olmadan varsayılarak tamamlanmayacaktır.
+2. **Kullanıcı doğrulaması:** AI tarafından bulunan malzemeler doğrudan kesin kabul edilmeyecek; kullanıcıya düzenlenebilir bir doğrulama adımı sunulacaktır.
+3. **Gizlilik odaklı tasarım:** Kamera görüntüsü yalnızca gerekli amaçla ve açık bilgilendirmeyle işlenecek; saklama ve silme politikası görünür olacaktır.
+4. **İstemcide gizli anahtar yok:** Gemini ve fiyat sağlayıcılarına ait üretim anahtarları APK/AAB içine gömülmeyecektir. Üretimde güvenli bir sunucu vekili kullanılacaktır.
+5. **Yapılandırılmış AI çıktısı:** Serbest metin yerine şeması tanımlı ve uygulama tarafında doğrulanan JSON yanıtları kullanılacaktır.
+6. **Çevrimdışı dayanıklılık:** Kaydedilmiş tarifler, malzeme listesi ve alışveriş listesi mümkün olduğunca çevrimdışı çalışacaktır.
+7. **Ölçülebilir kalite:** Her faz; test, kabul ölçütü ve çıkış/onay kapısıyla tamamlanacaktır.
+8. **Yasal veri kullanımı:** Market verileri yalnızca resmi API, lisanslı veri akışı, ortaklık/affiliate akışı veya yazılı olarak izin verilen yöntemlerle alınacaktır. İzinsiz scraping yol haritasının varsayılanı değildir.
+9. **Aşamalı teslimat:** Büyük toplu teslimler yerine küçük, incelenebilir ve geri alınabilir değişiklikler yapılacaktır.
+10. **Erişilebilirlik:** Renk kontrastı, dokunma hedefleri, ekran okuyucu etiketleri ve dinamik yazı boyutu sonradan eklenen değil, temel gereksinimler olacaktır.
+
+## 5. Hedef Teknik Mimari
+
+Sunum katmanında MVVM tabanlı MVI/Unidirectional Data Flow kullanılacaktır:
+
+- `UiState`: Ekranın tek ve değişmez durum modeli.
+- `UiAction` / `Intent`: Kullanıcı veya sistem olayları.
+- `UiEffect`: Navigasyon, snackbar ve izin isteme gibi tek seferlik etkiler.
+- `ViewModel`: Action işleme, use-case çağırma ve `StateFlow` ile durum üretme.
+- Compose ekranları: Durum gösterir, olay iletir; iş kuralı içermez.
+
+Clean Architecture bağımlılık yönü:
+
+```mermaid
+flowchart TD
+    UI[Compose UI] --> VM[ViewModel ve MVI]
+    VM --> UC[Domain Use Cases]
+    UC --> RI[Repository Arayüzleri]
+    DR[Repository Uygulamaları] --> RI
+    DR --> LOCAL[Room ve DataStore]
+    DR --> REMOTE[Güvenli Backend API]
+    REMOTE --> AI[Gemini ve ML Servisleri]
+    REMOTE --> MARKET[Yetkili Market Veri Kaynakları]
+```
+
+Planlanan modül yapısı, Faz 2'de build süresi ve ekip ölçeği gözetilerek kesinleştirilecektir:
+
+```text
+:app
+:core:common
+:core:model
+:core:designsystem
+:core:ui
+:core:network
+:core:database
+:core:testing
+:domain
+:data
+:feature:scan
+:feature:ingredients
+:feature:recipes
+:feature:shopping
+:feature:prices
+:feature:settings
+```
+
+Başlangıçta gereksiz modül maliyeti oluşursa aynı sınırlar tek modül içindeki paketlerle kurulabilir; ayrıştırma noktaları korunur ve ölçüm sonucu modülerleştirme yapılır. Bu karar bir Architecture Decision Record (ADR) ile kaydedilir.
+
+## 6. Genel Zaman ve Bağımlılık Planı
+
+Tahminler, birincil Android geliştirme akışını ve düzenli ürün onaylarını varsayan göreli planlamadır. Market anlaşmaları, backend operasyonu, mağaza incelemesi ve tasarım onaylarında geçen dış bekleme süreleri tahminlere dahil değildir.
+
+| Faz | Başlık | Tahmini süre | Temel bağımlılık | Ana kilometre taşı |
+|---|---|---:|---|---|
+| 1 | Altyapı ve Çok Dillilik | 1–2 hafta | Yol haritası onayı | TR/EN çalışan Compose temeli |
+| 2 | Mimari Yapı ve Klasörleme | 1–2 hafta | Faz 1 | Test edilebilir mimari iskelet |
+| 3 | Kamera ve Malzeme Tanıma | 2–4 hafta | Faz 2, AI yaklaşımı kararı | Kullanıcı onaylı malzeme listesi |
+| 4 | AI Tarif Motoru ve API | 2–3 hafta | Faz 2–3, güvenli backend | Doğrulanan tarif üretimi |
+| 5 | UI ve Navigasyon | 3–5 hafta | Adım adım UI/UX onayları | Uçtan uca kullanılabilir MVP akışı |
+| 6 | Fiyat Karşılaştırma ve Liste | 2–4 hafta | Veri sağlayıcı kararı | Alışveriş listesi ve fiyat pilotu |
+| 7 | Test, Optimizasyon ve Yayın | 2–3 hafta | Tüm MVP özellikleri | Google Play üretim adayı |
+
+**Toplam öngörü:** Yaklaşık 13–23 geliştirme haftası. Faz 3, Faz 5 ve Faz 6'daki dış kararlar toplam süreyi en çok etkileyen alanlardır.
+
+## 7. Faz 1 — Altyapı ve Çok Dillilik
+
+### Amaç
+
+Projeyi yüzde yüz Kotlin ve Jetpack Compose tabanına taşımak; tekrarlanabilir build, temel kalite kontrolleri ve Türkçe/İngilizce kaynak altyapısını kurmak.
+
+### İş paketleri
+
+#### 1.1 Gradle ve Kotlin temeli
+
+- Mevcut AGP, Gradle, JDK ve Kotlin uyumluluğu doğrulanır; desteklenen sürümler Version Catalog'da sabitlenir.
+- Kotlin Android desteği, Compose compiler yaklaşımı ve JVM toolchain yapılandırılır.
+- Jetpack Compose BOM, Material 3, Activity Compose, Lifecycle ve gerekli temel bağımlılıklar eklenir.
+- Debug ve release davranışları ayrıştırılır.
+- Release minification/resource shrinking yaklaşımı Faz 7'de etkinleştirilmek üzere hazırlanır.
+- Build uyarıları, bağımlılık güncelleme politikası ve tekrarlanabilir build ilkeleri belgelenir.
+
+#### 1.2 Uygulama kimliği ve ortamlar
+
+- Uygulamanın görünen Türkçe/İngilizce adı kesinleştirilir.
+- `applicationId`, namespace, sürümleme ve minimum Android sürümü ürün/yayın hedefleriyle doğrulanır.
+- `debug` ve `release` için ortam yapılandırma modeli oluşturulur.
+- Yerel sırlar `local.properties` veya güvenli secret mekanizmasında tutulur; Git'e eklenmez.
+- Üretim servis anahtarlarının mobil uygulamada bulunmayacağı kuralı uygulanır.
+
+#### 1.3 Localization (TR/EN)
+
+- Varsayılan kaynaklar için `res/values/strings.xml`, Türkçe için `res/values-tr/strings.xml` oluşturulur.
+- Varsayılan dil/fallback politikası belirlenir. Öneri: Tam kapsama garantisi için varsayılan kaynaklar İngilizce, `values-tr` Türkçe.
+- Metinler ekran bazlı adlandırma standardıyla tutulur; Compose içinde sabit kullanıcı metni yazılmaz.
+- Çoğul ifadeler `plurals`, değişken metinler biçimlendirme argümanlarıyla tanımlanır.
+- Android 13+ uygulama dili seçimi ve desteklenen eski sürümler için uyum yaklaşımı planlanır.
+- `localeConfig` ile desteklenen diller ilan edilir.
+- Tarih, saat, sayı, ölçü birimi ve para birimi cihaz locale'ine göre biçimlendirilir.
+- Pseudo-localization ile taşma ve çevrilmemiş kaynak kontrolleri debug sürecine eklenir.
+- Yeni dil eklemeyi engellemeyecek kaynak ve içerik modeli kurulur.
+
+#### 1.4 Kalite başlangıç çizgisi
+
+- Android Lint ve temel Kotlin statik analiz yaklaşımı belirlenir.
+- Unit test ve instrumented test kaynakları doğrulanır.
+- CI için en az `assembleDebug`, unit test ve lint adımları planlanır/kurulur.
+- README'ye yerel kurulum, gerekli JDK ve build komutları eklenmesi planlanır.
+
+### Teslimatlar
+
+- Kotlin ve Compose ile açılan minimum uygulama kabuğu.
+- Material 3 tema başlangıcı; nihai renk/typography kararı olmadan nötr temel.
+- Eksiksiz TR/EN kaynak iskeleti ve uygulama dili altyapısı.
+- Merkezi dependency/version yönetimi.
+- Temel CI ve kalite komutları.
+
+### Kabul ölçütleri
+
+- Uygulama desteklenen minimum ve güncel Android sürümlerinde açılır.
+- Dil değişiminde görünen tüm örnek metinler uygulamayı yeniden kurmadan doğru kaynaklardan gelir.
+- Kodda kullanıcıya görünen hard-coded metin bulunmaz.
+- Debug build, unit test ve lint başarılıdır.
+- Hiçbir gizli anahtar repository veya APK içinde değildir.
+
+### Faz çıkış kapısı
+
+Proje sahibi; uygulama adlarını, desteklenen dilleri, minimum sürüm kararını ve teknik temel çıktısını onaylar.
+
+## 8. Faz 2 — Mimari Yapı ve Klasörleme
+
+### Amaç
+
+Özelliklerin birbirinden ayrıldığı, test edilebilir, bakım yapılabilir ve büyümeye açık Clean Architecture + MVVM/MVI iskeletini kurmak.
+
+### İş paketleri
+
+#### 2.1 Mimari kararlar
+
+- Katman ve modül sınırları ADR olarak belgelenir.
+- Domain katmanı Android framework bağımlılıklarından arındırılır.
+- Repository arayüzleri domain tarafında, uygulamaları data tarafında konumlanır.
+- DTO, entity, domain model ve UI model dönüşümleri açıkça ayrılır.
+- Ortak hata modeli (`AppError` benzeri), sonuç tipi ve kullanıcıya gösterilecek hata eşlemesi tanımlanır.
+
+#### 2.2 MVI sözleşmesi
+
+- `UiState`, `UiAction` ve `UiEffect` standardı oluşturulur.
+- ViewModel'lerde Kotlin Coroutines ve `StateFlow` kullanılır.
+- Lifecycle-aware state toplama ve tek seferlik olay politikası belirlenir.
+- Loading, empty, content, partial ve error durumları ortak prensiplere bağlanır.
+
+#### 2.3 Dependency Injection
+
+- Android ekosistemiyle uyumlu DI çözümü kurulur. Varsayılan öneri: Hilt ve KSP.
+- Network, database, repository, use-case ve dispatcher bağımlılıkları modüllere ayrılır.
+- Testlerde değiştirilebilir fake/stub uygulamalar için bağlama noktaları bırakılır.
+- `Application` ve navigation scope'ları gereksiz singleton kullanımından kaçınacak şekilde tasarlanır.
+
+#### 2.4 Veri altyapısı
+
+- Room: Malzemeler, kaydedilmiş tarifler, alışveriş listesi ve fiyat önbelleği için temel veri tabanı.
+- DataStore: Dil, onboarding, kullanıcı tercihleri ve küçük ayarlar.
+- Ağ katmanı: OkHttp + Retrofit veya eşdeğer Kotlin uyumlu çözüm; JSON için Kotlin serialization önceliği.
+- Timeout, retry, exponential backoff, bağlantı durumu ve hata ayrıştırma politikası.
+- API sürümleme ve geriye uyumluluk kuralları.
+
+#### 2.5 Ortak bileşenler
+
+- Dispatcher provider, clock ve ID üreticisi gibi test edilebilir soyutlamalar.
+- Loglama politikasında kişisel veri ve görsel içeriğin loglanmasının engellenmesi.
+- Design system ile feature UI arasındaki sınırlar.
+- Test fixture/fake üretimi için `core:testing` yaklaşımı.
+
+### Önerilen paket sorumlulukları
+
+```text
+presentation/  -> Compose, ViewModel, UiState, UiAction, UiEffect
+domain/        -> Model, repository contract, use-case, saf iş kuralları
+data/          -> Repository implementation, mapper, local/remote source
+core/          -> Ağ, veri tabanı, tasarım sistemi, ortak yardımcılar
+```
+
+### Teslimatlar
+
+- Derlenebilir mimari iskelet ve DI grafiği.
+- Örnek bir dikey dilim: fake repository → use-case → ViewModel → örnek Compose state.
+- Room/DataStore/network temel sözleşmeleri.
+- Mimari ve kodlama standartlarını açıklayan ADR/dokümantasyon.
+
+### Kabul ölçütleri
+
+- Domain use-case'leri Android bağımlılığı olmadan unit test edilebilir.
+- UI, doğrudan remote/local data source'a erişmez.
+- Repository uygulamaları testlerde fake ile değiştirilebilir.
+- Bağımlılık yönleri Clean Architecture kuralına uyar.
+- Örnek loading/content/error akışı testlerle doğrulanır.
+
+### Faz çıkış kapısı
+
+Modülleme seviyesi, DI seçimi, ağ/veri tabanı araçları ve MVI sözleşmesi teknik incelemede onaylanır.
+
+## 9. Faz 3 — Kamera, Görüntü İşleme ve Malzeme Tanıma
+
+### Amaç
+
+Kullanıcıdan güvenli biçimde görsel almak, görüntüyü işlemeye hazırlamak, malzeme adaylarını üretmek ve kullanıcı onayından geçen güvenilir bir liste oluşturmak.
+
+### İş paketleri
+
+#### 3.1 Kamera ve medya girişi
+
+- CameraX ile preview, image capture, lifecycle ve cihaz rotasyonu yönetimi.
+- Runtime kamera izni; reddetme, kalıcı reddetme ve ayarlara yönlendirme durumları.
+- Galeriden görsel seçme alternatifi ve Android Photo Picker kullanımı.
+- Kamera bulunmayan/emülatör/düşük bellekli cihaz senaryoları.
+- Çekim kalitesi rehberi: ışık, bulanıklık, kapalı paketler ve birden fazla açı önerileri.
+
+#### 3.2 Görüntü ön işleme
+
+- EXIF rotasyonu düzeltme.
+- Sunucu limitlerine uygun yeniden boyutlandırma ve kontrollü sıkıştırma.
+- Bellek tüketimini sınırlayan bitmap işleme.
+- Gerekirse bulanıklık/karanlık görüntü kalite kontrolü.
+- Geçici dosya yaşam döngüsü ve işlem sonrası güvenli silme.
+
+#### 3.3 Tanıma stratejisi
+
+Hibrit yaklaşım planlanır:
+
+- **ML Kit (cihaz üzerinde):** Barkod, metin/OCR veya genel etiketleme gibi hızlı ön analizler. Genel image labeling tek başına ayrıntılı gıda tanıma için yeterli kabul edilmez.
+- **Gemini multimodal API (sunucu üzerinden):** Görsel bağlamdan malzeme adı, olası kategori, tahmini adet/miktar ve güven skoru üretimi.
+- **Kural tabanlı normalizasyon:** Eş anlamlılar, tekil/çoğul, dil karşılıkları ve standart malzeme kimlikleri.
+- **Kullanıcı doğrulaması:** Düşük güvenli sonuçların işaretlenmesi; ekleme, silme ve düzeltme.
+
+#### 3.4 Tanıma veri sözleşmesi
+
+Her aday için en az:
+
+- Standart malzeme kimliği.
+- Yerelleştirilmiş görünen ad.
+- AI tarafından dönen ham ad.
+- Kategori.
+- Güven skoru.
+- Varsa tahmini miktar ve birim.
+- Kaynak: görsel, barkod, OCR veya kullanıcı.
+- Kullanıcı tarafından doğrulanma durumu.
+
+#### 3.5 Gizlilik ve güvenlik
+
+- Kamera öncesi anlaşılır amaç açıklaması.
+- Görsellerin nereye gönderildiği ve ne kadar tutulduğu açıkça belirtilir.
+- Varsayılan yaklaşım: işlem için gereken en kısa süre; kullanıcı seçmedikçe kalıcı görsel saklamama.
+- TLS, kısa ömürlü oturum/token yaklaşımı ve sunucu tarafı rate limit.
+- Gemini anahtarı istemcide tutulmaz.
+- Analitik olaylarında görsel, ham prompt, kişisel veri ve kullanıcı tarif içeriği bulunmaz.
+
+#### 3.6 Hata ve maliyet yönetimi
+
+- Çevrimdışı, timeout, quota, rate limit, uygunsuz görsel ve parse hataları ayrı ele alınır.
+- İptal edilebilir tarama akışı.
+- Aynı görsel için gereksiz tekrar çağrılarını engelleyen oturum önbelleği/hash yaklaşımı.
+- Görsel boyutu, token kullanımı, gecikme ve çağrı başı maliyet izleme planı.
+
+### Teslimatlar
+
+- Kamera ve galeri kaynaklı çalışan görüntü alma altyapısı.
+- Ön işleme pipeline'ı.
+- Fake servisle ve geliştirme ortamı backend'iyle çalışan tanıma sözleşmesi.
+- Düzenlenebilir malzeme doğrulama akışının işlevsel prototipi.
+- Tanıma doğruluğu değerlendirme veri seti ve ölçüm yöntemi.
+
+### Kabul ölçütleri
+
+- İzin, rotasyon, iptal, düşük bellek ve bağlantı hataları uygulamayı çökertmez.
+- Kullanıcı AI sonucunu tarif üretmeden önce değiştirebilir.
+- Düşük güvenli sonuçlar kesin sonuç gibi gösterilmez.
+- Test görsel setinde precision/recall ve kullanıcı düzeltme oranı raporlanır; hedef eşik pilot sonuçlarına göre onaylanır.
+- Görsel dosyaları ve API anahtarları gizlilik politikasına uygun yönetilir.
+
+### Faz çıkış kapısı
+
+ML Kit/Gemini görev paylaşımı, kullanıcı onay ekranının davranışı, veri saklama politikası ve pilot doğruluk eşiği onaylanır.
+
+## 10. Faz 4 — AI Tarif Motoru ve API Entegrasyonu
+
+### Amaç
+
+Doğrulanmış malzemelerden güvenli, tutarlı, yerelleştirilmiş ve uygulamanın işleyebileceği yapılandırılmış tarifler üretmek.
+
+### İş paketleri
+
+#### 4.1 Tarif domain modeli
+
+- Tarif kimliği ve başlık.
+- Kısa açıklama ve görsel alanı (varsa).
+- Porsiyon, hazırlık/pişirme/toplam süre.
+- Kullanılan mevcut malzemeler ve eksik malzemeler.
+- Miktar ve birimler.
+- Sıralı hazırlama adımları.
+- Zorluk, mutfak türü ve diyet etiketleri.
+- Alerjen uyarıları ve gıda güvenliği notları.
+- AI üretim bilgisi, prompt/schema sürümü ve oluşturulma zamanı.
+
+#### 4.2 Prompt ve orkestrasyon
+
+- Sistem talimatları ve kullanıcı girdileri birbirinden ayrılır.
+- Girdi: doğrulanmış malzemeler, dil, porsiyon, süre sınırı, mutfak tercihi, diyet ve alerjen kısıtları.
+- JSON Schema ile zorunlu alanlar, veri tipleri ve limitler tanımlanır.
+- Prompt versiyonlanır; her değişiklik kalite setiyle değerlendirilir.
+- Prompt injection ve beklenmeyen kullanıcı metni için sunucu tarafı sanitization/guardrail uygulanır.
+- Kullanıcının tercih dilinde tarif üretimi sağlanır; yalnızca UI metinlerini çevirmekle yetinilmez.
+
+#### 4.3 Güvenli API katmanı
+
+- Android uygulaması Gemini'ye doğrudan üretim anahtarıyla bağlanmaz.
+- Önerilen üretim modeli: Kimlik doğrulamalı Kotlin/Ktor tabanlı backend-for-frontend veya eşdeğer güvenli proxy.
+- Backend; secret yönetimi, model seçimi, rate limit, quota, prompt sürümü ve gözlemlenebilirliği yönetir.
+- API sözleşmesi OpenAPI veya eşdeğer yöntemle belgelenir.
+- Debug/mock ortamı gerçek maliyet oluşturmadan UI geliştirmeyi destekler.
+
+#### 4.4 Yanıt doğrulama ve dayanıklılık
+
+- JSON parse ve schema doğrulaması.
+- Bilinmeyen birimler, negatif miktarlar, eksik adımlar ve aşırı uzun yanıtlar için domain doğrulaması.
+- Güvenli sınırlar içinde tek kontrollü yeniden deneme/repair isteği.
+- Timeout, iptal, bağlantı kesilmesi ve quota durumunda kullanıcıya eyleme dönük hata.
+- Son başarılı tariflerin yerel önbelleği ve kaydetme özelliği.
+
+#### 4.5 Güvenlik ve içerik kalitesi
+
+- Alerji, çiğ et/yumurta, saklama sıcaklığı gibi riskli alanlarda açık uyarılar.
+- Uygulamanın tıbbi tavsiye vermediğinin belirtilmesi.
+- Diyet/alerjen filtrelerinin kesin güvenlik garantisi olmadığına dair uygun ürün metni.
+- Zararlı, gıda dışı veya uygunsuz içerik için model safety sonuçlarının ele alınması.
+- Çocuk güvenliği ve Play içerik politikalarının değerlendirilmesi.
+
+#### 4.6 Kalite değerlendirmesi
+
+- Türkçe ve İngilizce altın test prompt seti.
+- Ölçütler: şema geçerliliği, tarif uygulanabilirliği, malzeme uyumu, eksik malzeme doğruluğu, süre tutarlılığı, dil kalitesi ve güvenlik.
+- Model/prompt değişikliklerinde regresyon değerlendirmesi.
+- Maliyet ve p95 yanıt süresi için pilot hedefler.
+
+### Teslimatlar
+
+- Sürüm kontrollü tarif API sözleşmesi.
+- Mock, hata ve canlı geliştirme ortamlarıyla çalışan repository/use-case.
+- Yapılandırılmış tarif üretimi ve yerel cache/kaydetme altyapısı.
+- TR/EN tarif kalite değerlendirme raporu.
+
+### Kabul ölçütleri
+
+- Başarılı yanıtların tamamı schema ve domain doğrulamasından geçer.
+- Uygulama bozuk/eksik AI yanıtında çökmez ve kullanıcıya ham JSON göstermez.
+- Alerjen/diyet tercihleri isteğe doğru yansır ve sonuçta görünür biçimde sunulur.
+- API anahtarı APK, source control veya istemci loglarında bulunmaz.
+- Onaylı test setinde kalite, gecikme ve maliyet eşikleri karşılanır.
+
+### Faz çıkış kapısı
+
+Backend yaklaşımı, model seçimi, tarif şeması, ürün güvenliği metinleri ve kabul edilen çağrı maliyeti onaylanır.
+
+## 11. Faz 5 — Kullanıcı Arayüzü ve Navigasyon
+
+### Amaç
+
+Onaylanan UI/UX kararlarını Material 3 ve Compose ile erişilebilir, tutarlı ve uçtan uca çalışan deneyime dönüştürmek.
+
+> Bu fazın temel kuralı: Ekranların görsel tasarımı ve kullanıcı deneyimi proje sahibiyle ekran ekran belirlenecek; onaylanmamış tasarım kararları kalıcı ürün kararı gibi uygulanmayacaktır.
+
+### Planlanan ekran/akış envanteri
+
+Nihai kapsam tasarım oturumlarında onaylanmak üzere:
+
+1. Splash/başlangıç yönlendirmesi.
+2. Onboarding, gizlilik özeti ve gerekli izin eğitimi.
+3. Ana ekran.
+4. Kamera tarama ve galeri seçimi.
+5. İşleniyor/tarama durumu.
+6. Malzeme doğrulama ve düzenleme.
+7. Tarif filtreleri/tercihleri.
+8. Tarif önerileri listesi.
+9. Tarif detayı.
+10. Kaydedilen tarifler.
+11. Alışveriş listesi.
+12. Market fiyat karşılaştırma.
+13. Ayarlar, dil, gizlilik ve veri yönetimi.
+14. Ortak empty/error/offline/permission durumları.
+
+### Ekran başına çalışma yöntemi
+
+1. Kullanıcı amacı ve başarı kriteri yazılır.
+2. Bilgi mimarisi ve low-fidelity wireframe onaylanır.
+3. Loading, empty, content, error, offline ve permission durumları belirlenir.
+4. Material 3 bileşenleri, renk, typography, spacing ve ikonlar onaylanır.
+5. Compose implementation ve preview'lar hazırlanır.
+6. Accessibility ve farklı ekran boyutu kontrolü yapılır.
+7. Proje sahibi incelemesi sonrası ekran tamamlanır.
+
+### İş paketleri
+
+#### 5.1 Design system
+
+- Renk token'ları, typography, shape, elevation ve spacing sistemi.
+- Light/dark theme kararı; mümkünse ikisi de desteklenir.
+- Ortak buton, input, chip, kart, dialog, snackbar, loading ve error bileşenleri.
+- İkon ve görsel kullanım/lisans politikası.
+- Compose Preview senaryoları ve bileşen kataloğu.
+
+#### 5.2 Navigation
+
+- Navigation Compose ile type-safe rota yaklaşımı.
+- Alt navigasyon veya alternatif ana bilgi mimarisi ürün kararıyla seçilir.
+- Deep link ihtiyacı, geri tuşu, process recreation ve state restoration.
+- Tarif detayı gibi ekranlarda yalnızca kimlik taşınır; büyük nesneler route'a eklenmez.
+- Kimlik doğrulama/onboarding/izin gibi yönlendirme kuralları merkezi yönetilir.
+
+#### 5.3 Responsive ve adaptive UI
+
+- Telefon portrait öncelikli MVP.
+- Landscape, farklı yoğunluklar ve büyük font ölçekleri.
+- Tablet/foldable için en az bozulmayan adaptive düzen; ürün kararına göre list-detail genişletmesi.
+- Edge-to-edge ve sistem barlarıyla doğru çalışma.
+
+#### 5.4 Erişilebilirlik ve kullanılabilirlik
+
+- TalkBack açıklamaları ve anlamlı focus sırası.
+- En az 48dp etkileşim hedefleri.
+- Yalnız renkle bilgi vermeme ve uygun kontrast.
+- Dinamik font ölçeklerinde kesilmeyen içerik.
+- Animasyon azaltma tercihine saygı.
+- Kritik akışlar için görev tabanlı kullanılabilirlik testi.
+
+### Teslimatlar
+
+- Onaylı design system.
+- Onaylanan ekranların Compose uygulaması.
+- Uçtan uca tarama → malzeme doğrulama → tarif → alışveriş listesi navigasyonu.
+- Preview/screenshot test altyapısı ve erişilebilirlik kontrol listesi.
+
+### Kabul ölçütleri
+
+- Tüm ekranların durumları tasarım dokümanındaki davranışla eşleşir.
+- TR/EN ve büyük fontta kritik içerik kesilmez.
+- Navigasyon geri davranışı ve process recreation senaryoları veri kaybetmez.
+- Kritik akış TalkBack ve erişilebilir dokunma hedefleriyle kullanılabilir.
+- Proje sahibi ekranları tek tek onaylamıştır.
+
+### Faz çıkış kapısı
+
+Tüm MVP ekranları, tasarım sistemi, navigasyon ve kritik kullanıcı akışları için ürün kabulü alınır.
+
+## 12. Faz 6 — Market Fiyat Karşılaştırma ve Alışveriş Listesi
+
+### Amaç
+
+Eksik malzemeleri kalıcı ve kullanışlı bir alışveriş listesine dönüştürmek; yasal, güncel ve karşılaştırılabilir veri bulunması halinde market fiyatlarını sunmak.
+
+### İş paketleri
+
+#### 6.1 Veri sağlayıcı keşfi ve uygunluk
+
+Teknik entegrasyondan önce aşağıdaki doğrulanır:
+
+- Hedef ülke/şehir ve ilk desteklenecek marketler.
+- Resmi API, affiliate/product feed, lisans, kullanım şartları ve maliyet.
+- Fiyatların mağaza/şube/konum bazında olup olmadığı.
+- Güncelleme sıklığı ve cache izni.
+- Ürün görsellerini, marka adlarını ve fiyatları gösterme hakkı.
+- Kullanıcı konumu gerekip gerekmediği ve Play Data Safety etkisi.
+
+Uygun sağlayıcı bulunamazsa MVP, alışveriş listesiyle yayınlanabilir; fiyat özelliği `feature flag` arkasında tutulur. Sahte veya güncelmiş gibi sunulan demo fiyatlar üretimde kullanılmaz.
+
+#### 6.2 Ürün ve fiyat veri modeli
+
+- Standart malzeme kimliği ile market SKU/ürün eşlemesi.
+- Barkod, marka, ürün adı, paket miktarı ve birim.
+- Normal fiyat, indirimli fiyat, para birimi.
+- Birim fiyat (`₺/kg`, `₺/L`, `₺/adet`) ile adil karşılaştırma.
+- Market, şube/online kanal, bölge ve fiyat zamanı.
+- Stok durumu biliniyorsa ayrı alan; bilinmiyorsa varsayım yapılmaz.
+- Veri kaynağı ve son güncelleme bilgisinin kullanıcıya gösterimi.
+
+#### 6.3 Eşleştirme ve karşılaştırma motoru
+
+- AI malzeme adı → canonical ingredient → market ürünleri pipeline'ı.
+- Paket boyutları ve ölçü birimleri için normalizasyon.
+- Marka tercihi, en düşük fiyat, toplam sepet ve market bazlı gruplama.
+- Belirsiz eşleşmeler için kullanıcı seçimi.
+- Fiyat güncellik eşiği; eski verinin uyarıyla gösterilmesi veya gizlenmesi.
+- Teslimat, üyelik ve bölgesel farkların toplam maliyete etkisinin açık belirtilmesi.
+
+#### 6.4 Alışveriş listesi
+
+- Tarif eksiklerini tek işlemle listeye ekleme.
+- Manuel öğe ekleme, düzenleme, silme, işaretleme ve geri alma.
+- Aynı malzemeleri birleştirme ve miktar toplama.
+- Tarif kaynağını koruma.
+- Room ile çevrimdışı kalıcılık.
+- İsteğe bağlı paylaşım; kullanıcı onayı olmadan kişi/veri erişimi yok.
+- Hesap/senkronizasyon MVP'ye alınırsa conflict ve silme politikası ayrıca tasarlanır.
+
+#### 6.5 Dayanıklılık ve gözlemlenebilirlik
+
+- Sağlayıcı timeout/rate limit ve kısmi sonuçları.
+- Cache-first veya stale-while-revalidate politikası.
+- Fiyat istek maliyeti ve sağlayıcı kotası.
+- Eşleşme başarısı, güncellik ve kullanıcı seçimi için kişisel veri içermeyen metrikler.
+- Sağlayıcı kesintisinde alışveriş listesinin çalışmaya devam etmesi.
+
+### Teslimatlar
+
+- Çevrimdışı çalışan alışveriş listesi.
+- Sağlayıcı uygunluk/karar belgesi.
+- Onaylı sağlayıcı varsa fiyat repository'si, eşleştirme ve karşılaştırma pilotu.
+- Sağlayıcı yoksa üretimde kapalı fiyat özelliği ve ileride entegrasyona hazır sözleşme.
+
+### Kabul ölçütleri
+
+- Liste uygulama kapanıp açıldığında korunur ve çevrimdışı düzenlenebilir.
+- Fiyatlarda para birimi, paket/birim, market ve güncelleme zamanı görünürdür.
+- Farklı paketler yalnız toplam etiket fiyatıyla yanıltıcı biçimde kıyaslanmaz.
+- Sağlayıcı hatası ana tarif ve alışveriş akışını bozmaz.
+- Üretimde gösterilen tüm fiyat verilerinin yasal kullanım dayanağı belgelenmiştir.
+
+### Faz çıkış kapısı
+
+İlk pazar/market kapsamı, sağlayıcı sözleşmesi, fiyat güncellik politikası ve fiyat özelliğinin MVP'de açık/kapalı olması onaylanır.
+
+## 13. Faz 7 — Test, Performans Optimizasyonu ve Google Play Yayını
+
+### Amaç
+
+Uygulamayı işlevsel, güvenli, erişilebilir, performanslı ve Google Play politikalarına uygun bir üretim sürümüne dönüştürmek.
+
+### İş paketleri
+
+#### 7.1 Test stratejisi
+
+- **Unit test:** Use-case, mapper, normalizasyon, fiyat karşılaştırma, validation ve ViewModel reducer/state geçişleri.
+- **Repository test:** Fake server, hata eşleme, cache ve retry davranışı.
+- **Room migration test:** Şema yükseltmeleri ve veri kaybı kontrolü.
+- **Compose UI test:** Kritik ekran durumları ve kullanıcı etkileşimleri.
+- **Navigation test:** Ana akış, geri davranışı ve deep link senaryoları.
+- **Instrumented test:** Kamera izinleri, Photo Picker ve cihaz bağımlı akışlar.
+- **Screenshot test:** TR/EN, light/dark ve büyük font regresyonları.
+- **End-to-end test:** Tarama → doğrulama → tarif → alışveriş listesi.
+- **AI evaluation:** Sabit görsel/prompt veri setiyle model ve prompt regresyonu.
+
+Kritik iş kurallarında yüksek kapsama hedeflenir; toplam coverage yüzdesi tek başına kalite ölçütü olarak kullanılmaz.
+
+#### 7.2 Performans ve kararlılık
+
+- Cold/warm startup, frame time/jank, bellek, network ve batarya profilleme.
+- Macrobenchmark ve Baseline Profile.
+- Görsel decode/sıkıştırma sırasında bellek sınırları ve OOM testleri.
+- Compose recomposition ve kararlı model kontrolleri.
+- Ağ payload boyutu, cache ve p95 AI gecikmesi ölçümü.
+- Düşük/orta segment fiziksel Android cihaz testleri.
+- ANR ve crash-free kullanıcı hedefleri.
+
+#### 7.3 Güvenlik ve gizlilik incelemesi
+
+- Secret scanning ve bağımlılık zafiyet kontrolü.
+- Network Security Config; cleartext trafiğin kapatılması.
+- R8/ProGuard kuralları, minification ve resource shrinking.
+- Loglarda token, görsel, prompt ve kişisel veri kontrolü.
+- Yerel hassas veri varsa şifreleme ve Android Keystore değerlendirmesi.
+- Kullanıcı verisi görüntüleme/silme akışları.
+- Gizlilik politikası ile gerçek veri akışının eşleştirilmesi.
+- Kamera, fotoğraf, konum ve bildirim izinlerinin minimumda tutulması.
+
+#### 7.4 Google Play hazırlığı
+
+- Benzersiz uygulama adı, package kimliği ve marka varlıklarının son kontrolü.
+- Play App Signing ve güvenli upload key prosedürü.
+- Release AAB üretimi, imza ve sürümleme (`versionCode`/`versionName`) politikası.
+- TR/EN mağaza başlığı, kısa açıklama ve uzun açıklama.
+- Uygulama ikonu, feature graphic, telefon/tablet ekran görüntüleri ve gerekirse tanıtım videosu.
+- Gizlilik politikası için herkese açık URL.
+- Data Safety formu: görüntüler, uygulama etkinliği, konum, cihaz kimlikleri ve üçüncü taraf paylaşımı gerçek entegrasyonlara göre doldurulur.
+- Content Rating, target audience, ads declaration ve app access alanları.
+- Kamera/konum gibi hassas izinler için Play beyanlarının hazırlanması.
+- AI-generated content ve kullanıcı güvenliğiyle ilgili güncel Play politikalarının yayın tarihinde yeniden kontrolü.
+- Lisanslar ve açık kaynak bildirimleri.
+
+#### 7.5 Test kanalları ve yayın
+
+1. Yerel release build ve imzalı AAB smoke testi.
+2. Google Play Internal Testing.
+3. Pre-launch report ve otomatik cihaz testlerinin incelenmesi.
+4. Closed Testing; Play'in geçerli hesap/süre gereksinimlerinin uygulanması.
+5. Gerekirse Open Testing.
+6. Üretime aşamalı dağıtım: öneri `%5 → %20 → %50 → %100`.
+7. Her adımda crash, ANR, rating, API hata oranı ve maliyet kontrolü.
+8. Kritik sorunda rollout durdurma, feature flag kapatma veya önceki güvenli sürüme dönüş planı.
+
+#### 7.6 Yayın sonrası operasyon
+
+- Crash ve ANR izleme; kullanılacak servis için açık rıza/Data Safety değerlendirmesi.
+- Backend uptime, p95 latency, AI hata oranı, token maliyeti ve market sağlayıcı sağlığı.
+- Kullanıcı destek kanalı ve geri bildirim sınıflandırma.
+- Haftalık ilk sürüm triage; kritik güvenlik sorunları için acil düzeltme prosedürü.
+- 1.1 backlog'u: beta geri bildirimi, doğruluk iyileştirmeleri ve sağlayıcı kapsamı.
+
+### Release adayı kabul ölçütleri
+
+- Kritik uçtan uca akışlarda açık blocker/critical hata yoktur.
+- Release build ve AAB doğrulanmıştır; R8 sonrası temel akışlar çalışır.
+- Play pre-launch report'taki kritik bulgular kapatılmış veya belgeli olarak kabul edilmiştir.
+- Crash-free ve ANR hedefleri kapalı testte karşılanır; kesin eşikler test hacmine göre yayın toplantısında belirlenir.
+- TR/EN içerikler, erişilebilirlik ve mağaza varlıkları onaylanmıştır.
+- Gizlilik politikası, Data Safety formu ve uygulamanın gerçek veri davranışı tutarlıdır.
+- Backend, rate limit, bütçe alarmı ve incident sorumluluğu hazırdır.
+- Ürün sahibi üretim yayını için yazılı go/no-go kararı vermiştir.
+
+### Faz çıkış kapısı
+
+Go-live kontrol listesi tamamlanır; teknik lider, ürün sahibi ve varsa veri sağlayıcı/backend sorumlusu üretim yayınını onaylar.
+
+## 14. Test ve Kalite Kapıları — Fazlar Arası Ortak Kurallar
+
+Her fazın tamamlanmış sayılması için:
+
+- Kod derlenmeli ve ilgili otomatik testler geçmelidir.
+- Yeni kullanıcı metinleri TR/EN kaynaklarında bulunmalıdır.
+- Loading, error, empty ve offline davranışları düşünülmelidir.
+- Yeni veri toplama veya üçüncü taraf servis kullanımı gizlilik açısından değerlendirilmelidir.
+- İlgili dokümantasyon ve ADR güncellenmelidir.
+- Erişilebilirlik etkisi kontrol edilmelidir.
+- Gizli bilgi source control'e girmemelidir.
+- Ürün davranışı proje sahibi tarafından onaylanmalıdır.
+
+## 15. Definition of Ready ve Definition of Done
+
+### Definition of Ready
+
+Bir geliştirme işi başlamadan önce:
+
+- Kullanıcı değeri ve kapsamı açık olmalıdır.
+- Kabul ölçütleri yazılmalıdır.
+- UI işi ise wireframe/davranış onayı bulunmalıdır.
+- API/veri bağımlılıkları ve hata durumları tanımlanmalıdır.
+- Localization ve erişilebilirlik gereksinimleri belirlenmelidir.
+- Bilinen gizlilik, maliyet veya yasal riskler kaydedilmelidir.
+
+### Definition of Done
+
+Bir geliştirme işi tamamlandığında:
+
+- Kabul ölçütlerini karşılayan kod hazırlanmıştır.
+- İlgili unit/UI/integration testleri eklenmiş ve geçmiştir.
+- TR/EN kaynakları tamamdır; hard-coded kullanıcı metni yoktur.
+- Erişilebilirlik, hata ve çevrimdışı durumları ele alınmıştır.
+- Loglar ve veri akışı gizlilik politikasına uygundur.
+- Dokümantasyon günceldir.
+- Review bulguları kapatılmıştır.
+- İlgili ekran veya davranış proje sahibi tarafından kabul edilmiştir.
+
+## 16. Risk Kaydı ve Azaltma Planı
+
+| Risk | Etki | Olasılık | Azaltma |
+|---|---|---|---|
+| Görselden malzeme tanıma doğruluğunun düşük olması | Yüksek | Orta | Hibrit pipeline, güven skoru, kullanıcı doğrulaması, pilot veri seti |
+| Gemini maliyeti veya kota aşımı | Yüksek | Orta | Backend rate limit, cache, görsel küçültme, bütçe alarmı, model seçimi |
+| API anahtarının mobil uygulamadan sızması | Yüksek | Orta | Anahtarı istemciye koymama, güvenli backend proxy, secret rotation |
+| Market verisi için yasal/teknik sağlayıcı bulunamaması | Yüksek | Yüksek | Faz 6 öncesi keşif, feature flag, listeyi bağımsız yayınlama |
+| Fiyatların eski veya paket bazında yanıltıcı olması | Yüksek | Orta | Güncellik zamanı, birim fiyat, stale politikası, kaynak gösterimi |
+| UI onaylarının gecikmesi | Orta | Orta | Ekran bazlı küçük onaylar, mock data, haftalık demo |
+| AI tarifinde alerjen/gıda güvenliği hatası | Yüksek | Orta | Guardrail, schema/domain validation, uyarı, test seti, kullanıcı tercihi |
+| Kamera ve büyük bitmap kaynaklı OOM | Yüksek | Orta | Boyut sınırı, streaming/örneklemeli decode, profiler ve düşük cihaz testi |
+| Play politikası veya target API değişikliği | Orta | Orta | Faz 7'de güncel politika kontrolü, erken internal test |
+| Backend kesintisinin ana akışı durdurması | Yüksek | Orta | Timeout, retry sınırı, cache, kullanıcıya anlaşılır hata, izleme |
+| Kapsamın MVP sırasında büyümesi | Orta | Yüksek | Faz onay kapıları, MVP dışı backlog, değişiklik etkisi analizi |
+
+## 17. Ölçüm ve Ürün KPI Önerileri
+
+Kesin hedef değerler alfa/beta verisiyle belirlenecektir:
+
+- Kamera başlatma ve başarılı görsel yakalama oranı.
+- Taramanın teknik başarı oranı ve p50/p95 süresi.
+- Malzeme başına kullanıcı düzeltme/silme/ekleme oranı.
+- Tarif üretim başarı ve schema doğrulama oranı.
+- Tarif üretim p50/p95 gecikmesi ve başarılı istek başı maliyet.
+- Tarif kaydetme ve alışveriş listesine ekleme oranı.
+- Fiyat eşleştirme kapsama ve kullanıcı seçim oranı.
+- Crash-free users, ANR oranı ve uygulama başlangıç süresi.
+- 1/7/30 günlük geri dönüş; yalnız açık gizlilik politikasına uygun analitikle.
+
+Analitik aracı seçimi ayrı onaya tabidir. Gereksiz kullanıcı takibi yapılmayacak; mümkün olan en az veri toplanacaktır.
+
+## 18. Proje Yönetimi ve İletişim Modeli
+
+- **Backlog:** Her faz; epic → user story → teknik görev → kabul ölçütü şeklinde ayrılır.
+- **Çalışma ritmi:** Öneri olarak haftalık planlama, ara teknik kontrol ve haftalık demo/ürün onayı.
+- **Önceliklendirme:** Kullanıcı değeri, risk azaltma, bağımlılık ve efor birlikte değerlendirilir.
+- **Kararlar:** Mimari, veri sağlayıcı, gizlilik ve maliyet kararları ADR/karar günlüğünde tutulur.
+- **Değişiklik yönetimi:** Yeni kapsam için süre, maliyet, gizlilik ve yayın etkisi yazılır; onay sonrası backlog'a alınır.
+- **Git akışı:** Küçük odaklı değişiklikler, code review ve korunan ana dal. Branch/commit politikası ekip tercihiyle kesinleştirilir.
+- **Demo verisi:** UI geliştirmesi gerçek API'ye bağımlı olmadan deterministik fake verilerle yürütülür.
+
+## 19. Ana Karar Noktaları
+
+Geliştirme sırasında aşağıdaki kararlar açık onay gerektirir:
+
+1. Varsayılan dil, uygulama adı ve package kimliğinin kesin hali.
+2. Tek modül veya başlangıçtan multi-module yaklaşımı.
+3. Hilt, ağ istemcisi, serialization ve backend teknolojisi.
+4. Gemini modeli, görsel işleme politikası, maliyet limiti ve veri saklama süresi.
+5. Her ekranın wireframe'i ve görsel tasarımı.
+6. Kullanıcı hesabı/senkronizasyonun MVP kapsamına girip girmemesi.
+7. İlk ülke, şehir, market ve fiyat veri sağlayıcısı.
+8. Analitik/crash reporting aracı ve rıza modeli.
+9. Beta başarı eşikleri ve üretim rollout yüzdeleri.
+
+## 20. Onay Sonrası İlk Uygulama Sırası
+
+Bu yol haritası onaylandığında yalnızca **Faz 1** başlatılacaktır:
+
+1. Mevcut Gradle/AGP/JDK uyumluluğunu doğrulama.
+2. Kotlin ve Jetpack Compose temelini kurma.
+3. Material 3 minimum uygulama kabuğunu oluşturma.
+4. TR/EN string kaynaklarını ve locale yapılandırmasını ekleme.
+5. Temel tema, test ve lint altyapısını kurma.
+6. Faz 1 build/test sonuçlarını ve değişiklik özetini sunma.
+7. Faz 2'ye geçmeden önce proje sahibi onayı alma.
+
+---
+
+## Proje Onayı
+
+- [x] Yol haritası kapsamı onaylandı.
+- [x] MVP kapsamı onaylandı.
+- [x] Faz 1'in başlaması onaylandı.
+- [x] UI/UX kararlarının ekran bazında ayrıca verileceği teyit edildi.
+
+Onay tarihi: 14 Temmuz 2026  
+Onaylayan: Proje sahibi  
+Notlar: Faz 1 teknik hazırlıkları başlatıldı.
