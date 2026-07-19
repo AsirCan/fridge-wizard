@@ -81,7 +81,7 @@ Proje tek `:app` modülü içinde Clean Architecture paket sınırlarını kulla
 - Sistem tercihine uyumlu açık/koyu tema; TR/EN yerelleştirme; TalkBack semantiği.
 - `UiState` / `UiAction` / `UiEffect` tabanlı MVVM + MVI, Hilt DI.
 - Yerelleştirilmiş uygulama hata modeli ve HTTP hata eşlemesi.
-- 129 JVM unit testi, emülatörde 7/7 instrumented test, lint 0 hata, TestSprite kontrat kapsaması 13/13.
+- 192 JVM unit testi, emülatörde 13/13 instrumented test (19 Temmuz 2026: migration 1→2→3→4 + geçmiş DAO dahil), lint 0 hata, TestSprite kontrat kapsaması 13/13.
 - R8 kod+kaynak küçültmeli, cleartext'i kapalı release build (yerel smoke'tan geçti).
 - Gerçek AI kullanmayan, bağımlılıksız QA kontrat mock backend'i.
 

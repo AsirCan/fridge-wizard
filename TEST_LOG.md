@@ -489,6 +489,23 @@ Konsolide rapor: `testsprite_tests/testsprite-mcp-test-report.md`. Kredi kullan�
 
 **Çalıştırma sonucu:** `testDebugUnitTest` **192/192** ✅ (0 failure).
 
+### 19 Temmuz 2026 — Kapanış cihaz koşusu: bekleyen migration ve geçmiş DAO testleri
+
+**Bağlam:** Sprint F2/F3'te "kapanış koşusunda çalıştırılacak" notuyla bekleyen cihaz testleri emülatörde koşuldu; ayrıca debug build mock backend'e karşı elle duman testinden geçirildi.
+
+**Ortam:** Pixel_8 AVD, `node qa/mock-backend/server.mjs` (health OK) + `adb reverse tcp:8090 tcp:8090`.
+
+**Komut:** `gradlew.bat connectedDebugAndroidTest`
+
+**Sonuç: 13/13 ✅** (0 failure, 0 skipped; BUILD SUCCESSFUL):
+
+- `FridgeWizardMigrationTest` (3): `migrate1To2_preservesSavedRecipesAndCreatesShoppingList`, `migrate2To3_preservesExistingDataAndCreatesHistory`, `migrate3To4_addsFavoriteColumnWithZeroDefault` — **F2/F3'ün bekleyen migration testleri kapandı.**
+- `RecipeHistoryDaoTest` (4): en yeni önce sıralama, 20 sınırında prune + en eskinin düşmesi, aynı kimlikte çoğaltmasız upsert, temizleme — **F2'nin bekleyen DAO testleri kapandı.**
+- `LocalizationInstrumentedTest` (2): TR/EN uygulama adı kaynakları.
+- `MainActivityTest` (4): uçtan uca malzeme→tarif, malzemesiz devam kilidi, geçersiz ad hatası, yerelleştirilmiş başlık.
+
+**Elle duman testi (aynı oturum):** Debug APK emülatöre kuruldu; malzeme ekle → "Get recipe suggestion" → mock backend'den gerçek HTTP ile tarif alındı (eksik malzeme, adımlar ve gıda güvenliği notu ekranda doğrulandı).
+
 ## Coverage Geçmişi
 
 | Tarih | Kapsam | Line coverage | Branch coverage | Rapor |
@@ -501,6 +518,6 @@ Ek metrik: instruction coverage `%49`. Mevcut toplam oran, henüz cihazda çalı
 
 ## Bilinen Test Boşlukları
 
-- Instrumented ve Compose UI testleri çalışan bir emülatör/fiziksel cihaz gerektirir (Sprint 7'de Pixel_8 AVD üzerinde 7/7 koşuldu; e2e test için `adb reverse tcp:8090 tcp:8090` + çalışan mock backend önkoşuldur).
+- Instrumented ve Compose UI testleri çalışan bir emülatör/fiziksel cihaz gerektirir (son koşu: 19 Temmuz 2026, Pixel_8 AVD üzerinde 13/13; e2e test için `adb reverse tcp:8090 tcp:8090` + çalışan mock backend önkoşuldur).
 - Projede henüz iş kuralı bulunmadığından domain coverage ölçümü uygulanabilir değildir.
 - Instrumented testler çalıştırıldığında cihaz coverage verisi ayrıca kaydedilecek ve birleşik raporlama ihtiyacı yeniden değerlendirilecektir.
