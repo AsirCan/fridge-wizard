@@ -2,32 +2,36 @@ import requests
 
 def test_postapiv1ingredientsrecognizemissingorinvalidimagebase64returns400():
     base_url = "http://localhost:8090"
-    url = f"{base_url}/api/v1/ingredients/recognize"
+    endpoint = "/api/v1/ingredients/recognize"
+    url = base_url + endpoint
     headers = {
         "X-API-Key": "dev-mock-key",
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
     }
-    timeout = 30
+    timeout = 30  # seconds
 
-    # Case 1: imageBase64 missing
+    # Test 1: Missing imageBase64 field (empty JSON body)
     payload_missing = {}
-    response_missing = requests.post(url, json=payload_missing, headers=headers, timeout=timeout)
-    assert response_missing.status_code == 400, f"Expected 400 but got {response_missing.status_code} for missing imageBase64"
-    error_missing = response_missing.json().get("error", {})
-    assert error_missing.get("code") == "MISSING_IMAGE", f"Expected error code MISSING_IMAGE but got {error_missing.get('code')}"
+    response_missing = requests.post(url, headers=headers, json=payload_missing, timeout=timeout)
+    assert response_missing.status_code == 400, f"Expected 400, got {response_missing.status_code}"
+    resp_json_missing = response_missing.json()
+    assert "error" in resp_json_missing, "Response JSON missing 'error' key"
+    assert resp_json_missing["error"].get("code") == "MISSING_IMAGE", f"Expected error code MISSING_IMAGE, got {resp_json_missing['error'].get('code')}"
 
-    # Case 2: imageBase64 empty string
+    # Test 2: imageBase64 field is empty string
     payload_empty = {"imageBase64": ""}
-    response_empty = requests.post(url, json=payload_empty, headers=headers, timeout=timeout)
-    assert response_empty.status_code == 400, f"Expected 400 but got {response_empty.status_code} for empty imageBase64"
-    error_empty = response_empty.json().get("error", {})
-    assert error_empty.get("code") == "MISSING_IMAGE", f"Expected error code MISSING_IMAGE but got {error_empty.get('code')}"
+    response_empty = requests.post(url, headers=headers, json=payload_empty, timeout=timeout)
+    assert response_empty.status_code == 400, f"Expected 400, got {response_empty.status_code}"
+    resp_json_empty = response_empty.json()
+    assert "error" in resp_json_empty, "Response JSON missing 'error' key"
+    assert resp_json_empty["error"].get("code") == "MISSING_IMAGE", f"Expected error code MISSING_IMAGE, got {resp_json_empty['error'].get('code')}"
 
-    # Case 3: imageBase64 invalid base64 string
-    payload_invalid = {"imageBase64": "invalid@@base64$$string"}
-    response_invalid = requests.post(url, json=payload_invalid, headers=headers, timeout=timeout)
-    assert response_invalid.status_code == 400, f"Expected 400 but got {response_invalid.status_code} for invalid base64"
-    error_invalid = response_invalid.json().get("error", {})
-    assert error_invalid.get("code") == "INVALID_BASE64", f"Expected error code INVALID_BASE64 but got {error_invalid.get('code')}"
+    # Test 3: imageBase64 field with invalid base64 data (non-base64 string)
+    payload_invalid_base64 = {"imageBase64": "!!!not_base64_data@@@"}
+    response_invalid = requests.post(url, headers=headers, json=payload_invalid_base64, timeout=timeout)
+    assert response_invalid.status_code == 400, f"Expected 400, got {response_invalid.status_code}"
+    resp_json_invalid = response_invalid.json()
+    assert "error" in resp_json_invalid, "Response JSON missing 'error' key"
+    assert resp_json_invalid["error"].get("code") == "INVALID_BASE64", f"Expected error code INVALID_BASE64, got {resp_json_invalid['error'].get('code')}"
 
 test_postapiv1ingredientsrecognizemissingorinvalidimagebase64returns400()

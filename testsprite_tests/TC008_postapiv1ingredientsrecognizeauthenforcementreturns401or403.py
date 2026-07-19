@@ -1,38 +1,33 @@
 import requests
 
-BASE_URL = "http://localhost:8090"
-ENDPOINT = "/api/v1/ingredients/recognize"
-FULL_URL = BASE_URL + ENDPOINT
-TIMEOUT = 30
-
-def test_postapiv1ingredientsrecognizeauthenforcementreturns401or403():
+def test_post_apiv1_ingredients_recognize_auth_enforcement_returns_401_or_403():
+    base_url = "http://localhost:8090"
+    url = f"{base_url}/api/v1/ingredients/recognize"
     payload = {
-        "imageBase64": "aGVsbG93b3JsZA=="  # "helloworld" base64 dummy for valid format
+        "imageBase64": "VGhpcyBpcyBhIHRlc3QgaW1hZ2U=",  # dummy valid base64 string 'This is a test image'
+        "language": "en"
     }
-    headers_missing_key = {
+    headers_json = {
         "Content-Type": "application/json"
     }
+    timeout = 30
+
+    # Case 1: Missing X-API-Key header -> expect 401 MISSING_API_KEY
+    response1 = requests.post(url, json=payload, headers=headers_json, timeout=timeout)
+    assert response1.status_code == 401, f"Expected 401 but got {response1.status_code}"
+    json1 = response1.json()
+    assert "error" in json1, "Missing error in response"
+    assert json1["error"].get("code") == "MISSING_API_KEY", f"Expected error code MISSING_API_KEY but got {json1['error'].get('code')}"
+
+    # Case 2: Invalid X-API-Key header -> expect 403 INVALID_API_KEY
     headers_invalid_key = {
         "Content-Type": "application/json",
         "X-API-Key": "invalid-key"
     }
+    response2 = requests.post(url, json=payload, headers=headers_invalid_key, timeout=timeout)
+    assert response2.status_code == 403, f"Expected 403 but got {response2.status_code}"
+    json2 = response2.json()
+    assert "error" in json2, "Missing error in response"
+    assert json2["error"].get("code") == "INVALID_API_KEY", f"Expected error code INVALID_API_KEY but got {json2['error'].get('code')}"
 
-    # Test missing X-API-Key header -> expect 401 MISSING_API_KEY
-    try:
-        response_missing_key = requests.post(FULL_URL, json=payload, headers=headers_missing_key, timeout=TIMEOUT)
-        assert response_missing_key.status_code == 401, f"Expected 401, got {response_missing_key.status_code}"
-        body = response_missing_key.json()
-        assert "error" in body and body["error"]["code"] == "MISSING_API_KEY", f"Expected error code MISSING_API_KEY, got {body}"
-    except Exception as e:
-        assert False, f"Request with missing API Key failed: {e}"
-
-    # Test invalid X-API-Key header -> expect 403 INVALID_API_KEY
-    try:
-        response_invalid_key = requests.post(FULL_URL, json=payload, headers=headers_invalid_key, timeout=TIMEOUT)
-        assert response_invalid_key.status_code == 403, f"Expected 403, got {response_invalid_key.status_code}"
-        body = response_invalid_key.json()
-        assert "error" in body and body["error"]["code"] == "INVALID_API_KEY", f"Expected error code INVALID_API_KEY, got {body}"
-    except Exception as e:
-        assert False, f"Request with invalid API Key failed: {e}"
-
-test_postapiv1ingredientsrecognizeauthenforcementreturns401or403()
+test_post_apiv1_ingredients_recognize_auth_enforcement_returns_401_or_403()

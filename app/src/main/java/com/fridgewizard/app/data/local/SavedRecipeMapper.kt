@@ -7,6 +7,7 @@ import com.fridgewizard.app.domain.model.Recipe
 import com.fridgewizard.app.domain.model.RecipeIngredient
 import com.fridgewizard.app.domain.model.RecipeLanguage
 import com.fridgewizard.app.domain.model.RecipeStep
+import com.fridgewizard.app.domain.model.SavedRecipe
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -38,23 +39,26 @@ class SavedRecipeMapper(
         savedAtEpochMillis = savedAtEpochMillis,
     )
 
-    fun toDomain(entity: SavedRecipeEntity): Recipe = Recipe(
-        id = entity.id,
-        title = entity.title,
-        description = entity.description,
-        language = RecipeLanguage.entries.firstOrNull { it.code == entity.languageCode }
-            ?: RecipeLanguage.ENGLISH,
-        servings = entity.servings,
-        prepTimeMinutes = entity.prepTimeMinutes,
-        cookTimeMinutes = entity.cookTimeMinutes,
-        usedIngredients = json.decodeFromString(ingredientListSerializer, entity.usedIngredientsJson).map { it.toDomainIngredient() },
-        missingIngredients = json.decodeFromString(ingredientListSerializer, entity.missingIngredientsJson).map { it.toDomainIngredient() },
-        steps = json.decodeFromString(stepListSerializer, entity.stepsJson).map { RecipeStep(it.order, it.text) },
-        difficulty = entity.difficulty,
-        cuisine = entity.cuisine,
-        dietTags = json.decodeFromString(stringListSerializer, entity.dietTagsJson),
-        allergenWarnings = json.decodeFromString(stringListSerializer, entity.allergenWarningsJson),
-        safetyNotes = json.decodeFromString(stringListSerializer, entity.safetyNotesJson),
+    fun toDomain(entity: SavedRecipeEntity): SavedRecipe = SavedRecipe(
+        recipe = Recipe(
+            id = entity.id,
+            title = entity.title,
+            description = entity.description,
+            language = RecipeLanguage.entries.firstOrNull { it.code == entity.languageCode }
+                ?: RecipeLanguage.ENGLISH,
+            servings = entity.servings,
+            prepTimeMinutes = entity.prepTimeMinutes,
+            cookTimeMinutes = entity.cookTimeMinutes,
+            usedIngredients = json.decodeFromString(ingredientListSerializer, entity.usedIngredientsJson).map { it.toDomainIngredient() },
+            missingIngredients = json.decodeFromString(ingredientListSerializer, entity.missingIngredientsJson).map { it.toDomainIngredient() },
+            steps = json.decodeFromString(stepListSerializer, entity.stepsJson).map { RecipeStep(it.order, it.text) },
+            difficulty = entity.difficulty,
+            cuisine = entity.cuisine,
+            dietTags = json.decodeFromString(stringListSerializer, entity.dietTagsJson),
+            allergenWarnings = json.decodeFromString(stringListSerializer, entity.allergenWarningsJson),
+            safetyNotes = json.decodeFromString(stringListSerializer, entity.safetyNotesJson),
+        ),
+        isFavorite = entity.isFavorite,
     )
 
     private fun RecipeIngredient.toDto() = RecipeIngredientDto(

@@ -16,6 +16,8 @@ data class RecipeRequest(
     companion object {
         const val MAX_INGREDIENTS = 50
         const val MAX_INGREDIENT_NAME_LENGTH = 80
+        const val MAX_ALLERGENS = 10
+        const val MAX_PREFERENCE_LENGTH = 40
         val SERVINGS_RANGE = 1..12
         val MAX_TIME_RANGE = 5..480
     }

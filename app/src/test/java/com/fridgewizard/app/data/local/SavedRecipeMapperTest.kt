@@ -39,7 +39,7 @@ class SavedRecipeMapperTest {
     fun `entity roundtrip preserves all recipe fields`() {
         val entity = mapper.toEntity(recipe, savedAtEpochMillis = 1_752_500_000_000L)
         val restored = mapper.toDomain(entity)
-        assertEquals(recipe, restored)
+        assertEquals(recipe, restored.recipe)
     }
 
     @Test
@@ -52,6 +52,13 @@ class SavedRecipeMapperTest {
     @Test
     fun `unknown language code in entity falls back to english`() {
         val entity = mapper.toEntity(recipe, savedAtEpochMillis = 1L).copy(languageCode = "de")
-        assertEquals(RecipeLanguage.ENGLISH, mapper.toDomain(entity).language)
+        assertEquals(RecipeLanguage.ENGLISH, mapper.toDomain(entity).recipe.language)
+    }
+
+    @Test
+    fun `favorite flag round trips through the entity`() {
+        val entity = mapper.toEntity(recipe, savedAtEpochMillis = 1L)
+        assertEquals(false, mapper.toDomain(entity).isFavorite)
+        assertEquals(true, mapper.toDomain(entity.copy(isFavorite = true)).isFavorite)
     }
 }

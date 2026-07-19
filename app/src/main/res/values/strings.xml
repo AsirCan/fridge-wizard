@@ -1,11 +1,162 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Fridge Wizard</string>
-    <string name="sample_recipe_button">Generate sample recipe</string>
-    <string name="sample_recipe_loading">Generating recipe…</string>
-    <string name="sample_recipe_servings">Servings: %1$d</string>
-    <string name="sample_recipe_total_time">Total time: %1$d min</string>
-    <string name="sample_slice_note">Phase 2 architecture demo — final UI will be designed in Phase 5.</string>
+
+    <!-- Screen titles -->
+    <string name="title_ingredients">My Ingredients</string>
+    <string name="title_recipes">Recipe Suggestion</string>
+    <string name="title_saved_recipes">Saved Recipes</string>
+    <string name="title_recipe_detail">Recipe Detail</string>
+    <string name="title_settings">Settings</string>
+
+    <!-- Common navigation -->
+    <string name="back_content_desc">Go back</string>
+    <string name="nav_saved_content_desc">Open saved recipes</string>
+    <string name="nav_settings_content_desc">Open settings</string>
+    <string name="nav_home_content_desc">Open my ingredients</string>
+    <string name="nav_home_label">Ingredients</string>
+    <string name="nav_saved_label">Saved</string>
+    <string name="nav_shopping_label">List</string>
+    <string name="nav_settings_label">Settings</string>
+    <string name="home_greeting">What shall we cook today?</string>
+    <string name="ingredients_list_header">Your ingredients (%1$d)</string>
+    <string name="hero_emoji" translatable="false">🧊✨</string>
+    <string name="saved_header_emoji" translatable="false">📖</string>
+    <string name="shopping_header_emoji" translatable="false">🛒</string>
+    <string name="settings_header_emoji" translatable="false">⚙️</string>
+    <string name="camera_emoji" translatable="false">📷</string>
+    <string name="settings_diet_header">Dietary preferences</string>
+    <string name="settings_diet_note">Selected diets are applied to every recipe request.</string>
+    <string name="diet_vegetarian">Vegetarian</string>
+    <string name="diet_vegan">Vegan</string>
+    <string name="diet_gluten_free">Gluten-free</string>
+    <string name="diet_lactose_free">Lactose-free</string>
+    <string name="settings_allergen_header">Allergens</string>
+    <string name="settings_allergen_note">Your allergens are highlighted as warnings in every recipe.</string>
+    <string name="settings_allergen_hint">Add an allergen (e.g. peanut)</string>
+    <string name="settings_allergen_limit">You can add up to %1$d allergens.</string>
+    <string name="settings_allergen_remove_desc">Remove allergen %1$s</string>
+    <string name="empty_basket_emoji" translatable="false">🧺</string>
+    <string name="cooking_emoji" translatable="false">🧑‍🍳</string>
+
+    <!-- Ingredients screen -->
+    <string name="ingredients_intro">Add the ingredients you have; we will suggest a recipe using them.</string>
+    <string name="ingredient_name_label">Ingredient name</string>
+    <string name="ingredient_quantity_label">Amount (optional)</string>
+    <string name="ingredient_unit_label">Unit (optional)</string>
+    <string name="ingredient_add_button">Add</string>
+    <string name="ingredients_empty">No ingredients added yet.</string>
+    <string name="ingredient_delete_content_desc">Delete %1$s</string>
+    <string name="servings_label">Servings: %1$d</string>
+    <string name="servings_decrease_content_desc">Decrease servings</string>
+    <string name="servings_increase_content_desc">Increase servings</string>
+    <string name="max_time_label">Max total time in minutes (optional)</string>
+    <string name="continue_button">Get recipe suggestion</string>
+    <string name="symbol_minus" translatable="false">−</string>
+    <string name="symbol_plus" translatable="false">+</string>
+
+    <!-- Ingredient input errors -->
+    <string name="input_error_name_required">Please enter an ingredient name.</string>
+    <string name="input_error_name_too_long">The ingredient name is too long (max 80 characters).</string>
+    <string name="input_error_quantity_invalid">Enter the amount as a positive number.</string>
+    <string name="input_error_unit_unknown">We did not recognize this unit. Try g, kg, ml, l, piece, cup, tbsp or tsp.</string>
+    <string name="input_error_duplicate">This ingredient is already in your list.</string>
+    <string name="input_error_too_many">You can add at most 50 ingredients.</string>
+    <string name="input_error_max_time">Max time must be between 5 and 480 minutes.</string>
+    <string name="input_error_empty_ingredients">Add at least one ingredient to continue.</string>
+
+    <!-- Recipes screen -->
+    <string name="recipe_loading">Generating recipe…</string>
+    <string name="recipe_retry_button">Try again</string>
+    <string name="recipe_save_button">Save recipe</string>
+    <string name="recipe_saved_label">Saved</string>
+    <string name="recipe_saved_snackbar">Recipe saved for offline use.</string>
+    <string name="recipe_save_failed_snackbar">The recipe could not be saved. Please try again.</string>
+    <string name="recipe_servings">Servings: %1$d</string>
+    <string name="recipe_total_time">Total time: %1$d min</string>
+    <string name="recipe_used_ingredients_header">Ingredients you have</string>
+    <string name="recipe_missing_ingredients_header">Missing ingredients</string>
+    <string name="recipe_steps_header">Steps</string>
+    <string name="recipe_allergen_header">Allergen warnings</string>
+    <string name="recipe_safety_header">Food safety</string>
+
+    <!-- Saved recipes -->
+    <string name="saved_empty">You have no saved recipes yet.</string>
+    <string name="saved_delete_failed_snackbar">The recipe could not be deleted. Please try again.</string>
+    <string name="saved_recipe_not_found">This recipe is no longer available.</string>
+
+    <!-- Recipe sharing -->
+    <string name="recipe_share_content_desc">Share recipe</string>
+    <string name="share_footer">Shared from Fridge Wizard</string>
+
+    <!-- Portion scaling (saved recipe detail) -->
+    <string name="saved_scale_original_note">Original recipe serves %1$d; quantities are scaled proportionally. Cooking times are not scaled.</string>
+
+    <!-- Saved search and favorites -->
+    <string name="saved_search_hint">Search saved recipes</string>
+    <string name="saved_search_clear_desc">Clear search</string>
+    <string name="saved_favorites_only">Favorites only</string>
+    <string name="saved_no_results">No saved recipes match your search.</string>
+    <string name="saved_favorite_add_desc">Add %1$s to favorites</string>
+    <string name="saved_favorite_remove_desc">Remove %1$s from favorites</string>
+    <string name="saved_favorite_failed_snackbar">The favorite could not be updated. Please try again.</string>
+
+    <!-- Recipe history -->
+    <string name="saved_section_saved">Saved</string>
+    <string name="saved_section_history">History</string>
+    <string name="history_empty">Recipes you generate will appear here automatically.</string>
+    <string name="history_empty_emoji">🕘</string>
+    <string name="history_note">Your last %1$d generated recipes are kept on this device.</string>
+    <string name="history_generated_at">Generated %1$s</string>
+    <string name="history_clear_button">Clear history</string>
+    <string name="history_clear_failed_snackbar">The history could not be cleared. Please try again.</string>
+    <string name="history_open_content_desc">Open recipe %1$s from history</string>
+
+    <!-- Shopping list -->
+    <string name="title_shopping_list">Shopping List</string>
+    <string name="nav_shopping_content_desc">Open shopping list</string>
+    <string name="shopping_empty">Your shopping list is empty.</string>
+    <string name="shopping_add_missing_button">Add missing to shopping list</string>
+    <string name="shopping_added_label">Added to list</string>
+    <string name="shopping_added_snackbar">Missing ingredients were added to your shopping list.</string>
+    <string name="shopping_add_failed_snackbar">Could not add to the shopping list. Please try again.</string>
+    <string name="shopping_operation_failed_snackbar">The operation failed. Please try again.</string>
+    <string name="shopping_clear_checked">Clear checked</string>
+    <string name="shopping_item_from_recipe">From: %1$s</string>
+
+    <!-- Recognition -->
+    <string name="title_recognition">Recognize Ingredients</string>
+    <string name="recognition_intro">Pick a photo of your fridge or ingredients; we will suggest what we recognize. Review the results before adding them.</string>
+    <string name="recognition_pick_button">Pick a photo</string>
+    <string name="recognition_processing">Analyzing the photo…</string>
+    <string name="recognition_low_confidence">Low confidence — please verify</string>
+    <string name="recognition_confidence">Confidence: %1$d%%</string>
+    <string name="recognition_confirm_button">Add selected to my ingredients</string>
+    <string name="recognition_privacy_note">The photo is used only for this analysis and is not stored.</string>
+    <string name="ingredients_scan_button">Recognize from photo</string>
+    <string name="error_image_unreadable">The image could not be read. Please try a different photo.</string>
+
+    <!-- Settings -->
+    <string name="settings_language_header">Recipe language</string>
+    <string name="settings_language_device">Device language</string>
+    <string name="settings_language_turkish">Türkçe</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_note">Recipes are generated in the selected language. Device language is used by default.</string>
+
+    <!-- Measurement units -->
+    <string name="unit_gram">g</string>
+    <string name="unit_kilogram">kg</string>
+    <string name="unit_milliliter">ml</string>
+    <string name="unit_liter">l</string>
+    <string name="unit_piece">piece</string>
+    <string name="unit_tablespoon">tbsp</string>
+    <string name="unit_teaspoon">tsp</string>
+    <string name="unit_cup">cup</string>
+    <string name="unit_clove">clove</string>
+    <string name="unit_slice">slice</string>
+    <string name="unit_bunch">bunch</string>
+
+    <!-- App errors -->
     <string name="error_validation">The request is not valid. Please check the ingredients.</string>
     <string name="error_network">No connection. Check your internet and try again.</string>
     <string name="error_timeout">The request took too long. Please try again.</string>

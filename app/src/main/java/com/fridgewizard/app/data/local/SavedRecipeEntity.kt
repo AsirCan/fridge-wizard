@@ -1,5 +1,6 @@
 package com.fridgewizard.app.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -26,4 +27,6 @@ data class SavedRecipeEntity(
     val allergenWarningsJson: String,
     val safetyNotesJson: String,
     val savedAtEpochMillis: Long,
+    // v4'te ALTER TABLE ... DEFAULT 0 ile eklendi; şema doğrulaması için default açık.
+    @ColumnInfo(defaultValue = "0") val isFavorite: Boolean = false,
 )

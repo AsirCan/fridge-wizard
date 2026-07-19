@@ -1,0 +1,339 @@
+package com.fridgewizard.app.presentation.ingredients
+
+import com.fridgewizard.app.core.common.IdGenerator
+import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
+import com.fridgewizard.app.data.session.InMemoryRecognitionSessionRepository
+import com.fridgewizard.app.domain.model.Ingredient
+import com.fridgewizard.app.domain.model.IngredientSource
+import com.fridgewizard.app.domain.model.MeasurementUnit
+import com.fridgewizard.app.domain.model.RecipeRequest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class IngredientsViewModelTest {
+
+    private class SequentialIdGenerator : IdGenerator {
+        private var counter = 0
+        override fun newId(): String = "id-${++counter}"
+    }
+
+    private val testDispatcher = StandardTestDispatcher()
+    private val session = InMemoryRecipeSessionRepository()
+    private val recognitionSession = InMemoryRecognitionSessionRepository()
+
+    private fun createViewModel() = IngredientsViewModel(
+        session = session,
+        recognitionSession = recognitionSession,
+        idGenerator = SequentialIdGenerator(),
+    )
+
+    private fun IngredientsViewModel.submit(name: String, quantity: String = "", unit: String = "") {
+        onAction(IngredientsAction.UpdateDraftName(name))
+        onAction(IngredientsAction.UpdateDraftQuantity(quantity))
+        onAction(IngredientsAction.UpdateDraftUnit(unit))
+        onAction(IngredientsAction.SubmitDraft)
+    }
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `initial state has no ingredients and default servings`() {
+        val state = createViewModel().state.value
+        assertTrue(state.ingredients.isEmpty())
+        assertEquals("", state.draftName)
+        assertEquals("", state.draftQuantity)
+        assertEquals("", state.draftUnit)
+        assertEquals(IngredientsUiState.DEFAULT_SERVINGS, state.servings)
+        assertEquals("", state.maxTimeText)
+        assertNull(state.inputError)
+        assertFalse(state.canContinue)
+    }
+
+    @Test
+    fun `submitting a valid draft adds a user-verified ingredient and clears the draft`() {
+        val viewModel = createViewModel()
+
+        viewModel.submit(name = " Domates ", quantity = "1,5", unit = "bardak")
+
+        val state = viewModel.state.value
+        assertEquals(1, state.ingredients.size)
+        val ingredient = state.ingredients.first()
+        assertEquals("id-1", ingredient.id)
+        assertEquals("Domates", ingredient.name)
+        assertEquals(1.5, ingredient.quantity!!, 0.0001)
+        assertEquals(MeasurementUnit.CUP, ingredient.unit)
+        assertEquals(IngredientSource.USER, ingredient.source)
+        assertTrue(ingredient.userVerified)
+        assertEquals("", state.draftName)
+        assertEquals("", state.draftQuantity)
+        assertEquals("", state.draftUnit)
+        assertNull(state.inputError)
+        assertTrue(state.canContinue)
+    }
+
+    @Test
+    fun `draft without quantity and unit is accepted`() {
+        val viewModel = createViewModel()
+
+        viewModel.submit(name = "tuz")
+
+        val ingredient = viewModel.state.value.ingredients.single()
+        assertNull(ingredient.quantity)
+        assertNull(ingredient.unit)
+    }
+
+    @Test
+    fun `blank name is rejected with name required error`() {
+        val viewModel = createViewModel()
+
+        viewModel.submit(name = "   ")
+
+        val state = viewModel.state.value
+        assertTrue(state.ingredients.isEmpty())
+        assertEquals(IngredientInputError.NAME_REQUIRED, state.inputError)
+    }
+
+    @Test
+    fun `name longer than contract limit is rejected`() {
+        val viewModel = createViewModel()
+
+        viewModel.submit(name = "a".repeat(RecipeRequest.MAX_INGREDIENT_NAME_LENGTH + 1))
+
+        val state = viewModel.state.value
+        assertTrue(state.ingredients.isEmpty())
+        assertEquals(IngredientInputError.NAME_TOO_LONG, state.inputError)
+    }
+
+    @Test
+    fun `non numeric quantity is rejected`() {
+        val viewModel = createViewModel()
+
+        viewModel.submit(name = "un", quantity = "abc")
+
+        assertEquals(IngredientInputError.QUANTITY_INVALID, viewModel.state.value.inputError)
+        assertTrue(viewModel.state.value.ingredients.isEmpty())
+    }
+
+    @Test
+    fun `zero or negative quantity is rejected`() {
+        val viewModel = createViewModel()
+
+        viewModel.submit(name = "un", quantity = "0")
+        assertEquals(IngredientInputError.QUANTITY_INVALID, viewModel.state.value.inputError)
+
+        viewModel.submit(name = "un", quantity = "-2")
+        assertEquals(IngredientInputError.QUANTITY_INVALID, viewModel.state.value.inputError)
+        assertTrue(viewModel.state.value.ingredients.isEmpty())
+    }
+
+    @Test
+    fun `non finite quantity is rejected`() {
+        val viewModel = createViewModel()
+
+        viewModel.submit(name = "un", quantity = "Infinity")
+
+        assertEquals(IngredientInputError.QUANTITY_INVALID, viewModel.state.value.inputError)
+        assertTrue(viewModel.state.value.ingredients.isEmpty())
+    }
+
+    @Test
+    fun `unknown unit is rejected without guessing`() {
+        val viewModel = createViewModel()
+
+        viewModel.submit(name = "un", quantity = "2", unit = "kutu")
+
+        assertEquals(IngredientInputError.UNIT_UNKNOWN, viewModel.state.value.inputError)
+        assertTrue(viewModel.state.value.ingredients.isEmpty())
+    }
+
+    @Test
+    fun `duplicate ingredient name is rejected case insensitively`() {
+        val viewModel = createViewModel()
+
+        viewModel.submit(name = "domates")
+        viewModel.submit(name = " DOMATES ")
+
+        val state = viewModel.state.value
+        assertEquals(1, state.ingredients.size)
+        assertEquals(IngredientInputError.DUPLICATE_INGREDIENT, state.inputError)
+    }
+
+    @Test
+    fun `ingredient limit of contract maximum is enforced`() {
+        val viewModel = createViewModel()
+
+        repeat(RecipeRequest.MAX_INGREDIENTS) { index ->
+            viewModel.submit(name = "malzeme-$index")
+        }
+        assertEquals(RecipeRequest.MAX_INGREDIENTS, viewModel.state.value.ingredients.size)
+
+        viewModel.submit(name = "fazla-malzeme")
+
+        val state = viewModel.state.value
+        assertEquals(RecipeRequest.MAX_INGREDIENTS, state.ingredients.size)
+        assertEquals(IngredientInputError.TOO_MANY_INGREDIENTS, state.inputError)
+    }
+
+    @Test
+    fun `editing the draft clears the previous input error`() {
+        val viewModel = createViewModel()
+        viewModel.submit(name = "   ")
+        assertNotNull(viewModel.state.value.inputError)
+
+        viewModel.onAction(IngredientsAction.UpdateDraftName("yumurta"))
+
+        assertNull(viewModel.state.value.inputError)
+    }
+
+    @Test
+    fun `remove ingredient deletes only the matching id`() {
+        val viewModel = createViewModel()
+        viewModel.submit(name = "yumurta")
+        viewModel.submit(name = "domates")
+
+        viewModel.onAction(IngredientsAction.RemoveIngredient("id-1"))
+
+        val state = viewModel.state.value
+        assertEquals(1, state.ingredients.size)
+        assertEquals("domates", state.ingredients.single().name)
+    }
+
+    @Test
+    fun `servings stay within contract bounds`() {
+        val viewModel = createViewModel()
+
+        repeat(20) { viewModel.onAction(IngredientsAction.IncreaseServings) }
+        assertEquals(RecipeRequest.SERVINGS_RANGE.last, viewModel.state.value.servings)
+
+        repeat(20) { viewModel.onAction(IngredientsAction.DecreaseServings) }
+        assertEquals(RecipeRequest.SERVINGS_RANGE.first, viewModel.state.value.servings)
+    }
+
+    @Test
+    fun `continue with no ingredients is rejected`() = runTest(testDispatcher) {
+        val viewModel = createViewModel()
+
+        viewModel.onAction(IngredientsAction.ContinueToRecipes)
+        advanceUntilIdle()
+
+        assertEquals(IngredientInputError.EMPTY_INGREDIENTS, viewModel.state.value.inputError)
+        assertNull(session.pendingInput.value)
+    }
+
+    @Test
+    fun `continue with invalid max time is rejected`() = runTest(testDispatcher) {
+        val viewModel = createViewModel()
+        viewModel.submit(name = "yumurta")
+
+        viewModel.onAction(IngredientsAction.UpdateMaxTime("3"))
+        viewModel.onAction(IngredientsAction.ContinueToRecipes)
+        advanceUntilIdle()
+        assertEquals(IngredientInputError.MAX_TIME_INVALID, viewModel.state.value.inputError)
+
+        viewModel.onAction(IngredientsAction.UpdateMaxTime("abc"))
+        viewModel.onAction(IngredientsAction.ContinueToRecipes)
+        advanceUntilIdle()
+        assertEquals(IngredientInputError.MAX_TIME_INVALID, viewModel.state.value.inputError)
+
+        assertNull(session.pendingInput.value)
+    }
+
+    @Test
+    fun `continue stores pending input and emits navigation effect`() = runTest(testDispatcher) {
+        val viewModel = createViewModel()
+        viewModel.submit(name = "yumurta", quantity = "3", unit = "adet")
+        viewModel.onAction(IngredientsAction.IncreaseServings)
+        viewModel.onAction(IngredientsAction.UpdateMaxTime(" 30 "))
+
+        viewModel.onAction(IngredientsAction.ContinueToRecipes)
+        advanceUntilIdle()
+
+        val pending = session.pendingInput.value
+        assertNotNull(pending)
+        assertEquals(1, pending!!.ingredients.size)
+        assertEquals("yumurta", pending.ingredients.single().name)
+        assertEquals(IngredientsUiState.DEFAULT_SERVINGS + 1, pending.servings)
+        assertEquals(30, pending.maxTimeMinutes)
+
+        assertEquals(IngredientsEffect.NavigateToRecipes, viewModel.effects.first())
+    }
+
+    @Test
+    fun `continue without max time stores null max time`() = runTest(testDispatcher) {
+        val viewModel = createViewModel()
+        viewModel.submit(name = "yumurta")
+
+        viewModel.onAction(IngredientsAction.ContinueToRecipes)
+        advanceUntilIdle()
+
+        val pending = session.pendingInput.value
+        assertNotNull(pending)
+        assertNull(pending!!.maxTimeMinutes)
+    }
+
+    private fun recognized(id: String, name: String) = Ingredient(
+        id = id,
+        name = name,
+        source = IngredientSource.IMAGE,
+        confidence = 0.9,
+        userVerified = true,
+    )
+
+    @Test
+    fun `recognized ingredients are merged into the list and session is consumed`() = runTest(testDispatcher) {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        recognitionSession.publish(listOf(recognized("r-1", "domates"), recognized("r-2", "maydanoz")))
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(listOf("domates", "maydanoz"), state.ingredients.map { it.name })
+        assertTrue(recognitionSession.recognizedIngredients.value.isEmpty())
+    }
+
+    @Test
+    fun `recognized duplicates by name are skipped`() = runTest(testDispatcher) {
+        val viewModel = createViewModel()
+        viewModel.submit(name = "Domates")
+        advanceUntilIdle()
+
+        recognitionSession.publish(listOf(recognized("r-1", " domates "), recognized("r-2", "biber")))
+        advanceUntilIdle()
+
+        assertEquals(listOf("Domates", "biber"), viewModel.state.value.ingredients.map { it.name })
+    }
+
+    @Test
+    fun `recognized additions respect the contract maximum`() = runTest(testDispatcher) {
+        val viewModel = createViewModel()
+        repeat(RecipeRequest.MAX_INGREDIENTS - 1) { index -> viewModel.submit(name = "malzeme-$index") }
+        advanceUntilIdle()
+
+        recognitionSession.publish(listOf(recognized("r-1", "domates"), recognized("r-2", "biber")))
+        advanceUntilIdle()
+
+        assertEquals(RecipeRequest.MAX_INGREDIENTS, viewModel.state.value.ingredients.size)
+    }
+}

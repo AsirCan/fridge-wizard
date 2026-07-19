@@ -1,0 +1,420 @@
+package com.fridgewizard.app.presentation.saved
+
+import android.text.format.DateUtils
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fridgewizard.app.R
+import com.fridgewizard.app.domain.model.RecipeHistoryEntry
+import com.fridgewizard.app.domain.model.SavedRecipe
+import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
+import com.fridgewizard.app.presentation.common.TabHeader
+
+/**
+ * Kayıtlı sekmesi: kalıcı kayıtlar ile üretim geçmişi arasında segmentli
+ * geçiş sunar (Faz 6b F2). Geçmiş girişleri salt okunur açılır; kaydetme
+ * geçmiş detayında yapılır.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SavedRecipesScreen(
+    onOpenRecipe: (String) -> Unit,
+    onOpenHistoryRecipe: (String) -> Unit,
+    viewModel: SavedRecipesViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val deleteFailedMessage = stringResource(R.string.saved_delete_failed_snackbar)
+    val clearHistoryFailedMessage = stringResource(R.string.history_clear_failed_snackbar)
+    val favoriteFailedMessage = stringResource(R.string.saved_favorite_failed_snackbar)
+
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                SavedRecipesEffect.DeleteFailed -> snackbarHostState.showSnackbar(deleteFailedMessage)
+                SavedRecipesEffect.ClearHistoryFailed -> snackbarHostState.showSnackbar(clearHistoryFailedMessage)
+                SavedRecipesEffect.FavoriteFailed -> snackbarHostState.showSnackbar(favoriteFailedMessage)
+            }
+        }
+    }
+
+    Scaffold(
+        contentWindowInsets = WindowInsets.statusBars,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            TabHeader(
+                emoji = stringResource(R.string.saved_header_emoji),
+                title = stringResource(R.string.title_saved_recipes),
+            )
+
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+            ) {
+                SegmentedButton(
+                    selected = state.section == SavedSection.SAVED,
+                    onClick = { viewModel.onAction(SavedRecipesAction.SelectSection(SavedSection.SAVED)) },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    modifier = Modifier.testTag("saved_section_saved"),
+                ) {
+                    Text(text = stringResource(R.string.saved_section_saved))
+                }
+                SegmentedButton(
+                    selected = state.section == SavedSection.HISTORY,
+                    onClick = { viewModel.onAction(SavedRecipesAction.SelectSection(SavedSection.HISTORY)) },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    modifier = Modifier.testTag("saved_section_history"),
+                ) {
+                    Text(text = stringResource(R.string.saved_section_history))
+                }
+            }
+
+            when {
+                state.isLoading -> LoadingContent()
+                state.section == SavedSection.SAVED -> SavedContent(
+                    state = state,
+                    onOpenRecipe = onOpenRecipe,
+                    onDelete = { viewModel.onAction(SavedRecipesAction.Delete(it)) },
+                    onSearchQueryChange = { viewModel.onAction(SavedRecipesAction.UpdateSearchQuery(it)) },
+                    onToggleFavoritesOnly = { viewModel.onAction(SavedRecipesAction.ToggleFavoritesOnly) },
+                    onToggleFavorite = { viewModel.onAction(SavedRecipesAction.ToggleFavorite(it)) },
+                )
+                else -> HistoryContent(
+                    history = state.history,
+                    onOpenHistoryRecipe = onOpenHistoryRecipe,
+                    onClearHistory = { viewModel.onAction(SavedRecipesAction.ClearHistory) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoadingContent() {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        CircularProgressIndicator(modifier = Modifier.testTag("loading_indicator"))
+    }
+}
+
+@Composable
+private fun EmptyState(emoji: String, message: String, testTag: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(text = emoji, fontSize = 44.sp)
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .testTag(testTag),
+        )
+    }
+}
+
+@Composable
+private fun SavedContent(
+    state: SavedRecipesUiState,
+    onOpenRecipe: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onToggleFavoritesOnly: () -> Unit,
+    onToggleFavorite: (String) -> Unit,
+) {
+    if (state.recipes.isEmpty()) {
+        EmptyState(
+            emoji = stringResource(R.string.saved_header_emoji),
+            message = stringResource(R.string.saved_empty),
+            testTag = "saved_empty",
+        )
+        return
+    }
+    Column(modifier = Modifier.fillMaxSize()) {
+        OutlinedTextField(
+            value = state.searchQuery,
+            onValueChange = onSearchQueryChange,
+            singleLine = true,
+            placeholder = { Text(text = stringResource(R.string.saved_search_hint)) },
+            leadingIcon = {
+                Icon(imageVector = Icons.Filled.Search, contentDescription = null)
+            },
+            trailingIcon = {
+                if (state.searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { onSearchQueryChange("") }) {
+                        Icon(
+                            imageVector = Icons.Filled.Clear,
+                            contentDescription = stringResource(R.string.saved_search_clear_desc),
+                        )
+                    }
+                }
+            },
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp)
+                .testTag("saved_search_field"),
+        )
+        FilterChip(
+            selected = state.favoritesOnly,
+            onClick = onToggleFavoritesOnly,
+            label = { Text(text = stringResource(R.string.saved_favorites_only)) },
+            leadingIcon = {
+                Icon(
+                    imageVector = if (state.favoritesOnly) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    contentDescription = null,
+                )
+            },
+            modifier = Modifier
+                .padding(start = 20.dp, top = 4.dp)
+                .testTag("saved_favorites_filter"),
+        )
+        val visible = state.visibleRecipes
+        if (visible.isEmpty()) {
+            EmptyState(
+                emoji = stringResource(R.string.saved_header_emoji),
+                message = stringResource(R.string.saved_no_results),
+                testTag = "saved_no_results",
+            )
+            return
+        }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(visible, key = { it.recipe.id }) { saved ->
+                SavedRecipeCard(
+                    saved = saved,
+                    onClick = { onOpenRecipe(saved.recipe.id) },
+                    onToggleFavorite = { onToggleFavorite(saved.recipe.id) },
+                    onDelete = { onDelete(saved.recipe.id) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryContent(
+    history: List<RecipeHistoryEntry>,
+    onOpenHistoryRecipe: (String) -> Unit,
+    onClearHistory: () -> Unit,
+) {
+    if (history.isEmpty()) {
+        EmptyState(
+            emoji = stringResource(R.string.history_empty_emoji),
+            message = stringResource(R.string.history_empty),
+            testTag = "history_empty",
+        )
+        return
+    }
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.history_note, RecipeHistoryRepository.MAX_ENTRIES),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = onClearHistory,
+                modifier = Modifier.testTag("history_clear_button"),
+            ) {
+                Text(text = stringResource(R.string.history_clear_button))
+            }
+        }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(history, key = { it.recipe.id }) { entry ->
+                HistoryCard(entry = entry, onClick = { onOpenHistoryRecipe(entry.recipe.id) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun SavedRecipeCard(
+    saved: SavedRecipe,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val recipe = saved.recipe
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 1.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = recipe.title, style = MaterialTheme.typography.titleMedium)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(top = 4.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.recipe_total_time, recipe.totalTimeMinutes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(R.string.recipe_servings, recipe.servings),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            IconButton(
+                onClick = onToggleFavorite,
+                modifier = Modifier.testTag("favorite_toggle_${recipe.id}"),
+            ) {
+                Icon(
+                    imageVector = if (saved.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    contentDescription = stringResource(
+                        if (saved.isFavorite) {
+                            R.string.saved_favorite_remove_desc
+                        } else {
+                            R.string.saved_favorite_add_desc
+                        },
+                        recipe.title,
+                    ),
+                    tint = if (saved.isFavorite) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+            IconButton(onClick = onDelete) {
+                Icon(
+                    imageVector = Icons.Filled.Delete,
+                    contentDescription = stringResource(
+                        R.string.ingredient_delete_content_desc,
+                        recipe.title,
+                    ),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryCard(
+    entry: RecipeHistoryEntry,
+    onClick: () -> Unit,
+) {
+    val relativeTime = remember(entry.generatedAtEpochMillis) {
+        DateUtils.getRelativeTimeSpanString(entry.generatedAtEpochMillis).toString()
+    }
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 1.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(
+                onClickLabel = stringResource(R.string.history_open_content_desc, entry.recipe.title),
+                onClick = onClick,
+            ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            Text(text = entry.recipe.title, style = MaterialTheme.typography.titleMedium)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(top = 4.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.history_generated_at, relativeTime),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.recipe_total_time, entry.recipe.totalTimeMinutes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}

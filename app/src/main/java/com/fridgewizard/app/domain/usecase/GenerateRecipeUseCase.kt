@@ -29,6 +29,11 @@ class GenerateRecipeUseCase(
         request.servings !in RecipeRequest.SERVINGS_RANGE -> ValidationCode.INVALID_SERVINGS
         request.maxTimeMinutes != null && request.maxTimeMinutes !in RecipeRequest.MAX_TIME_RANGE ->
             ValidationCode.INVALID_MAX_TIME
+        request.allergens.size > RecipeRequest.MAX_ALLERGENS -> ValidationCode.TOO_MANY_ALLERGENS
+        request.allergens.any { it.isBlank() || it.length > RecipeRequest.MAX_PREFERENCE_LENGTH } ->
+            ValidationCode.INVALID_ALLERGEN
+        request.dietTags.any { it.isBlank() || it.length > RecipeRequest.MAX_PREFERENCE_LENGTH } ->
+            ValidationCode.INVALID_DIET_TAG
         else -> null
     }
 }

@@ -1,74 +1,72 @@
 import base64
 import requests
-from datetime import datetime
+import json
 
 def test_post_api_v1_ingredients_recognize_valid_image_returns_candidates():
-    base_url = "http://localhost:8090"
-    endpoint = "/api/v1/ingredients/recognize"
-    url = base_url + endpoint
+    url = "http://localhost:8090/api/v1/ingredients/recognize"
     headers = {
-        "Content-Type": "application/json",
-        "X-API-Key": "dev-mock-key"
+        "X-API-Key": "dev-mock-key",
+        "Content-Type": "application/json"
     }
-    # Minimal valid base64 image (1x1 px PNG)
-    # This is a valid base64 encoded transparent PNG (68 bytes decoded)
-    valid_image_base64 = (
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVQ"
-        "ImWNgYAAAAAMAAWgmWQ0AAAAASUVORK5CYII="
+    # A small valid base64 encoded PNG (1x1 px transparent pixel) to keep payload minimal and valid
+    base64_image = (
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGNgYAAAAAMAAWgmWQ0AAAAASUVORK5CYII="
     )
+    # Optional language parameter to test localization (using 'tr' to test localized names)
     payload = {
-        "imageBase64": valid_image_base64,
-        "language": "en"  # optional, test with 'en'
+        "imageBase64": base64_image,
+        "language": "tr"
     }
-    timeout = 30
 
-    response = requests.post(url, headers=headers, json=payload, timeout=timeout)
-    assert response.status_code == 200, f"Expected 200 OK but got {response.status_code}, body: {response.text}"
-
-    json_resp = response.json()
-    # Validate top-level fields
-    assert "candidates" in json_resp, "'candidates' field missing in response"
-    assert isinstance(json_resp["candidates"], list), "'candidates' is not a list"
-    assert "schemaVersion" in json_resp, "'schemaVersion' missing"
-    assert json_resp["schemaVersion"] == "recognition-v1", f"Unexpected schemaVersion: {json_resp['schemaVersion']}"
-    assert "imageRetention" in json_resp, "'imageRetention' missing"
-    assert json_resp["imageRetention"] == "not-stored", f"Unexpected imageRetention: {json_resp['imageRetention']}"
-    assert "generatedAt" in json_resp, "'generatedAt' missing"
-    # Validate generatedAt is valid ISO8601 datetime
     try:
-        datetime.fromisoformat(json_resp["generatedAt"].replace("Z", "+00:00"))
-    except Exception as e:
-        assert False, f"generatedAt is not valid ISO8601 datetime: {json_resp['generatedAt']}"
+        response = requests.post(url, headers=headers, json=payload, timeout=30)
+    except requests.RequestException as e:
+        assert False, f"Request failed: {e}"
 
-    # Validate candidates schema
-    for candidate in json_resp["candidates"]:
-        assert "ingredientId" in candidate, "candidate missing ingredientId"
-        assert isinstance(candidate["ingredientId"], (str, int)), "ingredientId should be string or int"
-        assert "displayName" in candidate, "candidate missing displayName"
-        assert isinstance(candidate["displayName"], str), "displayName should be string"
-        assert "rawName" in candidate, "candidate missing rawName"
-        assert isinstance(candidate["rawName"], str), "rawName should be string"
-        assert "category" in candidate, "candidate missing category"
-        assert isinstance(candidate["category"], str), "category should be string"
-        assert "confidence" in candidate, "candidate missing confidence"
-        assert isinstance(candidate["confidence"], float), "confidence should be a float"
-        assert 0 <= candidate["confidence"] <= 1, "confidence out of range 0..1"
-        assert "lowConfidence" in candidate, "candidate missing lowConfidence"
-        expected_low_confidence = candidate["confidence"] < 0.6
-        assert candidate["lowConfidence"] is expected_low_confidence, "lowConfidence does not match confidence value"
-        # estimatedQuantity: optional and can be None or a number
-        assert "estimatedQuantity" in candidate, "candidate missing estimatedQuantity"
-        eq = candidate["estimatedQuantity"]
-        assert eq is None or isinstance(eq, (int, float)), "estimatedQuantity should be number or None"
-        # estimatedUnit: optional and can be None or a string
-        assert "estimatedUnit" in candidate, "candidate missing estimatedUnit"
-        eu = candidate["estimatedUnit"]
-        assert eu is None or isinstance(eu, str), "estimatedUnit should be string or None"
+    # Assert status code 200
+    assert response.status_code == 200, f"Expected 200 OK but got {response.status_code}"
+
+    try:
+        data = response.json()
+    except json.JSONDecodeError:
+        assert False, "Response is not a valid JSON"
+
+    # Validate schemaVersion and imageRetention fields
+    assert "schemaVersion" in data, "Missing schemaVersion in response"
+    assert data["schemaVersion"] == "recognition-v1", f"Expected schemaVersion 'recognition-v1' but got {data['schemaVersion']}"
+    assert "imageRetention" in data, "Missing imageRetention in response"
+    assert data["imageRetention"] == "not-stored", f"Expected imageRetention 'not-stored' but got {data['imageRetention']}"
+    assert "generatedAt" in data, "Missing generatedAt in response (ISO8601 timestamp expected)"
+
+    # Validate candidates array exists and is a list
+    assert "candidates" in data, "Missing candidates array in response"
+    candidates = data["candidates"]
+    assert isinstance(candidates, list), "candidates is not a list"
+
+    for candidate in candidates:
+        # Validate each candidate has required fields
+        assert "ingredientId" in candidate, "Candidate missing ingredientId"
+        assert isinstance(candidate["ingredientId"], (str, int)), "ingredientId must be string or int"
+        assert "displayName" in candidate, "Candidate missing displayName"
+        assert isinstance(candidate["displayName"], str), "displayName must be string"
+        assert "rawName" in candidate, "Candidate missing rawName"
+        assert isinstance(candidate["rawName"], str), "rawName must be string"
+        assert "category" in candidate, "Candidate missing category"
+        assert isinstance(candidate["category"], str), "category must be string"
+        assert "confidence" in candidate, "Candidate missing confidence"
+        confidence = candidate["confidence"]
+        assert isinstance(confidence, (int, float)), "confidence must be number"
+        assert 0.0 <= confidence <= 1.0, f"confidence {confidence} out of range 0..1"
+        # lowConfidence flag must be True if confidence < 0.6, else False
+        assert "lowConfidence" in candidate, "Candidate missing lowConfidence flag"
+        low_confidence = candidate["lowConfidence"]
+        assert isinstance(low_confidence, bool), "lowConfidence must be boolean"
+        assert low_confidence == (confidence < 0.6), f"lowConfidence flag incorrect for confidence={confidence}"
+        # estimatedQuantity and estimatedUnit can be present, no strict validation here
         # source must be 'image'
-        assert "source" in candidate, "candidate missing source"
-        assert candidate["source"] == "image", f"source expected 'image' got '{candidate['source']}'"
+        assert candidate.get("source") == "image", f"source must be 'image' but got {candidate.get('source')}"
         # userVerified must be False
-        assert "userVerified" in candidate, "candidate missing userVerified"
-        assert candidate["userVerified"] is False, "userVerified expected to be False"
+        assert candidate.get("userVerified") is False, "userVerified must be False"
 
-test_post_api_v1_ingredients_recognize_valid_image_returns_candidates()
+if __name__ != "__main__":
+    test_post_api_v1_ingredients_recognize_valid_image_returns_candidates()

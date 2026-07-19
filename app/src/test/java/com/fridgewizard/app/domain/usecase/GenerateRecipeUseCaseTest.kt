@@ -25,11 +25,15 @@ class GenerateRecipeUseCaseTest {
         ingredients: List<Ingredient> = listOf(ingredient()),
         servings: Int = 2,
         maxTimeMinutes: Int? = null,
+        dietTags: List<String> = emptyList(),
+        allergens: List<String> = emptyList(),
     ) = RecipeRequest(
         ingredients = ingredients,
         language = RecipeLanguage.TURKISH,
         servings = servings,
         maxTimeMinutes = maxTimeMinutes,
+        dietTags = dietTags,
+        allergens = allergens,
     )
 
     private fun assertValidationError(result: AppResult<*>, expected: ValidationCode) {
@@ -48,6 +52,30 @@ class GenerateRecipeUseCaseTest {
     fun `more than 50 ingredients fails with TOO_MANY_INGREDIENTS`() = runTest {
         val tooMany = List(51) { ingredient(name = "malzeme-$it") }
         assertValidationError(useCase(request(ingredients = tooMany)), ValidationCode.TOO_MANY_INGREDIENTS)
+    }
+
+    @Test
+    fun `more than 10 allergens fails with TOO_MANY_ALLERGENS`() = runTest {
+        val tooMany = List(RecipeRequest.MAX_ALLERGENS + 1) { "alerjen-$it" }
+        assertValidationError(useCase(request(allergens = tooMany)), ValidationCode.TOO_MANY_ALLERGENS)
+    }
+
+    @Test
+    fun `blank or oversized allergen fails with INVALID_ALLERGEN`() = runTest {
+        assertValidationError(useCase(request(allergens = listOf("   "))), ValidationCode.INVALID_ALLERGEN)
+        assertValidationError(
+            useCase(request(allergens = listOf("a".repeat(RecipeRequest.MAX_PREFERENCE_LENGTH + 1)))),
+            ValidationCode.INVALID_ALLERGEN,
+        )
+    }
+
+    @Test
+    fun `blank or oversized diet tag fails with INVALID_DIET_TAG`() = runTest {
+        assertValidationError(useCase(request(dietTags = listOf(" "))), ValidationCode.INVALID_DIET_TAG)
+        assertValidationError(
+            useCase(request(dietTags = listOf("d".repeat(RecipeRequest.MAX_PREFERENCE_LENGTH + 1)))),
+            ValidationCode.INVALID_DIET_TAG,
+        )
     }
 
     @Test

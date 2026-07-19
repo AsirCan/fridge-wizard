@@ -1,11 +1,153 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Buzdolabı Sihirbazı</string>
-    <string name="sample_recipe_button">Örnek tarif üret</string>
-    <string name="sample_recipe_loading">Tarif üretiliyor…</string>
-    <string name="sample_recipe_servings">Porsiyon: %1$d</string>
-    <string name="sample_recipe_total_time">Toplam süre: %1$d dk</string>
-    <string name="sample_slice_note">Faz 2 mimari demosu — nihai arayüz Faz 5\'te tasarlanacaktır.</string>
+
+    <!-- Ekran başlıkları -->
+    <string name="title_ingredients">Malzemelerim</string>
+    <string name="title_recipes">Tarif Önerisi</string>
+    <string name="title_saved_recipes">Kayıtlı Tarifler</string>
+    <string name="title_recipe_detail">Tarif Detayı</string>
+    <string name="title_settings">Ayarlar</string>
+
+    <!-- Ortak gezinme -->
+    <string name="back_content_desc">Geri dön</string>
+    <string name="nav_saved_content_desc">Kayıtlı tarifleri aç</string>
+    <string name="nav_settings_content_desc">Ayarları aç</string>
+    <string name="nav_home_content_desc">Malzemelerimi aç</string>
+    <string name="nav_home_label">Malzemeler</string>
+    <string name="nav_saved_label">Kayıtlı</string>
+    <string name="nav_shopping_label">Liste</string>
+    <string name="nav_settings_label">Ayarlar</string>
+    <string name="home_greeting">Bugün ne pişirelim?</string>
+    <string name="ingredients_list_header">Eklediklerin (%1$d)</string>
+    <string name="settings_diet_header">Diyet tercihleri</string>
+    <string name="settings_diet_note">Seçtiğin diyetler her tarif isteğine uygulanır.</string>
+    <string name="diet_vegetarian">Vejetaryen</string>
+    <string name="diet_vegan">Vegan</string>
+    <string name="diet_gluten_free">Glutensiz</string>
+    <string name="diet_lactose_free">Laktozsuz</string>
+    <string name="settings_allergen_header">Alerjenler</string>
+    <string name="settings_allergen_note">Eklediğin alerjenler her tarifte uyarı olarak vurgulanır.</string>
+    <string name="settings_allergen_hint">Alerjen ekle (ör. fındık)</string>
+    <string name="settings_allergen_limit">En fazla %1$d alerjen ekleyebilirsin.</string>
+    <string name="settings_allergen_remove_desc">%1$s alerjenini kaldır</string>
+
+    <!-- Malzemeler ekranı -->
+    <string name="ingredients_intro">Elinizdeki malzemeleri ekleyin; onları kullanan bir tarif önerelim.</string>
+    <string name="ingredient_name_label">Malzeme adı</string>
+    <string name="ingredient_quantity_label">Miktar (isteğe bağlı)</string>
+    <string name="ingredient_unit_label">Birim (isteğe bağlı)</string>
+    <string name="ingredient_add_button">Ekle</string>
+    <string name="ingredients_empty">Henüz malzeme eklenmedi.</string>
+    <string name="ingredient_delete_content_desc">%1$s malzemesini sil</string>
+    <string name="servings_label">Porsiyon: %1$d</string>
+    <string name="servings_decrease_content_desc">Porsiyonu azalt</string>
+    <string name="servings_increase_content_desc">Porsiyonu artır</string>
+    <string name="max_time_label">Azami toplam süre, dakika (isteğe bağlı)</string>
+    <string name="continue_button">Tarif önerisi al</string>
+
+    <!-- Malzeme giriş hataları -->
+    <string name="input_error_name_required">Lütfen bir malzeme adı girin.</string>
+    <string name="input_error_name_too_long">Malzeme adı çok uzun (en fazla 80 karakter).</string>
+    <string name="input_error_quantity_invalid">Miktarı pozitif bir sayı olarak girin.</string>
+    <string name="input_error_unit_unknown">Bu birimi tanıyamadık. g, kg, ml, l, adet, bardak, yemek kaşığı veya çay kaşığı deneyin.</string>
+    <string name="input_error_duplicate">Bu malzeme zaten listenizde var.</string>
+    <string name="input_error_too_many">En fazla 50 malzeme ekleyebilirsiniz.</string>
+    <string name="input_error_max_time">Azami süre 5 ile 480 dakika arasında olmalıdır.</string>
+    <string name="input_error_empty_ingredients">Devam etmek için en az bir malzeme ekleyin.</string>
+
+    <!-- Tarif ekranı -->
+    <string name="recipe_loading">Tarif üretiliyor…</string>
+    <string name="recipe_retry_button">Yeniden dene</string>
+    <string name="recipe_save_button">Tarifi kaydet</string>
+    <string name="recipe_saved_label">Kaydedildi</string>
+    <string name="recipe_saved_snackbar">Tarif çevrimdışı kullanım için kaydedildi.</string>
+    <string name="recipe_save_failed_snackbar">Tarif kaydedilemedi. Lütfen yeniden deneyin.</string>
+    <string name="recipe_servings">Porsiyon: %1$d</string>
+    <string name="recipe_total_time">Toplam süre: %1$d dk</string>
+    <string name="recipe_used_ingredients_header">Elinizdeki malzemeler</string>
+    <string name="recipe_missing_ingredients_header">Eksik malzemeler</string>
+    <string name="recipe_steps_header">Adımlar</string>
+    <string name="recipe_allergen_header">Alerjen uyarıları</string>
+    <string name="recipe_safety_header">Gıda güvenliği</string>
+
+    <!-- Kayıtlı tarifler -->
+    <string name="saved_empty">Henüz kayıtlı tarifiniz yok.</string>
+    <string name="saved_delete_failed_snackbar">Tarif silinemedi. Lütfen yeniden deneyin.</string>
+    <string name="saved_recipe_not_found">Bu tarif artık mevcut değil.</string>
+
+    <!-- Tarif paylaşma -->
+    <string name="recipe_share_content_desc">Tarifi paylaş</string>
+    <string name="share_footer">Buzdolabı Sihirbazı\'ndan paylaşıldı</string>
+
+    <!-- Porsiyon ölçekleme (kayıtlı tarif detayı) -->
+    <string name="saved_scale_original_note">Orijinal tarif %1$d porsiyon içindir; miktarlar oransal ölçeklendi. Pişirme süreleri ölçeklenmez.</string>
+
+    <!-- Kayıtlı arama ve favoriler -->
+    <string name="saved_search_hint">Kayıtlı tariflerde ara</string>
+    <string name="saved_search_clear_desc">Aramayı temizle</string>
+    <string name="saved_favorites_only">Yalnız favoriler</string>
+    <string name="saved_no_results">Aramanızla eşleşen kayıtlı tarif yok.</string>
+    <string name="saved_favorite_add_desc">%1$s tarifini favorilere ekle</string>
+    <string name="saved_favorite_remove_desc">%1$s tarifini favorilerden çıkar</string>
+    <string name="saved_favorite_failed_snackbar">Favori güncellenemedi. Lütfen yeniden deneyin.</string>
+
+    <!-- Tarif geçmişi -->
+    <string name="saved_section_saved">Kayıtlı</string>
+    <string name="saved_section_history">Geçmiş</string>
+    <string name="history_empty">Ürettiğiniz tarifler burada otomatik görünür.</string>
+    <string name="history_empty_emoji">🕘</string>
+    <string name="history_note">Son %1$d üretilen tarif bu cihazda saklanır.</string>
+    <string name="history_generated_at">%1$s üretildi</string>
+    <string name="history_clear_button">Geçmişi temizle</string>
+    <string name="history_clear_failed_snackbar">Geçmiş temizlenemedi. Lütfen yeniden deneyin.</string>
+    <string name="history_open_content_desc">Geçmişteki %1$s tarifini aç</string>
+
+    <!-- Alışveriş listesi -->
+    <string name="title_shopping_list">Alışveriş Listesi</string>
+    <string name="nav_shopping_content_desc">Alışveriş listesini aç</string>
+    <string name="shopping_empty">Alışveriş listeniz boş.</string>
+    <string name="shopping_add_missing_button">Eksikleri alışveriş listesine ekle</string>
+    <string name="shopping_added_label">Listeye eklendi</string>
+    <string name="shopping_added_snackbar">Eksik malzemeler alışveriş listenize eklendi.</string>
+    <string name="shopping_add_failed_snackbar">Alışveriş listesine eklenemedi. Lütfen yeniden deneyin.</string>
+    <string name="shopping_operation_failed_snackbar">İşlem tamamlanamadı. Lütfen yeniden deneyin.</string>
+    <string name="shopping_clear_checked">İşaretlenenleri temizle</string>
+    <string name="shopping_item_from_recipe">Tarif: %1$s</string>
+
+    <!-- Malzeme tanıma -->
+    <string name="title_recognition">Malzeme Tanı</string>
+    <string name="recognition_intro">Buzdolabınızın veya malzemelerinizin fotoğrafını seçin; tanıdıklarımızı önerelim. Eklemeden önce sonuçları gözden geçirin.</string>
+    <string name="recognition_pick_button">Fotoğraf seç</string>
+    <string name="recognition_processing">Fotoğraf inceleniyor…</string>
+    <string name="recognition_low_confidence">Düşük güven — lütfen doğrulayın</string>
+    <string name="recognition_confidence">Güven: %%%1$d</string>
+    <string name="recognition_confirm_button">Seçilenleri malzemelerime ekle</string>
+    <string name="recognition_privacy_note">Fotoğraf yalnızca bu analiz için kullanılır ve saklanmaz.</string>
+    <string name="ingredients_scan_button">Fotoğraftan tanı</string>
+    <string name="error_image_unreadable">Görsel okunamadı. Lütfen farklı bir fotoğraf deneyin.</string>
+
+    <!-- Ayarlar -->
+    <string name="settings_language_header">Tarif dili</string>
+    <string name="settings_language_device">Cihaz dili</string>
+    <string name="settings_language_turkish">Türkçe</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_note">Tarifler seçilen dilde üretilir. Varsayılan olarak cihaz dili kullanılır.</string>
+
+    <!-- Ölçü birimleri -->
+    <string name="unit_gram">g</string>
+    <string name="unit_kilogram">kg</string>
+    <string name="unit_milliliter">ml</string>
+    <string name="unit_liter">l</string>
+    <string name="unit_piece">adet</string>
+    <string name="unit_tablespoon">yemek kaşığı</string>
+    <string name="unit_teaspoon">çay kaşığı</string>
+    <string name="unit_cup">su bardağı</string>
+    <string name="unit_clove">diş</string>
+    <string name="unit_slice">dilim</string>
+    <string name="unit_bunch">demet</string>
+
+    <!-- Uygulama hataları -->
     <string name="error_validation">İstek geçerli değil. Lütfen malzemeleri kontrol edin.</string>
     <string name="error_network">Bağlantı yok. İnternetinizi kontrol edip yeniden deneyin.</string>
     <string name="error_timeout">İstek çok uzun sürdü. Lütfen yeniden deneyin.</string>

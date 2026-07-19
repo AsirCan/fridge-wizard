@@ -58,6 +58,21 @@ class DataStoreUserPreferencesRepositoryTest {
     }
 
     @Test
+    fun `diet tags and allergens default to empty`() = runTest {
+        assertEquals(emptySet<String>(), repository.dietTags.first())
+        assertEquals(emptyList<String>(), repository.allergens.first())
+    }
+
+    @Test
+    fun `diet tags and allergens roundtrip preserving allergen order`() = runTest {
+        repository.setDietTags(setOf("vegetarian", "gluten-free"))
+        repository.setAllergens(listOf("fındık", "süt", "yumurta"))
+
+        assertEquals(setOf("vegetarian", "gluten-free"), repository.dietTags.first())
+        assertEquals(listOf("fındık", "süt", "yumurta"), repository.allergens.first())
+    }
+
+    @Test
     fun `unknown stored code is treated as null`() = runTest {
         val dataStore = InMemoryDataStore()
         val repo = DataStoreUserPreferencesRepository(dataStore)

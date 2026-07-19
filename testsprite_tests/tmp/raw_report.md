@@ -5,87 +5,90 @@
 
 ## 1️⃣ Document Metadata
 - **Project Name:** BuzdolabiSihirbazi
-- **Date:** 2026-07-14
+- **Date:** 2026-07-16
 - **Prepared by:** TestSprite AI Team
 
 ---
 
 ## 2️⃣ Requirement Validation Summary
 
-#### Test TC001 gethealthendpointreturnsokstatus
-- **Test Code:** [TC001_gethealthendpointreturnsokstatus.py](./TC001_gethealthendpointreturnsokstatus.py)
-- **Test Visualization and Result:** https://www.testsprite.com/dashboard/mcp/tests/6f27d51c-bce9-4a09-b9e8-0332d375e2d1/b34d168f-9bd5-428c-b248-35d72a16ca3a
-- **Status:** ✅ Passed
-- **Analysis / Findings:** {{TODO:AI_ANALYSIS}}.
----
-
-#### Test TC002 postapiv1recipesgeneratevalidrequestreturnslocalizedrecipe
-- **Test Code:** [TC002_postapiv1recipesgeneratevalidrequestreturnslocalizedrecipe.py](./TC002_postapiv1recipesgeneratevalidrequestreturnslocalizedrecipe.py)
-- **Test Visualization and Result:** https://www.testsprite.com/dashboard/mcp/tests/6f27d51c-bce9-4a09-b9e8-0332d375e2d1/461ec620-7d1c-4f18-9dd0-9c5bf36857b7
-- **Status:** ✅ Passed
-- **Analysis / Findings:** {{TODO:AI_ANALYSIS}}.
----
-
-#### Test TC003 postapiv1recipesgenerateinvalidpayloadreturnsappropriate400errors
-- **Test Code:** [TC003_postapiv1recipesgenerateinvalidpayloadreturnsappropriate400errors.py](./TC003_postapiv1recipesgenerateinvalidpayloadreturnsappropriate400errors.py)
-- **Test Visualization and Result:** https://www.testsprite.com/dashboard/mcp/tests/6f27d51c-bce9-4a09-b9e8-0332d375e2d1/a8d22570-f973-4bbf-b4bb-0843fa3a5c69
-- **Status:** ✅ Passed
-- **Analysis / Findings:** {{TODO:AI_ANALYSIS}}.
----
-
-#### Test TC004 postapiv1recipesgenerateauthenforcementreturns401or403
-- **Test Code:** [TC004_postapiv1recipesgenerateauthenforcementreturns401or403.py](./TC004_postapiv1recipesgenerateauthenforcementreturns401or403.py)
-- **Test Visualization and Result:** https://www.testsprite.com/dashboard/mcp/tests/6f27d51c-bce9-4a09-b9e8-0332d375e2d1/bf39309b-6d66-4ff9-b673-ca44bba4eaf3
-- **Status:** ✅ Passed
-- **Analysis / Findings:** {{TODO:AI_ANALYSIS}}.
----
-
-#### Test TC005 postapiv1recipesgenerateratelimitsimulationreturns429
-- **Test Code:** [TC005_postapiv1recipesgenerateratelimitsimulationreturns429.py](./TC005_postapiv1recipesgenerateratelimitsimulationreturns429.py)
-- **Test Visualization and Result:** https://www.testsprite.com/dashboard/mcp/tests/6f27d51c-bce9-4a09-b9e8-0332d375e2d1/7ad88071-ff14-4ddd-bdae-6f2ed45dc50b
-- **Status:** ✅ Passed
-- **Analysis / Findings:** {{TODO:AI_ANALYSIS}}.
----
-
-#### Test TC006 postapiv1ingredientsrecognizevalidimagereturnscandidates
-- **Test Code:** [TC006_postapiv1ingredientsrecognizevalidimagereturnscandidates.py](./TC006_postapiv1ingredientsrecognizevalidimagereturnscandidates.py)
-- **Test Visualization and Result:** https://www.testsprite.com/dashboard/mcp/tests/6f27d51c-bce9-4a09-b9e8-0332d375e2d1/421e1259-a857-4413-bea5-9d330263fee9
-- **Status:** ✅ Passed
-- **Analysis / Findings:** {{TODO:AI_ANALYSIS}}.
----
-
-#### Test TC007 postapiv1ingredientsrecognizemissingorinvalidimagebase64returns400
-- **Test Code:** [TC007_postapiv1ingredientsrecognizemissingorinvalidimagebase64returns400.py](./TC007_postapiv1ingredientsrecognizemissingorinvalidimagebase64returns400.py)
-- **Test Visualization and Result:** https://www.testsprite.com/dashboard/mcp/tests/6f27d51c-bce9-4a09-b9e8-0332d375e2d1/f083ad63-4525-4c8b-8a98-0d269ae59d92
-- **Status:** ✅ Passed
-- **Analysis / Findings:** {{TODO:AI_ANALYSIS}}.
----
-
-#### Test TC008 postapiv1ingredientsrecognizeauthenforcementreturns401or403
-- **Test Code:** [TC008_postapiv1ingredientsrecognizeauthenforcementreturns401or403.py](./TC008_postapiv1ingredientsrecognizeauthenforcementreturns401or403.py)
-- **Test Visualization and Result:** https://www.testsprite.com/dashboard/mcp/tests/6f27d51c-bce9-4a09-b9e8-0332d375e2d1/f414a08e-e2a3-413f-b2f1-1943b89a1b41
-- **Status:** ✅ Passed
-- **Analysis / Findings:** {{TODO:AI_ANALYSIS}}.
----
-
 #### Test TC009 postapiv1ingredientsrecognizepayloadtoolargereturns413
 - **Test Code:** [TC009_postapiv1ingredientsrecognizepayloadtoolargereturns413.py](./TC009_postapiv1ingredientsrecognizepayloadtoolargereturns413.py)
-- **Test Visualization and Result:** https://www.testsprite.com/dashboard/mcp/tests/6f27d51c-bce9-4a09-b9e8-0332d375e2d1/5bb378b8-0e6d-429c-8965-e5b902e57da7
-- **Status:** ✅ Passed
-- **Analysis / Findings:** {{TODO:AI_ANALYSIS}}.
----
+- **Test Error:** Traceback (most recent call last):
+  File "/var/lang/lib/python3.12/site-packages/urllib3/connectionpool.py", line 787, in urlopen
+    response = self._make_request(
+               ^^^^^^^^^^^^^^^^^^^
+  File "/var/lang/lib/python3.12/site-packages/urllib3/connectionpool.py", line 493, in _make_request
+    conn.request(
+  File "/var/lang/lib/python3.12/site-packages/urllib3/connection.py", line 514, in request
+    self.send(chunk)
+  File "/var/lang/lib/python3.12/http/client.py", line 1057, in send
+    self.sock.sendall(data)
+TimeoutError: timed out
 
-#### Test TC010 commoncontenttypeandmethodvalidationreturnsappropriateerrors
-- **Test Code:** [TC010_commoncontenttypeandmethodvalidationreturnsappropriateerrors.py](./TC010_commoncontenttypeandmethodvalidationreturnsappropriateerrors.py)
-- **Test Visualization and Result:** https://www.testsprite.com/dashboard/mcp/tests/6f27d51c-bce9-4a09-b9e8-0332d375e2d1/36268f35-a30a-4463-b45e-81470962df71
-- **Status:** ✅ Passed
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/var/lang/lib/python3.12/site-packages/requests/adapters.py", line 667, in send
+    resp = conn.urlopen(
+           ^^^^^^^^^^^^^
+  File "/var/lang/lib/python3.12/site-packages/urllib3/connectionpool.py", line 841, in urlopen
+    retries = retries.increment(
+              ^^^^^^^^^^^^^^^^^^
+  File "/var/lang/lib/python3.12/site-packages/urllib3/util/retry.py", line 490, in increment
+    raise reraise(type(error), error, _stacktrace)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/var/lang/lib/python3.12/site-packages/urllib3/util/util.py", line 38, in reraise
+    raise value.with_traceback(tb)
+  File "/var/lang/lib/python3.12/site-packages/urllib3/connectionpool.py", line 787, in urlopen
+    response = self._make_request(
+               ^^^^^^^^^^^^^^^^^^^
+  File "/var/lang/lib/python3.12/site-packages/urllib3/connectionpool.py", line 493, in _make_request
+    conn.request(
+  File "/var/lang/lib/python3.12/site-packages/urllib3/connection.py", line 514, in request
+    self.send(chunk)
+  File "/var/lang/lib/python3.12/http/client.py", line 1057, in send
+    self.sock.sendall(data)
+urllib3.exceptions.ProtocolError: ('Connection aborted.', TimeoutError('timed out'))
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<string>", line 20, in test_postapiv1ingredientsrecognizepayloadtoolargereturns413
+  File "/var/lang/lib/python3.12/site-packages/requests/api.py", line 115, in post
+    return request("post", url, data=data, json=json, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/var/lang/lib/python3.12/site-packages/requests/api.py", line 59, in request
+    return session.request(method=method, url=url, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/var/lang/lib/python3.12/site-packages/requests/sessions.py", line 589, in request
+    resp = self.send(prep, **send_kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/var/lang/lib/python3.12/site-packages/requests/sessions.py", line 703, in send
+    r = adapter.send(request, **kwargs)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/var/lang/lib/python3.12/site-packages/requests/adapters.py", line 682, in send
+    raise ConnectionError(err, request=request)
+requests.exceptions.ConnectionError: ('Connection aborted.', TimeoutError('timed out'))
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/var/task/handler.py", line 258, in run_with_retry
+    exec(code, exec_env)
+  File "<string>", line 39, in <module>
+  File "<string>", line 27, in test_postapiv1ingredientsrecognizepayloadtoolargereturns413
+AssertionError: Request failed: ('Connection aborted.', TimeoutError('timed out'))
+
+- **Test Visualization and Result:** https://www.testsprite.com/dashboard/mcp/tests/d60db870-11ba-4a40-85af-7c6af16db11b/e1c93530-7551-4831-ba90-1acfb8846252
+- **Status:** ❌ Failed
 - **Analysis / Findings:** {{TODO:AI_ANALYSIS}}.
 ---
 
 
 ## 3️⃣ Coverage & Matching Metrics
 
-- **100.00** of tests passed
+- **0.00** of tests passed
 
 | Requirement        | Total Tests | ✅ Passed | ❌ Failed  |
 |--------------------|-------------|-----------|------------|

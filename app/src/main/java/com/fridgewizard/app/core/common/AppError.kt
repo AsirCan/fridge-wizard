@@ -22,6 +22,9 @@ sealed interface AppError {
     /** Şemaya uymayan/bozuk sunucu yanıtı (ROADMAP 10.4). */
     data object InvalidResponse : AppError
 
+    /** Cihazdaki görsel açılamadı/çözümlenemedi; kullanıcı farklı görsel seçmeli. */
+    data object ImageUnreadable : AppError
+
     data class Unknown(val cause: Throwable? = null) : AppError
 }
 
@@ -35,4 +38,9 @@ enum class ValidationCode {
     UNSUPPORTED_LANGUAGE,
     INVALID_SERVINGS,
     INVALID_MAX_TIME,
+    TOO_MANY_ALLERGENS,
+    INVALID_ALLERGEN,
+    INVALID_DIET_TAG,
+    MISSING_IMAGE,
+    INVALID_BASE64,
 }

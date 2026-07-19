@@ -7,11 +7,19 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
 import com.fridgewizard.app.data.local.FridgeWizardDatabase
+import com.fridgewizard.app.data.local.RecipeHistoryDao
+import com.fridgewizard.app.data.local.RecipeHistoryMapper
 import com.fridgewizard.app.data.local.SavedRecipeDao
 import com.fridgewizard.app.data.local.SavedRecipeMapper
+import com.fridgewizard.app.data.local.ShoppingListDao
+import com.fridgewizard.app.data.local.ShoppingListItemMapper
 import com.fridgewizard.app.data.preferences.DataStoreUserPreferencesRepository
+import com.fridgewizard.app.data.repository.RoomRecipeHistoryRepository
 import com.fridgewizard.app.data.repository.RoomSavedRecipeRepository
+import com.fridgewizard.app.data.repository.RoomShoppingListRepository
+import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
+import com.fridgewizard.app.domain.repository.ShoppingListRepository
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import dagger.Module
 import dagger.Provides
@@ -36,6 +44,11 @@ object DataModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): FridgeWizardDatabase =
         Room.databaseBuilder(context, FridgeWizardDatabase::class.java, FridgeWizardDatabase.NAME)
+            .addMigrations(
+                FridgeWizardDatabase.MIGRATION_1_2,
+                FridgeWizardDatabase.MIGRATION_2_3,
+                FridgeWizardDatabase.MIGRATION_3_4,
+            )
             .build()
 
     @Provides
@@ -43,9 +56,27 @@ object DataModule {
         database.savedRecipeDao()
 
     @Provides
+    fun provideShoppingListDao(database: FridgeWizardDatabase): ShoppingListDao =
+        database.shoppingListDao()
+
+    @Provides
+    fun provideRecipeHistoryDao(database: FridgeWizardDatabase): RecipeHistoryDao =
+        database.recipeHistoryDao()
+
+    @Provides
     @Singleton
     fun provideSavedRecipeRepository(dao: SavedRecipeDao, json: Json): SavedRecipeRepository =
         RoomSavedRecipeRepository(dao, SavedRecipeMapper(json))
+
+    @Provides
+    @Singleton
+    fun provideShoppingListRepository(dao: ShoppingListDao): ShoppingListRepository =
+        RoomShoppingListRepository(dao, ShoppingListItemMapper())
+
+    @Provides
+    @Singleton
+    fun provideRecipeHistoryRepository(dao: RecipeHistoryDao, json: Json): RecipeHistoryRepository =
+        RoomRecipeHistoryRepository(dao, RecipeHistoryMapper(json))
 
     @Provides
     @Singleton

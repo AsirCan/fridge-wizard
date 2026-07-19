@@ -2,16 +2,65 @@ package com.fridgewizard.app.data.local
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [SavedRecipeEntity::class],
-    version = 1,
+    entities = [SavedRecipeEntity::class, ShoppingListItemEntity::class, RecipeHistoryEntity::class],
+    version = 4,
     exportSchema = true,
 )
 abstract class FridgeWizardDatabase : RoomDatabase() {
     abstract fun savedRecipeDao(): SavedRecipeDao
+    abstract fun shoppingListDao(): ShoppingListDao
+    abstract fun recipeHistoryDao(): RecipeHistoryDao
 
     companion object {
         const val NAME = "fridge_wizard.db"
+
+        /** v2: çevrimdışı alışveriş listesi tablosu (ROADMAP 12.6.4). */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `shopping_list_items` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `quantity` REAL,
+                        `unit` TEXT,
+                        `isChecked` INTEGER NOT NULL,
+                        `sourceRecipeTitle` TEXT,
+                        `addedAtEpochMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
+        /** v3: üretilen tariflerin geçmişi (Faz 6b F2). */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `recipe_history` (
+                        `id` TEXT NOT NULL,
+                        `payloadJson` TEXT NOT NULL,
+                        `generatedAtEpochMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
+        /** v4: kayıtlı tariflerde favori işareti (Faz 6b F3). */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `saved_recipes` ADD COLUMN `isFavorite` INTEGER NOT NULL DEFAULT 0",
+                )
+            }
+        }
     }
 }

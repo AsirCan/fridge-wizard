@@ -1,7 +1,10 @@
 package com.fridgewizard.app.di
 
 import com.fridgewizard.app.BuildConfig
+import com.fridgewizard.app.data.remote.ApiErrorMapper
 import com.fridgewizard.app.data.remote.RecipeApiService
+import com.fridgewizard.app.data.repository.RemoteIngredientRecognitionRepository
+import com.fridgewizard.app.domain.repository.IngredientRecognitionRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -29,6 +32,19 @@ object NetworkModule {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
+        .apply {
+            // Yalnız QA mock fikstürü için debug anahtarı; release'te boş olduğundan
+            // hiçbir başlık eklenmez. Üretim kimlik doğrulaması Faz 4'te tasarlanacak.
+            if (BuildConfig.QA_MOCK_API_KEY.isNotEmpty()) {
+                addInterceptor { chain ->
+                    chain.proceed(
+                        chain.request().newBuilder()
+                            .header("X-API-Key", BuildConfig.QA_MOCK_API_KEY)
+                            .build(),
+                    )
+                }
+            }
+        }
         .build()
 
     @Provides
@@ -43,4 +59,15 @@ object NetworkModule {
     @Singleton
     fun provideRecipeApiService(retrofit: Retrofit): RecipeApiService =
         retrofit.create(RecipeApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideApiErrorMapper(json: Json): ApiErrorMapper = ApiErrorMapper(json)
+
+    @Provides
+    @Singleton
+    fun provideIngredientRecognitionRepository(
+        api: RecipeApiService,
+        errorMapper: ApiErrorMapper,
+    ): IngredientRecognitionRepository = RemoteIngredientRecognitionRepository(api, errorMapper)
 }

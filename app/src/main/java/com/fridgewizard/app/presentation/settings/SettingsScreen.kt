@@ -1,0 +1,237 @@
+package com.fridgewizard.app.presentation.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fridgewizard.app.R
+import com.fridgewizard.app.domain.model.DietTags
+import com.fridgewizard.app.domain.model.RecipeLanguage
+import com.fridgewizard.app.domain.model.RecipeRequest
+import com.fridgewizard.app.presentation.common.TabHeader
+import com.fridgewizard.app.presentation.common.dietTagLabel
+
+/** Ayarlar sekmesi: tarif dili, diyet ve alerjen tercihleri (Faz 6b F1). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SettingsScreen(
+    viewModel: SettingsViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+
+    Scaffold(contentWindowInsets = WindowInsets.statusBars) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            TabHeader(
+                emoji = stringResource(R.string.settings_header_emoji),
+                title = stringResource(R.string.title_settings),
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 12.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_language_header),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    text = stringResource(R.string.settings_language_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                Column(
+                    modifier = Modifier.selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LanguageOption(
+                        label = stringResource(R.string.settings_language_device),
+                        selected = !state.isLoading && state.preferredLanguage == null,
+                        testTag = "language_option_device",
+                        onSelect = { viewModel.onAction(SettingsAction.SetPreferredLanguage(null)) },
+                    )
+                    LanguageOption(
+                        label = stringResource(R.string.settings_language_turkish),
+                        selected = state.preferredLanguage == RecipeLanguage.TURKISH,
+                        testTag = "language_option_turkish",
+                        onSelect = {
+                            viewModel.onAction(SettingsAction.SetPreferredLanguage(RecipeLanguage.TURKISH))
+                        },
+                    )
+                    LanguageOption(
+                        label = stringResource(R.string.settings_language_english),
+                        selected = state.preferredLanguage == RecipeLanguage.ENGLISH,
+                        testTag = "language_option_english",
+                        onSelect = {
+                            viewModel.onAction(SettingsAction.SetPreferredLanguage(RecipeLanguage.ENGLISH))
+                        },
+                    )
+                }
+
+                Text(
+                    text = stringResource(R.string.settings_diet_header),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Text(
+                    text = stringResource(R.string.settings_diet_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DietTags.STANDARD.forEach { tag ->
+                        FilterChip(
+                            selected = tag in state.dietTags,
+                            onClick = { viewModel.onAction(SettingsAction.ToggleDietTag(tag)) },
+                            label = { Text(text = dietTagLabel(tag)) },
+                            modifier = Modifier.testTag("diet_tag_$tag"),
+                        )
+                    }
+                }
+
+                Text(
+                    text = stringResource(R.string.settings_allergen_header),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Text(
+                    text = stringResource(R.string.settings_allergen_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = state.allergenDraft,
+                        onValueChange = { viewModel.onAction(SettingsAction.UpdateAllergenDraft(it)) },
+                        label = { Text(stringResource(R.string.settings_allergen_hint)) },
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("allergen_input"),
+                    )
+                    FilledTonalButton(
+                        onClick = { viewModel.onAction(SettingsAction.AddAllergen) },
+                        modifier = Modifier.testTag("allergen_add_button"),
+                    ) {
+                        Text(text = stringResource(R.string.ingredient_add_button))
+                    }
+                }
+                if (state.isAllergenLimitReached) {
+                    Text(
+                        text = stringResource(R.string.settings_allergen_limit, RecipeRequest.MAX_ALLERGENS),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("allergen_limit_text"),
+                    )
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.allergens.forEach { allergen ->
+                        InputChip(
+                            selected = false,
+                            onClick = { viewModel.onAction(SettingsAction.RemoveAllergen(allergen)) },
+                            label = { Text(text = allergen) },
+                            trailingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = stringResource(
+                                        R.string.settings_allergen_remove_desc,
+                                        allergen,
+                                    ),
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Seçilebilir dil kartı: seçiliyken birincil kapsayıcı renkle vurgulanır. */
+@Composable
+private fun LanguageOption(
+    label: String,
+    selected: Boolean,
+    testTag: String,
+    onSelect: () -> Unit,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(
+                selected = selected,
+                onClick = onSelect,
+                role = Role.RadioButton,
+            )
+            .testTag(testTag),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            RadioButton(selected = selected, onClick = null)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+            )
+        }
+    }
+}

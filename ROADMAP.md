@@ -361,6 +361,15 @@ Her aday için en az:
 - Test görsel setinde precision/recall ve kullanıcı düzeltme oranı raporlanır; hedef eşik pilot sonuçlarına göre onaylanır.
 - Görsel dosyaları ve API anahtarları gizlilik politikasına uygun yönetilir.
 
+### Faz 3 ilerleme durumu (16 Temmuz 2026)
+
+- [x] Galeri/Photo Picker ile görsel alma (9.3.1'in izinsiz çalışan bölümü; CameraX canlı önizleme ayrı karar).
+- [x] Ön işleme hattı (9.3.2): EXIF rotasyonu, örneklemeli bellek-kontrollü decode (≤1280px), JPEG %85, base64; görsel saklanmaz (gizlilik notu ekranda).
+- [x] Tanıma veri sözleşmesi (9.3.4) istemcide: güven skoru, kaynak, kullanıcı doğrulama durumu; düşük güvenli sonuçlar kesin gibi gösterilmez.
+- [x] Kullanıcı doğrulama akışı (9.3.3 son adım): aday seç/çıkar → onaylananlar malzeme listesine `userVerified=true` ile devrolur.
+- [ ] Gerçek tanıma servisi (ML Kit/Gemini görev paylaşımı) ve doğruluk ölçüm seti — ürün sahibi kararı + Faz 4 backend gerektirir; mevcut akış kontrat mock'una karşı çalışır.
+- [ ] CameraX canlı önizleme/çekim (ürün kararı: Photo Picker MVP için yeterli mi?).
+
 ### Faz çıkış kapısı
 
 ML Kit/Gemini görev paylaşımı, kullanıcı onay ekranının davranışı, veri saklama politikası ve pilot doğruluk eşiği onaylanır.
@@ -439,6 +448,13 @@ Doğrulanmış malzemelerden güvenli, tutarlı, yerelleştirilmiş ve uygulaman
 - Alerjen/diyet tercihleri isteğe doğru yansır ve sonuçta görünür biçimde sunulur.
 - API anahtarı APK, source control veya istemci loglarında bulunmaz.
 - Onaylı test setinde kalite, gecikme ve maliyet eşikleri karşılanır.
+
+### Faz 4 istemci tarafı ilerleme durumu (16 Temmuz 2026)
+
+- [x] İstemci dayanıklılığı (10.4): `ResilientRecipeRepository` — geçici hatalarda tek kontrollü retry, `Retry-After` bütçesi, jitter'lı backoff; 12 unit test (ADR-0003 Karar 5).
+- [x] Debug build gerçek HTTP'ye geçti: `USE_REMOTE_RECIPES=true` → QA mock backend kontratı geliştirme sırasında sürekli doğrulanıyor.
+- [x] QA mock kontratına TR birim normalizasyonu, timeout ve bozuk yanıt simülasyonları eklendi (bkz. 13a ve TEST_LOG).
+- [ ] Gerçek güvenli backend (BFF), Gemini entegrasyonu, üretim URL ve kimlik doğrulama — ürün sahibi kararları bekliyor (19.3, 19.4).
 
 ### Faz çıkış kapısı
 
@@ -530,9 +546,40 @@ Nihai kapsam tasarım oturumlarında onaylanmak üzere:
 - Kritik akış TalkBack ve erişilebilir dokunma hedefleriyle kullanılabilir.
 - Proje sahibi ekranları tek tek onaylamıştır.
 
+### Faz 5 ilerleme durumu (16 Temmuz 2026)
+
+- [x] Navigation Compose 2.9.8, `@Serializable` type-safe rotalar; route'ta yalnız kimlik (11.5.2) — ADR-0003.
+- [x] Çekirdek ekran seti nötr Material 3 ile kuruldu: Malzemeler (form+doğrulama+porsiyon+süre), Tarif Önerisi (loading/content/error/retry/kaydet), Kayıtlı Tarifler (+detay), Ayarlar (tarif dili). TR/EN eksiksiz; TalkBack açıklamaları eklendi.
+- [x] Uçtan uca akış çalışıyor: malzeme girişi → tarif → kaydet → kayıtlı liste/detay.
+- [ ] Ekran ekran görsel tasarım onayı (bu fazın kuralı gereği ürün sahibiyle): mevcut ekranlar nötr temeldir, ürün kararıyla revize edilebilir.
+- [ ] Kamera/tarama ekranları (Faz 3 ile birlikte), adaptive düzen ve screenshot test altyapısı.
+
 ### Faz çıkış kapısı
 
 Tüm MVP ekranları, tasarım sistemi, navigasyon ve kritik kullanıcı akışları için ürün kabulü alınır.
+
+## 11a. Faz 5b — Ürün Tasarım Dili ve UI Yenileme
+
+> Eklendi: 17 Temmuz 2026 — proje sahibi geri bildirimi: "nötr Material 3 temeli gerçek bir tüketici uygulaması gibi görünmüyor". Bu faz, işlevsel iskeleti ürün yüzüne dönüştürür. İş kuralları/ViewModel katmanına dokunulmaz; yalnız tema + Compose UI katmanı değişir, mevcut testler yeşil kalır.
+
+### Tasarım dili kararları
+
+- **Marka paleti:** Taze yeşil (birincil — tazelik/malzeme), sıcak amber (ikincil — iştah/aksiyon), yumuşak mor (üçüncül — "sihirbaz" kimliği). Açık/koyu şemalar tam Material 3 rol setiyle (container/variant/error dahil) tanımlanır; kontrast oranları erişilebilirlik sınırlarını korur.
+- **Biçim ve tipografi:** 12–28dp yuvarlatılmış köşe ölçeği, kart tabanlı yüzey hiyerarşisi, belirgin başlık ağırlıkları.
+- **Gezinme modeli:** Üst bar ikonları yerine **alt gezinme çubuğu** (Malzemeler · Kayıtlı · Liste · Ayarlar); tarif/tanıma gibi akış ekranları tam ekran + geri ile açılır.
+- **Duygu katmanı:** Selamlaşan hero başlık, boş durum illüstrasyonları (emoji/vektör, ek asset bağımlılığı yok), durum renkleri (eldeki=yeşil, eksik=amber).
+- **Uygulama ikonu:** Adaptive icon (yeşil zemin + buzdolabı/sihir kıvılcımı vektörü); API 31+ sistem splash'i bu ikonu kullanır.
+
+### Sprint planı
+
+- **D1 — Tasarım sistemi + ana akış yüzü (17 Temmuz 2026 — TAMAMLANDI ✅):** Renk/tipografi/biçim token'ları, alt gezinme iskeleti, Malzemeler ve Tarif ekranlarının yeniden tasarımı, boş durumlar, uygulama ikonu. Kabul sağlandı: 129 unit + 7 cihaz testi yeşil, lint 0 hata, release (R8) derlendi; ekran görüntüleri TEST_LOG'da. Proje sahibi görsel onayı bekleniyor.
+- **D2 — İkincil ekran cilası (17 Temmuz 2026 — TAMAMLANDI ✅):** Kayıtlı/Alışveriş/Ayarlar/Tanıma ekranları aynı dile taşındı (sekme başlıkları, kart listeleri, boş durumlar, seçim vurguları); sekmelerdeki yersiz geri oku kaldırıldı. Tam suite yeşil (TEST_LOG). Animasyonlar D3'e bırakıldı.
+- **D3 — Hareket ve mikro etkileşim:** Ekran geçiş animasyonları, liste ekleme/silme animasyonları, buton durum geçişleri, pull-to-refresh değerlendirmesi.
+- **D4 — Görsel doğrulama altyapısı:** Screenshot testleri (TR/EN × light/dark × büyük font), tasarım regresyon kapısı.
+
+### Faz çıkış kapısı
+
+Proje sahibi ekran görüntüleri üzerinden tasarımı onaylar; onaylanmayan ekran bir sonraki tasarım turunda revize edilir.
 
 ## 12. Faz 6 — Market Fiyat Karşılaştırma ve Alışveriş Listesi
 
@@ -607,9 +654,31 @@ Uygun sağlayıcı bulunamazsa MVP, alışveriş listesiyle yayınlanabilir; fiy
 - Sağlayıcı hatası ana tarif ve alışveriş akışını bozmaz.
 - Üretimde gösterilen tüm fiyat verilerinin yasal kullanım dayanağı belgelenmiştir.
 
+### Faz 6 ilerleme durumu (16 Temmuz 2026)
+
+- [x] Çevrimdışı alışveriş listesi (12.6.4): Room v2 `shopping_list_items` + migration 1→2 (testli), işaretleme/silme/toplu temizlik, tarif kaynağı korunuyor.
+- [x] Birleştirme motoru: normalize ad + birim boyutu anahtarı; kütle/hacim ortak tabana çevrilip okunabilir birime formatlanıyor; güvenli olmayan çevrimler otomatik birleştirilmiyor (14 unit test).
+- [x] Tarif eksiklerini tek işlemle listeye ekleme (çift ekleme korumalı).
+- [ ] Fiyat karşılaştırma: yasal veri sağlayıcı kararı bekliyor (12.6.1) — MVP fiyatsız yayınlanabilir.
+
 ### Faz çıkış kapısı
 
 İlk pazar/market kapsamı, sağlayıcı sözleşmesi, fiyat güncellik politikası ve fiyat özelliğinin MVP'de açık/kapalı olması onaylanır.
+
+## 12a. Faz 6b — Özellik Genişletme Backlog'u
+
+> Eklendi: 17 Temmuz 2026 — proje sahibi talebi: "daha çok özellik". Sıralama değer/karmaşıklık dengesine göredir; her madde kendi sprint'inde TDD ile gelir ve TR/EN + erişilebilirlik + test kapıları (bkz. 14) uygulanır.
+
+- **F1 — Diyet/alerjen tercihleri (17 Temmuz 2026 — TAMAMLANDI ✅):** Ayarlar'da kalıcı diyet çipleri + alerjen listesi (DataStore), her tarif isteğine otomatik yansıtma, tarifte diyet rozetleri ve alerjen uyarıları. Kontrata `dietTags`/`allergens` alanları eklendi (mock senkron; doğrulama kodları `TOO_MANY_ALLERGENS`/`INVALID_ALLERGEN`/`INVALID_DIET_TAG`). 140/140 unit test (TEST_LOG Sprint F1). Mutfak tercihi alanı gerçek backend şeması kesinleşirken ele alınacak.
+- **F2 — Tarif geçmişi (18 Temmuz 2026 — TAMAMLANDI ✅):** Her başarılı üretim Room v3 `recipe_history` tablosuna otomatik yazılır (son 20; kimliğe göre upsert; geçmiş hatası ana akışı bozmaz). Kayıtlı sekmesinde Kayıtlı/Geçmiş segmenti, geçmiş detayından tek dokunuşla kalıcı kayda devretme. 162/162 unit test (TEST_LOG Sprint F2).
+- **F3 — Kayıtlılarda arama ve favori (18 Temmuz 2026 — TAMAMLANDI ✅):** Aksan/İ-ı duyarsız metin arama (`SearchText` katlaması), kalp ikonlu favori işaretleme (Room v4 `isFavorite`; yeniden kayıt favoriyi ezmez), "Yalnız favoriler" filtresi ve sonuç-yok durumu. 177/177 unit test (TEST_LOG Sprint F3).
+- **F4 — Porsiyon ölçekleme (18 Temmuz 2026 — TAMAMLANDI ✅):** Kayıtlı tarif detayında −/+ porsiyon kartı; saf `RecipeScaler` ile oransal miktar (sayılabilir birimde 0,5 adımı, diğerlerinde 2 ondalık, sıfıra düşmeme, 1..12 aralığı); süreler bilinçli olarak ölçeklenmez ve not gösterilir. 188/188 unit test (TEST_LOG Sprint F4).
+- **F5 — Tarif paylaşma (18 Temmuz 2026 — TAMAMLANDI ✅):** Tarif sonucu, kayıtlı detay (ölçekli haliyle) ve geçmiş detay ekranlarından sistem paylaşım sayfasıyla yerelleştirilmiş düz metin dışa aktarma; saf birleştirici testli, boş bölümler atlanır. Görsel şablon sonraki tur. 192/192 unit test (TEST_LOG Sprint F5).
+- **F6 — Kiler (pantry):** Kalıcı "evde hep var" malzeme listesi; tarif isteğinde otomatik birleşir; SKT alanı + yaklaşan tarih vurgusu (bildirim, izin gerektirdiği için ayrı ürün kararı).
+- **F7 — Onboarding:** İlk açılışta 2–3 sayfalık tanıtım + gizlilik özeti (DataStore "görüldü" bayrağı).
+- **F8 — CameraX ile doğrudan çekim:** Photo Picker'a ek olarak uygulama içi kamera (izin akışı + eğitim ekranı, ROADMAP 9.2 ile birleşir).
+
+Fiyat karşılaştırma (12.6.1) ve gerçek backend (Faz 4) bu backlog'dan bağımsız olarak kendi kapılarını bekler.
 
 ## 13. Faz 7 — Test, Performans Optimizasyonu ve Google Play Yayını
 
@@ -687,6 +756,17 @@ Kritik iş kurallarında yüksek kapsama hedeflenir; toplam coverage yüzdesi te
 - Haftalık ilk sürüm triage; kritik güvenlik sorunları için acil düzeltme prosedürü.
 - 1.1 backlog'u: beta geri bildirimi, doğruluk iyileştirmeleri ve sağlayıcı kapsamı.
 
+### Faz 7 ilerleme durumu (17 Temmuz 2026)
+
+- [x] **7.1 kısmen:** 129 JVM unit testi; emülatörde 7/7 instrumented koşu (Room migration, lokalizasyon, uçtan uca malzeme→tarif — Sprint 7, TEST_LOG). Screenshot/macrobenchmark testleri henüz yok.
+- [x] **7.3 R8/ProGuard:** Kod + kaynak küçültme etkin (klasik DSL; AGP 9 `optimization.enable` deneysel bayrak istiyor). APK 13,8→1,85 MB; keep kuralları `app/proguard-rules.pro`.
+- [x] **7.3 cleartext:** Release'te tüm API seviyelerinde kapalı (ana manifest `usesCleartextTraffic=false`, debug overlay `tools:replace` ile yalnız QA mock için açar); release APK manifest'i doğrulandı.
+- [x] **Release adayı ölçütü "R8 sonrası temel akışlar çalışır":** Debug anahtarıyla yerel imzalı release APK cihazda smoke'tan geçti (açılış→malzeme→tarif→Room kaydet→alışveriş listesi; TEST_LOG Sprint 8).
+- [x] **7.3 güvenlik taraması (17 Temmuz 2026):** Sır taraması (çalışma ağacı + tüm git geçmişi) temiz; loglarda veri sızıntısı yok; izin yüzeyi minimal (yalnız INTERNET); yedekleme kuralları açık allowlist'e çevrildi; QA mock loopback'e sabitlendi; `mcp.log` sürüm kontrolünden çıkarıldı. Ayrıntı TEST_LOG'da; sürekli CI sır/bağımlılık taraması önerisi açık.
+- [ ] Play App Signing, üretim imza anahtarları, mağaza varlıkları, gizlilik politikası URL'si, Data Safety formu — ürün sahibi kararları (7.4).
+- [ ] Üretim backend'i gelmeden release bilinçli olarak deterministik fake kullanır (`USE_REMOTE_RECIPES=false`); üretim API adresi Faz 4 kararına bağlı.
+- [ ] Performans profilleme, Baseline Profile ve fiziksel cihaz matrisi (7.2) — yayın öncesi pencerede.
+
 ### Release adayı kabul ölçütleri
 
 - Kritik uçtan uca akışlarda açık blocker/critical hata yoktur.
@@ -710,7 +790,8 @@ Go-live kontrol listesi tamamlanır; teknik lider, ürün sahibi ve varsa veri s
 - **Faz 1–2 durumu:** Uygulama native Android istemcisi olduğu ve HTTP servisi içermediği için Android istemcisinin doğrulaması yerel Gradle testleriyle yapılır. Kod özeti `testsprite_tests/tmp/code_summary.yaml` dosyasında hazırdır.
 - **Kontrat-öncelikli test (14 Temmuz 2026 — TAMAMLANDI ✅):** Faz 4 API sözleşmesi, deterministik QA mock backend (`qa/mock-backend/server.mjs`, port 8090) olarak uygulandı ve TestSprite bulut sandbox'ında **10/10 test geçti**: health/routing, tarif üretim şeması ve 8 doğrulama edge case'i, malzeme tanıma güven skorları, auth (401/403), rate limit (429), payload limitleri (413/415). Rapor: `testsprite_tests/testsprite-mcp-test-report.md`. Bulgu: Türkçe ölçü birimleri (`bardak`, `yemek kaşığı` vb.) kontrat birim listesinde eksik — Faz 4 gerçek backend'e birim normalizasyonu eklenmeli.
 - **Faz 4 gerçek backend hedefi:** Ktor backend ayağa kalktığında aynı TestSprite planı gerçek servise karşı yeniden koşulacaktır. Ek öncelikli senaryolar: bozuk/eksik AI yanıtı, gerçek timeout davranışı, prompt-injection guardrail'leri.
-- **Kredi politikası:** TestSprite kredileri (Free plan) yalnızca koşulabilir bir test yüzeyi varken harcanır; her koşu ve sonucu `TEST_LOG.md`'ye işlenir, doğrulanan maddeler bu yol haritasında güncellenir.
+- **Kredi politikası:** TestSprite kredileri yalnızca koşulabilir bir test yüzeyi varken harcanır; her koşu ve sonucu `TEST_LOG.md`'ye işlenir, doğrulanan maddeler bu yol haritasında güncellenir. (16 Temmuz 2026: Starter plana geçildi.)
+- **Koşu №2 (16 Temmuz 2026 — TAMAMLANDI ✅):** Kontrat regresyonu + 3 yeni senaryo; bulutta 12/13, TC009 (4MB→413) tünel bant genişliği kısıtı nedeniyle yerel doğrulamayla kapatıldı → etkin kapsam 13/13. Koşu №1'in TR birim bulgusu kontrata eklenip TC011 ile doğrulandı; timeout ve bozuk-yanıt simülasyonları eklendi (TC012–TC013). Koşu, mock'ta gerçek bir davranış hatası da yakaladı (oversized gövdede bağlantı koparma → drain+413 düzeltmesi). Rapor: `testsprite_tests/testsprite-mcp-test-report.md`.
 
 ## 14. Test ve Kalite Kapıları — Fazlar Arası Ortak Kurallar
 

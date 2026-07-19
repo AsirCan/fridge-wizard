@@ -48,5 +48,25 @@
     "id": "TC010",
     "title": "commoncontenttypeandmethodvalidationreturnsappropriateerrors",
     "description": "Validate that all endpoints return 415 UNSUPPORTED_MEDIA_TYPE when Content-Type is not application/json, 400 INVALID_JSON for malformed JSON, 405 METHOD_NOT_ALLOWED for wrong HTTP methods, and 404 NOT_FOUND for unknown routes."
+  },
+  {
+    "id": "TC011",
+    "title": "postapiv1recipesgenerateturkishunitnamesarenormalizedtocanonical",
+    "description": "Verify POST /api/v1/recipes/generate accepts localized Turkish/English unit names (bardak, su bardağı, yemek kaşığı, çay kaşığı, adet, tane, diş, dilim, demet, gram, litre) as valid ingredient units and the 200 response's usedIngredients always carry the canonical unit (cup, tbsp, tsp, piece, clove, slice, bunch, g, l). Unknown units such as 'kutu' must still return 400 UNKNOWN_UNIT."
+  },
+  {
+    "id": "TC012",
+    "title": "postapiv1recipesgeneratetimeoutsimulationreturns504afterdelay",
+    "description": "Test that POST /api/v1/recipes/generate with header X-Debug-Simulate: timeout holds the response briefly (about 2 seconds by default; the X-Debug-Simulate-Timeout-Ms request header can override the hold duration) and then returns 504 UPSTREAM_TIMEOUT with the standard error JSON shape. Use a client read timeout of at least 15 seconds."
+  },
+  {
+    "id": "TC013",
+    "title": "postapiv1recipesgeneratemalformedresponsesimulationreturnsbrokenjson",
+    "description": "Test that POST /api/v1/recipes/generate with header X-Debug-Simulate: malformed-response returns HTTP 200 whose body is syntactically invalid JSON (client-side parsers must fail), verifying the broken-AI-answer contract scenario."
+  },
+  {
+    "id": "TC014",
+    "title": "postapiv1recipesgeneratedietandallergenpreferencesareechoedandvalidated",
+    "description": "Verify POST /api/v1/recipes/generate preference handling: (1) a valid request with dietTags [vegetarian, gluten-free] and allergens [peanut] returns 200 whose recipe.dietTags echoes the request tags and allergenWarnings contains one entry per allergen; (2) more than 10 allergens returns 400 TOO_MANY_ALLERGENS; (3) a blank or over-40-character allergen returns 400 INVALID_ALLERGEN; (4) a blank or over-40-character diet tag returns 400 INVALID_DIET_TAG."
   }
 ]

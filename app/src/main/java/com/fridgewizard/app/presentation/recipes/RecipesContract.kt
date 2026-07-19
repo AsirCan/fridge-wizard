@@ -7,18 +7,34 @@ import com.fridgewizard.app.presentation.mvi.UiEffect
 import com.fridgewizard.app.presentation.mvi.UiState
 
 /**
- * Faz 2 dikey dilimi: örnek tarif üretim ekranının MVI sözleşmesi.
- * Loading/content/error durumları tek state üzerinde temsil edilir.
+ * Tarif üretim ekranının MVI sözleşmesi: oturumdaki doğrulanmış
+ * malzemelerden tarif üretir, sonucu kaydetmeye ve eksik malzemeleri
+ * alışveriş listesine eklemeye izin verir.
  */
 data class RecipesUiState(
     val isLoading: Boolean = false,
     val recipe: Recipe? = null,
     val error: AppError? = null,
+    val isSaving: Boolean = false,
+    val isSaved: Boolean = false,
+    val isAddingToShoppingList: Boolean = false,
+    val isAddedToShoppingList: Boolean = false,
 ) : UiState
 
 sealed interface RecipesAction : UiAction {
-    /** Demo amaçlı örnek malzemelerle tarif üretimini tetikler. */
-    data object GenerateSampleRecipe : RecipesAction
+    /** Hata sonrası veya kullanıcı isteğiyle üretimi yeniden dener. */
+    data object Retry : RecipesAction
+
+    /** Mevcut tarifi çevrimdışı kullanılmak üzere kaydeder. */
+    data object SaveRecipe : RecipesAction
+
+    /** Eksik malzemeleri tek işlemle alışveriş listesine ekler (ROADMAP 12.6.4). */
+    data object AddMissingToShoppingList : RecipesAction
 }
 
-sealed interface RecipesEffect : UiEffect
+sealed interface RecipesEffect : UiEffect {
+    data object RecipeSaved : RecipesEffect
+    data object SaveFailed : RecipesEffect
+    data object AddedToShoppingList : RecipesEffect
+    data object AddToShoppingListFailed : RecipesEffect
+}

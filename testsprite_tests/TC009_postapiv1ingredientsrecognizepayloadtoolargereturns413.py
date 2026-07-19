@@ -1,5 +1,5 @@
 import requests
-import base64
+import json
 
 def test_postapiv1ingredientsrecognizepayloadtoolargereturns413():
     url = "http://localhost:8090/api/v1/ingredients/recognize"
@@ -7,37 +7,33 @@ def test_postapiv1ingredientsrecognizepayloadtoolargereturns413():
         "X-API-Key": "dev-mock-key",
         "Content-Type": "application/json"
     }
-    # Generate a base64 string whose decoded size exceeds 4MB (4 * 1024 * 1024 = 4,194,304 bytes)
-    # Base64 encodes 3 bytes as 4 chars, so encoded size would be roughly 4/3 of decoded size.
-    # To exceed 4MB decoded, we need an encoded string larger than 5,592,405 chars roughly.
-    decoded_size_exceed = 4 * 1024 * 1024 + 1  # 4,194,305 bytes
-    # Create binary data of repeated pattern
-    binary_data = b"A" * decoded_size_exceed
-    # Encode to base64 string
-    encoded_str = base64.b64encode(binary_data).decode("ascii")
+    # Construct base64 string that decodes to just over 4MB (4 * 1024 * 1024 = 4194304 bytes)
+    # Base64 string length must be about 4 * 1024 * 1024 * 4 / 3 = 5592405 characters
+    # Using 'Q' as each character ('Q' decodes to 'A')
+    base64_length = 5592405
+    base64_str = 'Q' * base64_length
 
-    json_payload = {
-        "imageBase64": encoded_str
-    }
-    
+    payload_dict = {"imageBase64": base64_str}
+    payload = json.dumps(payload_dict)
+
     try:
-        response = requests.post(url, headers=headers, json=json_payload, timeout=30)
+        response = requests.post(
+            url,
+            headers=headers,
+            data=payload,
+            timeout=(10, 90)
+        )
     except requests.RequestException as e:
-        assert False, f"Request failed: {e}"
+        raise AssertionError(f"Request failed: {e}")
 
-    # Assert status code 413
-    assert response.status_code == 413, f"Expected status code 413, got {response.status_code}"
-
+    assert response.status_code == 413, f"Expected status code 413 but got {response.status_code}"
     try:
-        error_response = response.json()
-    except ValueError:
-        assert False, "Response is not valid JSON"
+        json_response = response.json()
+    except Exception as e:
+        raise AssertionError(f"Response is not valid JSON: {e}")
 
-    # Assert error JSON shape and code
-    assert "error" in error_response, "Response JSON missing 'error' key"
-    error = error_response["error"]
-    assert isinstance(error, dict), "'error' should be a dict"
-    assert "code" in error and "message" in error, "'error' missing 'code' or 'message' keys"
-    assert error["code"] == "PAYLOAD_TOO_LARGE", f"Expected error code PAYLOAD_TOO_LARGE, got {error['code']}"
+    error = json_response.get("error")
+    assert error is not None, "Response JSON missing 'error' field"
+    assert error.get("code") == "PAYLOAD_TOO_LARGE", f"Expected error.code 'PAYLOAD_TOO_LARGE' but got {error.get('code')}"
 
 test_postapiv1ingredientsrecognizepayloadtoolargereturns413()

@@ -11,9 +11,9 @@
 **Buzdolabı Sihirbazı**, kullanıcının buzdolabını kamera veya galeriden taramasını, yapay zekâ tarafından bulunan malzemeleri doğrulamasını ve bu malzemelerden kişiselleştirilmiş tarifler üretmesini amaçlar. Uzun vadeli ürün kapsamı; çevrimdışı alışveriş listesi ile yasal ve sürdürülebilir veri kaynaklarına dayalı market fiyat karşılaştırmasını da içerir.
 
 > [!WARNING]
-> Proje aktif geliştirme aşamasındadır ve henüz üretim sürümü değildir. Mevcut uygulama, sabit yumurta ve domates girdisiyle **deterministik fake repository** üzerinden örnek tarif üreten Faz 2 mimari demosudur. Kamera, gerçek AI/backend, alışveriş listesi ve fiyat karşılaştırma henüz kullanıcıya açık değildir.
+> Proje aktif geliştirme aşamasındadır ve henüz mağazada yayınlanmış bir üretim sürümü yoktur. Uygulama içi akışlar (malzeme girişi, fotoğraftan tanıma, tarif üretimi, kaydetme, alışveriş listesi, ayarlar) uçtan uca çalışır ve testlidir; ancak tarif/tanıma **gerçek AI backend'ine değil** debug'da QA mock backend'ine, release'te deterministik fake repository'ye bağlıdır. Gerçek backend, üretim imzası ve Play yayını ürün sahibi kararlarını beklemektedir.
 
-**Son doğrulanan proje durumu:** 14 Temmuz 2026  
+**Son doğrulanan proje durumu:** 18 Temmuz 2026  
 **Ayrıntılı plan:** [`ROADMAP.md`](ROADMAP.md)  
 **Test geçmişi:** [`TEST_LOG.md`](TEST_LOG.md)
 
@@ -22,7 +22,7 @@
 - [Ürün vizyonu](#ürün-vizyonu)
 - [Mevcut durum](#mevcut-durum)
 - [Özellik matrisi](#özellik-matrisi)
-- [Mevcut demo akışı](#mevcut-demo-akışı)
+- [Mevcut uygulama akışı](#mevcut-uygulama-akışı)
 - [Mimari](#mimari)
 - [Algoritmalar ve iş kuralları](#algoritmalar-ve-iş-kuralları)
 - [Teknoloji yığını](#teknoloji-yığını)
@@ -67,32 +67,31 @@ Proje tek `:app` modülü içinde Clean Architecture paket sınırlarını kulla
 
 ### Bugün çalışanlar
 
-- Jetpack Compose ve Material 3 ile tek ekranlı uygulama kabuğu.
-- Sistem tercihine uyumlu açık/koyu tema.
-- Android kaynakları üzerinden Türkçe ve İngilizce yerelleştirme.
-- `UiState` / `UiAction` / `UiEffect` tabanlı MVVM + MVI akışı.
-- Sabit örnek malzemelerle deterministik fake tarif üretimi.
-- Tarif isteği için istemci tarafı domain doğrulaması.
-- Hilt tabanlı dependency injection.
-- Room tabanlı kaydedilmiş tarif altyapısı; henüz UI'ya bağlı değil.
-- DataStore tabanlı tarif dili tercihi; henüz aktif kullanıcı akışına bağlı değil.
-- Retrofit/OkHttp tabanlı uzak tarif repository'si; hazır fakat varsayılan DI bağlaması fake repository'de.
+- Navigation Compose ile çok ekranlı uçtan uca akış: malzemeler → tarif → kaydedilenler/detay, alışveriş listesi, ayarlar, fotoğraftan tanıma.
+- Malzeme yönetimi: ad/miktar/birim doğrulama, TR birim normalizasyonu, mükerrer ve sınır kontrolleri.
+- Fotoğraftan malzeme tanıma akışı: Photo Picker, EXIF düzeltmeli ve bellek kontrollü görsel ön işleme, düşük güvenli adayların kullanıcı onayı (debug'da QA mock'a karşı çalışır).
+- Tarif üretimi: debug'da gerçek HTTP (QA mock + tek kontrollü retry'lı dayanıklılık katmanı), release'te deterministik fake.
+- Tarif kaydetme (Room, migration testli) ve kaydedilen tarifler/detay ekranları.
+- Tarif geçmişi: her başarılı üretim otomatik kaydedilir (son 20), Kayıtlı/Geçmiş segmentiyle gezilir, geçmişten tek dokunuşla kalıcı kayda devredilir.
+- Kayıtlılarda aksan/İ-ı duyarsız arama, kalp ikonlu favori işaretleme ve "yalnız favoriler" filtresi (yeniden kayıt favoriyi ezmez).
+- Kayıtlı tarif detayında porsiyon ölçekleme: miktarlar birim güvenli yuvarlamayla oransal güncellenir, süreler bilinçli sabit kalır.
+- Tarif paylaşma: üç ekrandan sistem paylaşım sayfasıyla yerelleştirilmiş düz metin dışa aktarımı (kayıtlı detayda ölçekli haliyle).
+- Çevrimdışı alışveriş listesi: birim boyutuna göre güvenli birleştirme, işaretleme, tarif kaynağı takibi.
+- DataStore tabanlı ayarlar: tarif dili tercihi, diyet çipleri ve alerjen listesi; tercihler her tarif isteğine otomatik yansır, tarifte rozet/uyarı olarak görünür.
+- Sistem tercihine uyumlu açık/koyu tema; TR/EN yerelleştirme; TalkBack semantiği.
+- `UiState` / `UiAction` / `UiEffect` tabanlı MVVM + MVI, Hilt DI.
 - Yerelleştirilmiş uygulama hata modeli ve HTTP hata eşlemesi.
-- JVM unit testleri, Compose/instrumented test iskeleti, lint ve coverage raporu.
+- 129 JVM unit testi, emülatörde 7/7 instrumented test, lint 0 hata, TestSprite kontrat kapsaması 13/13.
+- R8 kod+kaynak küçültmeli, cleartext'i kapalı release build (yerel smoke'tan geçti).
 - Gerçek AI kullanmayan, bağımlılıksız QA kontrat mock backend'i.
 
 ### Henüz çalışmayan veya eksik alanlar
 
-- CameraX, Photo Picker ve çalışma zamanı kamera izni akışı.
-- Görsel ön işleme ve gerçek malzeme tanıma.
-- Güvenli üretim backend'i ve gerçek Gemini entegrasyonu.
-- Kullanıcının malzeme, filtre, diyet veya alerjen girişi yapabileceği ekranlar.
-- Navigation Compose tabanlı uçtan uca ekran akışı.
-- Tarif kaydetme arayüzü ve kaydedilen tarifler ekranı.
-- Çevrimdışı alışveriş listesi.
-- Market ürünü eşleştirme ve fiyat karşılaştırma.
-- Üretim API adresi, release signing, R8/resource shrinking ve Play Store dağıtım varlıkları.
-- Fiziksel cihaz/emülatör üzerinde tamamlanmış instrumented test koşusu.
+- CameraX ile doğrudan kamera çekimi ve çalışma zamanı kamera izni akışı (mevcut akış izin gerektirmeyen Photo Picker kullanır).
+- Güvenli üretim backend'i ve gerçek Gemini entegrasyonu (tanıma ve tarif üretimi şu an QA mock/fake'e bağlı).
+- Mutfak (cuisine) tercihi girişi (diyet ve alerjen tercihleri hazır; mutfak alanı gerçek backend şemasıyla birlikte).
+- Market ürünü eşleştirme ve fiyat karşılaştırma (yasal veri sağlayıcı kararı bekliyor).
+- Üretim API adresi, release signing anahtarları ve Play Store dağıtım varlıkları (ürün sahibi kararları).
 
 ## Özellik matrisi
 
@@ -101,17 +100,23 @@ Proje tek `:app` modülü içinde Clean Architecture paket sınırlarını kulla
 | Kotlin + Compose uygulama kabuğu | ✅ Hazır | Material 3, light/dark tema ve TR/EN kaynaklar aktif. |
 | Clean Architecture + MVI | ✅ Hazır | Tek modül içinde paket sınırları, `StateFlow` ve effect channel kullanılıyor. |
 | Domain doğrulaması | ✅ Hazır | Malzeme, porsiyon ve süre sınırları repository çağrısından önce doğrulanıyor. |
-| Fake tarif üretimi | ✅ Hazır | Deterministik geliştirme demosu; gerçek AI değildir. |
-| Room kaydedilmiş tarif altyapısı | 🧩 Altyapı hazır | DAO/repository/schema mevcut; UI ve kullanıcı akışına bağlı değil. |
-| DataStore dil tercihi | 🧩 Altyapı hazır | Repository mevcut; ayarlar ekranı ve ViewModel bağlantısı eksik. |
-| Uzak tarif API istemcisi | 🧩 Altyapı hazır | Retrofit repository ve hata eşleme testli; uygulamada fake bağlama aktif. |
-| Kamera ve galeri | ⏳ Planlandı | Faz 3. |
-| Malzeme tanıma | ⏳ Planlandı | ML Kit/Gemini görev paylaşımı ve kullanıcı doğrulaması Faz 3. |
-| Gerçek AI tarif motoru | ⏳ Planlandı | Güvenli backend, şema doğrulama ve guardrail'ler Faz 4. |
-| Tam UI ve navigasyon | ⏳ Planlandı | Faz 5; ekranlar ürün sahibi onayıyla tek tek tasarlanacak. |
-| Alışveriş listesi | ⏳ Planlandı | Faz 6; Room ile çevrimdışı kullanım hedefleniyor. |
+| Malzeme yönetimi ekranı | ✅ Hazır | Ekle/sil, TR birim normalizasyonu, mükerrer ve sınır kontrolleri (21 unit test). |
+| Tam UI ve navigasyon | ✅ Hazır | Navigation Compose type-safe rotalar; 7 ekran uçtan uca bağlı. |
+| Tarif kaydetme + kaydedilenler | ✅ Hazır | Room v2, migration cihazda testli; liste/detay/silme akışları çalışır. |
+| DataStore dil tercihi | ✅ Hazır | Ayarlar ekranı ve tarif dil önceliği (tercih → cihaz dili) aktif. |
+| Diyet/alerjen tercihleri | ✅ Hazır | Kalıcı tercihler her isteğe yansır; tarifte rozet ve uyarı olarak görünür (Faz 6b F1). |
+| Tarif geçmişi | ✅ Hazır | Son 20 üretim Room v3'te; Kayıtlı/Geçmiş segmenti ve geçmişten kaydetme (Faz 6b F2). |
+| Kayıtlılarda arama + favori | ✅ Hazır | Aksan/İ-ı duyarsız arama, favori işaretleme ve filtre (Room v4, Faz 6b F3). |
+| Porsiyon ölçekleme | ✅ Hazır | Detayda −/+ ile miktarlar birim güvenli oransal ölçeklenir; süreler sabit (Faz 6b F4). |
+| Tarif paylaşma | ✅ Hazır | Üç ekrandan sistem paylaşım sayfasıyla yerelleştirilmiş metin dışa aktarımı (Faz 6b F5). |
+| Alışveriş listesi | ✅ Hazır | Çevrimdışı, birim boyutuna göre güvenli birleştirme, tarif kaynağı takibi. |
+| Galeri seçimi + malzeme tanıma akışı | ✅ Hazır | Photo Picker + EXIF/bellek kontrollü ön işleme + kullanıcı doğrulama; debug'da QA mock'a bağlı. |
+| Uzak tarif API istemcisi | ✅ Hazır | Retrofit + tek kontrollü retry katmanı; debug'da gerçek HTTP ile sürekli doğrulanıyor. |
+| Kamera (CameraX) çekimi | ⏳ Planlandı | Photo Picker mevcut; doğrudan kamera akışı ürün kararı sonrası. |
+| Gerçek AI tarif/tanıma motoru | ⏳ Planlandı | Güvenli backend (BFF) + Gemini, şema doğrulama ve guardrail'ler Faz 4; kontrat QA mock ile 13/13 doğrulandı. |
 | Market fiyat karşılaştırma | ⚠️ Koşullu | Yasal ve sürdürülebilir sağlayıcı bulunursa Faz 6'da pilot. |
-| Google Play yayını | ⏳ Planlandı | Faz 7; proje şu anda release-ready değildir. |
+| Release sertleştirme (R8, cleartext) | ✅ Hazır | Kod+kaynak küçültme etkin, cleartext kapalı, temel akışlar R8 sonrası cihazda smoke'tan geçti. |
+| Google Play yayını | ⏳ Planlandı | İmza anahtarları, mağaza varlıkları ve go/no-go ürün sahibi kararları. |
 
 Durum açıklamaları:
 
@@ -120,27 +125,35 @@ Durum açıklamaları:
 - ⏳ **Planlandı:** Yol haritasında var, henüz uygulanmamış.
 - ⚠️ **Koşullu:** Teknik çalışmadan önce ürün, yasal uygunluk veya sağlayıcı kararı gerekiyor.
 
-## Mevcut demo akışı
+## Mevcut uygulama akışı
 
-Mevcut uygulama açıldığında kullanıcı yalnızca örnek tarif üretme eylemini başlatabilir:
+Uygulama açılışta malzeme yönetimi ekranına gelir; buradan tüm akışlara ulaşılır:
 
 ```mermaid
 flowchart TD
-    A[Compose demo ekranı] --> B[Örnek tarif üret]
-    B --> C[RecipesViewModel]
-    C --> D[Sabit yumurta ve domates isteği]
-    D --> E[GenerateRecipeUseCase]
-    E --> F{Domain doğrulaması}
-    F -->|Geçersiz| G[Yerelleştirilmiş hata durumu]
-    F -->|Geçerli| H[RecipeRepository]
-    H --> I[FakeRecipeRepository]
-    I --> J[Deterministik tarif]
-    J --> K[RecipesUiState]
-    K --> L[Loading / content / error UI]
+    A[Malzemeler ekranı] -->|elle ekleme| B[Doğrulama + birim normalizasyonu]
+    A -->|Fotoğraftan tanı| P[Photo Picker + görsel ön işleme]
+    P --> Q[Tanıma adayları + kullanıcı onayı]
+    Q --> A
+    B --> C[Tarif iste]
+    C --> D[GenerateRecipeUseCase]
+    D --> E{Domain doğrulaması}
+    E -->|Geçersiz| F[Yerelleştirilmiş hata]
+    E -->|Geçerli| G[RecipeRepository]
+    G -->|debug| H[Resilient + Remote → QA mock backend]
+    G -->|release| I[Deterministik fake]
+    H --> J[Tarif ekranı]
+    I --> J
+    J -->|otomatik| N[Room v4 - tarif geçmişi, son 20]
+    J -->|Kaydet / Paylaş| K[Room v4 - kaydedilen tarifler]
+    J -->|Eksikleri ekle| L[Room v4 - alışveriş listesi]
+    N -->|Geçmiş segmenti| O[Geçmiş detayı → kaydet / paylaş]
+    K -->|arama + favori filtre| P[Detay: porsiyon ölçekleme + paylaş]
+    A --> M[Ayarlar: dil, diyet, alerjen - DataStore]
 ```
 
 > [!NOTE]
-> `RemoteRecipeRepository` ve Room kalıcılık katmanı bu demo akışında kullanılmaz. Varsayılan `RecipeRepository` bağlaması bilerek fake tutulmuştur.
+> Debug build QA mock backend'e gerçek HTTP ile bağlanır (`adb reverse tcp:8090 tcp:8090` gerekir); release build gerçek backend gelene kadar bilinçli olarak deterministik fake repository kullanır (`USE_REMOTE_RECIPES=false`).
 
 ## Mimari
 
@@ -256,7 +269,35 @@ Fake repository; ilk malzemeyi ana malzeme kabul eder, girdiden kararlı bir tar
 
 #### 7. Tarif kalıcılığı
 
-Room katmanı tarifleri `upsert` ile saklar, kayıtları `savedAtEpochMillis` azalan sırasıyla yayınlar ve liste alanlarını JSON sütunlarında tutar. Room şeması migration testleri için `app/schemas/` altında sürüm kontrolündedir.
+Room katmanı tarifleri `upsert` ile saklar, kayıtları `savedAtEpochMillis` azalan sırasıyla yayınlar ve liste alanlarını JSON sütunlarında tutar. Room şeması migration testleri için `app/schemas/` altında sürüm kontrolündedir. Yeniden kayıt, kullanıcının favori işaretini korur (`upsertPreservingFavorite`, tek transaction).
+
+#### 8. Tarif geçmişi sınırı
+
+Her başarılı üretim `recipe_history` tablosuna kimliğe göre upsert edilir ve aynı transaction'da en yeni **20** giriş dışındakiler silinir:
+
+```sql
+DELETE FROM recipe_history WHERE id NOT IN (
+  SELECT id FROM recipe_history ORDER BY generatedAtEpochMillis DESC, id DESC LIMIT 20
+)
+```
+
+Geçmiş bir kolaylıktır: kalıcılık hatası tarif akışını asla bozmaz; bozuk payload satırları gösterimde sessizce atlanır.
+
+#### 9. Aramada Türkçe katlama
+
+Kayıtlı tarif araması `SearchText.fold` ile normalize edilir: küçük harfe çevir (ROOT), NFD ayrıştır, birleşik aksan işaretlerini at, `ı → i`. Böylece `süt≈sut`, `İncir≈incir`, `Izgara≈ızgara` eşleşir. Katlama bilinçli olarak kayıplıdır; kullanıcılar aksansız yazabilir.
+
+#### 10. Porsiyon ölçekleme
+
+```text
+factor = hedefPorsiyon / orijinalPorsiyon   (hedef 1..12'ye sıkıştırılır)
+```
+
+Sayılabilir birimler (`adet`, `diş`, `dilim`, `demet`) 0,5 adımına, diğer miktarlar 2 ondalığa yuvarlanır; hiçbir miktar sıfıra düşmez; `null` miktarlar dokunulmadan kalır. Süreler ve adımlar ölçeklenmez (pişirme süresi porsiyonla doğrusal değildir) ve bu kullanıcıya not olarak gösterilir. Ölçekleme yalnız görünümdedir; Room kaydı değişmez.
+
+#### 11. Paylaşım metni birleştirme
+
+`RecipeShareText.build` başlık + porsiyon/süre satırı + açıklama + bölümleri (eldekiler, eksikler, adımlar, alerjen, güvenlik) boş olanları atlayarak tek düz metinde birleştirir; çıktı sondaki boşluklardan arındırılır ve ekrandaki dil/birim etiketleriyle birebir aynıdır.
 
 ### Üretim kalitesi için planlanan algoritmalar
 
@@ -462,15 +503,18 @@ app/build/reports/coverage/test/debug/index.html
 
 ### Release durumu
 
-Standart görevler `assembleRelease` ve `bundleRelease` olsa da mevcut release yapılandırması **üretime hazır değildir**:
+Release build teknik olarak sertleştirilmiş ve doğrulanmıştır (17 Temmuz 2026):
 
-- API adresi `https://api.invalid/` yer tutucusudur.
-- Release optimizasyonu kapalıdır.
-- İmzalama yapılandırması tanımlanmamıştır.
-- R8/resource shrinking doğrulanmamıştır.
-- Üretim backend'i ve auth akışı yoktur.
+- **R8 kod + kaynak küçültme etkin:** APK 13,8 MB (debug) → 1,85 MB; `mapping.txt` üretilir. Keep kuralları `app/proguard-rules.pro` (kotlinx-serialization, Retrofit imzaları).
+- **Cleartext trafik kapalı:** Ana manifest `usesCleartextTraffic=false` (minSdk 24'te API 24–27 için de geçerli); yalnız debug overlay QA mock için açar. Release APK manifest'i `aapt2` ile doğrulandı.
+- **R8 sonrası smoke geçti:** Debug anahtarıyla yerel imzalanan release APK emülatörde uçtan uca sürüldü — açılış → malzeme ekleme → tarif üretimi → Room'a kaydetme → alışveriş listesi; sıfır çökme.
 
-Bu eksikler tamamlanmadan oluşan release çıktıları dağıtılmamalıdır.
+Mağaza dağıtımı için hâlâ **ürün sahibi kararı bekleyenler**:
+
+- API adresi `https://api.invalid/` yer tutucusudur; üretim backend'i ve auth akışı yoktur (release bu yüzden bilinçli olarak fake repository kullanır).
+- Üretim imzalama anahtarları ve Play App Signing prosedürü tanımlanmamıştır.
+
+Bu kararlar verilmeden oluşan release çıktıları mağazada dağıtılmamalıdır.
 
 ## QA mock backend
 
@@ -559,18 +603,19 @@ Aşağıdaki kontrol listesi tamamlanmadan proje “production-ready” olarak i
 
 ### Güvenlik ve gizlilik
 
-- [ ] Secret ve bağımlılık zafiyet taraması çalışıyor.
-- [ ] Production cleartext trafiği kapalı.
+- [x] Secret taraması yapıldı (17 Temmuz 2026: çalışma ağacı + tüm git geçmişi temiz; sürekli CI taraması hâlâ önerilir — TEST_LOG).
+- [ ] Bağımlılık zafiyet taraması CI'da sürekli çalışıyor (bugün tüm bağımlılıklar güncel kararlı sürümlerde; otomasyon kurulmadı).
+- [x] Production cleartext trafiği kapalı (17 Temmuz 2026; release APK manifest'i doğrulandı).
 - [ ] Görsel saklama/silme politikası uygulama davranışıyla aynı.
-- [ ] Loglarda token, görsel, prompt veya kişisel veri bulunmuyor.
-- [ ] Yedekleme ve yerel hassas veri politikası gözden geçirildi.
+- [x] Loglarda token, görsel, prompt veya kişisel veri bulunmuyor (17 Temmuz 2026: uygulama kodunda hiç log çağrısı yok; mock yalnız metot+yol+durum loglar).
+- [x] Yedekleme ve yerel hassas veri politikası gözden geçirildi (17 Temmuz 2026: açık allowlist — yalnız Room DB + DataStore tercihi; istemcide sır yok).
 - [ ] Gizlilik politikası ve Play Data Safety formu gerçek veri akışını yansıtıyor.
 
 ### Release ve operasyon
 
 - [ ] Production API URL'si ve ortam yönetimi tamamlandı.
 - [ ] Release signing ve Play App Signing prosedürü hazır.
-- [ ] R8, minification ve resource shrinking etkin ve testli.
+- [x] R8, minification ve resource shrinking etkin ve testli (17 Temmuz 2026; cihazda smoke doğrulaması TEST_LOG'da).
 - [ ] İmzalı release AAB smoke testten geçti.
 - [ ] Store listing, ikon, feature graphic ve ekran görüntüleri hazır.
 - [ ] Crash/ANR ve backend gözlemlenebilirliği gizlilik değerlendirmesiyle kuruldu.

@@ -26,6 +26,16 @@
  *   405 METHOD_NOT_ALLOWED   413 PAYLOAD_TOO_LARGE   415 UNSUPPORTED_MEDIA_TYPE
  *   429 RATE_LIMITED (only when header X-Debug-Simulate: rate-limit is sent —
  *       deterministic on purpose so automated tests are not flaky)
+ *
+ * Debug simulations (X-Debug-Simulate header, deterministic):
+ *   rate-limit         -> 429 + Retry-After: 30
+ *   timeout            -> holds ~2s (X-Debug-Simulate-Timeout-Ms overrides, max 60s),
+ *                         then 504 UPSTREAM_TIMEOUT
+ *   malformed-response -> 200 with syntactically broken JSON body
+ *
+ * Units: request units may be canonical (g, kg, ml, l, piece, tbsp, tsp, cup,
+ * clove, slice, bunch) or localized TR/EN names (bardak, yemek kaşığı, diş…).
+ * Responses always carry the canonical unit. Unknown units -> 400 UNKNOWN_UNIT.
  */
 
 import http from "node:http";
@@ -34,8 +44,38 @@ const PORT = 8090;
 const API_KEY = "dev-mock-key";
 const MAX_BODY_BYTES = 100 * 1024; // 100 KB for JSON endpoints
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MB decoded image limit
+// Default hold keeps tunnel-based test runners (TestSprite proxy) responsive;
+// local client-timeout UX tests can request longer holds via
+// X-Debug-Simulate-Timeout-Ms (clamped to MAX_TIMEOUT_SIMULATION_MILLIS).
+const DEFAULT_TIMEOUT_SIMULATION_MILLIS = 2_000;
+const MAX_TIMEOUT_SIMULATION_MILLIS = 60_000;
 const SUPPORTED_LANGUAGES = ["tr", "en"];
-const KNOWN_UNITS = ["g", "kg", "ml", "l", "adet", "piece", "tbsp", "tsp", "cup"];
+
+/**
+ * Unit normalization map (QA finding, TestSprite run #1): Turkish unit names
+ * are first-class contract citizens. Free-form TR/EN unit strings normalize
+ * to a canonical unit; unknown units are rejected (never guessed).
+ * Mirrors the Android client's MeasurementUnit.fromRaw table.
+ */
+const UNIT_ALIASES = new Map([
+  // canonical -> itself
+  ...["g", "kg", "ml", "l", "piece", "tbsp", "tsp", "cup", "clove", "slice", "bunch"].map((u) => [u, u]),
+  // English long forms
+  ["gram", "g"], ["kilogram", "kg"], ["milliliter", "ml"], ["liter", "l"],
+  // Turkish forms
+  ["kilo", "kg"], ["mililitre", "ml"], ["litre", "l"],
+  ["adet", "piece"], ["tane", "piece"],
+  ["bardak", "cup"], ["su bardağı", "cup"], ["su bardagi", "cup"],
+  ["yemek kaşığı", "tbsp"], ["yemek kasigi", "tbsp"],
+  ["çay kaşığı", "tsp"], ["cay kasigi", "tsp"],
+  ["diş", "clove"], ["dis", "clove"],
+  ["dilim", "slice"], ["demet", "bunch"],
+]);
+
+function normalizeUnit(rawUnit) {
+  if (typeof rawUnit !== "string") return undefined;
+  return UNIT_ALIASES.get(rawUnit.trim().toLowerCase());
+}
 const SCHEMA_VERSION = "recipe-v1";
 const PROMPT_VERSION = "mock-prompt-1";
 
@@ -58,15 +98,20 @@ function readBody(req, limitBytes) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
-    req.on("data", (chunk) => {
+    const onData = (chunk) => {
       size += chunk.length;
       if (size > limitBytes) {
+        // Bağlantıyı koparmak yerine kalan gövde boşaltılır (drain); böylece
+        // istemci upload'ı bitirip 413 yanıtını okuyabilir (QA koşusu №2 bulgusu:
+        // req.destroy() istemcide "connection aborted" üretiyordu).
+        req.removeListener("data", onData);
+        req.resume();
         reject(Object.assign(new Error("payload too large"), { tooLarge: true }));
-        req.destroy();
         return;
       }
       chunks.push(chunk);
-    });
+    };
+    req.on("data", onData);
     req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
@@ -85,10 +130,31 @@ function checkAuth(req, res) {
   return true;
 }
 
-function checkSimulations(req, res) {
-  if (req.headers["x-debug-simulate"] === "rate-limit") {
+/** Deterministic failure simulations so automated tests are never flaky. */
+async function checkSimulations(req, res) {
+  const simulate = req.headers["x-debug-simulate"];
+  if (simulate === "rate-limit") {
     res.setHeader("Retry-After", "30");
     sendError(res, 429, "RATE_LIMITED", "Simulated rate limit exceeded. Retry after 30 seconds.");
+    return false;
+  }
+  if (simulate === "timeout") {
+    // QA finding (TestSprite run #1): clients need a way to exercise their
+    // timeout/retry UX. Hold duration is short by default (tunnel-friendly)
+    // and can be raised per request for real client-timeout testing.
+    const requestedMs = Number.parseInt(req.headers["x-debug-simulate-timeout-ms"] ?? "", 10);
+    const holdMs = Number.isFinite(requestedMs)
+      ? Math.min(Math.max(requestedMs, 0), MAX_TIMEOUT_SIMULATION_MILLIS)
+      : DEFAULT_TIMEOUT_SIMULATION_MILLIS;
+    await new Promise((resolve) => setTimeout(resolve, holdMs));
+    sendError(res, 504, "UPSTREAM_TIMEOUT", "Simulated upstream AI timeout.");
+    return false;
+  }
+  if (simulate === "malformed-response") {
+    // Broken/short AI answer scenario: syntactically invalid JSON body.
+    const body = '{"id": "rcp-broken", "title": ';
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(body);
     return false;
   }
   return true;
@@ -141,8 +207,11 @@ function validateRecipeRequest(body) {
     if (ing.quantity !== undefined && (typeof ing.quantity !== "number" || !Number.isFinite(ing.quantity) || ing.quantity <= 0)) {
       return { code: "NEGATIVE_QUANTITY", message: "Ingredient quantity must be a positive number." };
     }
-    if (ing.unit !== undefined && !KNOWN_UNITS.includes(ing.unit)) {
-      return { code: "UNKNOWN_UNIT", message: `Unknown unit '${ing.unit}'. Allowed: ${KNOWN_UNITS.join(", ")}.` };
+    if (ing.unit !== undefined && normalizeUnit(ing.unit) === undefined) {
+      return {
+        code: "UNKNOWN_UNIT",
+        message: `Unknown unit '${ing.unit}'. Allowed canonical or localized names, e.g.: ${[...new Set(UNIT_ALIASES.values())].join(", ")}.`,
+      };
     }
   }
   if (!SUPPORTED_LANGUAGES.includes(body.language)) {
@@ -153,6 +222,30 @@ function validateRecipeRequest(body) {
   }
   if (body.maxTimeMinutes !== undefined && (!Number.isInteger(body.maxTimeMinutes) || body.maxTimeMinutes < 5 || body.maxTimeMinutes > 480)) {
     return { code: "INVALID_MAX_TIME", message: "maxTimeMinutes must be an integer between 5 and 480." };
+  }
+  // Tercih alanları (Faz 6b F1) — istemci doğrulamasıyla birebir aynı sınırlar.
+  if (body.allergens !== undefined) {
+    if (!Array.isArray(body.allergens)) {
+      return { code: "INVALID_ALLERGEN", message: "allergens must be an array of strings." };
+    }
+    if (body.allergens.length > 10) {
+      return { code: "TOO_MANY_ALLERGENS", message: "A maximum of 10 allergens is allowed." };
+    }
+    for (const allergen of body.allergens) {
+      if (typeof allergen !== "string" || allergen.trim().length === 0 || allergen.length > 40) {
+        return { code: "INVALID_ALLERGEN", message: "Each allergen must be 1–40 characters." };
+      }
+    }
+  }
+  if (body.dietTags !== undefined) {
+    if (!Array.isArray(body.dietTags)) {
+      return { code: "INVALID_DIET_TAG", message: "dietTags must be an array of strings." };
+    }
+    for (const tag of body.dietTags) {
+      if (typeof tag !== "string" || tag.trim().length === 0 || tag.length > 40) {
+        return { code: "INVALID_DIET_TAG", message: "Each diet tag must be 1–40 characters." };
+      }
+    }
   }
   return null;
 }
@@ -177,7 +270,8 @@ function buildRecipe(body) {
       id: `ing-${i}`,
       name: ing.name.trim(),
       quantity: ing.quantity ?? null,
-      unit: ing.unit ?? null,
+      // Response always carries the canonical unit (normalization contract).
+      unit: ing.unit !== undefined ? normalizeUnit(ing.unit) : null,
     })),
     missingIngredients: texts.missing,
     steps: texts.steps(mainName).map((text, i) => ({ order: i + 1, text })),
@@ -235,6 +329,8 @@ function handleRecognize(body, lang) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   const path = url.pathname;
+  // Yalnız metot+yol+durum loglanır; gövde/kişisel veri loglanmaz (ROADMAP 8.2.5).
+  res.on("finish", () => console.log(`[qa-mock] ${req.method} ${path} -> ${res.statusCode}`));
 
   if (path === "/health") {
     if (req.method !== "GET") return sendError(res, 405, "METHOD_NOT_ALLOWED", "Use GET for /health.");
@@ -244,7 +340,7 @@ const server = http.createServer(async (req, res) => {
   if (path === "/api/v1/recipes/generate" || path === "/api/v1/ingredients/recognize") {
     if (req.method !== "POST") return sendError(res, 405, "METHOD_NOT_ALLOWED", "Use POST for this endpoint.");
     if (!checkAuth(req, res)) return;
-    if (!checkSimulations(req, res)) return;
+    if (!(await checkSimulations(req, res))) return;
 
     const contentType = (req.headers["content-type"] || "").split(";")[0].trim();
     if (contentType !== "application/json") {
@@ -293,6 +389,9 @@ const server = http.createServer(async (req, res) => {
   return sendError(res, 404, "NOT_FOUND", `No route for ${req.method} ${path}.`);
 });
 
-server.listen(PORT, () => {
-  console.log(`[qa-mock] Fridge Wizard QA mock backend listening on http://localhost:${PORT}`);
+// Yalnız loopback'e bağlanır: fikstür yerel ağa açılmaz. Cihaz/emülatör erişimi
+// `adb reverse tcp:8090 tcp:8090` ile, TestSprite erişimi yerel tünel istemcisiyle
+// sağlanır; ikisi de loopback üzerinden çalışır.
+server.listen(PORT, "127.0.0.1", () => {
+  console.log(`[qa-mock] Fridge Wizard QA mock backend listening on http://127.0.0.1:${PORT}`);
 });
