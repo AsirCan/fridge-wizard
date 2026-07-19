@@ -1,0 +1,38 @@
+# Sır taraması (issue #5)
+#
+# 17 Temmuz 2026 el taraması temizdi (TEST_LOG); süreklilik bu workflow ile
+# CI'ya taşındı. Her PR'da, develop/main push'unda ve haftalık zamanlanmış
+# olarak tüm git geçmişi gitleaks ile taranır. Bağımlılık zafiyet taraması
+# ayrıca Dependabot ile yürür (.github/dependabot.yml + repo Dependabot
+# alerts). Job adı ("gitleaks") branch protection'da required check'tir.
+
+name: Security Scan
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+  schedule:
+    # Her Pazartesi 06:17 UTC — tam geçmiş taraması (sıfır trafik saati).
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout (tam geçmiş)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Gitleaks ile sır taraması
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

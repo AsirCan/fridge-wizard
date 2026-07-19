@@ -1,7 +1,7 @@
 # Buzdolabı Sihirbazı — Test Günlüğü
 
 > Bu belge; her kod, kütüphane entegrasyonu ve özellik değişikliğiyle birlikte güncellenir.  
-> Son güncelleme: 14 Temmuz 2026
+> Son güncelleme: 19 Temmuz 2026
 
 ## Test Politikası
 
@@ -518,6 +518,16 @@ Konsolide rapor: `testsprite_tests/testsprite-mcp-test-report.md`. Kredi kullan�
 
 **Bekleyen cihaz doğrulaması:** Android 13+ sistem ayarlarından uygulama dili seçimi ve pseudo-locale görsel taşma taraması bir sonraki emülatör koşusunda yapılacak (debug build artık pseudo-locale içeriyor).
 
+### 19 Temmuz 2026 — Issue #5: CI/CD — GitHub Actions, güvenlik taramaları, merge engeli
+
+**Kapsam:** Kalite kontrolleri yerel makineden CI'ya taşındı (docs/ci-cd.md tek kaynak). PR Validation workflow'u (unit test + JaCoCo coverage artefaktı + lint + assembleDebug; JDK 17 + Gradle cache), gitleaks sır taraması (PR/push + haftalık zamanlanmış), Dependabot (alerts + haftalık sürüm PR'ları; AGP/Kotlin/KSP `build-toolchain` grubu), nightly GMD cihaz testi workflow'u (`ciPixel8`: Pixel 8 / API 34 / aosp-atd). Branch protection: `main` yalnız PR + required checks (admin dahil), `develop` required checks. `gradlew`'ın eksik çalıştırma biti Linux runner'lar için düzeltildi. Release workflow'u bilinçli ertelendi (issue #6'ya bağımlı).
+
+**Çalıştırma sonucu (yerel, CI ile birebir aynı zincir):** `testDebugUnitTest` **195/195** ✅ (0 hata) → `createDebugUnitTestCoverageReport` rapor üretti → `lintDebug` **0 hata** → `assembleDebug` başarılı (BUILD SUCCESSFUL).
+
+**Coverage (19 Temmuz 2026, tam kod tabanı):** instruction %30,8 · line %32,2 (1324/4118) · branch %39,9 (354/887). Payda cihaz gerektiren Compose UI/Activity kodunu içerir; kritik iş kuralı sınıfları yüksek kapsamda (bkz. rapor).
+
+**CI doğrulaması:** Bu değişikliğin PR'ı yeni pipeline'ın kendisinden geçirildi (build-test-lint + gitleaks required check olarak yeşil); sonuç ilgili PR'ın Checks sekmesinde.
+
 ## Coverage Geçmişi
 
 | Tarih | Kapsam | Line coverage | Branch coverage | Rapor |
@@ -525,6 +535,7 @@ Konsolide rapor: `testsprite_tests/testsprite-mcp-test-report.md`. Kredi kullan�
 | 14 Temmuz 2026 | Faz 1 tema/unit testleri | ~%58 | %0 | `app/build/reports/coverage/test/debug/index.html` |
 | 14 Temmuz 2026 | Faz 2 iskelet + dikey dilim (20 test) | %62,3 | %43,3 | `app/build/reports/coverage/test/debug/index.html` |
 | 14 Temmuz 2026 | Faz 2 tamamlama: Hilt/Room/DataStore/ağ (35 test) | %42,9 | %44,0 | `app/build/reports/coverage/test/debug/index.html` |
+| 19 Temmuz 2026 | CI kurulumu anındaki tam kod tabanı (195 test) | %32,2 | %39,9 | CI artefaktı `unit-test-coverage-report` + yerel aynı yol |
 
 Ek metrik: instruction coverage `%49`. Mevcut toplam oran, henüz cihazda çalıştırılamayan Activity/Compose UI yollarını da paydada içerir.
 

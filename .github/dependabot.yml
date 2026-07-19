@@ -1,0 +1,43 @@
+# Bağımlılık zafiyet ve güncelleme otomasyonu (issue #5)
+#
+# Zafiyet uyarıları: repo ayarlarında Dependabot alerts etkin (API ile
+# kuruldu). Sürüm güncellemeleri: haftalık PR'lar. Politika docs/ci-cd.md'de:
+# AGP/Kotlin/KSP gibi kritik bağımlılıklar gruplanır ve tek PR'da gelir;
+# minör/patch'ler ayrı gruptadır. Her Dependabot PR'ı normal PR doğrulama
+# pipeline'ından geçer — pipeline kırmızıysa merge edilmez.
+
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Istanbul
+    open-pull-requests-limit: 5
+    groups:
+      # Derleme zinciri birlikte yükselmeli: AGP + Kotlin + KSP + Compose derleyicisi.
+      build-toolchain:
+        patterns:
+          - "com.android.*"
+          - "org.jetbrains.kotlin*"
+          - "com.google.devtools.ksp*"
+      # Kalan kütüphanelerde minör/patch güncellemeleri tek PR'da toplanır.
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    labels:
+      - ci-cd
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Istanbul
+    open-pull-requests-limit: 3
+    labels:
+      - ci-cd

@@ -1,0 +1,50 @@
+# CI/CD Pipeline (issue #5)
+
+> Kuruluş: 19 Temmuz 2026. GitHub Actions tabanlı doğrulama, güvenlik taramaları ve dallanma korumalarının tek referansı.
+
+## Workflow'lar
+
+| Workflow | Dosya | Tetikleyici | İçerik |
+|---|---|---|---|
+| PR Validation | `.github/workflows/pr-validation.yml` | PR (develop/main) + push (develop/main) | `testDebugUnitTest` → `createDebugUnitTestCoverageReport` → `lintDebug` → `assembleDebug`; JDK 17 + Gradle cache; coverage raporu artefakt |
+| Security Scan | `.github/workflows/security-scan.yml` | PR + push + haftalık cron (Pzt 06:17 UTC) + elle | gitleaks ile tam git geçmişi sır taraması |
+| Device Tests | `.github/workflows/device-tests.yml` | Nightly cron (02:43 UTC) + elle | Gradle Managed Devices (`ciPixel8`, Pixel 8 / API 34 / aosp-atd) ile instrumented testler |
+
+## Merge engeli (branch protection)
+
+- **`main`**: yalnız PR ile güncellenir (doğrudan push kapalı, admin dahil); required check'ler: `build-test-lint`, `gitleaks`; force-push ve silme kapalı.
+- **`develop`**: required check'ler `build-test-lint`, `gitleaks` — kırmızı pipeline PR merge'ini engeller. Admin bypass açık (solo geliştirme akışını kilitlememek için) fakat uyarı gösterilir.
+- Required check adları workflow **job adlarıdır**. Job adını değiştirirsen branch protection ayarını da güncelle; aksi halde PR'lar süresiz "beklemede" kalır.
+
+Kurulum API ile yapıldı (tekrar gerekirse):
+
+```bash
+gh api -X PUT repos/AsirCan/fridge-wizard/branches/main/protection \
+  --input docs/ci/branch-protection-main.json
+gh api -X PUT repos/AsirCan/fridge-wizard/branches/develop/protection \
+  --input docs/ci/branch-protection-develop.json
+```
+
+## Bağımlılık zafiyet taraması ve güncelleme politikası
+
+- **Dependabot alerts** repo ayarında etkin: bilinen CVE'li bağımlılık görünür uyarı üretir.
+- **Sürüm güncellemeleri** (`.github/dependabot.yml`): haftalık, Pazartesi.
+  - `build-toolchain` grubu — AGP, Kotlin, KSP birlikte tek PR'da gelir; bunlar minör sürümde bile davranış değiştirebildiğinden PR'da `TEST_LOG.md` disiplinine uyulur ve cihaz testi de koşulur.
+  - `minor-and-patch` grubu — kalan kütüphanelerin minör/patch'leri tek PR'da toplanır.
+  - Major güncellemeler grup dışıdır; ayrı PR'da, elle değerlendirilir.
+- Her Dependabot PR'ı normal PR doğrulama pipeline'ından geçer; kırmızıysa merge edilmez.
+
+## Cihaz testleri
+
+Nightly workflow `ciPixel8DebugAndroidTest` koşar (GMD, KVM etkin ubuntu runner). PR pipeline'ına bilerek bağlanmadı: emülatör koşusu uzun/kırılgan olabilir, merge'i bloklamamalı. Cihaz davranışı değiştiren PR'larda workflow elle tetiklenir (`workflow_dispatch`) veya yerelde `gradlew.bat ciPixel8DebugAndroidTest` koşulur.
+
+Sınır: GMD görevi QA mock backend'e bağlanmaz (dev kolaylığı görevleri yalnız `installDebug`/`connectedDebugAndroidTest`'i kablolar). Mevcut androidTest seti ağ gerektirmiyor; ağ gerektiren instrumented test eklenirse mock'un CI'da başlatılması ve GMD emülatörüne yönlendirme ayrıca tasarlanmalı.
+
+## Release workflow'u — bilinçli olarak ertelendi
+
+Tag'den imzalı AAB üreten workflow, keystore/parolaların GitHub Actions secrets'a taşınması ve `mapping.txt` arşivi **release signing prosedürüne bağlıdır** (issue #6). Signing kararı verilmeden CI'ya imzalama eklemek yarım/yanıltıcı olurdu; issue #6 kapanırken bu pipeline'a `release.yml` eklenecek.
+
+## Sırlar
+
+- Workflow'lar yalnız `GITHUB_TOKEN` kullanır; başka secret tanımlı değildir.
+- Keystore, API anahtarı veya kişisel veri hiçbir workflow dosyasına, loga veya artefakta girmez (gitleaks bunu sürekli denetler).
