@@ -31,6 +31,9 @@ android {
     buildTypes {
         debug {
             enableUnitTestCoverage = true
+            // Pseudo-locale (en-XA / ar-XB) QA koşuları: taşma, çevrilmemiş
+            // kaynak ve RTL smoke kontrolleri için (issue #27).
+            isPseudoLocalesEnabled = true
             // QA mock backend'e erişim: cihazda `adb reverse tcp:8090 tcp:8090`
             // ile localhost host makineye yönlenir (emülatör + fiziksel cihazda
             // aynı şekilde çalışır; 10.0.2.2 bazı emülatör ağ yığınlarında güvenilmez).
@@ -74,6 +77,12 @@ android {
         sourceCompatibility = projectJavaVersion
         targetCompatibility = projectJavaVersion
     }
+
+    lint {
+        // Localization sertleştirme (issue #27): hard-coded metin ve eksik
+        // çeviri uyarı değil hata sayılır; CI ve yerel lint koşusunu kırar.
+        error += listOf("HardcodedText", "MissingTranslation", "SetTextI18n")
+    }
 }
 
 ksp {
@@ -84,6 +93,8 @@ ksp {
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
+    // Uygulama içi dil seçimi (per-app locale) API 24-32'de AppCompat ister.
+    implementation(libs.androidx.appcompat)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.lifecycle.runtime.ktx)

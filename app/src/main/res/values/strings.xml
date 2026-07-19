@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Fridge Wizard</string>
 
     <!-- Screen titles -->
@@ -34,7 +34,8 @@
     <string name="settings_allergen_header">Allergens</string>
     <string name="settings_allergen_note">Your allergens are highlighted as warnings in every recipe.</string>
     <string name="settings_allergen_hint">Add an allergen (e.g. peanut)</string>
-    <string name="settings_allergen_limit">You can add up to %1$d allergens.</string>
+    <!-- MAX_ALLERGENS sabiti (10) hiçbir zaman 1 olmadığından plurals gerekmez (ADR-0004). -->
+    <string name="settings_allergen_limit" tools:ignore="PluralsCandidate">You can add up to %1$d allergens.</string>
     <string name="settings_allergen_remove_desc">Remove allergen %1$s</string>
     <string name="empty_basket_emoji" translatable="false">🧺</string>
     <string name="cooking_emoji" translatable="false">🧑‍🍳</string>
@@ -106,7 +107,8 @@
     <string name="saved_section_history">History</string>
     <string name="history_empty">Recipes you generate will appear here automatically.</string>
     <string name="history_empty_emoji">🕘</string>
-    <string name="history_note">Your last %1$d generated recipes are kept on this device.</string>
+    <!-- MAX_ENTRIES sabiti (20) hiçbir zaman 1 olmadığından plurals gerekmez (ADR-0004). -->
+    <string name="history_note" tools:ignore="PluralsCandidate">Your last %1$d generated recipes are kept on this device.</string>
     <string name="history_generated_at">Generated %1$s</string>
     <string name="history_clear_button">Clear history</string>
     <string name="history_clear_failed_snackbar">The history could not be cleared. Please try again.</string>
@@ -137,11 +139,11 @@
     <string name="error_image_unreadable">The image could not be read. Please try a different photo.</string>
 
     <!-- Settings -->
-    <string name="settings_language_header">Recipe language</string>
+    <string name="settings_language_header">Language</string>
     <string name="settings_language_device">Device language</string>
     <string name="settings_language_turkish">Türkçe</string>
     <string name="settings_language_english">English</string>
-    <string name="settings_language_note">Recipes are generated in the selected language. Device language is used by default.</string>
+    <string name="settings_language_note">The app and generated recipes use the selected language. Device language is used by default.</string>
 
     <!-- Measurement units -->
     <string name="unit_gram">g</string>

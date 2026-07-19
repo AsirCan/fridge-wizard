@@ -4,6 +4,7 @@ import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.domain.model.DietTags
 import com.fridgewizard.app.domain.model.RecipeLanguage
 import com.fridgewizard.app.domain.model.RecipeRequest
+import com.fridgewizard.app.presentation.common.AppLocaleApplier
 import com.fridgewizard.app.testing.FakeUserPreferencesRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -30,11 +31,21 @@ class SettingsViewModelTest {
         override val default: CoroutineDispatcher = dispatcher
     }
 
+    /** Uygulanan arayüz dillerini kaydeder; null = cihaz dili seçimi. */
+    private class RecordingLocaleApplier : AppLocaleApplier {
+        val applied = mutableListOf<RecipeLanguage?>()
+        override fun apply(language: RecipeLanguage?) {
+            applied += language
+        }
+    }
+
     private val testDispatcher = StandardTestDispatcher()
+    private val localeApplier = RecordingLocaleApplier()
 
     private fun createViewModel(repository: FakeUserPreferencesRepository) = SettingsViewModel(
         userPreferences = repository,
         dispatchers = TestDispatcherProvider(testDispatcher),
+        localeApplier = localeApplier,
     )
 
     @Before
@@ -78,6 +89,7 @@ class SettingsViewModelTest {
 
         assertEquals(RecipeLanguage.TURKISH, viewModel.state.value.preferredLanguage)
         assertEquals(RecipeLanguage.TURKISH, repository.preferredRecipeLanguage.first())
+        assertEquals(listOf<RecipeLanguage?>(RecipeLanguage.TURKISH), localeApplier.applied)
     }
 
     @Test
@@ -91,6 +103,7 @@ class SettingsViewModelTest {
 
         assertNull(viewModel.state.value.preferredLanguage)
         assertNull(repository.preferredRecipeLanguage.first())
+        assertEquals(listOf<RecipeLanguage?>(null), localeApplier.applied)
     }
 
     @Test

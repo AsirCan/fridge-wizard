@@ -3,6 +3,8 @@ package com.fridgewizard.app.presentation.common
 import androidx.annotation.StringRes
 import com.fridgewizard.app.R
 import com.fridgewizard.app.domain.model.MeasurementUnit
+import java.text.NumberFormat
+import java.util.Locale
 
 /** Kanonik ölçü birimini kullanıcıya gösterilecek yerelleştirilmiş etikete eşler. */
 @StringRes
@@ -20,6 +22,15 @@ fun MeasurementUnit.toLabelRes(): Int = when (this) {
     MeasurementUnit.BUNCH -> R.string.unit_bunch
 }
 
-/** Miktarı gereksiz ondalık olmadan gösterir: 2.0 → "2", 1.5 → "1.5". */
-fun formatQuantity(quantity: Double): String =
-    if (quantity % 1.0 == 0.0) quantity.toLong().toString() else quantity.toString()
+/**
+ * Miktarı locale'e göre gereksiz ondalık olmadan gösterir: 2.0 → "2",
+ * 1.5 → "1.5" (en) / "1,5" (tr). Varsayılan locale, per-app dil seçimini izler.
+ */
+fun formatQuantity(quantity: Double, locale: Locale = Locale.getDefault()): String =
+    if (quantity % 1.0 == 0.0) {
+        quantity.toLong().toString()
+    } else {
+        NumberFormat.getNumberInstance(locale)
+            .apply { maximumFractionDigits = 2 }
+            .format(quantity)
+    }

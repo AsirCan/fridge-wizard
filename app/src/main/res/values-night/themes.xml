@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.BuzdolabiSihirbazi" parent="android:style/Theme.Material.NoActionBar">
+    <!-- AppCompat teması: uygulama içi dil seçimi AppCompatActivity gerektirir. -->
+    <style name="Theme.BuzdolabiSihirbazi" parent="Theme.AppCompat.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:navigationBarColor">@color/neutral_background_dark</item>
         <item name="android:statusBarColor">@android:color/transparent</item>

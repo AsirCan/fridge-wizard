@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Buzdolabı Sihirbazı</string>
 
     <!-- Ekran başlıkları -->
@@ -29,7 +29,8 @@
     <string name="settings_allergen_header">Alerjenler</string>
     <string name="settings_allergen_note">Eklediğin alerjenler her tarifte uyarı olarak vurgulanır.</string>
     <string name="settings_allergen_hint">Alerjen ekle (ör. fındık)</string>
-    <string name="settings_allergen_limit">En fazla %1$d alerjen ekleyebilirsin.</string>
+    <!-- MAX_ALLERGENS sabiti (10) hiçbir zaman 1 olmadığından plurals gerekmez (ADR-0004). -->
+    <string name="settings_allergen_limit" tools:ignore="PluralsCandidate">En fazla %1$d alerjen ekleyebilirsin.</string>
     <string name="settings_allergen_remove_desc">%1$s alerjenini kaldır</string>
 
     <!-- Malzemeler ekranı -->
@@ -97,7 +98,8 @@
     <string name="saved_section_history">Geçmiş</string>
     <string name="history_empty">Ürettiğiniz tarifler burada otomatik görünür.</string>
     <string name="history_empty_emoji">🕘</string>
-    <string name="history_note">Son %1$d üretilen tarif bu cihazda saklanır.</string>
+    <!-- MAX_ENTRIES sabiti (20) hiçbir zaman 1 olmadığından plurals gerekmez (ADR-0004). -->
+    <string name="history_note" tools:ignore="PluralsCandidate">Son %1$d üretilen tarif bu cihazda saklanır.</string>
     <string name="history_generated_at">%1$s üretildi</string>
     <string name="history_clear_button">Geçmişi temizle</string>
     <string name="history_clear_failed_snackbar">Geçmiş temizlenemedi. Lütfen yeniden deneyin.</string>
@@ -128,11 +130,11 @@
     <string name="error_image_unreadable">Görsel okunamadı. Lütfen farklı bir fotoğraf deneyin.</string>
 
     <!-- Ayarlar -->
-    <string name="settings_language_header">Tarif dili</string>
+    <string name="settings_language_header">Dil</string>
     <string name="settings_language_device">Cihaz dili</string>
     <string name="settings_language_turkish">Türkçe</string>
     <string name="settings_language_english">English</string>
-    <string name="settings_language_note">Tarifler seçilen dilde üretilir. Varsayılan olarak cihaz dili kullanılır.</string>
+    <string name="settings_language_note">Uygulama ve tarifler seçilen dili kullanır. Varsayılan olarak cihaz dili kullanılır.</string>
 
     <!-- Ölçü birimleri -->
     <string name="unit_gram">g</string>

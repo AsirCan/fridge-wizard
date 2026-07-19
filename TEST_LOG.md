@@ -506,6 +506,18 @@ Konsolide rapor: `testsprite_tests/testsprite-mcp-test-report.md`. Kredi kullan�
 
 **Elle duman testi (aynı oturum):** Debug APK emülatöre kuruldu; malzeme ekle → "Get recipe suggestion" → mock backend'den gerçek HTTP ile tarif alındı (eksik malzeme, adımlar ve gıda güvenliği notu ekranda doğrulandı).
 
+### 19 Temmuz 2026 — Issue #27: Localization sertleştirme
+
+**Kapsam:** Per-app dil seçimi (AppCompat `setApplicationLocales` + `autoStoreLocales`, API 33+ `localeConfig` zaten ilanlıydı), arayüz dilinin mevcut dil tercihini izlemesi, locale duyarlı miktar biçimlendirme (`formatQuantity` → `NumberFormat`; TR `1,5` / EN `1.5`, en çok 2 ondalık), debug'da pseudo-locale (`en-XA`/`ar-XB`) açıldı, lint'te `HardcodedText`/`MissingTranslation`/`SetTextI18n` hata seviyesine çekildi. Karar kaydı: ADR-0004.
+
+**Statik denetim sonuçları:** Compose kodunda hard-coded görünür metin ve `contentDescription` yok; RTL'e aykırı desen (`TextAlign.Left/Right`, `AbsoluteAlignment`, `absolutePadding/absoluteOffset`) yok. Plurals denetimi: sayı taşıyan metinler etiket biçiminde; iki `PluralsCandidate` bulgusu (alerjen limiti, geçmiş notu) sabit >1 sayılar olduğundan gerekçeli `tools:ignore` ile kapatıldı.
+
+**Eklenen testler (192 → 195):** `FormatQuantityTest` (3) — tam sayı ondalıksız, ondalık ayraç locale izler (TR virgül), en çok iki basamağa yuvarlama. `SettingsViewModelTest` iki mevcut teste applier doğrulaması eklendi (dil seçimi → `AppLocaleApplier.apply`, cihaz dili → `null`).
+
+**Çalıştırma sonucu:** `testDebugUnitTest` **195/195** ✅; `lintDebug` **0 hata** (6 uyarı: sürüm önerileri + kapsam dışı `UnusedResources: title_ingredients`).
+
+**Bekleyen cihaz doğrulaması:** Android 13+ sistem ayarlarından uygulama dili seçimi ve pseudo-locale görsel taşma taraması bir sonraki emülatör koşusunda yapılacak (debug build artık pseudo-locale içeriyor).
+
 ## Coverage Geçmişi
 
 | Tarih | Kapsam | Line coverage | Branch coverage | Rapor |

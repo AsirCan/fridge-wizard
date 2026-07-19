@@ -5,17 +5,20 @@ import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.domain.model.RecipeLanguage
 import com.fridgewizard.app.domain.model.RecipeRequest
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
+import com.fridgewizard.app.presentation.common.AppLocaleApplier
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** Tarif dili, diyet ve alerjen tercihlerini DataStore üzerinden yönetir. */
+/** Dil (arayüz + tarif), diyet ve alerjen tercihlerini DataStore üzerinden yönetir. */
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val userPreferences: UserPreferencesRepository,
     private val dispatchers: DispatcherProvider,
+    private val localeApplier: AppLocaleApplier,
 ) : MviViewModel<SettingsUiState, SettingsAction, SettingsEffect>(SettingsUiState()) {
 
     init {
@@ -55,6 +58,11 @@ class SettingsViewModel @Inject constructor(
     private fun setLanguage(language: RecipeLanguage?) {
         viewModelScope.launch(dispatchers.io) {
             userPreferences.setPreferredRecipeLanguage(language)
+            // Arayüz dili de aynı seçimi izler; setApplicationLocales aktiviteyi
+            // yeniden oluşturduğu için ana thread'de çağrılır.
+            withContext(dispatchers.main) {
+                localeApplier.apply(language)
+            }
         }
     }
 
