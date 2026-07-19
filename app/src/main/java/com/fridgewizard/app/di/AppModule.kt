@@ -22,6 +22,8 @@ import com.fridgewizard.app.domain.repository.RecognitionSessionRepository
 import com.fridgewizard.app.domain.usecase.GenerateRecipeUseCase
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.json.Json
+import com.fridgewizard.app.presentation.common.AppCompatLocaleApplier
+import com.fridgewizard.app.presentation.common.AppLocaleApplier
 import com.fridgewizard.app.presentation.common.DeviceRecipeLanguageProvider
 import com.fridgewizard.app.presentation.common.RecipeLanguageProvider
 import dagger.Module
@@ -85,4 +87,7 @@ object AppModule {
 
     @Provides
     fun provideRecipeLanguageProvider(impl: DeviceRecipeLanguageProvider): RecipeLanguageProvider = impl
+
+    @Provides
+    fun provideAppLocaleApplier(impl: AppCompatLocaleApplier): AppLocaleApplier = impl
 }
