@@ -1,0 +1,61 @@
+# Cihaz testleri — Gradle Managed Devices (issue #5)
+#
+# connectedDebugAndroidTest kapsamındaki testler (Room migration'ları, DAO,
+# lokalizasyon, uçtan uca akış) CI'da GMD emülatörüyle nightly koşar.
+# PR pipeline'ına bilerek bağlanmadı: emülatör koşusu uzun ve kırılgan
+# olabildiği için merge'i bloklamaz; gerekirse elle tetiklenir
+# (workflow_dispatch). Cihaz tanımı: app/build.gradle.kts →
+# testOptions.managedDevices ("ciPixel8").
+#
+# Not: GMD görevine QA mock backend bağımlılığı kablolanmadı (yalnız
+# installDebug/connectedDebugAndroidTest'e bağlı); mevcut androidTest seti
+# ağ gerektirmez. Ağ gerektiren test eklenirse bkz. docs/ci-cd.md.
+
+name: Device Tests
+
+on:
+  schedule:
+    # Her gece 02:43 UTC.
+    - cron: "43 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gmd-android-test:
+    name: gmd-android-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: KVM'i etkinleştir (emülatör hızlandırma)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: JDK 17 kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Gradle kur (cache ile)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+
+      - name: GMD emülatöründe instrumented testler
+        run: ./gradlew ciPixel8DebugAndroidTest
+
+      - name: Test raporlarını yükle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gmd-test-reports
+          path: app/build/reports/androidTests/
+          if-no-files-found: warn
+          retention-days: 14

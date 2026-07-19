@@ -1,0 +1,74 @@
+# PR doğrulama pipeline'ı (issue #5)
+#
+# Her PR'da ve develop/main push'unda koşar: unit test + lint + debug derleme.
+# Coverage raporu artefakt olarak yüklenir. `main` ve `develop` üzerindeki
+# branch protection bu workflow'un job adını ("build-test-lint") required
+# check olarak bekler — job adını değiştirirsen korumayı da güncelle
+# (bkz. docs/ci-cd.md).
+
+name: PR Validation
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+concurrency:
+  group: pr-validation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-test-lint:
+    name: build-test-lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: JDK 17 kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Gradle kur (cache ile)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' }}
+
+      - name: Unit testler
+        run: ./gradlew testDebugUnitTest
+
+      - name: Unit test coverage raporu
+        run: ./gradlew createDebugUnitTestCoverageReport
+
+      - name: Lint (0 hata politikası)
+        run: ./gradlew lintDebug
+
+      - name: Debug derleme
+        run: ./gradlew assembleDebug
+
+      - name: Coverage raporunu artefakt olarak yükle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-coverage-report
+          path: app/build/reports/coverage/test/debug/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Test ve lint raporlarını yükle (hata ayıklama için)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-and-lint-reports
+          path: |
+            app/build/reports/tests/
+            app/build/reports/lint-results-debug.html
+          if-no-files-found: warn
+          retention-days: 14

@@ -83,6 +83,21 @@ android {
         // çeviri uyarı değil hata sayılır; CI ve yerel lint koşusunu kırar.
         error += listOf("HardcodedText", "MissingTranslation", "SetTextI18n")
     }
+
+    testOptions {
+        managedDevices {
+            // CI cihaz testleri (issue #5): nightly device-tests workflow'u
+            // `ciPixel8DebugAndroidTest` koşar. ATD imajı test için budanmış,
+            // CI'da hızlı ve deterministiktir. Yerelde de aynı görev koşulabilir.
+            localDevices {
+                create("ciPixel8") {
+                    device = "Pixel 8"
+                    apiLevel = 34
+                    systemImageSource = "aosp-atd"
+                }
+            }
+        }
+    }
 }
 
 ksp {

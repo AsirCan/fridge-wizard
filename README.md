@@ -609,8 +609,8 @@ Aşağıdaki kontrol listesi tamamlanmadan proje “production-ready” olarak i
 
 ### Güvenlik ve gizlilik
 
-- [x] Secret taraması yapıldı (17 Temmuz 2026: çalışma ağacı + tüm git geçmişi temiz; sürekli CI taraması hâlâ önerilir — TEST_LOG).
-- [ ] Bağımlılık zafiyet taraması CI'da sürekli çalışıyor (bugün tüm bağımlılıklar güncel kararlı sürümlerde; otomasyon kurulmadı).
+- [x] Secret taraması yapıldı (17 Temmuz 2026 el taraması; 19 Temmuz 2026'dan beri gitleaks CI'da her PR/push'ta ve haftalık zamanlanmış koşuyor — docs/ci-cd.md).
+- [x] Bağımlılık zafiyet taraması CI'da sürekli çalışıyor (19 Temmuz 2026: Dependabot alerts etkin + haftalık `dependabot.yml` sürüm güncellemeleri — docs/ci-cd.md).
 - [x] Production cleartext trafiği kapalı (17 Temmuz 2026; release APK manifest'i doğrulandı).
 - [ ] Görsel saklama/silme politikası uygulama davranışıyla aynı.
 - [x] Loglarda token, görsel, prompt veya kişisel veri bulunmuyor (17 Temmuz 2026: uygulama kodunda hiç log çağrısı yok; mock yalnız metot+yol+durum loglar).
@@ -665,6 +665,16 @@ Bir iş tamamlandığında:
 - Veri akışı ve loglar gizlilik ilkelerine uygundur.
 - ADR, `ROADMAP.md`, `TEST_LOG.md` ve bu README gerekiyorsa güncellenmiştir.
 - Review bulguları kapanmış ve ürün davranışı onaylanmıştır.
+
+### CI/CD
+
+GitHub Actions üç workflow koşar (19 Temmuz 2026'dan beri; ayrıntı ve branch protection kuralları için tek kaynak: [docs/ci-cd.md](docs/ci-cd.md)):
+
+- **PR Validation** — her PR ve develop/main push'unda `testDebugUnitTest` + coverage raporu + `lintDebug` + `assembleDebug`; kırmızı pipeline merge'i engeller.
+- **Security Scan** — gitleaks sır taraması (PR + push + haftalık zamanlanmış); bağımlılık zafiyetleri Dependabot ile izlenir.
+- **Device Tests** — nightly Gradle Managed Devices instrumented koşusu (`ciPixel8DebugAndroidTest`).
+
+İmzalı release AAB üreten workflow release signing prosedürüne (issue #6) ertelendi.
 
 ### Temel ürün metrikleri
 
