@@ -153,7 +153,7 @@ flowchart TD
 ```
 
 > [!NOTE]
-> Debug build QA mock backend'e gerçek HTTP ile bağlanır (`adb reverse tcp:8090 tcp:8090` gerekir); release build gerçek backend gelene kadar bilinçli olarak deterministik fake repository kullanır (`USE_REMOTE_RECIPES=false`).
+> Debug build QA mock backend'e gerçek HTTP ile bağlanır. Android Studio'da ▶ Run (`installDebug`) yeterlidir: mock backend ayakta değilse otomatik başlatılır ve `adb reverse tcp:8090 tcp:8090` otomatik kurulur (Node.js gerekir; bkz. [QA mock backend](#qa-mock-backend)). Release build gerçek backend gelene kadar bilinçli olarak deterministik fake repository kullanır (`USE_REMOTE_RECIPES=false`).
 
 ## Mimari
 
@@ -433,7 +433,7 @@ BuzdolabiSihirbazi/
 3. Gradle JDK olarak JDK 17 seçin.
 4. Android SDK Platform 37'nin kurulu olduğundan emin olun.
 5. Gradle senkronizasyonunu tamamlayın.
-6. `app` yapılandırmasını API 24+ emülatör veya cihazda çalıştırın.
+6. `app` yapılandırmasını API 24+ emülatör veya cihazda ▶ Run ile çalıştırın — debug için QA mock backend ve `adb reverse` otomatik kurulur (Node.js gerekir).
 
 `local.properties`, Android SDK yoluna özel yerel bir dosyadır ve Git'e eklenmez. Üretim sırrı veya API anahtarı repository'ye yazılmamalıdır.
 
@@ -520,7 +520,13 @@ Bu kararlar verilmeden oluşan release çıktıları mağazada dağıtılmamalı
 
 `qa/mock-backend/server.mjs`, gerçek backend gelmeden API sözleşmesini test etmek için kullanılan bağımlılıksız bir Node.js fikstürüdür. **Ürün backend'i değildir**, gerçek AI çağrısı yapmaz ve gerçek secret içermez.
 
-Çalıştırma:
+Çalıştırma — normalde gerek yoktur: `installDebug` (Android Studio ▶ Run) ve `connectedDebugAndroidTest`, backend ayakta değilse **otomatik başlatır** (`startQaMockBackend`, log: `build/qa-mock-backend.log`) ve bağlı cihazlarda **`adb reverse`'ü otomatik kurar** (`adbReverseQaMock`). Önkoşulları elle kurmak için tek komut:
+
+```bash
+gradlew.bat devUp
+```
+
+Elle başlatma (isteğe bağlı):
 
 ```bash
 node qa/mock-backend/server.mjs
@@ -536,7 +542,7 @@ Servis `8090` portunu dinler:
 
 `/api/v1/*` istekleri yalnız QA amacıyla `X-API-Key: dev-mock-key` başlığını bekler. Bu değer kasıtlı olarak açık bir mock anahtardır ve üretimde kullanılamaz.
 
-Android emülatörü debug ortamında host makinedeki servise `http://10.0.2.2:8090/` ile erişecek şekilde yapılandırılmıştır. Ancak uygulamanın DI bağlaması şu anda fake repository kullandığından mock backend normal demo akışında çağrılmaz.
+Android istemcisi debug'da `http://localhost:8090/` adresine bağlanır; `adb reverse` ile bu port host makineye yönlenir (10.0.2.2 bazı emülatör ağ yığınlarında güvenilmez olduğu için bilinçli tercih). Bu yönlendirme `installDebug` sırasında otomatik kurulur.
 
 ## Roadmap
 

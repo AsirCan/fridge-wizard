@@ -1,3 +1,7 @@
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Socket
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
@@ -116,4 +120,103 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.room.testing)
+}
+
+// ---------------------------------------------------------------------------
+// Geliştirici kolaylığı: Android Studio'da ▶ Run (installDebug) tek adımda
+// çalışsın diye QA mock backend otomatik başlatılır ve adb reverse otomatik
+// kurulur. Yalnız yerel debug kurulumuna ve cihaz testlerine bağlanır;
+// assemble/release/CI görevlerini etkilemez. Backend kurulamazsa build
+// kırılmaz, uyarı verilir (uygulama açılır ama tarif isteği ağ hatası döner).
+// ---------------------------------------------------------------------------
+
+// Not: Değerler configuration cache uyumu için task kayıt bloğu içinde yerel
+// değişkene alınır (script nesnesi doLast closure'ına sızmamalı).
+
+val startQaMockBackend = tasks.register("startQaMockBackend") {
+    group = "dev"
+    description = "QA mock backend (port 8090) ayakta değilse arka planda başlatır."
+    val qaMockPort = 8090
+    val qaMockServerPath = rootProject.file("qa/mock-backend/server.mjs").absolutePath
+    val qaMockLogPath = rootProject.layout.buildDirectory.file("qa-mock-backend.log").get().asFile.absolutePath
+    doLast {
+        fun isQaMockUp(): Boolean {
+            return try {
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress("127.0.0.1", qaMockPort), 750)
+                    true
+                }
+            } catch (_: Exception) {
+                false
+            }
+        }
+        if (isQaMockUp()) {
+            logger.lifecycle("QA mock backend zaten ayakta (port $qaMockPort).")
+            return@doLast
+        }
+        try {
+            val logFile = File(qaMockLogPath)
+            logFile.parentFile.mkdirs()
+            ProcessBuilder("node", qaMockServerPath)
+                .redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.appendTo(logFile))
+                .start()
+            Thread.sleep(1500)
+            if (isQaMockUp()) {
+                logger.lifecycle("QA mock backend başlatıldı (port $qaMockPort, log: $qaMockLogPath).")
+            } else {
+                logger.warn("UYARI: QA mock backend başlatıldı ama port $qaMockPort henüz yanıt vermiyor; log: $qaMockLogPath")
+            }
+        } catch (e: IOException) {
+            logger.warn("UYARI: QA mock backend başlatılamadı (Node.js kurulu mu?): ${e.message}")
+            logger.warn("Elle başlatma: node qa/mock-backend/server.mjs — aksi halde tarif isteği ağ hatası verir.")
+        }
+    }
+}
+
+val adbReverseQaMock = tasks.register("adbReverseQaMock") {
+    group = "dev"
+    description = "Bağlı tüm cihazlarda adb reverse tcp:8090 kurar."
+    val qaMockPort = 8090
+    val adbExecutable = androidComponents.sdkComponents.adb
+    doLast {
+        fun run(vararg cmd: String): Pair<Int, String> {
+            val process = ProcessBuilder(*cmd).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().readText().trim()
+            return process.waitFor() to output
+        }
+        val adbPath = adbExecutable.get().asFile.absolutePath
+        val (devicesExit, devicesOut) = run(adbPath, "devices")
+        if (devicesExit != 0) {
+            logger.warn("UYARI: adb devices başarısız, reverse kurulamadı: $devicesOut")
+            return@doLast
+        }
+        val serials = devicesOut.lines().drop(1).mapNotNull { line ->
+            val parts = line.trim().split(Regex("\\s+"))
+            if (parts.size >= 2 && parts[1] == "device") parts[0] else null
+        }
+        if (serials.isEmpty()) {
+            logger.warn("UYARI: bağlı cihaz yok; adb reverse kurulamadı.")
+            return@doLast
+        }
+        serials.forEach { serial ->
+            val (exit, out) = run(adbPath, "-s", serial, "reverse", "tcp:$qaMockPort", "tcp:$qaMockPort")
+            if (exit == 0) {
+                logger.lifecycle("adb reverse hazır: $serial ← localhost:$qaMockPort")
+            } else {
+                logger.warn("UYARI: adb reverse başarısız ($serial): $out")
+            }
+        }
+    }
+}
+
+tasks.register("devUp") {
+    group = "dev"
+    description = "Debug çalıştırma önkoşullarını kurar: QA mock backend + adb reverse."
+    dependsOn(startQaMockBackend, adbReverseQaMock)
+}
+
+// ▶ Run (installDebug) ve cihaz testleri aynı önkoşullara muhtaçtır.
+tasks.matching { it.name == "installDebug" || it.name == "connectedDebugAndroidTest" }.configureEach {
+    dependsOn(startQaMockBackend, adbReverseQaMock)
 }
