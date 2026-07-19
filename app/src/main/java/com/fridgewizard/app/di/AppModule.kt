@@ -1,0 +1,88 @@
+package com.fridgewizard.app.di
+
+import android.content.Context
+import com.fridgewizard.app.BuildConfig
+import com.fridgewizard.app.core.common.DefaultDispatcherProvider
+import com.fridgewizard.app.core.common.DispatcherProvider
+import com.fridgewizard.app.core.common.EpochClock
+import com.fridgewizard.app.core.common.IdGenerator
+import com.fridgewizard.app.core.common.SystemEpochClock
+import com.fridgewizard.app.core.common.UuidIdGenerator
+import com.fridgewizard.app.data.image.AndroidImageEncoder
+import com.fridgewizard.app.data.remote.RecipeApiService
+import com.fridgewizard.app.data.repository.FakeRecipeRepository
+import com.fridgewizard.app.data.repository.RemoteRecipeRepository
+import com.fridgewizard.app.data.repository.ResilientRecipeRepository
+import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
+import com.fridgewizard.app.data.session.InMemoryRecognitionSessionRepository
+import com.fridgewizard.app.domain.repository.ImageEncoder
+import com.fridgewizard.app.domain.repository.RecipeRepository
+import com.fridgewizard.app.domain.repository.RecipeSessionRepository
+import com.fridgewizard.app.domain.repository.RecognitionSessionRepository
+import com.fridgewizard.app.domain.usecase.GenerateRecipeUseCase
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.serialization.json.Json
+import com.fridgewizard.app.presentation.common.DeviceRecipeLanguageProvider
+import com.fridgewizard.app.presentation.common.RecipeLanguageProvider
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+/**
+ * Uygulama geneli bağımlılıklar. Domain sınıfları framework
+ * bağımsız kaldığı için use-case'ler @Inject yerine @Provides ile kurulur.
+ *
+ * RecipeRepository seçimi build tipine bağlıdır: debug, kontratı gerçek
+ * HTTP üzerinden doğrulamak için Remote + dayanıklılık dekoratörü kullanır;
+ * release, Faz 4 gerçek backend kararına kadar deterministik fake'te kalır.
+ */
+@Module
+@InstallIn(SingletonComponent::class)
+object AppModule {
+
+    @Provides
+    @Singleton
+    fun provideDispatcherProvider(): DispatcherProvider = DefaultDispatcherProvider()
+
+    @Provides
+    @Singleton
+    fun provideRecipeRepository(api: RecipeApiService, json: Json): RecipeRepository =
+        if (BuildConfig.USE_REMOTE_RECIPES) {
+            // Debug: QA mock backend'e gerçek HTTP + tek kontrollü retry (ROADMAP 10.4).
+            ResilientRecipeRepository(RemoteRecipeRepository(api, json))
+        } else {
+            // Release, gerçek backend kararı (Faz 4) verilene kadar deterministik fake kullanır.
+            FakeRecipeRepository()
+        }
+
+    @Provides
+    @Singleton
+    fun provideIdGenerator(): IdGenerator = UuidIdGenerator()
+
+    @Provides
+    @Singleton
+    fun provideEpochClock(): EpochClock = SystemEpochClock()
+
+    @Provides
+    @Singleton
+    fun provideRecipeSessionRepository(): RecipeSessionRepository = InMemoryRecipeSessionRepository()
+
+    @Provides
+    @Singleton
+    fun provideRecognitionSessionRepository(): RecognitionSessionRepository =
+        InMemoryRecognitionSessionRepository()
+
+    @Provides
+    @Singleton
+    fun provideImageEncoder(@ApplicationContext context: Context): ImageEncoder =
+        AndroidImageEncoder(context)
+
+    @Provides
+    fun provideGenerateRecipeUseCase(repository: RecipeRepository): GenerateRecipeUseCase =
+        GenerateRecipeUseCase(repository)
+
+    @Provides
+    fun provideRecipeLanguageProvider(impl: DeviceRecipeLanguageProvider): RecipeLanguageProvider = impl
+}

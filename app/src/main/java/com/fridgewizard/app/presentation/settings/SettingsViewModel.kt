@@ -1,0 +1,90 @@
+package com.fridgewizard.app.presentation.settings
+
+import androidx.lifecycle.viewModelScope
+import com.fridgewizard.app.core.common.DispatcherProvider
+import com.fridgewizard.app.domain.model.RecipeLanguage
+import com.fridgewizard.app.domain.model.RecipeRequest
+import com.fridgewizard.app.domain.repository.UserPreferencesRepository
+import com.fridgewizard.app.presentation.mvi.MviViewModel
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+
+/** Tarif dili, diyet ve alerjen tercihlerini DataStore üzerinden yönetir. */
+@HiltViewModel
+class SettingsViewModel @Inject constructor(
+    private val userPreferences: UserPreferencesRepository,
+    private val dispatchers: DispatcherProvider,
+) : MviViewModel<SettingsUiState, SettingsAction, SettingsEffect>(SettingsUiState()) {
+
+    init {
+        viewModelScope.launch(dispatchers.io) {
+            combine(
+                userPreferences.preferredRecipeLanguage,
+                userPreferences.dietTags,
+                userPreferences.allergens,
+            ) { language, dietTags, allergens ->
+                Triple(language, dietTags, allergens)
+            }.collect { (language, dietTags, allergens) ->
+                setState {
+                    copy(
+                        isLoading = false,
+                        preferredLanguage = language,
+                        dietTags = dietTags,
+                        allergens = allergens,
+                        isAllergenLimitReached = allergens.size >= RecipeRequest.MAX_ALLERGENS,
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onAction(action: SettingsAction) {
+        when (action) {
+            is SettingsAction.SetPreferredLanguage -> setLanguage(action.language)
+            is SettingsAction.ToggleDietTag -> toggleDietTag(action.tag)
+            is SettingsAction.UpdateAllergenDraft -> setState {
+                copy(allergenDraft = action.value.take(RecipeRequest.MAX_PREFERENCE_LENGTH))
+            }
+            SettingsAction.AddAllergen -> addAllergen()
+            is SettingsAction.RemoveAllergen -> removeAllergen(action.allergen)
+        }
+    }
+
+    private fun setLanguage(language: RecipeLanguage?) {
+        viewModelScope.launch(dispatchers.io) {
+            userPreferences.setPreferredRecipeLanguage(language)
+        }
+    }
+
+    private fun toggleDietTag(tag: String) {
+        val current = state.value.dietTags
+        val updated = if (tag in current) current - tag else current + tag
+        viewModelScope.launch(dispatchers.io) {
+            userPreferences.setDietTags(updated)
+        }
+    }
+
+    private fun addAllergen() {
+        val draft = state.value.allergenDraft.trim()
+        if (draft.isEmpty()) return
+        val current = state.value.allergens
+        if (current.size >= RecipeRequest.MAX_ALLERGENS) {
+            setState { copy(isAllergenLimitReached = true) }
+            return
+        }
+        // Mükerrer girişler büyük/küçük harf duyarsız yok sayılır; taslak temizlenir.
+        setState { copy(allergenDraft = "") }
+        if (current.any { it.equals(draft, ignoreCase = true) }) return
+        viewModelScope.launch(dispatchers.io) {
+            userPreferences.setAllergens(current + draft)
+        }
+    }
+
+    private fun removeAllergen(allergen: String) {
+        viewModelScope.launch(dispatchers.io) {
+            userPreferences.setAllergens(state.value.allergens - allergen)
+        }
+    }
+}

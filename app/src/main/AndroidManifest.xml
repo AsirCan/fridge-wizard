@@ -2,7 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Cleartext her API seviyesinde kapalı (minSdk 24'te 24–27 varsayılanı açıktır);
+         debug overlay QA mock backend için bilinçli olarak açar (ROADMAP 13.7.3). -->
     <application
+        android:name=".FridgeWizardApplication"
+        android:usesCleartextTraffic="false"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"

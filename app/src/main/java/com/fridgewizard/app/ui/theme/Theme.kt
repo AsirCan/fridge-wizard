@@ -1,38 +1,100 @@
 package com.fridgewizard.app.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 internal val LightColorScheme = lightColorScheme(
-    primary = NeutralLightPrimary,
-    onPrimary = NeutralLightOnPrimary,
-    primaryContainer = NeutralLightPrimaryContainer,
-    onPrimaryContainer = NeutralLightOnPrimaryContainer,
-    secondary = NeutralLightSecondary,
-    onSecondary = NeutralLightOnSecondary,
-    background = NeutralLightBackground,
-    onBackground = NeutralLightOnBackground,
-    surface = NeutralLightSurface,
-    onSurface = NeutralLightOnSurface,
-    outline = NeutralLightOutline,
+    primary = BrandLightPrimary,
+    onPrimary = BrandLightOnPrimary,
+    primaryContainer = BrandLightPrimaryContainer,
+    onPrimaryContainer = BrandLightOnPrimaryContainer,
+    secondary = BrandLightSecondary,
+    onSecondary = BrandLightOnSecondary,
+    secondaryContainer = BrandLightSecondaryContainer,
+    onSecondaryContainer = BrandLightOnSecondaryContainer,
+    tertiary = BrandLightTertiary,
+    onTertiary = BrandLightOnTertiary,
+    tertiaryContainer = BrandLightTertiaryContainer,
+    onTertiaryContainer = BrandLightOnTertiaryContainer,
+    error = BrandLightError,
+    onError = BrandLightOnError,
+    errorContainer = BrandLightErrorContainer,
+    onErrorContainer = BrandLightOnErrorContainer,
+    background = BrandLightBackground,
+    onBackground = BrandLightOnBackground,
+    surface = BrandLightSurface,
+    onSurface = BrandLightOnSurface,
+    surfaceVariant = BrandLightSurfaceVariant,
+    onSurfaceVariant = BrandLightOnSurfaceVariant,
+    outline = BrandLightOutline,
+    outlineVariant = BrandLightOutlineVariant,
+    surfaceContainerLowest = BrandLightSurfaceContainerLowest,
+    surfaceContainerLow = BrandLightSurfaceContainerLow,
+    surfaceContainer = BrandLightSurfaceContainer,
+    surfaceContainerHigh = BrandLightSurfaceContainerHigh,
+    surfaceContainerHighest = BrandLightSurfaceContainerHighest,
 )
 
 internal val DarkColorScheme = darkColorScheme(
-    primary = NeutralDarkPrimary,
-    onPrimary = NeutralDarkOnPrimary,
-    primaryContainer = NeutralDarkPrimaryContainer,
-    onPrimaryContainer = NeutralDarkOnPrimaryContainer,
-    secondary = NeutralDarkSecondary,
-    onSecondary = NeutralDarkOnSecondary,
-    background = NeutralDarkBackground,
-    onBackground = NeutralDarkOnBackground,
-    surface = NeutralDarkSurface,
-    onSurface = NeutralDarkOnSurface,
-    outline = NeutralDarkOutline,
+    primary = BrandDarkPrimary,
+    onPrimary = BrandDarkOnPrimary,
+    primaryContainer = BrandDarkPrimaryContainer,
+    onPrimaryContainer = BrandDarkOnPrimaryContainer,
+    secondary = BrandDarkSecondary,
+    onSecondary = BrandDarkOnSecondary,
+    secondaryContainer = BrandDarkSecondaryContainer,
+    onSecondaryContainer = BrandDarkOnSecondaryContainer,
+    tertiary = BrandDarkTertiary,
+    onTertiary = BrandDarkOnTertiary,
+    tertiaryContainer = BrandDarkTertiaryContainer,
+    onTertiaryContainer = BrandDarkOnTertiaryContainer,
+    error = BrandDarkError,
+    onError = BrandDarkOnError,
+    errorContainer = BrandDarkErrorContainer,
+    onErrorContainer = BrandDarkOnErrorContainer,
+    background = BrandDarkBackground,
+    onBackground = BrandDarkOnBackground,
+    surface = BrandDarkSurface,
+    onSurface = BrandDarkOnSurface,
+    surfaceVariant = BrandDarkSurfaceVariant,
+    onSurfaceVariant = BrandDarkOnSurfaceVariant,
+    outline = BrandDarkOutline,
+    outlineVariant = BrandDarkOutlineVariant,
+    surfaceContainerLowest = BrandDarkSurfaceContainerLowest,
+    surfaceContainerLow = BrandDarkSurfaceContainerLow,
+    surfaceContainer = BrandDarkSurfaceContainer,
+    surfaceContainerHigh = BrandDarkSurfaceContainerHigh,
+    surfaceContainerHighest = BrandDarkSurfaceContainerHighest,
+)
+
+/** Başlıklarda belirgin ağırlık, gövdede rahat satır aralığı. */
+private val BrandTypography = Typography().let { base ->
+    base.copy(
+        headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.Bold),
+        headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.Bold),
+        titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+        titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        bodyLarge = base.bodyLarge.copy(lineHeight = 24.sp),
+        labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+    )
+}
+
+/** Yuvarlatılmış, kart tabanlı yüzey dili (ROADMAP 11a). */
+private val BrandShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )
 
 @Composable
@@ -42,7 +104,8 @@ fun FridgeWizardTheme(
 ) {
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
-        typography = Typography(),
+        typography = BrandTypography,
+        shapes = BrandShapes,
         content = content,
     )
 }

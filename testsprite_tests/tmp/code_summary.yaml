@@ -1,0 +1,100 @@
+project_name: BuzdolabiSihirbazi (Fridge Wizard)
+project_type: android-app-with-qa-contract-mock-backend
+description: >
+  Android app (Kotlin/Jetpack Compose) that scans a fridge photo, identifies
+  ingredients with AI, generates recipes, and builds a shopping list.
+  The Android client is at Phase 1 (skeleton). The Phase 4 backend-for-frontend
+  API contract is implemented as a deterministic QA mock backend
+  (qa/mock-backend/server.mjs, Node.js, port 8090) so the API contract and its
+  edge cases can be validated before the real Ktor backend is built.
+  BACKEND TESTS TARGET THIS MOCK API ON PORT 8090.
+
+tech_stack:
+  backend_under_test: Node.js 26 (dependency-free http server), port 8090
+  android_client: Kotlin 2.3.10, Jetpack Compose, Material 3, minSdk 24
+  planned_production_backend: Kotlin/Ktor secure proxy for Gemini API
+
+api_under_test:
+  base_url: http://localhost:8090
+  auth:
+    type: api-key-header
+    header: X-API-Key
+    valid_key: dev-mock-key
+    errors:
+      - missing header -> 401 {error:{code:MISSING_API_KEY}}
+      - wrong key -> 403 {error:{code:INVALID_API_KEY}}
+  common_rules:
+    - Content-Type must be application/json -> otherwise 415 UNSUPPORTED_MEDIA_TYPE
+    - malformed JSON body -> 400 INVALID_JSON
+    - JSON body over 100KB (recipes) -> 413 PAYLOAD_TOO_LARGE
+    - wrong HTTP method -> 405 METHOD_NOT_ALLOWED
+    - unknown route -> 404 NOT_FOUND
+    - header "X-Debug-Simulate: rate-limit" -> 429 RATE_LIMITED with Retry-After
+    - all errors use shape {error:{code,message}}
+  endpoints:
+    - method: GET
+      path: /health
+      auth: none
+      response_200: { status: ok, service: fridge-wizard-qa-mock, schemaVersion: recipe-v1 }
+    - method: POST
+      path: /api/v1/recipes/generate
+      auth: required
+      request_body:
+        ingredients: "non-empty array, max 50 items; each {name: string 1..80 required, quantity?: positive number, unit?: one of [g,kg,ml,l,adet,piece,tbsp,tsp,cup]}"
+        language: "required, 'tr' or 'en'"
+        servings: "required, integer 1..12"
+        maxTimeMinutes: "optional, integer 5..480"
+        dietTags: "optional string array, echoed back"
+        allergens: "optional string array; each produces a localized allergenWarnings entry"
+      validation_errors_400:
+        - EMPTY_INGREDIENTS (ingredients missing/empty)
+        - TOO_MANY_INGREDIENTS (over 50)
+        - INVALID_INGREDIENT_NAME (empty or >80 chars)
+        - NEGATIVE_QUANTITY (quantity <= 0 or not a number)
+        - UNKNOWN_UNIT (unit not in whitelist)
+        - UNSUPPORTED_LANGUAGE (language not tr/en)
+        - INVALID_SERVINGS (not integer or outside 1..12)
+        - INVALID_MAX_TIME (outside 5..480)
+      response_200_schema:
+        id: "string, rcp-mock-*"
+        title: "localized string containing first ingredient name"
+        description: string
+        language: "tr|en, echoes request"
+        servings: "echoes request"
+        prepTimeMinutes: int
+        cookTimeMinutes: int
+        totalTimeMinutes: "must equal prep+cook"
+        usedIngredients: "array mirroring request ingredients"
+        missingIngredients: "array of {id,name,quantity,unit}"
+        steps: "array of {order:int starting at 1, text:string}, ordered"
+        difficulty: string
+        cuisine: string
+        dietTags: "echoes request or []"
+        allergenWarnings: "one localized warning per requested allergen"
+        safetyNotes: string array
+        disclaimer: "non-medical-advice text"
+        ai: "{provider:mock, promptVersion, schemaVersion:recipe-v1, generatedAt:ISO8601}"
+    - method: POST
+      path: /api/v1/ingredients/recognize
+      auth: required
+      request_body:
+        imageBase64: "required, non-empty, valid base64; decoded size max 4MB else 413"
+        language: "optional tr|en, defaults en for display names"
+      validation_errors_400:
+        - MISSING_IMAGE (absent/empty)
+        - INVALID_BASE64 (non-base64 characters)
+      response_200_schema:
+        candidates: "array of {ingredientId, displayName (localized), rawName, category, confidence 0..1, lowConfidence (true when confidence<0.6), estimatedQuantity, estimatedUnit, source:'image', userVerified:false}"
+        imageRetention: "not-stored"
+        schemaVersion: recognition-v1
+        generatedAt: ISO8601
+
+critical_test_priorities:
+  - Auth enforcement on both POST endpoints (401/403)
+  - Recipe request validation edge cases (each 400 code above)
+  - Recipe response schema integrity (totalTimeMinutes = prep+cook, step ordering, language echo)
+  - Allergen warnings present and localized when allergens requested
+  - TR vs EN localization of recipe content
+  - Rate-limit simulation returns 429 with Retry-After
+  - Payload limits (413) and content-type handling (415)
+  - Recognition confidence flags: lowConfidence true iff confidence < 0.6

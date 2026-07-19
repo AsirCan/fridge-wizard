@@ -1,0 +1,72 @@
+[
+  {
+    "id": "TC001",
+    "title": "gethealthendpointreturnsokstatus",
+    "description": "Verify that GET /health returns 200 with status 'ok', correct service name, and schemaVersion 'recipe-v1' without requiring authentication."
+  },
+  {
+    "id": "TC002",
+    "title": "postapiv1recipesgeneratevalidrequestreturnslocalizedrecipe",
+    "description": "Test POST /api/v1/recipes/generate with valid ingredients, language, servings, and optional parameters returns 200 with a correctly localized recipe including all required fields and correct totalTimeMinutes calculation."
+  },
+  {
+    "id": "TC003",
+    "title": "postapiv1recipesgenerateinvalidpayloadreturnsappropriate400errors",
+    "description": "Verify POST /api/v1/recipes/generate returns 400 with specific error codes for invalid inputs such as empty ingredients, too many ingredients, invalid ingredient names, negative quantities, unknown units, unsupported language, invalid servings, and invalid maxTimeMinutes."
+  },
+  {
+    "id": "TC004",
+    "title": "postapiv1recipesgenerateauthenforcementreturns401or403",
+    "description": "Ensure POST /api/v1/recipes/generate returns 401 MISSING_API_KEY when X-API-Key header is missing and 403 INVALID_API_KEY when the key is incorrect, blocking recipe generation."
+  },
+  {
+    "id": "TC005",
+    "title": "postapiv1recipesgenerateratelimitsimulationreturns429",
+    "description": "Test that POST /api/v1/recipes/generate with header X-Debug-Simulate: rate-limit returns 429 RATE_LIMITED with a Retry-After header."
+  },
+  {
+    "id": "TC006",
+    "title": "postapiv1ingredientsrecognizevalidimagereturnscandidates",
+    "description": "Verify POST /api/v1/ingredients/recognize with valid base64 image and optional language returns 200 with ingredient candidates including confidence scores, lowConfidence flags, localized display names, and correct schemaVersion and imageRetention fields."
+  },
+  {
+    "id": "TC007",
+    "title": "postapiv1ingredientsrecognizemissingorinvalidimagebase64returns400",
+    "description": "Ensure POST /api/v1/ingredients/recognize returns 400 with MISSING_IMAGE when imageBase64 is missing or empty and INVALID_BASE64 when the base64 data is invalid."
+  },
+  {
+    "id": "TC008",
+    "title": "postapiv1ingredientsrecognizeauthenforcementreturns401or403",
+    "description": "Verify POST /api/v1/ingredients/recognize returns 401 MISSING_API_KEY when X-API-Key header is missing and 403 INVALID_API_KEY when the key is invalid, denying recognition."
+  },
+  {
+    "id": "TC009",
+    "title": "postapiv1ingredientsrecognizepayloadtoolargereturns413",
+    "description": "Test POST /api/v1/ingredients/recognize returns 413 PAYLOAD_TOO_LARGE when the decoded image size exceeds 4MB."
+  },
+  {
+    "id": "TC010",
+    "title": "commoncontenttypeandmethodvalidationreturnsappropriateerrors",
+    "description": "Validate that all endpoints return 415 UNSUPPORTED_MEDIA_TYPE when Content-Type is not application/json, 400 INVALID_JSON for malformed JSON, 405 METHOD_NOT_ALLOWED for wrong HTTP methods, and 404 NOT_FOUND for unknown routes."
+  },
+  {
+    "id": "TC011",
+    "title": "postapiv1recipesgenerateturkishunitnamesarenormalizedtocanonical",
+    "description": "Verify POST /api/v1/recipes/generate accepts localized Turkish/English unit names (bardak, su bardağı, yemek kaşığı, çay kaşığı, adet, tane, diş, dilim, demet, gram, litre) as valid ingredient units and the 200 response's usedIngredients always carry the canonical unit (cup, tbsp, tsp, piece, clove, slice, bunch, g, l). Unknown units such as 'kutu' must still return 400 UNKNOWN_UNIT."
+  },
+  {
+    "id": "TC012",
+    "title": "postapiv1recipesgeneratetimeoutsimulationreturns504afterdelay",
+    "description": "Test that POST /api/v1/recipes/generate with header X-Debug-Simulate: timeout holds the response briefly (about 2 seconds by default; the X-Debug-Simulate-Timeout-Ms request header can override the hold duration) and then returns 504 UPSTREAM_TIMEOUT with the standard error JSON shape. Use a client read timeout of at least 15 seconds."
+  },
+  {
+    "id": "TC013",
+    "title": "postapiv1recipesgeneratemalformedresponsesimulationreturnsbrokenjson",
+    "description": "Test that POST /api/v1/recipes/generate with header X-Debug-Simulate: malformed-response returns HTTP 200 whose body is syntactically invalid JSON (client-side parsers must fail), verifying the broken-AI-answer contract scenario."
+  },
+  {
+    "id": "TC014",
+    "title": "postapiv1recipesgeneratedietandallergenpreferencesareechoedandvalidated",
+    "description": "Verify POST /api/v1/recipes/generate preference handling: (1) a valid request with dietTags [vegetarian, gluten-free] and allergens [peanut] returns 200 whose recipe.dietTags echoes the request tags and allergenWarnings contains one entry per allergen; (2) more than 10 allergens returns 400 TOO_MANY_ALLERGENS; (3) a blank or over-40-character allergen returns 400 INVALID_ALLERGEN; (4) a blank or over-40-character diet tag returns 400 INVALID_DIET_TAG."
+  }
+]

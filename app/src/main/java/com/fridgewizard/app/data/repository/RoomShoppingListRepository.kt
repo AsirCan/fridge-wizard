@@ -1,0 +1,36 @@
+package com.fridgewizard.app.data.repository
+
+import com.fridgewizard.app.data.local.ShoppingListDao
+import com.fridgewizard.app.data.local.ShoppingListItemMapper
+import com.fridgewizard.app.domain.model.ShoppingListItem
+import com.fridgewizard.app.domain.model.ShoppingListMerger
+import com.fridgewizard.app.domain.repository.ShoppingListRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+class RoomShoppingListRepository(
+    private val dao: ShoppingListDao,
+    private val mapper: ShoppingListItemMapper,
+) : ShoppingListRepository {
+
+    override fun observeItems(): Flow<List<ShoppingListItem>> =
+        dao.observeAll().map { entities -> entities.map(mapper::toDomain) }
+
+    override suspend fun addItemsMerging(items: List<ShoppingListItem>) {
+        val existing = dao.getAll().map(mapper::toDomain)
+        val merged = ShoppingListMerger.merge(existing, items)
+        dao.replaceAll(merged.map(mapper::toEntity))
+    }
+
+    override suspend fun setChecked(itemId: String, checked: Boolean) {
+        dao.setChecked(itemId, checked)
+    }
+
+    override suspend fun delete(itemId: String) {
+        dao.deleteById(itemId)
+    }
+
+    override suspend fun clearChecked() {
+        dao.deleteChecked()
+    }
+}

@@ -1,0 +1,237 @@
+package com.fridgewizard.app.presentation.common
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.fridgewizard.app.R
+import com.fridgewizard.app.domain.model.Recipe
+import com.fridgewizard.app.domain.model.RecipeIngredient
+
+/**
+ * Tarifin tam içeriğini gösteren paylaşılan bileşen; hem üretim
+ * sonucu hem kayıtlı tarif detayı ekranlarında kullanılır (Faz 5b).
+ */
+@Composable
+fun RecipeContent(
+    recipe: Recipe,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("recipe_content"),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(text = recipe.title, style = MaterialTheme.typography.headlineSmall)
+            Text(
+                text = recipe.description,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                InfoChip(text = stringResource(R.string.recipe_servings, recipe.servings))
+                InfoChip(text = stringResource(R.string.recipe_total_time, recipe.totalTimeMinutes))
+            }
+            if (recipe.dietTags.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    recipe.dietTags.forEach { tag -> DietChip(text = dietTagLabel(tag)) }
+                }
+            }
+        }
+
+        if (recipe.usedIngredients.isNotEmpty()) {
+            IngredientSection(
+                title = stringResource(R.string.recipe_used_ingredients_header),
+                ingredients = recipe.usedIngredients,
+                bulletColor = MaterialTheme.colorScheme.primary,
+            )
+        }
+
+        if (recipe.missingIngredients.isNotEmpty()) {
+            IngredientSection(
+                title = stringResource(R.string.recipe_missing_ingredients_header),
+                ingredients = recipe.missingIngredients,
+                bulletColor = MaterialTheme.colorScheme.secondary,
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(R.string.recipe_steps_header),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            recipe.steps.forEach { step ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = step.order.toString(),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    Text(
+                        text = step.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(top = 4.dp),
+                    )
+                }
+            }
+        }
+
+        if (recipe.allergenWarnings.isNotEmpty()) {
+            NoteCard(
+                title = stringResource(R.string.recipe_allergen_header),
+                lines = recipe.allergenWarnings,
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            )
+        }
+
+        if (recipe.safetyNotes.isNotEmpty()) {
+            NoteCard(
+                title = stringResource(R.string.recipe_safety_header),
+                lines = recipe.safetyNotes,
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** Uygulanan diyet tercihi rozeti (üçüncül renk — "sihirbaz" vurgusu). */
+@Composable
+private fun DietChip(text: String) {
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onTertiaryContainer,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        )
+    }
+}
+
+/** Porsiyon/süre gibi kısa bilgiler için yumuşak rozet. */
+@Composable
+private fun InfoChip(text: String) {
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        )
+    }
+}
+
+/** Eldeki/eksik malzeme bölümü: renk kodlu madde işaretli kart. */
+@Composable
+private fun IngredientSection(
+    title: String,
+    ingredients: List<RecipeIngredient>,
+    bulletColor: Color,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium)
+            ingredients.forEach { ingredient ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .background(bulletColor, CircleShape),
+                    )
+                    Text(
+                        text = ingredientLabel(ingredient),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Alerjen/güvenlik notları için tonlu bilgi kartı. */
+@Composable
+private fun NoteCard(
+    title: String,
+    lines: List<String>,
+    containerColor: Color,
+    contentColor: Color,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = containerColor,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = contentColor,
+            )
+            lines.forEach { line ->
+                Text(
+                    text = line,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = contentColor,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ingredientLabel(ingredient: RecipeIngredient): String {
+    val quantityPart = ingredient.quantity?.let { quantity ->
+        val unitPart = ingredient.unit?.let { " " + stringResource(it.toLabelRes()) }.orEmpty()
+        " — ${formatQuantity(quantity)}$unitPart"
+    }.orEmpty()
+    return "${ingredient.name}$quantityPart"
+}

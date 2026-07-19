@@ -1,0 +1,80 @@
+package com.fridgewizard.app.data.remote
+
+import com.fridgewizard.app.data.remote.dto.RecipeDto
+import com.fridgewizard.app.data.remote.dto.RecipeIngredientDto
+import com.fridgewizard.app.data.remote.dto.RecipeRequestDto
+import com.fridgewizard.app.data.remote.dto.RecipeStepDto
+import com.fridgewizard.app.data.remote.dto.RequestIngredientDto
+import com.fridgewizard.app.domain.model.MeasurementUnit
+import com.fridgewizard.app.domain.model.Recipe
+import com.fridgewizard.app.domain.model.RecipeIngredient
+import com.fridgewizard.app.domain.model.RecipeLanguage
+import com.fridgewizard.app.domain.model.RecipeRequest
+import com.fridgewizard.app.domain.model.RecipeStep
+
+fun RecipeRequest.toDto(): RecipeRequestDto = RecipeRequestDto(
+    ingredients = ingredients.map {
+        RequestIngredientDto(name = it.name, quantity = it.quantity, unit = it.unit?.canonical)
+    },
+    language = language.code,
+    servings = servings,
+    maxTimeMinutes = maxTimeMinutes,
+    dietTags = dietTags,
+    allergens = allergens,
+)
+
+/** Domain tarifini kontrat DTO'suna çevirir (geçmiş payload'ı gibi yerel saklama için). */
+fun Recipe.toDto(): RecipeDto = RecipeDto(
+    id = id,
+    title = title,
+    description = description,
+    language = language.code,
+    servings = servings,
+    prepTimeMinutes = prepTimeMinutes,
+    cookTimeMinutes = cookTimeMinutes,
+    usedIngredients = usedIngredients.map { it.toDto() },
+    missingIngredients = missingIngredients.map { it.toDto() },
+    steps = steps.map { RecipeStepDto(order = it.order, text = it.text) },
+    difficulty = difficulty,
+    cuisine = cuisine,
+    dietTags = dietTags,
+    allergenWarnings = allergenWarnings,
+    safetyNotes = safetyNotes,
+)
+
+private fun RecipeIngredient.toDto(): RecipeIngredientDto = RecipeIngredientDto(
+    id = id,
+    name = name,
+    quantity = quantity,
+    unit = unit?.canonical,
+)
+
+/** Şemaya uymayan içerikte [IllegalArgumentException] fırlatır; çağıran InvalidResponse'a eşler. */
+fun RecipeDto.toDomain(): Recipe {
+    val recipeLanguage = RecipeLanguage.entries.firstOrNull { it.code == language }
+        ?: throw IllegalArgumentException("Unknown recipe language: $language")
+    return Recipe(
+        id = id,
+        title = title,
+        description = description,
+        language = recipeLanguage,
+        servings = servings,
+        prepTimeMinutes = prepTimeMinutes,
+        cookTimeMinutes = cookTimeMinutes,
+        usedIngredients = usedIngredients.map { it.toDomain() },
+        missingIngredients = missingIngredients.map { it.toDomain() },
+        steps = steps.map { RecipeStep(order = it.order, text = it.text) },
+        difficulty = difficulty,
+        cuisine = cuisine,
+        dietTags = dietTags,
+        allergenWarnings = allergenWarnings,
+        safetyNotes = safetyNotes,
+    )
+}
+
+private fun RecipeIngredientDto.toDomain(): RecipeIngredient = RecipeIngredient(
+    id = id ?: "ing-${name.lowercase().hashCode()}",
+    name = name,
+    quantity = quantity,
+    unit = unit?.let { MeasurementUnit.fromRaw(it) },
+)

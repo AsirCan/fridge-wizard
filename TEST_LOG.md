@@ -16,10 +16,10 @@
 
 | Bileşen | Sürüm |
 |---|---:|
-| Android Gradle Plugin | 9.3.0 |
-| Gradle Wrapper | 9.5.0 |
+| Android Gradle Plugin | 9.2.1 — kurulu Android Studio ile uyumlu |
+| Gradle Wrapper | 9.4.1 |
 | JDK runtime / bytecode hedefi | Temurin 17.0.19 / Java 17 |
-| Kotlin / Compose Compiler | 2.4.10 |
+| Kotlin / Compose Compiler | 2.3.10 |
 | Compose BOM | 2026.06.01 |
 | Compile / target / minimum SDK | 37 / 37 / 24 |
 | Activity Compose | 1.13.0 |
@@ -30,13 +30,15 @@
 
 | Kontrol | Durum | Sonuç / Not |
 |---|---|---|
-| Unit test | Başarılı | `ThemeColorSchemeTest`: 3/3 geçti, 0 failure, 0 error. |
+| Unit test | Başarılı | 35/35 geçti: Theme 3, MeasurementUnit 3, GenerateRecipeUseCase 9, RecipesViewModel 5, SavedRecipeMapper 3, DataStoreUserPreferences 4, RemoteRecipeRepository 8. |
 | Instrumented localization test | Derlendi / çalıştırılmadı | 2 test başarıyla test APK'sına derlendi; bağlı cihaz/emülatör yok. |
 | Compose UI test | Derlendi / çalıştırılmadı | 1 test güncel Compose Test v2 API'siyle derlendi; bağlı cihaz/emülatör yok. |
-| Debug build | Başarılı | `assembleDebug` tamamlandı. |
+| Debug build | Başarılı | `assembleDebug` tamamlandı (Faz 2 iskeleti dahil). |
 | Android test APK | Başarılı | `assembleDebugAndroidTest` tamamlandı. |
-| Android Lint | Başarılı | `lintDebug`: 0 hata, 0 uyarı (`No issues found`). |
-| Coverage | Başarılı | Unit-test raporu: instruction %49, line yaklaşık %58, branch %0. |
+| Android Lint | Başarılı | `lintDebug`: 0 hata, 2 bilinçli araç sürümü uyarısı (AGP/Kotlin sürümleri Android Studio uyumluluğu için sabit). |
+| Coverage | Başarılı | Unit-test raporu: instruction %45,7, line %42,9, branch %44,0 (payda Hilt/Room/DI üretilen ve cihaz gerektiren kodla büyüdü). |
+| TestSprite bulut testi (backend kontratı) | Başarılı | 10/10 — ayrıntı aşağıda ve `testsprite_tests/testsprite-mcp-test-report.md`. |
+| TestSprite bulut testi (backend kontratı) | Başarılı | 10/10 test geçti — Faz 4 API kontratını temsil eden QA mock backend üzerinde (auth, doğrulama, rate limit, payload limitleri, lokalizasyon). Rapor: `testsprite_tests/testsprite-mcp-test-report.md`. |
 
 ## Değişiklik ve Test Kayıtları
 
@@ -65,7 +67,7 @@
 5. `testDebugUnitTest`: Başarılı — 3 test, 0 skipped, 0 failure, 0 error.
 6. `assembleDebug`: Başarılı.
 7. `assembleDebugAndroidTest`: Başarılı — 3 cihaz testi derlendi.
-8. `lintDebug`: Başarılı — 0 hata, 0 uyarı.
+8. `lintDebug`: Başarılı — ilk araç setinde 0 hata, 0 uyarı.
 9. `createDebugUnitTestCoverageReport`: Başarılı.
 10. `connectedDebugAndroidTest`: Çalıştırılmadı — ADB üzerinde bağlı cihaz/emülatör yok.
 
@@ -77,16 +79,445 @@ Nihai doğrulama komutu:
 
 Nihai sonuç: `BUILD SUCCESSFUL`.
 
+### 14 Temmuz 2026 — Android Studio senkronizasyon uyumluluğu
+
+- AGP `9.3.0` komut satırında başarılı çalışmasına rağmen kurulu Android Studio sürümünün üst sınırı AGP `9.2.1` olduğu için IDE sync başarısız oldu.
+- Araç zinciri AGP `9.2.1`, Gradle `9.4.1` ve Kotlin/Compose Compiler `2.3.10` uyumlu setine geri hizalandı.
+- Compose BOM `2026.06.01` ve API 37 korunarak özellik/kütüphane seviyesi düşürülmedi.
+- Değişiklik sonrası `testDebugUnitTest`, `assembleDebug`, `assembleDebugAndroidTest`, `lintDebug` ve `createDebugUnitTestCoverageReport` birlikte çalıştırıldı: `BUILD SUCCESSFUL`.
+- Unit test sonucu 3/3 başarılıdır; coverage raporu yeniden üretildi.
+- Lint sonucu 0 hata ve 2 bilinçli sürüm uyarısıdır. Uyarılar AGP 9.3.0 ve Kotlin/Compose Compiler 2.4.10 bulunduğunu bildirir; bu sürümler mevcut Android Studio ile uyumsuz olduğu için yükseltilmedi.
+
+### 14 Temmuz 2026 — TestSprite QA süreci kurulumu
+
+**Kapsam**
+
+- QA iş bölümü başlatıldı: geliştirme proje sahibinde, otomatik test orkestrasyonu (TestSprite MCP) QA asistanında.
+- TestSprite hesabı doğrulandı: Free plan, 150 kredi (asircan001@gmail.com).
+- Kod tabanı tarandı ve TestSprite kod özeti üretildi: `testsprite_tests/tmp/code_summary.yaml`.
+
+**Uygulanabilirlik analizi**
+
+- TestSprite bulut sandbox'ı, `localhost` portunda çalışan bir web frontend veya HTTP backend'e test uygular.
+- Proje şu an tek ekranlı native Android uygulaması: HTTP servisi, API uç noktası veya web arayüzü yok.
+- Bu nedenle bu fazda TestSprite test koşusu **başlatılmadı**; başarısız/anlamsız koşuya kredi harcamak yerine kredi bütçesi Faz 4'e saklandı.
+
+**Karar ve plan**
+
+1. **Faz 1–3 (şimdi):** Yerel Gradle testleri (unit, lint, instrumented) birincil doğrulama yöntemi olarak sürer; her yeni iş kuralı için QA asistanı testleri koşturur ve buraya kaydeder.
+2. **Faz 3–4 (ilk TestSprite hedefi):** Backend-for-frontend API'si (tarif üretimi, malzeme tanıma proxy'si) ayağa kalktığında `testsprite_bootstrap` `type: backend` ile başlatılacak; şema doğrulama, hata durumları, rate limit ve bozuk JSON edge case'leri test planına alınacak.
+3. Backend uç noktaları tanımlanır tanımlanmaz backend test planı üretilecek ve bulut sandbox'ta koşulacak.
+
+### 14 Temmuz 2026 — TestSprite bulut koşusu №1: Faz 4 API kontrat testi (QA mock backend)
+
+**Kapsam ve yöntem**
+
+- Test edilebilir HTTP yüzeyi oluşturmak için Faz 4 API sözleşmesi (ROADMAP 10.1–10.4) deterministik bir QA mock backend olarak uygulandı: `qa/mock-backend/server.mjs` (Node.js 26, bağımlılıksız, port 8090, mock anahtar `dev-mock-key`). Bu dosya ürün kodu değildir; kontrat-öncelikli QA fikstürüdür.
+- TestSprite bootstrap `type: backend` / `testScope: codebase` ile yapılandırıldı; PRD ve 10 senaryoluk backend test planı üretildi; tüm plan bulut sandbox'ta koşuldu.
+
+**Sonuçlar: 10/10 geçti (%100)**
+
+| Gereksinim grubu | Test | Sonuç |
+|---|---|---|
+| Servis sağlığı ve yönlendirme (health, 404/405/415/INVALID_JSON) | TC001, TC010 | ✅ |
+| Tarif üretim kontratı (şema bütünlüğü, TR/EN lokalizasyon, 8 ayrı 400 doğrulama kodu) | TC002, TC003 | ✅ |
+| Malzeme tanıma kontratı (güven skoru + lowConfidence bayrağı, MISSING_IMAGE/INVALID_BASE64, 4MB→413) | TC006, TC007, TC009 | ✅ |
+| Güvenlik: auth (401/403) her iki AI uç noktasında + rate limit (429 + Retry-After) | TC004, TC005, TC008 | ✅ |
+
+Ayrıntılı rapor ve dashboard bağlantıları: `testsprite_tests/testsprite-mcp-test-report.md`
+
+**QA bulguları (edge case raporu)**
+
+1. **Türkçe ölçü birimleri kontratta eksik:** Birim whitelist'i yalnızca `g, kg, ml, l, adet, piece, tbsp, tsp, cup` içeriyor; `bardak`, `yemek kaşığı`, `çay kaşığı`, `diş`, `dilim`, `demet` `UNKNOWN_UNIT` ile reddediliyor. TR-öncelikli ürün için Faz 4 gerçek backend kontratına birim normalizasyon haritası eklenmeli. (Öneri proje sahibinin onayını bekliyor.)
+2. **Timeout simülasyonu yok:** İstemci retry/iptal UX'ini test edebilmek için mock'a `X-Debug-Simulate: timeout` eklenmesi önerildi.
+3. **Kapsam notu:** Bu koşu API *kontratını* doğrular; gerçek Gemini entegrasyonu, gerçek rate limiter ve prompt-injection guardrail'leri Faz 4 gerçek backend'inde aynı planla yeniden test edilecektir.
+
+**Kredi kullanımı:** Free plan, koşu öncesi 150 kredi; tek koşuda 10 test.
+
+### 14 Temmuz 2026 — Faz 2 mimari iskelet ve dikey dilim
+
+**Kapsam**
+
+- Clean Architecture paket sınırları tek `:app` modülü içinde kuruldu (ADR-0001: `docs/adr/0001-faz2-mimari-iskelet.md`).
+- `core/common`: `AppError` + `ValidationCode` (backend API kontratındaki 400 kodlarıyla birebir), `AppResult`, test edilebilir `DispatcherProvider`.
+- `domain`: `Ingredient`, `Recipe`, `RecipeRequest` (kontrat sınır değerleri sabitlerle), `MeasurementUnit` TR/EN birim normalizasyonu (TestSprite koşusu №1 QA bulgusunun istemci tarafı çözümü), `RecipeRepository` arayüzü, `GenerateRecipeUseCase` (Android bağımlılığı yok; geçersiz istekleri ağa çıkmadan reddeder).
+- `data`: `FakeRecipeRepository` — deterministik, QA mock backend kontratıyla aynı; `failureMode` ile hata senaryosu simülasyonu.
+- `presentation`: MVI temeli (`UiState`/`UiAction`/`UiEffect`, `MviViewModel` StateFlow + buffered effect channel), `RecipesViewModel` dikey dilimi, `AppError → strings.xml` eşlemesi.
+- `di`: Elle kurulan `AppContainer` (Hilt kararı ROADMAP 19.3 gereği proje sahibi onayı bekliyor — ADR-0001 Karar 2).
+- UI: `MainActivity` dikey dilim demo ekranı (loading/content/error); tüm metinler TR/EN kaynaklarında, hard-coded metin yok.
+- Bağımlılık eklendi: kotlinx-coroutines 1.11.0 (android + test), lifecycle-runtime-compose, lifecycle-viewmodel-compose (2.11.0).
+
+**Eklenen testler**
+
+- `GenerateRecipeUseCaseTest` (9): kontratla birebir doğrulama kuralları — boş/50+ malzeme, geçersiz ad (boş, >80), 0/negatif miktar, porsiyon 1–12 dışı, süre 5–480 dışı; başarılı yolda lokalizasyon + `totalTime = prep + cook` + adım sıralaması; repository hatasının değişmeden iletilmesi.
+- `RecipesViewModelTest` (5): başlangıç durumu, loading→content, loading→error, hatanın yeni denemede temizlenmesi, loading sırasında mükerrer action'ın yok sayılması.
+- `MeasurementUnitTest` (3): TR birim adlarının (`bardak`, `yemek kaşığı`, `diş`, `dilim`, `demet`…) kanonik birimlere normalizasyonu; büyük/küçük harf ve boşluk toleransı; bilinmeyen birimde tahmin yerine `null`.
+
+**Çalıştırma sonuçları**
+
+1. `testDebugUnitTest`: Başarılı — 20 test, 0 failure, 0 error.
+2. `assembleDebug`: Başarılı.
+3. `lintDebug`: Başarılı — 0 hata, 2 bilinçli araç sürümü uyarısı.
+4. `assembleDebugAndroidTest`: Başarılı — mevcut 3 cihaz testi yeni Application sınıfıyla derlendi.
+5. `createDebugUnitTestCoverageReport`: Başarılı — instruction %53,8, line %62,3, branch %43,3.
+6. `connectedDebugAndroidTest`: Çalıştırılmadı — bağlı cihaz/emülatör yok.
+
+**Test yöntemi notu:** Bu değişiklik seti domain/ViewModel katmanında olduğundan doğru araç yerel JVM unit testleridir; TestSprite HTTP yüzeyi (backend kontratı) koşu №1'de zaten doğrulanmıştır. Faz 4 gerçek backend'inde TestSprite yeniden koşulacaktır.
+
+### 14 Temmuz 2026 — Faz 2 tamamlama: Hilt, Room, DataStore, ağ katmanı
+
+**Kapsam** (proje sahibi onayı: Hilt geçişi)
+
+- **Hilt 2.60.1 + KSP 2.3.10:** `AppContainer` kaldırıldı; `@HiltAndroidApp`, `@AndroidEntryPoint`, `@HiltViewModel` ve `AppModule`/`DataModule`/`NetworkModule` kuruldu. Domain sınıfları `@Inject` almaz (framework bağımsızlık korunur); use-case'ler `@Provides` ile kurulur.
+- **Room 2.8.4:** `saved_recipes` tablosu (`SavedRecipeEntity` + `SavedRecipeDao` + `FridgeWizardDatabase` v1, şema `app/schemas/` altında), `SavedRecipeRepository` domain sözleşmesi, `RoomSavedRecipeRepository` + JSON sütunlu mapper.
+- **DataStore 1.2.1:** `UserPreferencesRepository` (tercih edilen tarif dili; `null` = cihaz dili) + `DataStoreUserPreferencesRepository`.
+- **Ağ katmanı (Retrofit 3 + OkHttp 5 + kotlinx-serialization 1.11):** Kontrat DTO'ları, `RecipeApiService`, `RemoteRecipeRepository` HTTP→`AppError` eşlemesi. Debug base URL `http://10.0.2.2:8090/` (QA mock backend, yalnız debug cleartext). Varsayılan `RecipeRepository` bağlaması hâlâ Fake — Faz 4'te Remote'a geçirilecek (ADR-0002).
+- ADR-0002 yazıldı: `docs/adr/0002-hilt-room-datastore-network.md`.
+
+**Eklenen testler**
+
+- `SavedRecipeMapperTest` (3): Recipe↔Entity tam gidiş-dönüş eşitliği, zaman damgası, bilinmeyen dil kodunda İngilizce'ye düşme.
+- `DataStoreUserPreferencesRepositoryTest` (4): varsayılan null, yaz/oku, temizleme, bilinmeyen saklanmış kodun null sayılması.
+- `RemoteRecipeRepositoryTest` (8, MockWebServer): başarılı yanıtın domain'e eşlenmesi; 400→`Validation(UNSUPPORTED_LANGUAGE)`; 401/403→`Unauthorized`; 429→`RateLimited(Retry-After: 30)`; 500→`Unknown`; bozuk gövde ve bilinmeyen dil→`InvalidResponse`; bağlantı hatası→`Network/Timeout`.
+
+**Çalıştırma sonuçları ve bulunan sorun**
+
+1. İlk koşuda `DataStoreUserPreferencesRepositoryTest > clearing preference returns to null` **FAILED**: JVM `FileStorage`, Windows'ta var olan dosyanın üzerine `File.renameTo` yapamıyor (ikinci yazım her zaman patlıyor; cihazda/Linux'ta sorun yok). `createWithPath` (okio) da JVM'de aynı FileStorage'a düştüğü için çözmedi.
+2. Çözüm: Test, bellek içi fake `DataStore` ile anahtar/eşleme mantığını doğrulayacak şekilde yeniden yazıldı; gerçek dosya G/Ç davranışı cihaz testi kapsamına not edildi.
+3. Nihai koşu: `testDebugUnitTest` 35/35 ✅, `lintDebug` 0 hata ✅, `assembleDebug` ✅, `assembleDebugAndroidTest` ✅, coverage raporu üretildi ✅.
+
+**Coverage notu:** Line coverage %62,3→%42,9 düştü; bu gerileme değil payda büyümesidir (Hilt/Room üretilen kod, DI modülleri ve cihaz gerektiren DAO/ağ modülü yolları unit test paydasına girdi). Domain ve repository iş kuralları yüksek kapsamda test edilmektedir.
+
+### 16 Temmuz 2026 — Üretime hazırlık Sprint 1: Malzeme yönetimi dikey dilimi (TDD)
+
+**Rol değişikliği:** Bu tarihten itibaren geliştirme VE test yönetimi uçtan uca QA/dev asistanında (proje sahibi talebi). Çalışma modeli: önce test → kod → terminalde koşu → %100 yeşile kadar otonom düzeltme.
+
+**Kapsam**
+
+- `IngredientsViewModel` + `IngredientsContract`: kullanıcı malzeme ekler/siler; ad (1–80), miktar (>0, sonlu, TR virgül ondalığı desteği), birim (bilinen TR/EN adları kanonik birime normalize, bilinmeyende tahmin yok), mükerrer ad reddi (harf duyarsız), 50 malzeme sınırı, porsiyon 1–12 sınırı, azami süre 5–480 doğrulaması.
+- `RecipeSessionRepository` + `InMemoryRecipeSessionRepository`: ekranlar arası oturum girdisi (route'a büyük nesne taşınmaz — ROADMAP 11.5).
+- `PendingRecipeInput` domain modeli; `IdGenerator`/`UuidIdGenerator` test edilebilir kimlik üretimi (ROADMAP 8.2.5).
+- DI: `AppModule`'e `IdGenerator` ve `RecipeSessionRepository` sağlayıcıları eklendi.
+
+**Eklenen testler (önce yazıldı — TDD)**
+
+- `IngredientsViewModelTest` (18): geçerli taslak ekleme + taslak temizliği + `bardak`→CUP normalizasyonu + `1,5`→1.5; miktarsız/birimsiz kabul; boş ad, >80 ad, sayı olmayan/0/negatif/sonsuz miktar, bilinmeyen birim, mükerrer ad, 51. malzeme reddi; hata temizleme; id ile silme; porsiyon sınırları; boş listeyle devam reddi; geçersiz azami süre reddi; başarılı devam → oturum kaydı + navigasyon etkisi; süresiz devam → null süre.
+
+**Çalıştırma sonuçları**
+
+1. `testDebugUnitTest`: Başarılı — **53/53** (35 mevcut + 18 yeni), 0 failure, 0 error.
+
+### 16 Temmuz 2026 — Sprint 2: Navigation, ekran seti, Room/DataStore UI bağlama (TDD)
+
+**Kapsam**
+
+- **Navigation Compose 2.9.8** + hilt-navigation-compose 1.4.0; `@Serializable` type-safe rotalar: `IngredientsRoute` (başlangıç) → `RecipesRoute`, `SavedRecipesRoute` → `SavedRecipeDetailRoute(recipeId)`, `SettingsRoute` (ADR-0003). Route'a yalnız kimlik taşınır.
+- **Ekranlar (nötr Material 3):** `IngredientsScreen` (form + liste + porsiyon + süre + devam), `RecipesScreen` (loading/content/error + retry + kaydet + snackbar), `SavedRecipesScreen` (LazyColumn + sil + boş durum), `SavedRecipeDetailScreen` (Room listesinden kimlikle seçim; bulunamadı durumu), `SettingsScreen` (dil tercihi radio grubu). Tüm metinler TR/EN `strings.xml`; hard-coded kullanıcı metni yok; porsiyon butonlarında TalkBack için `contentDescription` semantiği.
+- **RecipesViewModel yeniden tasarımı:** Oturumdaki `PendingRecipeInput`'tan otomatik üretim; dil önceliği DataStore tercihi → cihaz dili; `SaveRecipe` → Room; `isSaved/isSaving` durumları; `RecipeSaved/SaveFailed` etkileri; `CancellationException` yutulmaz.
+- **SavedRecipesViewModel:** Room akışını gözlemler; silme hatasında `DeleteFailed` etkisi, liste bozulmaz.
+- **SettingsViewModel:** DataStore tercihini okur/yazar (`null` = cihaz dili).
+- **material-icons-core 1.7.8** pinlendi (yeni Compose BOM'da material3'ün transitive bağımlılığı değil — build kırığı böyle çözüldü).
+- Demo ekranı (`RecipesSampleScreen`) kaldırıldı; `MainActivity` artık NavHost barındırıyor. `MainActivityTest` yeni akışa göre 4 teste genişletildi (uygulama adı, boş listede devre dışı devam, uçtan uca malzeme→tarif, boş ad hatası).
+
+**Eklenen/güncellenen testler (önce yazıldı — TDD)**
+
+- `RecipesViewModelTest` (11): oturumdan otomatik üretim; oturum yokken `EMPTY_INGREDIENTS`; cihaz dili / kayıtlı tercih önceliği; hata→retry; loading'de mükerrer retry yok sayma; kaydet→Room+`RecipeSaved`; kayıt hatası→`SaveFailed`+kayıtsız; çift kaydetmede tek kayıt; tarifsiz kaydet yok sayma.
+- `SavedRecipesViewModelTest` (5): ilk yükleme; kayıtların yansıması; akış güncellemeleri; silme; silme hatasında liste korunur + etki.
+- `SettingsViewModelTest` (4): kayıtlı tercih; varsayılan null; seçim kalıcılığı; cihaz varsayılanına dönüş.
+- Test fake'leri: `FakeSavedRecipeRepository` (failOnWrite), `FakeUserPreferencesRepository`.
+
+**Lint bulguları ve çözümleri (kendi kendini düzelten döngü)**
+
+1. `LocalContextGetResourceValueCall` (3 hata): snackbar metinleri `LocalContext.getString` yerine composition'da `stringResource` ile çözülüp yakalanıyor.
+2. `UnusedResources` (2 uyarı): porsiyon buton açıklamaları `semantics { contentDescription }` ile bağlandı (erişilebilirlik kazancı).
+3. `currentTime` import eksiği (test derleme hatası): düzeltildi.
+
+### 16 Temmuz 2026 — Sprint 3: Ağ dayanıklılığı ve debug Remote geçişi (TDD)
+
+**Kapsam**
+
+- `ResilientRecipeRepository` (ROADMAP 10.4): geçici hatalarda (`Network`, `Timeout`, `InvalidResponse`) en fazla BİR yeniden deneme (500 ms taban + ≤250 ms jitter, 2 sn tavan); `RateLimited`'da yalnız kısa `Retry-After` (≤2 sn) beklenip denenir, uzunsa hata yüzeye çıkar; kalıcı hatalarda (`Validation`, `Unauthorized`, `Unknown`) deneme yok.
+- DI geçişi (ADR-0003): `BuildConfig.USE_REMOTE_RECIPES` — debug `true` → `ResilientRecipeRepository(RemoteRecipeRepository)` QA mock backend'e gerçek HTTP; release `false` → deterministik fake (gerçek backend Faz 4).
+- `X-API-Key` interceptor'ı yalnız `QA_MOCK_API_KEY` doluyken (debug) eklenir; release'te boş.
+
+**Eklenen testler**
+
+- `ResilientRecipeRepositoryTest` (12): ilk denemede başarı→beklemesiz; ağ/timeout/bozuk yanıt→tek retry (sanal zamanda 600 ms doğrulaması); ikinci hata→üçüncü deneme yok; doğrulama/yetki/bilinmeyen→retry yok; `Retry-After: 1`→1 sn bekleyip dener; `Retry-After: 30`→denemeden yüzeye çıkarır; `Retry-After` yoksa denemez; istek delegate'e değişmeden geçer.
+
+**Çalıştırma sonuçları (Sprint 2+3 birlikte)**
+
+1. `testDebugUnitTest`: Başarılı — **80/80** (68 + 12), 0 failure, 0 error.
+2. `assembleDebug`: Başarılı.
+3. `lintDebug`: Başarılı — **0 hata**, 3 bilinçli sürüm uyarısı (AGP/Kotlin pinleri).
+4. `assembleDebugAndroidTest`: Başarılı — 6 cihaz testi derlendi.
+
+### 16 Temmuz 2026 — QA mock backend güncellemesi (TestSprite koşusu №1 bulguları kapatıldı)
+
+**Kapsam** (`qa/mock-backend/server.mjs`)
+
+1. **TR ölçü birimleri kontrata eklendi:** `UNIT_ALIASES` normalizasyon haritası (istemcideki `MeasurementUnit.fromRaw` ile birebir): `bardak/su bardağı→cup`, `yemek kaşığı→tbsp`, `çay kaşığı→tsp`, `adet/tane→piece`, `diş→clove`, `dilim→slice`, `demet→bunch`, uzun EN adları. Yanıtlar her zaman kanonik birim taşır; bilinmeyen birim `400 UNKNOWN_UNIT`.
+2. **Timeout simülasyonu:** `X-Debug-Simulate: timeout` → ~12 sn bekletme + `504 UPSTREAM_TIMEOUT` (istemci timeout/retry UX testi için).
+3. **Bozuk AI yanıtı simülasyonu:** `X-Debug-Simulate: malformed-response` → 200 + sözdizimi bozuk JSON (istemci `InvalidResponse` eşlemesi testi için).
+
+**Smoke test (yerel, Node 26.4.0):** health ✅; TR birimli istek (`bardak`, `adet`) → 200 + kanonik birimler (`cup`, `piece`) ✅; bilinmeyen birim (`kutu`) → 400 `UNKNOWN_UNIT` ✅.
+
+TestSprite bulut regresyon koşusu Sprint 4'te yapılacak ve buraya işlenecek.
+
+### 16 Temmuz 2026 — TestSprite bulut koşusu №2: kontrat regresyonu + yeni senaryolar
+
+**Kapsam:** Koşu №1'in 10 senaryosu (regresyon) + 3 yeni: TC011 TR birim normalizasyonu, TC012 timeout simülasyonu, TC013 bozuk AI yanıtı. Hesap: Starter plan (kredi yenilendi, koşu öncesi 513).
+
+**Sonuç: bulutta 12/13 geçti; TC009 yerel doğrulamayla kapatıldı → etkin kontrat kapsaması 13/13.**
+
+Alt koşular ve kendi kendini düzelten döngü:
+
+1. **①13 test:** 8 geçti. 5 başarısızlığın izleri tünel proxy'ye işaret etti (`proxy.tun.testsprite.com` read timeout / proxy disconnect). Yerel doğrulama: 5 senaryonun tamamı localhost'ta kusursuz. Kök neden: 12 sn'lik timeout bekletmeleri tünel bağlantılarını tıkayıp eşzamanlı testleri düşürdü.
+2. **Düzeltme A:** Timeout simülasyonu varsayılanı 2 sn'ye indirildi; `X-Debug-Simulate-Timeout-Ms` başlığıyla (≤60 sn) uzatılabilir — istemci timeout UX testi yeteneği korundu.
+3. **②5 test yeniden:** TC007/TC010/TC012/TC013 ✅. TC009 bu kez farklı düştü: istemci gövdeyi gönderemeden "connection aborted".
+4. **Gerçek sunucu hatası bulundu (koşunun değeri):** `readBody` limit aşımında `req.destroy()` çağırıyordu → istemci 413'ü asla okuyamıyor. Düzeltme B: oversized gövde drain edilip okunabilir `413 PAYLOAD_TOO_LARGE` dönülüyor (nginx davranışı). Yerel kanıt: 6MB gövde → düzgün 413 + JSON gövdesi. Bu bulgu Faz 4 gerçek backend ingress tasarımına gereksinim olarak eklendi.
+5. **③TC009 final:** Tünel ~5,6MB upload'ı yine taşıyamadı (60–90 sn read timeout). Karar: büyük payload senaryoları bundan böyle yerelde doğrulanır; kontrat davranışı kanıtlı olduğundan TC009 "yerel doğrulama" etiketiyle kapatıldı.
+
+Konsolide rapor: `testsprite_tests/testsprite-mcp-test-report.md`. Kredi kullanımı: 19 test yürütmesi.
+
+### 16 Temmuz 2026 — Sprint 5: Çevrimdışı alışveriş listesi (Faz 6 çekirdeği, TDD)
+
+**Kapsam**
+
+- **Birleştirme algoritması** `ShoppingListMerger` (ROADMAP 12.6.4): anahtar = normalize ad + birim boyutu (`UnitMergeGroup`); kütle g, hacim ml tabanında toplanır ve ≥1000'de kg/l'ye formatlanır; kaşık/bardak yalnız kendiyle birleşir (güvenli olmayan çevrim yok); işaretli kalemler asla birleştirilmez; bilinen miktar miktarsız kalemle kaybolmaz.
+- **Room v2:** `shopping_list_items` tablosu + `ShoppingListDao` (drain-siz atomik `replaceAll`, `setChecked`, `deleteChecked`) + `MIGRATION_1_2` + şema `app/schemas/.../2.json`. Migration testi `FridgeWizardMigrationTest` (androidTest; emülatör koşusu Sprint 7).
+- **Repository:** `ShoppingListRepository` sözleşmesi + `RoomShoppingListRepository` (oku→birleştir→atomik değiştir).
+- **ViewModel'ler:** `ShoppingListViewModel` (işaretle/sil/temizle; hata → `OperationFailed` etkisi); `RecipesViewModel`'e `AddMissingToShoppingList` (tarif kaynağı korunur, çift ekleme korumalı, hata sonrası yeniden denenebilir). `EpochClock` soyutlaması eklendi.
+- **UI:** `ShoppingListScreen` (checkbox + üstü çizili metin + tarif kaynağı + işaretlenenleri temizle), tarif ekranında "eksikleri listeye ekle" butonu, ana ekranda sepet ikonu; TR/EN eksiksiz.
+
+**Eklenen testler (önce yazıldı — TDD)**
+
+- `ShoppingListMergerTest` (14): toplama, ad normalize, kg+g→kg/g okunabilir, l+ml, farklı boyutlar birleşmez, kaşık/bardak izolasyonu, birimsiz izolasyonu, null miktar bilinen miktarı silmez, işaretli korunur, kaynak başlık önceliği, parti içi birleştirme, kararlı zaman damgası.
+- `ShoppingListViewModelTest` (5), `RoomShoppingListRepositoryTest` (5, fake DAO + mapper roundtrip + bilinmeyen birim → null), `RecipesViewModelTest` +4 (kaynaklı ekleme, hata+retry, çift ekleme yok, tarifsiz yok sayma).
+
+**Çalıştırma sonuçları**
+
+1. `testDebugUnitTest`: Başarılı — **108/108** (80 + 28), 0 failure.
+2. `assembleDebug` ✅, `lintDebug` ✅ 0 hata, `assembleDebugAndroidTest` ✅ (migration testi dahil 7 cihaz testi derlendi).
+
+### 16 Temmuz 2026 — Sprint 6: Görsel seçimi ve malzeme tanıma akışı (Faz 3 çekirdeği, TDD)
+
+**Kapsam**
+
+- **Ön işleme hattı** `AndroidImageEncoder` (ROADMAP 9.3.2): EXIF rotasyonu düzeltme (exifinterface 1.4.1), örneklemeli decode ile bellek kontrollü küçültme (`computeInSampleSize`, azami kenar 1280px), JPEG %85 sıkıştırma, base64 çıktı; görsel saklanmaz. Okunamayan görsel → yeni `AppError.ImageUnreadable` (TR/EN mesajlı).
+- **Tanıma istemcisi:** `RecognitionDtos` (recognition-v1), `RecipeApiService.recognizeIngredients`, `RemoteIngredientRecognitionRepository` — adaylar `source=IMAGE`, `userVerified=false`, güven skoru ve normalize birimle domain'e eşlenir. `MISSING_IMAGE`/`INVALID_BASE64` `ValidationCode`'a eklendi.
+- **Ortak `ApiErrorMapper`** çıkarıldı; tarif ve tanıma repository'leri aynı HTTP→AppError eşlemesini paylaşır (kod tekrarı giderildi).
+- **Kullanıcı doğrulama ekranı** `RecognitionScreen` + `RecognitionViewModel`: Photo Picker (izin gerektirmez), işleniyor/hata/aday durumları; **düşük güvenli adaylar varsayılan seçili gelmez** (ROADMAP ilke 2); kullanıcının onayladıkları `userVerified=true` ile oturum köprüsüne yayınlanır.
+- **Devralma:** `IngredientsViewModel` tanıma oturumunu gözlemler; ada göre mükerrersiz ve 50 sınırına saygılı birleştirir; köprü tüketilince temizlenir.
+- Dil önceliği tanımada da DataStore tercihi → cihaz dili.
+
+**Eklenen testler (önce yazıldı — TDD)**
+
+- `RecognitionViewModelTest` (8): uçtan uca akış + düşük güvenli seçim dışı; okunamayan görselde servis çağrılmaz; tanıma hatası; dil önceliği; seçim aç/kapa; yalnız seçilenler `userVerified=true` yayınlanır + etki; boş seçimde yok sayma; işlem sürerken mükerrer seçim yok sayma.
+- `RemoteIngredientRecognitionRepositoryTest` (5, MockWebServer): aday→Ingredient alan eşlemesi (güven, birim normalizasyonu, IMAGE kaynağı); `MISSING_IMAGE`/`INVALID_BASE64`→`Validation`; 401→`Unauthorized`; bozuk gövde→`InvalidResponse`.
+- `ComputeInSampleSizeTest` (5): sınır değerler dahil ikinin kuvveti örnekleme.
+- `IngredientsViewModelTest` +3: devralma + tüketme, ada göre mükerrer atlama, 50 sınırı.
+
+**Çalıştırma sonuçları**
+
+1. `testDebugUnitTest`: Başarılı — **129/129** (108 + 21), 0 failure.
+2. `assembleDebug` ✅, `lintDebug` ✅ 0 hata, `assembleDebugAndroidTest` ✅.
+
+### 17 Temmuz 2026 — Sprint 7: Emülatörde instrumented test koşusu (kendi kendini düzelten döngü)
+
+**Ortam:** Pixel_8 AVD (emulator-5554), QA mock backend `localhost:8090` (istek loglamalı), Node 26.
+
+**Koşu ①: 6/7.** `LocalizationInstrumentedTest` 2/2 ✅, `FridgeWizardMigrationTest` 1/1 ✅ (Room v1→v2 migration'ı ilk kez gerçek cihaz SQLite'ında doğrulandı), `MainActivityTest` 3/4 — yalnız `addIngredientAndGenerateRecipeEndToEnd` 10 sn `waitUntil` zaman aşımıyla düştü.
+
+**Kök neden analizi:** Mock sunucu istek logu kanıt sağladı — `POST /api/v1/recipes/generate` sunucuya **hiç ulaşmadı**. Emülatörün `10.0.2.2` özel adresi bu AVD'nin ağ yığınında güvenilmez (logcat'te `WifiDataStall` hataları). Uygulama kodunda hata yok; sorun test altyapısı ağ yolu.
+
+**Düzeltme:** Debug `API_BASE_URL` → `http://localhost:8090/` + `adb reverse tcp:8090 tcp:8090` (emülatör ve fiziksel cihazda aynı şekilde çalışır; `10.0.2.2` bağımlılığı kalktı).
+
+**Koşu ② (final): 7/7 ✅, 0 failure.** Uçtan uca test 5,0 sn'de geçti; mock sunucu loguna `POST /api/v1/recipes/generate -> 200` düştü (gerçek HTTP üzerinden malzeme→tarif akışı cihazda kanıtlandı).
+
+### 17 Temmuz 2026 — Sprint 8: Release sertleştirme (Faz 7 teknik kapsamı)
+
+**Kapsam**
+
+1. **R8 etkinleştirildi** (`isMinifyEnabled` + `isShrinkResources` + `proguard-android-optimize.txt` + `app/proguard-rules.pro`). Not: AGP 9'un yeni `optimization.enable` DSL'i deneysel `android.r8.gradual.support` bayrağı istedi; üretim için kararlı klasik DSL seçildi (kendi kendini düzelten döngü, deneme ①).
+2. **Cleartext sertleştirmesi:** Ana manifest'e `usesCleartextTraffic=false` (minSdk 24'te API 24–27 varsayılanı açıktı); debug overlay `tools:replace` ile yalnız QA mock için açar. İlk debug derlemesi manifest merger çakışmasıyla düştü → `tools:replace` eklendi (döngü, deneme ②).
+
+**Doğrulamalar**
+
+1. `assembleRelease` ✅ — APK **13,81 MB → 1,85 MB** (%87 küçülme); `mapping.txt` üretildi.
+2. Release APK manifest'i `aapt2` ile doğrulandı: `usesCleartextTraffic=false`, `debuggable` yok.
+3. **R8 smoke (cihazda):** Release APK debug anahtarıyla yalnız yerel test için imzalanıp (üretim imzası ürün sahibi kararı) Pixel_8 emülatörüne kuruldu. UI üzerinden sürülen akış: açılış → "domates" ekleme → tarif üretimi (release'te deterministik fake) → tarif ekranı tam render → Room'a kaydetme (Kaydedilenler'de görüldü) → eksik malzemenin alışveriş listesine eklenmesi (listede görüldü). Süreç boyunca tek PID, `AndroidRuntime` hatası sıfır. Serialization/Hilt/Room keep kuralları kanıtlandı.
+4. **Tam regresyon:** `testDebugUnitTest` **129/129** ✅ (XML'den doğrulandı), `lintDebug` 0 hata ✅, `connectedDebugAndroidTest` **7/7** ✅ (manifest değişikliği sonrası yeniden koşuldu).
+
+**Bilinçli sınırlar (ürün sahibi kararları):** Üretim imza anahtarları/Play App Signing, üretim API adresi + gerçek backend (release bu nedenle `USE_REMOTE_RECIPES=false` ile fake kullanır), mağaza varlıkları ve Data Safety formu.
+
+### 17 Temmuz 2026 — Güvenlik taraması (proje geneli) ve sertleştirmeler
+
+**Tetikleyici:** Proje sahibi bir API anahtarını sohbete düz metin yapıştırdı (anahtar hiçbir proje dosyasına yazılmadı; rotasyon önerildi) ve tüm projenin güvenlik taramasını istedi.
+
+**Tarama kapsamı ve temiz çıkanlar**
+
+1. **Sır taraması — çalışma ağacı:** Yüksek entropili anahtar desenleri (AIza…, AQ.…, ya29…, sk-…, ghp_…, PRIVATE KEY) → **0 eşleşme**. Tek anahtar görünümü, bilinçli olarak halka açık QA fikstür anahtarı `dev-mock-key` (README'de belgeli).
+2. **Sır taraması — git geçmişi (tüm commit'ler):** `git log --all -p` dökümü tarandı → **hiç sır commit edilmemiş**.
+3. **İzlenen dosyalar:** `local.properties`, `.mcp.json`, TestSprite `config.json`, keystore/`.env` benzeri hiçbir hassas dosya izlenmiyor; gitignore kapsamı `git check-ignore` ile doğrulandı.
+4. **Log sızıntısı:** Uygulama kaynak kodunda hiç `Log.*`/`println` çağrısı yok; mock sunucu yalnız metot+yol+durum loglar (gövde/başlık loglamaz).
+5. **Görsel gizliliği:** Görseller yalnız bellekte işlenir; diske yazan hiçbir çağrı yok (`cacheDir`/`filesDir`/`openFileOutput` → 0 eşleşme).
+6. **İzin yüzeyi (release APK'dan doğrulandı):** Yalnız `INTERNET`; dışa açık tek bileşen launcher `MainActivity`. `usesCleartextTraffic=false`, debuggable yok.
+
+**Bulunan sorunlar ve düzeltmeler (kendi kendini düzelten döngü)**
+
+1. **QA mock tüm ağ arayüzlerini dinliyordu** (`server.listen(PORT)` → 0.0.0.0; yerel ağdaki herkes erişebilirdi). Düzeltme: yalnız `127.0.0.1`'e bağlanır; `Get-NetTCPConnection` ile loopback doğrulandı. `adb reverse` ve TestSprite tüneli loopback üzerinden çalıştığı için işlev kaybı yok — cihaz e2e testi düzeltme sonrası yeniden koşulup kanıtlandı.
+2. **Yedekleme kuralları Android Studio şablonuydu** (boş, TODO'lu; `allowBackup=true` ile politika tanımsızdı). Düzeltme: `backup_rules.xml` + `data_extraction_rules.xml` açık allowlist'e çevrildi — yalnız Room veritabanı (WAL/SHM dahil) ve DataStore tercih dosyası; cloud-backup ve device-transfer aynı politika.
+3. **`testsprite_tests/tmp/mcp.log` sürüm kontrolündeydi** (bugün temiz; ileride araç logları token yakalayabilir). Düzeltme: gitignore'a eklendi ve index'ten çıkarıldı (`git rm --cached`).
+
+**Düzeltme sonrası tam doğrulama:** `connectedDebugAndroidTest` 7/7 ✅ (e2e istek loopback sunucuya ulaştı), `testDebugUnitTest` 129/129 ✅, `lintDebug` 0 hata ✅, `assembleRelease` ✅ (yeni yedekleme XML'leri dahil).
+
+**Açık öneri (CI):** Sürekli otomatik sır/bağımlılık zafiyet taraması (ör. gitleaks + Dependabot/OSV) bir CI hattına bağlanmalı; bağımlılıklar bugün güncel kararlı sürümlerde, bilinen CVE yok.
+
+### 17 Temmuz 2026 — Sprint D1: Tasarım sistemi ve ana akış yüzü (Faz 5b)
+
+**Tetikleyici:** Proje sahibi nötr Material 3 temelini beğenmedi ("gerçek bir kullanıcı dostu mobil uygulama gibi gözükmüyor") → ROADMAP'e Faz 5b (tasarım) + Faz 6b (özellik backlog'u) eklendi, D1 uygulandı.
+
+**Kapsam (yalnız tema + UI katmanı; ViewModel/iş kuralı değişmedi)**
+
+1. **Marka paleti:** Gri nötr şema → taze yeşil birincil + sıcak amber ikincil + mor üçüncül; açık/koyu tam Material 3 rol seti (`ui/theme/Color.kt`, `Theme.kt`); yuvarlatılmış biçim ölçeği (8–32dp) ve güçlendirilmiş tipografi.
+2. **Alt gezinme çubuğu:** Üst bar ikonları kaldırıldı; 4 sekme (Malzemeler · Kayıtlı · Liste · Ayarlar), `saveState/restoreState` ile durum korumalı geçiş; akış ekranlarında (tarif/tanıma/detay) çubuk gizlenir. Çift inset dolgusu `contentWindowInsets = 0` ile önlendi.
+3. **Ana ekran:** Durum çubuğunun altına akan degrade hero (selamlama + marka), kart içinde form, tonlu Ekle butonu, sepet emojili boş durum, malzeme kartları (renkli nokta + miktar alt satırı), porsiyon adımlayıcı kartı, 56dp CTA.
+4. **Tarif içeriği (ortak bileşen):** Porsiyon/süre rozetleri, renk kodlu eldeki (yeşil) / eksik (amber) malzeme kartları, numaralı adım baloncukları, alerjen (error tonu) ve güvenlik notu kartları; yükleme/hata durumları tonlu kartlara taşındı.
+5. **Uygulama ikonu:** Adaptive icon — yeşil degrade zemin + beyaz buzdolabı ve kıvılcım vektörü (+monochrome); API 31+ sistem splash'i ikonu kullanır.
+
+**Kendi kendini düzelten döngü:** ① `IngredientsState` → doğru ad `IngredientsUiState` (derleme hatası); ② hero durum çubuğu altında kalıyordu → iç/dış Scaffold inset sahipliği netleştirildi + `statusBarsPadding`; ③ sayfa uzadığı için e2e testte `continue_button`'a `performScrollTo()` eklendi.
+
+**Görsel doğrulama:** Emülatörde ekran görüntüleriyle ana ekran, sistem splash (yeni ikon) ve tarif ekranı incelendi; degrade/rozet/adım baloncukları/alt çubuk beklendiği gibi. Tarifin TR gelmesi kayıtlı dil tercihinin (DataStore) cihaz dilinden öncelikli olduğunu cihazda bir kez daha kanıtladı.
+
+**Çalıştırma sonuçları:** `testDebugUnitTest` **129/129** ✅ · `lintDebug` 0 hata ✅ · `connectedDebugAndroidTest` **7/7** ✅ · `assembleRelease` (R8) ✅.
+
+### 17 Temmuz 2026 — Sprint D2: İkincil ekran cilası (Faz 5b)
+
+**Kapsam (yalnız UI katmanı; ViewModel/iş kuralı değişmedi)**
+
+1. **Sekme başlığı bileşeni** `TabHeader` (emoji + büyük başlık): alt gezinme sekmelerinde `TopAppBar`+geri oku kaldırıldı (sekmede geri oku UX hatasıydı); ekran imzalarından kullanılmayan `onNavigateBack` parametreleri temizlendi.
+2. **Kayıtlı Tarifler:** kart listesi (başlık + süre/porsiyon satırı), 📖 boş durum; silme ikonu yumuşak tonda.
+3. **Alışveriş Listesi:** kart satırları (işaretlide soluk renk + üstü çizili), başlıkta tonlu "işaretlileri temizle" butonu, 🛒 boş durum.
+4. **Ayarlar:** dil seçenekleri seçilebilir kartlara taşındı (seçili = yeşil kapsayıcı), ⚙️ başlık.
+5. **Tanıma (akış ekranı, üst bar korunur):** 📷'lu belirgin seçim butonu, gizlilik notu ve hata tonlu kartlarda, aday kartları seçim vurgulu + düşük güven rozeti; onay birincil butona yükseltildi.
+
+**Görsel doğrulama:** Alışveriş Listesi ve Ayarlar sekmeleri ekran görüntüleriyle incelendi (başlık/boş durum/kart dili beklendiği gibi; alt çubuk seçim pilli çalışıyor).
+
+**Dil önceliği saha doğrulaması (yanlış alarm kapandı):** El koşusunda tarifin TR gelmesi araştırıldı — kod zinciri (DataStore tercihi → cihaz dili) doğru; neden o anki uygulama verisinde kalmış eski TR tercihiydi. `pm clear` sonrası temiz veriyle aynı akış EN tarif döndürdü; iki yön de cihazda kanıtlandı.
+
+**Çalıştırma sonuçları:** `testDebugUnitTest` **129/129** ✅ · `lintDebug` 0 hata ✅ · `connectedDebugAndroidTest` **7/7** ✅ · `assembleRelease` (R8) ✅.
+
+### 17 Temmuz 2026 — Sprint F1: Diyet/alerjen tercihleri (Faz 6b F1)
+
+> Kayıt notu: Geliştirme 17 Temmuz'da tamamlandı; bu giriş 18 Temmuz baseline doğrulamasıyla birlikte işlendi.
+
+**Kapsam**
+
+1. **Domain:** `RecipeRequest`'e `dietTags` + `allergens` alanları ve sınırları (`MAX_ALLERGENS=10`, `MAX_PREFERENCE_LENGTH=40`); `GenerateRecipeUseCase`'e `TOO_MANY_ALLERGENS` / `INVALID_ALLERGEN` / `INVALID_DIET_TAG` doğrulamaları; yerleşik etiket seti `DietTags` (vegetarian/vegan/gluten-free/lactose-free — kontrat serbest etikete de izin verir).
+2. **Kalıcılık:** `UserPreferencesRepository`'ye diyet seti + alerjen listesi (DataStore; alerjenler giriş sırası korunarak JSON listesi olarak saklanır).
+3. **Ayarlar ekranı:** Diyet çipleri (çoklu seçim) + alerjen ekle/çıkar alanı (40 karakter kırpma, 10 sınırı, büyük/küçük harf duyarsız mükerrer koruması); TR/EN string'ler ve TalkBack açıklamaları.
+4. **İstek entegrasyonu:** `RecipesViewModel` her istekte kayıtlı tercihleri DataStore'dan okuyup `RecipeRequest`'e ekler; tarifte diyet rozetleri ve alerjen uyarıları `RecipeContent`'te görünür (`DietTagLabels` ile yerelleştirilir).
+5. **Kontrat:** QA mock backend `dietTags`/`allergens` doğrulaması + yanıt yansıtması yapar (TestSprite koşusu №2'de doğrulanan kontratla uyumlu; yeni kredi harcanmadı).
+
+**Eklenen testler (önce yazıldı — TDD; 129 → 140):**
+
+- `SettingsViewModelTest` (9): tercih yükleme, dil/diyet/alerjen değişimleri, 10 sınırı, mükerrer koruması, taslak kırpma.
+- `DataStoreUserPreferencesRepositoryTest` +3: diyet seti ve alerjen listesi kalıcılığı, boş listede anahtar temizliği.
+- `GenerateRecipeUseCaseTest` +3: alerjen sayısı/uzunluk ve diyet etiketi doğrulama kodları.
+- `RecipesViewModelTest` +1: kayıtlı tercihlerin isteğe yansıması.
+
+**Çalıştırma sonucu (18 Temmuz 2026 baseline):** `testDebugUnitTest` **140/140** ✅ (XML raporlarından sayıldı, 0 failure). Lint/cihaz/release doğrulaması bu oturumun kapanış koşusunda yinelenecek.
+
+### 18 Temmuz 2026 — Sprint F2: Tarif geçmişi (Faz 6b F2)
+
+**Kapsam**
+
+1. **Room v3:** `recipe_history` tablosu — tarif içeriği alan bazında sorgulanmadığı için sürümlenmiş `RecipeDto` payload JSON'u olarak saklanır (kolon çoğaltması yok); `MIGRATION_2_3` + şema `app/schemas/.../3.json` sürüm kontrolünde.
+2. **`RecipeHistoryRepository`:** En yeniden eskiye gözlem, kimliğe göre upsert (mükerrer yok), `MAX_ENTRIES=20` sınırı DAO'da tek transaction'lı `recordAndPrune` SQL'iyle; bozuk payload satırları akışı bozmadan atlanır. `clear()` ile tümünü temizleme.
+3. **Otomatik kayıt:** `RecipesViewModel` her başarılı üretimi geçmişe yazar; geçmiş kalıcılık hatası tarif akışını asla bozmaz (yutulur, üretim sonucu gösterilmeye devam eder).
+4. **UI:** Kayıtlı sekmesine `Kayıtlı / Geçmiş` segment kontrolü; geçmiş kartları (başlık + göreli üretim zamanı + süre), 🕘 boş durum, "Geçmişi temizle" butonu ve 20 kayıt bilgi notu; geçmiş girişi tam ekran detayda açılır (`HistoryRecipeDetailScreen`) ve tek dokunuşla kalıcı kayıtlara devredilir. TR/EN string'ler + TalkBack açıklaması.
+
+**Eklenen testler (önce yazıldı — TDD; 140 → 162):**
+
+- `RecipeHistoryMapperTest` (4): gidiş-dönüş alan koruması, kimlik/zaman damgası, bozuk payload → null, bilinmeyen dil → null.
+- `RoomRecipeHistoryRepositoryTest` (6, fake DAO gerçek arayüzün @Transaction'lı varsayılan `recordAndPrune` gövdesini miras alır): saat damgası, 21→20 sınır + en eskinin düşmesi, aynı kimlikte upsert, en-yeni-önce sıralama, bozuk satır atlama, temizleme.
+- `RecipesViewModelTest` +3: başarılı üretim geçmişe yazılır; geçmiş hatası tarif akışını bozmaz; başarısız üretim geçmişe yazılmaz.
+- `SavedRecipesViewModelTest` +4: geçmiş en-yeni-önce state'te; bölüm değişimi; temizleme; temizleme hatasında etki + liste korunur.
+- `HistoryRecipeDetailViewModelTest` (5): yükleme→içerik; geçmişten kaydetme + etki; kaydetme hatası; bilinmeyen kimlik yok sayılır; çift kaydetme mükerrer oluşturmaz.
+- Cihaz testleri (kapanış koşusunda çalıştırılacak): `FridgeWizardMigrationTest.migrate2To3_*` (veri koruması + yeni tablo) ve `RecipeHistoryDaoTest` (4 — gerçek SQLite'ta prune/upsert/sıralama/temizleme).
+
+**Çalıştırma sonucu:** `testDebugUnitTest` **162/162** ✅ (0 failure).
+
+### 18 Temmuz 2026 — Sprint F3: Kayıtlılarda arama ve favoriler (Faz 6b F3)
+
+**Kapsam**
+
+1. **Room v4:** `saved_recipes.isFavorite` kolonu (`ALTER TABLE ... DEFAULT 0`; entity'de `@ColumnInfo(defaultValue)` ile şema doğrulaması uyumlu); `MIGRATION_3_4` + şema `4.json` sürüm kontrolünde.
+2. **Domain:** `SavedRecipe(recipe, isFavorite)` sarmalayıcısı; `SavedRecipeRepository.observeSavedRecipes()` artık `SavedRecipe` yayınlar, `setFavorite(id, bool)` eklendi. **Yeniden kayıt favoriyi ezmez:** DAO'da @Transaction'lı `upsertPreservingFavorite` (mevcut satırın işareti korunur).
+3. **Arama normalizasyonu `SearchText`:** NFD ayrıştırma + aksan işareti ayıklama + `ı→i` katlaması — `süt≈sut`, `İncir≈incir`, `Izgara≈ızgara` (bilinçli kayıplı katlama; kullanıcılar aksansız yazabilir).
+4. **UI:** Kayıtlı bölümünde arama alanı (temizleme butonlu), "Yalnız favoriler" filtre çipi, kartlarda kalp ikonlu favori düğmesi (TalkBack açıklamalı), filtre sonucu boşsa ayrı "sonuç yok" durumu. Filtreler yalnız görünümü daraltır; `visibleRecipes` state üzerinde saf hesaplanır.
+
+**Eklenen testler (önce yazıldı — TDD; 162 → 177):**
+
+- `SearchTextTest` (5): katlama, İ/ı eşdeğerliği, çift yönlü aksan duyarsızlığı, alt dize, boş sorgu.
+- `RoomSavedRecipeRepositoryTest` (4, fake DAO gerçek `upsertPreservingFavorite` gövdesini miras alır): varsayılan favori değil; favori işaretleme; **yeniden kayıtta favori korunur**; silme.
+- `SavedRecipeMapperTest` +1: favori bayrağı gidiş-dönüşü (mevcut 3 test sarmalayıcıya uyarlandı).
+- `SavedRecipesViewModelTest` +5: TR katlamalı arama filtresi; yalnız favoriler; arama+favori bileşimi; favori aç/kapa kalıcılığı; favori hatasında etki.
+- Cihaz testi (kapanış koşusunda): `FridgeWizardMigrationTest.migrate3To4_*` — mevcut satır korunur, `isFavorite` varsayılanı 0.
+
+**Çalıştırma sonucu:** `testDebugUnitTest` **177/177** ✅ (0 failure); Room şeması `4.json` üretildi.
+
+### 18 Temmuz 2026 — Sprint F4: Porsiyon ölçekleme (Faz 6b F4)
+
+**Kapsam**
+
+1. **Saf `RecipeScaler` (domain):** Miktarlar hedef porsiyona oransal ölçeklenir; sayılabilir birimler (adet/diş/dilim/demet) mutfak gerçekliğiyle 0,5 adımına, ölçülü/birimsiz miktarlar 2 ondalığa yuvarlanır; hiçbir miktar sıfıra düşmez; hedef 1..12'ye sıkıştırılır; süreler/adımlar/kimlik değişmez (pişirme süresi doğrusal ölçeklenmediği için bilinçli). Geçersiz orijinal porsiyonda tarif aynen döner.
+2. **UI:** Kayıtlı tarif detayında ana ekranla aynı görsel dilde −/+ porsiyon kartı; ölçek orijinalden farklıysa "orijinal tarif %d porsiyon içindir … süreler ölçeklenmez" bilgi notu. Ölçekleme yalnız görünümdedir; Room kaydı değişmez. TR/EN string'ler; adımlayıcı butonları sınırlarda devre dışı + TalkBack açıklamalı.
+
+**Eklenen testler (önce yazıldı — TDD; 177 → 188):** `RecipeScalerTest` (11) — iki katına çıkarma, 0,5 adım yuvarlama, sayılabilir birimde sıfıra düşmeme, 2 ondalık, birimsiz miktar, null miktar korunumu, eksik malzemelerin ölçeklenmesi, aynı porsiyonda aynı örnek, aralık sıkıştırma, geçersiz orijinal porsiyon, süre/kimlik değişmezliği.
+
+**Çalıştırma sonucu:** `testDebugUnitTest` **188/188** ✅ (0 failure).
+
+### 18 Temmuz 2026 — Sprint F5: Tarif paylaşma (Faz 6b F5)
+
+**Kapsam**
+
+1. **Saf `RecipeShareText.build`:** başlık + porsiyon/süre satırı + açıklama + bölümler (eldekiler/eksikler/adımlar/alerjen/güvenlik) + alt bilgi; boş bölümler ve boş açıklama tamamen atlanır, çıktıda sondaki boşluk bulunmaz. Yerelleştirme çağıran composable'da (`rememberRecipeShareText`) çözülür — paylaşılan metin ekranda görünenle birebir aynı dil/birim etiketlerini kullanır.
+2. **UI:** Tarif sonucu, kayıtlı detay ve geçmiş detay ekranlarının üst barına paylaş ikonu; `ACTION_SEND text/plain` + sistem chooser (`EXTRA_SUBJECT` = tarif başlığı). Kayıtlı detayda paylaşım, o an görünen **ölçekli** içerikle yapılır (porsiyon durumu ekran köküne taşındı). Kişisel veri gönderilmez; içerik yalnız kullanıcının seçtiği hedefe gider.
+
+**Eklenen testler (önce yazıldı — TDD; 188 → 192):** `RecipeShareTextTest` (4) — tam birleştirme biçimi, boş bölüm atlama, boş açıklama atlama, sonda boşluk olmaması.
+
+**Çalıştırma sonucu:** `testDebugUnitTest` **192/192** ✅ (0 failure).
+
+### 19 Temmuz 2026 — Kapanış cihaz koşusu: bekleyen migration ve geçmiş DAO testleri
+
+**Bağlam:** Sprint F2/F3'te "kapanış koşusunda çalıştırılacak" notuyla bekleyen cihaz testleri emülatörde koşuldu; ayrıca debug build mock backend'e karşı elle duman testinden geçirildi.
+
+**Ortam:** Pixel_8 AVD, `node qa/mock-backend/server.mjs` (health OK) + `adb reverse tcp:8090 tcp:8090`.
+
+**Komut:** `gradlew.bat connectedDebugAndroidTest`
+
+**Sonuç: 13/13 ✅** (0 failure, 0 skipped; BUILD SUCCESSFUL):
+
+- `FridgeWizardMigrationTest` (3): `migrate1To2_preservesSavedRecipesAndCreatesShoppingList`, `migrate2To3_preservesExistingDataAndCreatesHistory`, `migrate3To4_addsFavoriteColumnWithZeroDefault` — **F2/F3'ün bekleyen migration testleri kapandı.**
+- `RecipeHistoryDaoTest` (4): en yeni önce sıralama, 20 sınırında prune + en eskinin düşmesi, aynı kimlikte çoğaltmasız upsert, temizleme — **F2'nin bekleyen DAO testleri kapandı.**
+- `LocalizationInstrumentedTest` (2): TR/EN uygulama adı kaynakları.
+- `MainActivityTest` (4): uçtan uca malzeme→tarif, malzemesiz devam kilidi, geçersiz ad hatası, yerelleştirilmiş başlık.
+
+**Elle duman testi (aynı oturum):** Debug APK emülatöre kuruldu; malzeme ekle → "Get recipe suggestion" → mock backend'den gerçek HTTP ile tarif alındı (eksik malzeme, adımlar ve gıda güvenliği notu ekranda doğrulandı).
+
 ## Coverage Geçmişi
 
 | Tarih | Kapsam | Line coverage | Branch coverage | Rapor |
 |---|---|---:|---:|---|
 | 14 Temmuz 2026 | Faz 1 tema/unit testleri | ~%58 | %0 | `app/build/reports/coverage/test/debug/index.html` |
+| 14 Temmuz 2026 | Faz 2 iskelet + dikey dilim (20 test) | %62,3 | %43,3 | `app/build/reports/coverage/test/debug/index.html` |
+| 14 Temmuz 2026 | Faz 2 tamamlama: Hilt/Room/DataStore/ağ (35 test) | %42,9 | %44,0 | `app/build/reports/coverage/test/debug/index.html` |
 
 Ek metrik: instruction coverage `%49`. Mevcut toplam oran, henüz cihazda çalıştırılamayan Activity/Compose UI yollarını da paydada içerir.
 
 ## Bilinen Test Boşlukları
 
-- Instrumented ve Compose UI testleri çalışan bir emülatör/fiziksel cihaz gerektirir.
+- Instrumented ve Compose UI testleri çalışan bir emülatör/fiziksel cihaz gerektirir (son koşu: 19 Temmuz 2026, Pixel_8 AVD üzerinde 13/13; e2e test için `adb reverse tcp:8090 tcp:8090` + çalışan mock backend önkoşuldur).
 - Projede henüz iş kuralı bulunmadığından domain coverage ölçümü uygulanabilir değildir.
 - Instrumented testler çalıştırıldığında cihaz coverage verisi ayrıca kaydedilecek ve birleşik raporlama ihtiyacı yeniden değerlendirilecektir.

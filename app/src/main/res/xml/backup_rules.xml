@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
+   Yedekleme politikası (API 30 ve altı; ROADMAP 13.7.3 "yedekleme gözden geçirme").
+   Açık allowlist: yalnız kullanıcının yerel verisi yedeklenir; bunun dışındaki
+   hiçbir dosya (önbellek, geçici dosya) yedeğe girmez. Uygulama sır saklamaz —
+   üretim API anahtarları istemcide bulunmaz (README "Güvenlik ve gizlilik").
+   - database/: Room (kaydedilen tarifler + alışveriş listesi; WAL/SHM dahil).
+   - files/datastore/: kullanıcı tercihi (tarif dili) DataStore dosyası.
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <include domain="database" path="." />
+    <include domain="file" path="datastore/" />
 </full-backup-content>

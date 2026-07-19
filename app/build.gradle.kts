@@ -1,6 +1,13 @@
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Socket
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
 }
 
 val projectJavaVersion = JavaVersion.toVersion(libs.versions.jdk.get())
@@ -24,16 +31,43 @@ android {
     buildTypes {
         debug {
             enableUnitTestCoverage = true
+            // QA mock backend'e erişim: cihazda `adb reverse tcp:8090 tcp:8090`
+            // ile localhost host makineye yönlenir (emülatör + fiziksel cihazda
+            // aynı şekilde çalışır; 10.0.2.2 bazı emülatör ağ yığınlarında güvenilmez).
+            buildConfigField("String", "API_BASE_URL", "\"http://localhost:8090/\"")
+            // Debug, kontratı gerçek HTTP üzerinden test etmek için Remote repository kullanır.
+            buildConfigField("boolean", "USE_REMOTE_RECIPES", "true")
+            // Yalnız QA mock fikstürünün anahtarı; bilerek açık, üretimde geçersiz (README).
+            buildConfigField("String", "QA_MOCK_API_KEY", "\"dev-mock-key\"")
         }
         release {
-            optimization {
-                enable = false
-            }
+            // R8: kod + kaynak küçültme ve karartma (ROADMAP 13.7.3).
+            // Not: AGP 9'un `optimization.enable` DSL'i deneysel bayrak istiyor
+            // (android.r8.gradual.support); kararlı klasik DSL tercih edildi.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            // Üretim adresi Faz 4 backend kararıyla kesinleşecek (yer tutucu).
+            buildConfigField("String", "API_BASE_URL", "\"https://api.invalid/\"")
+            // Gerçek backend + kimlik doğrulama gelene kadar release deterministik fake kullanır.
+            buildConfigField("boolean", "USE_REMOTE_RECIPES", "false")
+            buildConfigField("String", "QA_MOCK_API_KEY", "\"\"")
         }
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
+    }
+
+    sourceSets {
+        // Room migration testleri sürüm kontrolündeki şemaları asset olarak okur.
+        getByName("androidTest") {
+            assets.srcDir("$projectDir/schemas")
+        }
     }
 
     compileOptions {
@@ -42,22 +76,147 @@ android {
     }
 }
 
+ksp {
+    // Room şemaları migration testleri için sürüm kontrolünde tutulur (ROADMAP 13.7.1).
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.core)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
+    implementation(libs.androidx.datastore.preferences)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.kotlinx.serialization)
+    implementation(libs.okhttp)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.androidx.datastore.preferences.core)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.room.testing)
+}
+
+// ---------------------------------------------------------------------------
+// Geliştirici kolaylığı: Android Studio'da ▶ Run (installDebug) tek adımda
+// çalışsın diye QA mock backend otomatik başlatılır ve adb reverse otomatik
+// kurulur. Yalnız yerel debug kurulumuna ve cihaz testlerine bağlanır;
+// assemble/release/CI görevlerini etkilemez. Backend kurulamazsa build
+// kırılmaz, uyarı verilir (uygulama açılır ama tarif isteği ağ hatası döner).
+// ---------------------------------------------------------------------------
+
+// Not: Değerler configuration cache uyumu için task kayıt bloğu içinde yerel
+// değişkene alınır (script nesnesi doLast closure'ına sızmamalı).
+
+val startQaMockBackend = tasks.register("startQaMockBackend") {
+    group = "dev"
+    description = "QA mock backend (port 8090) ayakta değilse arka planda başlatır."
+    val qaMockPort = 8090
+    val qaMockServerPath = rootProject.file("qa/mock-backend/server.mjs").absolutePath
+    val qaMockLogPath = rootProject.layout.buildDirectory.file("qa-mock-backend.log").get().asFile.absolutePath
+    doLast {
+        fun isQaMockUp(): Boolean {
+            return try {
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress("127.0.0.1", qaMockPort), 750)
+                    true
+                }
+            } catch (_: Exception) {
+                false
+            }
+        }
+        if (isQaMockUp()) {
+            logger.lifecycle("QA mock backend zaten ayakta (port $qaMockPort).")
+            return@doLast
+        }
+        try {
+            val logFile = File(qaMockLogPath)
+            logFile.parentFile.mkdirs()
+            ProcessBuilder("node", qaMockServerPath)
+                .redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.appendTo(logFile))
+                .start()
+            Thread.sleep(1500)
+            if (isQaMockUp()) {
+                logger.lifecycle("QA mock backend başlatıldı (port $qaMockPort, log: $qaMockLogPath).")
+            } else {
+                logger.warn("UYARI: QA mock backend başlatıldı ama port $qaMockPort henüz yanıt vermiyor; log: $qaMockLogPath")
+            }
+        } catch (e: IOException) {
+            logger.warn("UYARI: QA mock backend başlatılamadı (Node.js kurulu mu?): ${e.message}")
+            logger.warn("Elle başlatma: node qa/mock-backend/server.mjs — aksi halde tarif isteği ağ hatası verir.")
+        }
+    }
+}
+
+val adbReverseQaMock = tasks.register("adbReverseQaMock") {
+    group = "dev"
+    description = "Bağlı tüm cihazlarda adb reverse tcp:8090 kurar."
+    val qaMockPort = 8090
+    val adbExecutable = androidComponents.sdkComponents.adb
+    doLast {
+        fun run(vararg cmd: String): Pair<Int, String> {
+            val process = ProcessBuilder(*cmd).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().readText().trim()
+            return process.waitFor() to output
+        }
+        val adbPath = adbExecutable.get().asFile.absolutePath
+        val (devicesExit, devicesOut) = run(adbPath, "devices")
+        if (devicesExit != 0) {
+            logger.warn("UYARI: adb devices başarısız, reverse kurulamadı: $devicesOut")
+            return@doLast
+        }
+        val serials = devicesOut.lines().drop(1).mapNotNull { line ->
+            val parts = line.trim().split(Regex("\\s+"))
+            if (parts.size >= 2 && parts[1] == "device") parts[0] else null
+        }
+        if (serials.isEmpty()) {
+            logger.warn("UYARI: bağlı cihaz yok; adb reverse kurulamadı.")
+            return@doLast
+        }
+        serials.forEach { serial ->
+            val (exit, out) = run(adbPath, "-s", serial, "reverse", "tcp:$qaMockPort", "tcp:$qaMockPort")
+            if (exit == 0) {
+                logger.lifecycle("adb reverse hazır: $serial ← localhost:$qaMockPort")
+            } else {
+                logger.warn("UYARI: adb reverse başarısız ($serial): $out")
+            }
+        }
+    }
+}
+
+tasks.register("devUp") {
+    group = "dev"
+    description = "Debug çalıştırma önkoşullarını kurar: QA mock backend + adb reverse."
+    dependsOn(startQaMockBackend, adbReverseQaMock)
+}
+
+// ▶ Run (installDebug) ve cihaz testleri aynı önkoşullara muhtaçtır.
+tasks.matching { it.name == "installDebug" || it.name == "connectedDebugAndroidTest" }.configureEach {
+    dependsOn(startQaMockBackend, adbReverseQaMock)
 }
