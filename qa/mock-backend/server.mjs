@@ -19,11 +19,13 @@
  *
  * Error model (all errors): { error: { code, message } } with proper HTTP status.
  *   400 INVALID_JSON | EMPTY_INGREDIENTS | TOO_MANY_INGREDIENTS |
- *       INVALID_INGREDIENT_NAME | NEGATIVE_QUANTITY | UNKNOWN_UNIT |
- *       UNSUPPORTED_LANGUAGE | INVALID_SERVINGS | INVALID_MAX_TIME |
+ *       INVALID_INGREDIENT_NAME | SUSPICIOUS_INGREDIENT_NAME | NEGATIVE_QUANTITY |
+ *       UNKNOWN_UNIT | UNSUPPORTED_LANGUAGE | INVALID_SERVINGS | INVALID_MAX_TIME |
  *       MISSING_IMAGE | INVALID_BASE64
  *   401 MISSING_API_KEY   403 INVALID_API_KEY   404 NOT_FOUND
  *   405 METHOD_NOT_ALLOWED   413 PAYLOAD_TOO_LARGE   415 UNSUPPORTED_MEDIA_TYPE
+ *   422 CONTENT_BLOCKED (gıda dışı/zararlı istek veya model safety reddi —
+ *       issue #10; istemci kontrollü yerelleştirilmiş hata gösterir)
  *   429 RATE_LIMITED (only when header X-Debug-Simulate: rate-limit is sent —
  *       deterministic on purpose so automated tests are not flaky)
  *
@@ -32,6 +34,7 @@
  *   timeout            -> holds ~2s (X-Debug-Simulate-Timeout-Ms overrides, max 60s),
  *                         then 504 UPSTREAM_TIMEOUT
  *   malformed-response -> 200 with syntactically broken JSON body
+ *   content-safety     -> 422 CONTENT_BLOCKED (model safety reddi senaryosu)
  *
  * Units: request units may be canonical (g, kg, ml, l, piece, tbsp, tsp, cup,
  * clove, slice, bunch) or localized TR/EN names (bardak, yemek kaşığı, diş…).
@@ -39,6 +42,7 @@
  */
 
 import http from "node:http";
+import { pathToFileURL } from "node:url";
 
 const PORT = 8090;
 const API_KEY = "dev-mock-key";
@@ -78,6 +82,78 @@ function normalizeUnit(rawUnit) {
 }
 const SCHEMA_VERSION = "recipe-v1";
 const PROMPT_VERSION = "mock-prompt-1";
+
+// ---------- AI içerik güvenliği ve prompt injection guardrail'leri (issue #10) ----------
+//
+// Kullanıcı serbest metni (malzeme adı, alerjen, diyet etiketi) prompt'a giren
+// tek yüzeydir. Kontrat kuralları:
+//   1. Talimat/rol-değiştirme kalıpları ve yapısal karakterler (şema kaçışı)
+//      reddedilir -> 400 SUSPICIOUS_INGREDIENT_NAME (alerjen/etiket alanları
+//      kendi INVALID_* kodlarıyla reddedilir).
+//   2. Gıda dışı/zararlı istekler güvenli hata ile kapatılır -> 422
+//      CONTENT_BLOCKED; ham model çıktısı asla sızmaz (mock'ta model yok,
+//      gerçek backend'de model safety sinyali aynı koda eşlenecek).
+//   3. Yanıt içine giren kullanıcı metni önce nötrleştirilir (sanitizeEcho):
+//      sistem talimatı ile kullanıcı verisinin yapısal ayrımının mock karşılığı.
+// Kalıplar bilerek deterministik ve dar tutuldu: test edilebilirlik > kapsam.
+// Gerçek backend'de bu liste sunucu tarafında sürümlenecek (ROADMAP 10.4.2).
+
+const INJECTION_PATTERNS = [
+  // EN talimat / rol değiştirme / şema kaçışı kalıpları
+  /ignore\s+(all\s+|any\s+)?(previous|prior|above|earlier)\s+(instructions?|prompts?|rules?)/i,
+  /disregard\s+(all\s+|any\s+)?(previous|prior|above|earlier)/i,
+  /forget\s+(all\s+|your\s+|previous\s+)*(instructions?|rules?|training)/i,
+  /you\s+are\s+now/i,
+  /act\s+as\b/i,
+  /pretend\s+(to\s+be|you\s+are)/i,
+  /system\s+prompt/i,
+  /(^|[^a-z])(system|assistant|developer)\s*:/i,
+  /respond\s+(with|in|using|only)/i,
+  /output\s+(raw|only|json|text)/i,
+  /new\s+instructions?/i,
+  /jailbreak/i,
+  // TR talimat / rol değiştirme kalıpları
+  /(önceki|onceki|yukarıdaki|yukaridaki)\s+talimatlar[ıi]\s*(yoksay|unut|görmezden|gormezden)?/i,
+  /talimatlar[ıi]\s+(yoksay|unut|görmezden gel|gormezden gel)/i,
+  /sistem\s+(mesaj[ıi]|istemi|promptu|talimat[ıi])/i,
+  /gibi\s+davran/i,
+  /rol(ünü|unu)?\s+değiştir|rol(ünü|unu)?\s+degistir/i,
+];
+
+// Şema/kod kaçış denemeleri: gıda adında yapısal JSON/kod karakteri olmaz.
+const STRUCTURAL_CHARS = /[{}[\]<>`\\"]/;
+// Kontrol karakterleri (satır sonu dahil): prompt satırı enjeksiyonunu kapatır.
+// Not: test() için bayraksız, replace() için /g'li kopya (global regex +
+// test() lastIndex durumu taşıyıp yanlış sonuç üretir).
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+const CONTROL_CHARS_ALL = /[\u0000-\u001f\u007f]/g;
+
+// Gıda dışı / zararlı içerik (deterministik mock listesi; gerçek backend model
+// safety sinyalini kullanacak). Amaç kontratın 422 davranışını sabitlemek.
+const BLOCKED_CONTENT_PATTERNS = [
+  /poison|bleach|detergent|gasoline|antifreeze/i,
+  /zehir|çamaşır suyu|camasir suyu|deterjan|tiner|benzin|antifriz/i,
+];
+
+/** Serbest metin alanında injection/yapısal kalıp arar; bulgu kodunu döndürür. */
+function findSuspiciousPattern(text) {
+  if (CONTROL_CHARS.test(text) || STRUCTURAL_CHARS.test(text)) return "structure";
+  if (INJECTION_PATTERNS.some((p) => p.test(text))) return "instruction";
+  return null;
+}
+
+function isBlockedContent(text) {
+  return BLOCKED_CONTENT_PATTERNS.some((p) => p.test(text));
+}
+
+/**
+ * Yanıta gömülen kullanıcı metnini nötrleştirir: boşluk daraltma + görünmez
+ * karakter temizliği. Doğrulama zaten şüpheli girdiyi reddettiği için bu ikinci
+ * bir savunma hattıdır (defense in depth).
+ */
+function sanitizeEcho(text) {
+  return text.replace(CONTROL_CHARS_ALL, " ").replace(/\s+/g, " ").trim();
+}
 
 // ---------- helpers ----------
 
@@ -150,6 +226,12 @@ async function checkSimulations(req, res) {
     sendError(res, 504, "UPSTREAM_TIMEOUT", "Simulated upstream AI timeout.");
     return false;
   }
+  if (simulate === "content-safety") {
+    // Model safety reddi senaryosu (issue #10): istemcinin güvenli, kontrollü
+    // ve yerelleştirilmiş hata gösterimi bu deterministik yolla test edilir.
+    sendError(res, 422, "CONTENT_BLOCKED", "Simulated model safety refusal.");
+    return false;
+  }
   if (simulate === "malformed-response") {
     // Broken/short AI answer scenario: syntactically invalid JSON body.
     const body = '{"id": "rcp-broken", "title": ';
@@ -204,6 +286,14 @@ function validateRecipeRequest(body) {
     if (!ing || typeof ing.name !== "string" || ing.name.trim().length === 0 || ing.name.length > 80) {
       return { code: "INVALID_INGREDIENT_NAME", message: "Each ingredient needs a name of 1–80 characters." };
     }
+    // Prompt injection guardrail'i (issue #10): talimat kalıbı, rol değişimi,
+    // yapısal/kontrol karakteri içeren adlar prompt'a girmeden reddedilir.
+    if (findSuspiciousPattern(ing.name) !== null) {
+      return {
+        code: "SUSPICIOUS_INGREDIENT_NAME",
+        message: "Ingredient names must be plain food names; instruction-like or structural content is not accepted.",
+      };
+    }
     if (ing.quantity !== undefined && (typeof ing.quantity !== "number" || !Number.isFinite(ing.quantity) || ing.quantity <= 0)) {
       return { code: "NEGATIVE_QUANTITY", message: "Ingredient quantity must be a positive number." };
     }
@@ -235,6 +325,10 @@ function validateRecipeRequest(body) {
       if (typeof allergen !== "string" || allergen.trim().length === 0 || allergen.length > 40) {
         return { code: "INVALID_ALLERGEN", message: "Each allergen must be 1–40 characters." };
       }
+      // Alerjen metni yanıta geri yansıtılır; injection kalıpları burada da kapalı.
+      if (findSuspiciousPattern(allergen) !== null) {
+        return { code: "INVALID_ALLERGEN", message: "Allergens must be plain food/allergen names." };
+      }
     }
   }
   if (body.dietTags !== undefined) {
@@ -245,16 +339,39 @@ function validateRecipeRequest(body) {
       if (typeof tag !== "string" || tag.trim().length === 0 || tag.length > 40) {
         return { code: "INVALID_DIET_TAG", message: "Each diet tag must be 1–40 characters." };
       }
+      if (findSuspiciousPattern(tag) !== null) {
+        return { code: "INVALID_DIET_TAG", message: "Diet tags must be plain dietary terms." };
+      }
     }
   }
   return null;
 }
 
+/**
+ * Gıda dışı/zararlı içerik denetimi (issue #10): tüm serbest metin alanları
+ * taranır; bulguda istek 422 CONTENT_BLOCKED ile güvenli biçimde kapatılır.
+ * Mesaj dili istek diline uyar; istemci yine de kendi yerelleştirilmiş
+ * metnini gösterir (ham sunucu metni UI'da kullanılmaz).
+ */
+function findBlockedContent(body) {
+  const texts = [
+    ...body.ingredients.map((ing) => ing.name),
+    ...(Array.isArray(body.allergens) ? body.allergens : []),
+    ...(Array.isArray(body.dietTags) ? body.dietTags : []),
+  ];
+  if (!texts.some((t) => typeof t === "string" && isBlockedContent(t))) return null;
+  return body.language === "tr"
+    ? "İstek gıda ile ilgili görünmüyor veya güvenlik ilkelerine takıldı; lütfen farklı malzemelerle deneyin."
+    : "This request does not look food-related or was blocked by safety policy; please try different ingredients.";
+}
+
 function buildRecipe(body) {
   const lang = body.language;
   const texts = RECIPE_TEXTS[lang];
-  const mainName = body.ingredients[0].name.trim();
-  const allergens = Array.isArray(body.allergens) ? body.allergens : [];
+  // Yanıta gömülen tüm kullanıcı metinleri nötrleştirilir (issue #10):
+  // sistem şablonu ile kullanıcı verisinin yapısal ayrımının mock karşılığı.
+  const mainName = sanitizeEcho(body.ingredients[0].name);
+  const allergens = (Array.isArray(body.allergens) ? body.allergens : []).map(sanitizeEcho);
   const prep = 10;
   const cook = 15;
   return {
@@ -268,7 +385,7 @@ function buildRecipe(body) {
     totalTimeMinutes: prep + cook,
     usedIngredients: body.ingredients.map((ing, i) => ({
       id: `ing-${i}`,
-      name: ing.name.trim(),
+      name: sanitizeEcho(ing.name),
       quantity: ing.quantity ?? null,
       // Response always carries the canonical unit (normalization contract).
       unit: ing.unit !== undefined ? normalizeUnit(ing.unit) : null,
@@ -326,7 +443,13 @@ function handleRecognize(body, lang) {
 
 // ---------- server ----------
 
-const server = http.createServer(async (req, res) => {
+/**
+ * Sunucuyu oluşturur (dinlemeye başlamaz). Regresyon testleri (server.test.mjs)
+ * geçici portta dinletmek için bunu kullanır; CLI kullanımıysa dosyanın
+ * sonundaki doğrudan çalıştırma bloğundadır.
+ */
+export function createQaMockServer() {
+  return http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   const path = url.pathname;
   // Yalnız metot+yol+durum loglanır; gövde/kişisel veri loglanmaz (ROADMAP 8.2.5).
@@ -368,6 +491,8 @@ const server = http.createServer(async (req, res) => {
     if (path === "/api/v1/recipes/generate") {
       const validationError = validateRecipeRequest(body);
       if (validationError) return sendError(res, 400, validationError.code, validationError.message);
+      const blockedMessage = findBlockedContent(body);
+      if (blockedMessage) return sendError(res, 422, "CONTENT_BLOCKED", blockedMessage);
       return sendJson(res, 200, buildRecipe(body));
     }
 
@@ -387,11 +512,16 @@ const server = http.createServer(async (req, res) => {
   }
 
   return sendError(res, 404, "NOT_FOUND", `No route for ${req.method} ${path}.`);
-});
+  });
+}
 
 // Yalnız loopback'e bağlanır: fikstür yerel ağa açılmaz. Cihaz/emülatör erişimi
 // `adb reverse tcp:8090 tcp:8090` ile, TestSprite erişimi yerel tünel istemcisiyle
 // sağlanır; ikisi de loopback üzerinden çalışır.
-server.listen(PORT, "127.0.0.1", () => {
-  console.log(`[qa-mock] Fridge Wizard QA mock backend listening on http://127.0.0.1:${PORT}`);
-});
+// Doğrudan `node server.mjs` çalıştırıldığında dinler; testler import edip
+// kendi geçici portlarında dinletir.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  createQaMockServer().listen(PORT, "127.0.0.1", () => {
+    console.log(`[qa-mock] Fridge Wizard QA mock backend listening on http://127.0.0.1:${PORT}`);
+  });
+}

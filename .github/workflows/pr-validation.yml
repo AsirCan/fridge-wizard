@@ -72,3 +72,24 @@ jobs:
             app/build/reports/lint-results-debug.html
           if-no-files-found: warn
           retention-days: 14
+
+  # QA mock backend kontrat/regresyon testleri (issue #10): prompt injection
+  # guardrail'leri ve AI içerik güvenliği kontratı her PR'da koşar. Android
+  # derlemesinden bağımsızdır; ayrı job olarak hızlı geri bildirim verir.
+  backend-contract:
+    name: backend-contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node.js kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: QA mock backend kontrat testleri
+        # Shell glob'u bash açar; Node her sürümde düz dosya yolu alır
+        # (dizin/Node-glob formları sürüme göre değişebiliyor).
+        run: node --test qa/mock-backend/*.test.mjs

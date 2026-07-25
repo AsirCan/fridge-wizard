@@ -80,6 +80,8 @@
     <string name="recipe_steps_header">Steps</string>
     <string name="recipe_allergen_header">Allergen warnings</string>
     <string name="recipe_safety_header">Food safety</string>
+    <string name="recipe_disclaimer_header">Important note</string>
+    <string name="recipe_disclaimer_text">This app does not provide medical or dietary advice. The allergen filter is not a safety guarantee; always check product labels.</string>
 
     <!-- Saved recipes -->
     <string name="saved_empty">You have no saved recipes yet.</string>
@@ -165,5 +167,7 @@
     <string name="error_rate_limited">Too many requests. Please wait a moment and try again.</string>
     <string name="error_unauthorized">Session problem. Please restart the app.</string>
     <string name="error_invalid_response">We received an unexpected response. Please try again.</string>
+    <string name="error_suspicious_ingredient">Ingredient names should be plain food names. Please remove instruction-like text and try again.</string>
+    <string name="error_content_blocked">This request could not be processed for safety reasons. Please try again with different ingredients.</string>
     <string name="error_unknown">Something went wrong. Please try again.</string>
 </resources>

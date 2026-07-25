@@ -79,7 +79,8 @@ class RemoteRecipeRepositoryTest {
              "usedIngredients":[{"id":"ing-1","name":"yumurta","quantity":3,"unit":"adet"}],
              "missingIngredients":[],"steps":[{"order":1,"text":"Pişirin."}],
              "difficulty":"easy","cuisine":"Türk mutfağı","dietTags":[],"allergenWarnings":[],
-             "safetyNotes":[],"disclaimer":"x","ai":{"provider":"mock"}}
+             "safetyNotes":["Tavuk ve yumurtanın iyice piştiğinden emin olun."],
+             "disclaimer":"x","ai":{"provider":"mock"}}
             """.trimIndent(),
         )
         val result = repository.generateRecipe(request())
@@ -136,6 +137,51 @@ class RemoteRecipeRepositoryTest {
             200,
             """{"id":"r","title":"t","description":"d","language":"xx","servings":2,
                 "prepTimeMinutes":1,"cookTimeMinutes":1}""",
+        )
+        assertEquals(AppError.InvalidResponse, (repository.generateRecipe(request()) as AppResult.Failure).error)
+    }
+
+    @Test
+    fun `422 CONTENT_BLOCKED maps to ContentBlocked`() = runTest {
+        // Issue #10: içerik güvenliği reddi kontrollü hataya çevrilir; sunucu
+        // mesajı UI'a taşınmaz (sadece kod eşlenir).
+        enqueue(422, """{"error":{"code":"CONTENT_BLOCKED","message":"raw server text must not leak"}}""")
+        assertEquals(AppError.ContentBlocked, (repository.generateRecipe(request()) as AppResult.Failure).error)
+    }
+
+    @Test
+    fun `422 with unknown code maps to InvalidResponse`() = runTest {
+        enqueue(422, """{"error":{"code":"SOMETHING_ELSE","message":"m"}}""")
+        assertEquals(AppError.InvalidResponse, (repository.generateRecipe(request()) as AppResult.Failure).error)
+    }
+
+    @Test
+    fun `400 SUSPICIOUS_INGREDIENT_NAME maps to Validation`() = runTest {
+        enqueue(400, """{"error":{"code":"SUSPICIOUS_INGREDIENT_NAME","message":"m"}}""")
+        assertEquals(
+            AppError.Validation(ValidationCode.SUSPICIOUS_INGREDIENT_NAME),
+            (repository.generateRecipe(request()) as AppResult.Failure).error,
+        )
+    }
+
+    @Test
+    fun `success body with empty safetyNotes maps to InvalidResponse`() = runTest {
+        // Issue #10: gıda güvenliği notları zorunludur; düşüren yanıt şema ihlalidir.
+        enqueue(
+            200,
+            """{"id":"r","title":"t","description":"d","language":"tr","servings":2,
+                "prepTimeMinutes":1,"cookTimeMinutes":1,"steps":[{"order":1,"text":"s"}],
+                "safetyNotes":[]}""",
+        )
+        assertEquals(AppError.InvalidResponse, (repository.generateRecipe(request()) as AppResult.Failure).error)
+    }
+
+    @Test
+    fun `success body missing safetyNotes maps to InvalidResponse`() = runTest {
+        enqueue(
+            200,
+            """{"id":"r","title":"t","description":"d","language":"tr","servings":2,
+                "prepTimeMinutes":1,"cookTimeMinutes":1,"steps":[{"order":1,"text":"s"}]}""",
         )
         assertEquals(AppError.InvalidResponse, (repository.generateRecipe(request()) as AppResult.Failure).error)
     }

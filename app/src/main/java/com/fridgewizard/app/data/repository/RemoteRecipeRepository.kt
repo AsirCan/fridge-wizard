@@ -38,7 +38,14 @@ class RemoteRecipeRepository(
         return if (response.isSuccessful) {
             val body = response.body() ?: return AppResult.failure(AppError.InvalidResponse)
             try {
-                AppResult.success(body.toDomain())
+                val recipe = body.toDomain()
+                // Guardrail (issue #10): gıda güvenliği notları kontratta zorunludur;
+                // bunları düşüren bir backend yanıtı şema ihlali sayılır ve tarif
+                // uyarısız gösterilmek yerine kontrollü hataya çevrilir.
+                if (recipe.safetyNotes.isEmpty()) {
+                    return AppResult.failure(AppError.InvalidResponse)
+                }
+                AppResult.success(recipe)
             } catch (e: IllegalArgumentException) {
                 AppResult.failure(AppError.InvalidResponse)
             }
