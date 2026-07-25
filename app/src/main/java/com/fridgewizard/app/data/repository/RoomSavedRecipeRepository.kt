@@ -28,4 +28,8 @@ class RoomSavedRecipeRepository(
     override suspend fun setFavorite(recipeId: String, isFavorite: Boolean) {
         dao.setFavorite(recipeId, isFavorite)
     }
+
+    override suspend fun deleteAll() {
+        dao.deleteAll()
+    }
 }

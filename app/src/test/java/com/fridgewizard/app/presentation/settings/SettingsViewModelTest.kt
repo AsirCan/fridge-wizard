@@ -4,11 +4,18 @@ import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.domain.model.DietTags
 import com.fridgewizard.app.domain.model.RecipeLanguage
 import com.fridgewizard.app.domain.model.RecipeRequest
+import com.fridgewizard.app.domain.usecase.ClearAllUserDataUseCase
 import com.fridgewizard.app.presentation.common.AppLocaleApplier
+import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
+import com.fridgewizard.app.testing.FakeSavedRecipeRepository
+import com.fridgewizard.app.testing.FakeShoppingListRepository
 import com.fridgewizard.app.testing.FakeUserPreferencesRepository
+import com.fridgewizard.app.testing.sampleRecipe
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -41,11 +48,17 @@ class SettingsViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
     private val localeApplier = RecordingLocaleApplier()
+    private val savedRepo = FakeSavedRecipeRepository()
+    private val historyRepo = FakeRecipeHistoryRepository()
+    private val shoppingRepo = FakeShoppingListRepository()
 
     private fun createViewModel(repository: FakeUserPreferencesRepository) = SettingsViewModel(
         userPreferences = repository,
         dispatchers = TestDispatcherProvider(testDispatcher),
         localeApplier = localeApplier,
+        // Aynı tercih deposu örneği use-case'e verilir; böylece silme sonrası
+        // combine akışı VM durumunu gerçek uygulamadaki gibi sıfırlar.
+        clearAllUserData = ClearAllUserDataUseCase(savedRepo, historyRepo, shoppingRepo, repository),
     )
 
     @Before
@@ -179,5 +192,68 @@ class SettingsViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf("süt"), repository.allergens.first())
+    }
+
+    // ---- "Tüm verilerimi sil" akışı (issue #18) ----
+
+    @Test
+    fun `request and dismiss toggle the clear-data confirmation dialog`() = runTest(testDispatcher) {
+        val viewModel = createViewModel(FakeUserPreferencesRepository())
+        advanceUntilIdle()
+
+        viewModel.onAction(SettingsAction.RequestClearAllData)
+        assertTrue(viewModel.state.value.isClearDataDialogVisible)
+
+        viewModel.onAction(SettingsAction.DismissClearDataDialog)
+        assertFalse(viewModel.state.value.isClearDataDialogVisible)
+    }
+
+    @Test
+    fun `confirming clears data, resets preferences, closes dialog and emits effect`() =
+        runTest(testDispatcher) {
+            val repository = FakeUserPreferencesRepository(
+                initialLanguage = RecipeLanguage.ENGLISH,
+                initialDietTags = setOf(DietTags.VEGETARIAN),
+                initialAllergens = listOf("fındık"),
+            )
+            savedRepo.save(sampleRecipe())
+            val viewModel = createViewModel(repository)
+            advanceUntilIdle()
+
+            val effects = mutableListOf<SettingsEffect>()
+            val job = launch { viewModel.effects.toList(effects) }
+
+            viewModel.onAction(SettingsAction.RequestClearAllData)
+            viewModel.onAction(SettingsAction.ConfirmClearAllData)
+            advanceUntilIdle()
+
+            val state = viewModel.state.value
+            assertFalse(state.isClearDataDialogVisible)
+            assertFalse(state.isClearingData)
+            assertNull(state.preferredLanguage)
+            assertTrue(state.dietTags.isEmpty())
+            assertTrue(state.allergens.isEmpty())
+            assertTrue(savedRepo.saved.isEmpty())
+            assertEquals(listOf<SettingsEffect>(SettingsEffect.UserDataCleared), effects)
+
+            job.cancel()
+        }
+
+    @Test
+    fun `confirming emits failure effect when a repository fails`() = runTest(testDispatcher) {
+        savedRepo.failOnWrite = true
+        val viewModel = createViewModel(FakeUserPreferencesRepository())
+        advanceUntilIdle()
+
+        val effects = mutableListOf<SettingsEffect>()
+        val job = launch { viewModel.effects.toList(effects) }
+
+        viewModel.onAction(SettingsAction.ConfirmClearAllData)
+        advanceUntilIdle()
+
+        assertEquals(listOf<SettingsEffect>(SettingsEffect.ClearDataFailed), effects)
+        assertFalse(viewModel.state.value.isClearingData)
+
+        job.cancel()
     }
 }

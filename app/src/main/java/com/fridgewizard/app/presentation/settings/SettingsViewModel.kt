@@ -5,6 +5,7 @@ import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.domain.model.RecipeLanguage
 import com.fridgewizard.app.domain.model.RecipeRequest
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
+import com.fridgewizard.app.domain.usecase.ClearAllUserDataUseCase
 import com.fridgewizard.app.presentation.common.AppLocaleApplier
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -19,6 +20,7 @@ class SettingsViewModel @Inject constructor(
     private val userPreferences: UserPreferencesRepository,
     private val dispatchers: DispatcherProvider,
     private val localeApplier: AppLocaleApplier,
+    private val clearAllUserData: ClearAllUserDataUseCase,
 ) : MviViewModel<SettingsUiState, SettingsAction, SettingsEffect>(SettingsUiState()) {
 
     init {
@@ -52,6 +54,24 @@ class SettingsViewModel @Inject constructor(
             }
             SettingsAction.AddAllergen -> addAllergen()
             is SettingsAction.RemoveAllergen -> removeAllergen(action.allergen)
+            SettingsAction.RequestClearAllData -> setState { copy(isClearDataDialogVisible = true) }
+            SettingsAction.DismissClearDataDialog -> setState { copy(isClearDataDialogVisible = false) }
+            SettingsAction.ConfirmClearAllData -> clearAllData()
+        }
+    }
+
+    private fun clearAllData() {
+        // Çift dokunmaya karşı: silme sürerken yeni istek yok sayılır.
+        if (state.value.isClearingData) return
+        setState { copy(isClearingData = true) }
+        viewModelScope.launch(dispatchers.io) {
+            val result = runCatching { clearAllUserData() }
+            // Diğer tercih akışları combine ile durumu zaten sıfırlar; burada
+            // yalnız diyalog/ilerleme durumu ve tek seferlik etki yönetilir.
+            setState { copy(isClearingData = false, isClearDataDialogVisible = false) }
+            sendEffect(
+                if (result.isSuccess) SettingsEffect.UserDataCleared else SettingsEffect.ClearDataFailed,
+            )
         }
     }
 

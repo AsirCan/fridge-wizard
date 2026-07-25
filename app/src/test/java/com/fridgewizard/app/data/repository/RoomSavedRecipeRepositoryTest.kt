@@ -41,6 +41,10 @@ class RoomSavedRecipeRepositoryTest {
         override suspend fun deleteById(id: String) {
             rows.value = rows.value.filterNot { it.id == id }
         }
+
+        override suspend fun deleteAll() {
+            rows.value = emptyList()
+        }
     }
 
     private val dao = FakeSavedRecipeDao()

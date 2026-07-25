@@ -138,6 +138,17 @@
     <string name="settings_language_english">English</string>
     <string name="settings_language_note">Uygulama ve tarifler seçilen dili kullanır. Varsayılan olarak cihaz dili kullanılır.</string>
 
+    <!-- Veri yönetimi (tümünü sil) -->
+    <string name="settings_data_header">Verileri yönet</string>
+    <string name="settings_data_summary">Bu cihazda saklananlar: kayıtlı tarifler, tarif geçmişi, alışveriş listesi ve tercihleriniz (dil, diyet, alerjenler).</string>
+    <string name="settings_data_delete_button">Tüm verilerimi sil</string>
+    <string name="settings_data_dialog_title">Tüm verileriniz silinsin mi?</string>
+    <string name="settings_data_dialog_message">Bu işlem, bu cihazdaki kayıtlı tariflerinizi, tarif geçmişinizi, alışveriş listenizi ve tercihlerinizi kalıcı olarak siler. Bu işlem geri alınamaz.</string>
+    <string name="settings_data_dialog_confirm">Her şeyi sil</string>
+    <string name="settings_data_dialog_cancel">Vazgeç</string>
+    <string name="settings_data_cleared_confirmation">Tüm verileriniz silindi.</string>
+    <string name="settings_data_clear_failed">Bazı veriler silinemedi. Lütfen yeniden deneyin.</string>
+
     <!-- Ölçü birimleri -->
     <string name="unit_gram">g</string>
     <string name="unit_kilogram">kg</string>

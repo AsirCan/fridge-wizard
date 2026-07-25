@@ -71,6 +71,12 @@ class DataStoreUserPreferencesRepository(
         }
     }
 
+    // "Tüm verilerimi sil" akışı (issue #18): tüm anahtarları kaldırır; okuma
+    // akışları böylece varsayılana (dil null, diyet/alerjen boş) döner.
+    override suspend fun clear() {
+        dataStore.edit { preferences -> preferences.clear() }
+    }
+
     companion object {
         val KEY_PREFERRED_RECIPE_LANGUAGE = stringPreferencesKey("preferred_recipe_language")
         val KEY_DIET_TAGS = stringSetPreferencesKey("diet_tags")

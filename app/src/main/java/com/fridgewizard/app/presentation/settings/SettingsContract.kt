@@ -17,6 +17,9 @@ data class SettingsUiState(
     val allergens: List<String> = emptyList(),
     val allergenDraft: String = "",
     val isAllergenLimitReached: Boolean = false,
+    // "Tüm verilerimi sil" akışı (issue #18): onay diyaloğu ve silme ilerlemesi.
+    val isClearDataDialogVisible: Boolean = false,
+    val isClearingData: Boolean = false,
 ) : UiState
 
 sealed interface SettingsAction : UiAction {
@@ -25,6 +28,17 @@ sealed interface SettingsAction : UiAction {
     data class UpdateAllergenDraft(val value: String) : SettingsAction
     data object AddAllergen : SettingsAction
     data class RemoveAllergen(val allergen: String) : SettingsAction
+
+    /** "Tüm verilerimi sil" akışı (issue #18). */
+    data object RequestClearAllData : SettingsAction
+    data object ConfirmClearAllData : SettingsAction
+    data object DismissClearDataDialog : SettingsAction
 }
 
-sealed interface SettingsEffect : UiEffect
+sealed interface SettingsEffect : UiEffect {
+    /** Silme başarıyla tamamlandı; kullanıcıya yerelleştirilmiş onay gösterilir. */
+    data object UserDataCleared : SettingsEffect
+
+    /** Silme sırasında hata oluştu; kısmi silme olabilir. */
+    data object ClearDataFailed : SettingsEffect
+}

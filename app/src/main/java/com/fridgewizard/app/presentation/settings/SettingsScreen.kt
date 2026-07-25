@@ -17,6 +17,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -25,10 +28,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -51,8 +59,31 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val dataClearedMessage = stringResource(R.string.settings_data_cleared_confirmation)
+    val dataClearFailedMessage = stringResource(R.string.settings_data_clear_failed)
 
-    Scaffold(contentWindowInsets = WindowInsets.statusBars) { padding ->
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                SettingsEffect.UserDataCleared -> snackbarHostState.showSnackbar(dataClearedMessage)
+                SettingsEffect.ClearDataFailed -> snackbarHostState.showSnackbar(dataClearFailedMessage)
+            }
+        }
+    }
+
+    if (state.isClearDataDialogVisible) {
+        ClearDataConfirmationDialog(
+            isClearing = state.isClearingData,
+            onConfirm = { viewModel.onAction(SettingsAction.ConfirmClearAllData) },
+            onDismiss = { viewModel.onAction(SettingsAction.DismissClearDataDialog) },
+        )
+    }
+
+    Scaffold(
+        contentWindowInsets = WindowInsets.statusBars,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -188,9 +219,64 @@ fun SettingsScreen(
                         )
                     }
                 }
+
+                // Verileri yönet (issue #18): saklananın özeti + tek işlemle
+                // geri alınamaz toplu silme. Onay diyaloğuyla korunur.
+                Text(
+                    text = stringResource(R.string.settings_data_header),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Text(
+                    text = stringResource(R.string.settings_data_summary),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    onClick = { viewModel.onAction(SettingsAction.RequestClearAllData) },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    ),
+                    modifier = Modifier.testTag("delete_all_data_button"),
+                ) {
+                    Text(text = stringResource(R.string.settings_data_delete_button))
+                }
             }
         }
     }
+}
+
+/**
+ * Geri alınamazlık uyarısı içeren onay diyaloğu (issue #18). Yanlış dokunmaya
+ * karşı onay ve iptal ayrı düğmelerde; silme sürerken onay düğmesi devre dışıdır.
+ */
+@Composable
+private fun ClearDataConfirmationDialog(
+    isClearing: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.settings_data_dialog_title)) },
+        text = { Text(text = stringResource(R.string.settings_data_dialog_message)) },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = !isClearing,
+                modifier = Modifier.testTag("delete_all_data_confirm"),
+            ) {
+                Text(text = stringResource(R.string.settings_data_dialog_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.settings_data_dialog_cancel))
+            }
+        },
+        modifier = Modifier.testTag("delete_all_data_dialog"),
+    )
 }
 
 /** Seçilebilir dil kartı: seçiliyken birincil kapsayıcı renkle vurgulanır. */

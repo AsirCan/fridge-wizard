@@ -30,4 +30,7 @@ interface SavedRecipeDao {
 
     @Query("DELETE FROM saved_recipes WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM saved_recipes")
+    suspend fun deleteAll()
 }

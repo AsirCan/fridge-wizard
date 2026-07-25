@@ -14,4 +14,7 @@ interface SavedRecipeRepository {
     suspend fun save(recipe: Recipe)
     suspend fun delete(recipeId: String)
     suspend fun setFavorite(recipeId: String, isFavorite: Boolean)
+
+    /** Tüm kayıtlı tarifleri siler ("tüm verilerimi sil" akışı — issue #18). */
+    suspend fun deleteAll()
 }

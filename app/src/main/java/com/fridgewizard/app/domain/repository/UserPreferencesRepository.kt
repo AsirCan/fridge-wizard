@@ -16,4 +16,7 @@ interface UserPreferencesRepository {
     suspend fun setPreferredRecipeLanguage(language: RecipeLanguage?)
     suspend fun setDietTags(tags: Set<String>)
     suspend fun setAllergens(allergens: List<String>)
+
+    /** Tüm tercihleri varsayılana döndürür ("tüm verilerimi sil" akışı — issue #18). */
+    suspend fun clear()
 }

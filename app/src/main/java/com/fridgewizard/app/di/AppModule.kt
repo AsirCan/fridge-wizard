@@ -17,8 +17,13 @@ import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
 import com.fridgewizard.app.data.session.InMemoryRecognitionSessionRepository
 import com.fridgewizard.app.domain.repository.ImageEncoder
 import com.fridgewizard.app.domain.repository.RecipeRepository
+import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.RecipeSessionRepository
 import com.fridgewizard.app.domain.repository.RecognitionSessionRepository
+import com.fridgewizard.app.domain.repository.SavedRecipeRepository
+import com.fridgewizard.app.domain.repository.ShoppingListRepository
+import com.fridgewizard.app.domain.repository.UserPreferencesRepository
+import com.fridgewizard.app.domain.usecase.ClearAllUserDataUseCase
 import com.fridgewizard.app.domain.usecase.GenerateRecipeUseCase
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.json.Json
@@ -84,6 +89,15 @@ object AppModule {
     @Provides
     fun provideGenerateRecipeUseCase(repository: RecipeRepository): GenerateRecipeUseCase =
         GenerateRecipeUseCase(repository)
+
+    @Provides
+    fun provideClearAllUserDataUseCase(
+        savedRecipes: SavedRecipeRepository,
+        recipeHistory: RecipeHistoryRepository,
+        shoppingList: ShoppingListRepository,
+        userPreferences: UserPreferencesRepository,
+    ): ClearAllUserDataUseCase =
+        ClearAllUserDataUseCase(savedRecipes, recipeHistory, shoppingList, userPreferences)
 
     @Provides
     fun provideRecipeLanguageProvider(impl: DeviceRecipeLanguageProvider): RecipeLanguageProvider = impl

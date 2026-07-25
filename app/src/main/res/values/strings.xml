@@ -147,6 +147,17 @@
     <string name="settings_language_english">English</string>
     <string name="settings_language_note">The app and generated recipes use the selected language. Device language is used by default.</string>
 
+    <!-- Data management (delete all) -->
+    <string name="settings_data_header">Manage data</string>
+    <string name="settings_data_summary">Stored on this device: saved recipes, recipe history, shopping list, and your preferences (language, diet, allergens).</string>
+    <string name="settings_data_delete_button">Delete all my data</string>
+    <string name="settings_data_dialog_title">Delete all your data?</string>
+    <string name="settings_data_dialog_message">This permanently deletes your saved recipes, recipe history, shopping list, and preferences on this device. This cannot be undone.</string>
+    <string name="settings_data_dialog_confirm">Delete everything</string>
+    <string name="settings_data_dialog_cancel">Cancel</string>
+    <string name="settings_data_cleared_confirmation">All your data has been deleted.</string>
+    <string name="settings_data_clear_failed">Some data could not be deleted. Please try again.</string>
+
     <!-- Measurement units -->
     <string name="unit_gram">g</string>
     <string name="unit_kilogram">kg</string>

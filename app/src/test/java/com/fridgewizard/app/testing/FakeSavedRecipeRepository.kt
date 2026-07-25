@@ -39,4 +39,9 @@ class FakeSavedRecipeRepository : SavedRecipeRepository {
             if (entry.recipe.id == recipeId) entry.copy(isFavorite = isFavorite) else entry
         }
     }
+
+    override suspend fun deleteAll() {
+        if (failOnWrite) throw IOException("simulated persistence failure")
+        _saved.value = emptyList()
+    }
 }
