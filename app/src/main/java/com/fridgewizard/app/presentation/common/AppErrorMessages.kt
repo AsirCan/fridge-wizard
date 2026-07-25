@@ -3,17 +3,26 @@ package com.fridgewizard.app.presentation.common
 import androidx.annotation.StringRes
 import com.fridgewizard.app.R
 import com.fridgewizard.app.core.common.AppError
+import com.fridgewizard.app.core.common.ValidationCode
 import com.fridgewizard.app.presentation.ingredients.IngredientInputError
 
 /** Domain hatasını kullanıcıya gösterilecek yerelleştirilmiş metne eşler (ROADMAP 8.2.1). */
 @StringRes
 fun AppError.toMessageRes(): Int = when (this) {
-    is AppError.Validation -> R.string.error_validation
+    // Injection guardrail'i (issue #10): kullanıcıya nedeni anlaşılır, model/sunucu
+    // metni içermeyen yerelleştirilmiş mesaj gösterilir.
+    is AppError.Validation ->
+        if (code == ValidationCode.SUSPICIOUS_INGREDIENT_NAME) {
+            R.string.error_suspicious_ingredient
+        } else {
+            R.string.error_validation
+        }
     AppError.Network -> R.string.error_network
     AppError.Timeout -> R.string.error_timeout
     is AppError.RateLimited -> R.string.error_rate_limited
     AppError.Unauthorized -> R.string.error_unauthorized
     AppError.InvalidResponse -> R.string.error_invalid_response
+    AppError.ContentBlocked -> R.string.error_content_blocked
     AppError.ImageUnreadable -> R.string.error_image_unreadable
     is AppError.Unknown -> R.string.error_unknown
 }

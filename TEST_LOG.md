@@ -528,6 +528,20 @@ Konsolide rapor: `testsprite_tests/testsprite-mcp-test-report.md`. Kredi kullan�
 
 **CI doğrulaması:** Bu değişikliğin PR'ı yeni pipeline'ın kendisinden geçirildi (build-test-lint + gitleaks required check olarak yeşil); sonuç ilgili PR'ın Checks sekmesinde.
 
+### 25 Temmuz 2026 — Issue #10: Prompt injection guardrail'leri ve AI içerik güvenliği
+
+**Kapsam:** Faz 4 §4.5 AI içerik güvenliği maddeleri (gerçek backend gelene kadar QA mock kontratında + istemci katmanında deterministik olarak) sabitlendi. Sunucu tarafı sanitization: serbest metin alanlarında (malzeme/alerjen/diyet) TR/EN talimat + rol-değiştirme kalıpları, yapısal (`{}[]<>` vb.) ve kontrol karakterleri reddedilir → `400 SUSPICIOUS_INGREDIENT_NAME`. Gıda dışı/zararlı istek ve model safety reddi → kontrollü `422 CONTENT_BLOCKED`; ham sunucu/model metni UI'a taşınmaz (`ApiErrorMapper` sunucu mesajını yok sayar). Yanıta gömülen kullanıcı metni nötrleştirilir (`sanitizeEcho`, defense-in-depth). Gıda güvenliği notları kontratta zorunlu: boş/eksik `safetyNotes` şema ihlali sayılır (`RemoteRecipeRepository` → `InvalidResponse`). Feragat metni her tarifte koşulsuz görünür (`RecipeContent`, TR/EN). Çocuk güvenliği + Play içerik politikası değerlendirmesi ROADMAP §10 ilerleme bloğuna işlendi. Ayrıca kabul kriteri gereği injection regresyon seti CI'a kalıcı olarak eklendi (`pr-validation.yml` → yeni `backend-contract` job'ı).
+
+**Eklenen/değişen testler (195 → 200 birim + Node kontrat + TestSprite):**
+- Birim (+5): `RemoteRecipeRepositoryTest` → `422 CONTENT_BLOCKED`→`ContentBlocked`, `422` bilinmeyen kod→`InvalidResponse`, `400 SUSPICIOUS_INGREDIENT_NAME`→`Validation`, boş/eksik `safetyNotes`→`InvalidResponse`.
+- Instrumented (Compose, +2): `RecipeContentDisclaimerTest` — feragat kartı uyarısız tarifte ve tüm uyarı bölümleri varken görünür (derlemesi doğrulandı; cihaz koşusu bir sonraki emülatör turunda).
+- Node kontrat (+): `qa/mock-backend/server.test.mjs` — 27 test (injection kalıpları, yapısal/kontrol karakteri, alerjen/diyet alanı injection'ı, yanlış-pozitif koruması, 422 TR/EN, model-safety simülasyonu, echo nötrleştirme).
+- TestSprite: `TC014` (injection reddi) ve `TC015` (içerik güvenliği 422) eklendi; `TC001`'deki bozuk import satırı düzeltildi.
+
+**Çalıştırma sonucu:** `testDebugUnitTest` **200/200** ✅ (0 hata) → `compileDebugAndroidTestKotlin` başarılı → `lintDebug` **0 hata**. `node --test qa/mock-backend/*.test.mjs` **27/27** ✅. TestSprite `TC001`/`TC014`/`TC015` mock backend'e (8090) karşı **PASS**.
+
+**Not:** İki stray dosya bozulması (`rules.keep` sonundaki `claude`, `TC001.py` başındaki `/h`) bu dalda temizlendi.
+
 ## Coverage Geçmişi
 
 | Tarih | Kapsam | Line coverage | Branch coverage | Rapor |

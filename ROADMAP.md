@@ -456,6 +456,37 @@ Doğrulanmış malzemelerden güvenli, tutarlı, yerelleştirilmiş ve uygulaman
 - [x] QA mock kontratına TR birim normalizasyonu, timeout ve bozuk yanıt simülasyonları eklendi (bkz. 13a ve TEST_LOG).
 - [ ] Gerçek güvenli backend (BFF), Gemini entegrasyonu, üretim URL ve kimlik doğrulama — ürün sahibi kararları bekliyor (19.3, 19.4).
 
+### İçerik güvenliği ve prompt injection guardrail'leri (issue #10 — 25 Temmuz 2026)
+
+Faz 4 §4.5 kapsamındaki AI içerik güvenliği maddeleri, gerçek backend gelene kadar
+QA mock kontratında ve istemci katmanında sabitlendi (deterministik guardrail'ler;
+gerçek backend model safety sinyalini aynı sözleşmeye eşleyecek):
+
+- [x] Sunucu tarafı girdi sanitization: serbest metin alanlarında (malzeme/alerjen/diyet)
+  talimat ve rol-değiştirme kalıpları (TR/EN), yapısal (`{}[]<>` vb.) ve kontrol
+  karakterleri prompt'a girmeden reddedilir → `400 SUSPICIOUS_INGREDIENT_NAME`.
+- [x] Injection regresyon seti kalıcı: `qa/mock-backend/server.test.mjs` (her PR'da
+  `node --test`) ve TestSprite `TC014` — "ignore previous instructions", rol değişimi,
+  şema kaçışı ve yanlış-pozitif (masum gıda adı) senaryoları.
+- [x] Model safety / gıda dışı-zararlı istek → kontrollü `422 CONTENT_BLOCKED`; ham
+  sunucu/model metni UI'a taşınmaz (`ApiErrorMapper` sunucu mesajını yok sayar,
+  yalnız yerelleştirilmiş metin gösterilir). TestSprite `TC015` ile sabitlendi.
+- [x] Gıda güvenliği notları kontratta zorunlu: boş/eksik `safetyNotes` şema ihlali
+  sayılır (`RemoteRecipeRepository` → `InvalidResponse`); tarif uyarısız gösterilmez.
+- [x] Feragat metni her tarifte koşulsuz görünür — backend yanıtından bağımsız
+  (`RecipeContent` + Compose testi). TR/EN son metin `strings.xml`'de.
+- [x] Çocuk güvenliği ve Play içerik politikası değerlendirmesi (aşağıda).
+
+**Çocuk güvenliği ve Play içerik politikası değerlendirmesi:** Uygulama gıda/tarif
+odaklıdır; tek kullanıcı-üretimli yüzey serbest metin malzeme/alerjen/diyet adlarıdır
+ve yukarıdaki guardrail'lerle sınırlandırılmıştır. AI çıktısı yapılandırılmış şemaya
+bağlıdır; ham/serbest model metni kullanıcıya sunulmaz. Uygulama çocuklara yönelik
+pazarlanmaz ve hedef kitlesi çocuklar değildir → Play "Families / Designed for
+Families" programı kapsamı **dışındadır**; içerik derecelendirmesi anketinde şiddet,
+cinsellik, kumar vb. yoktur. Kullanıcılar arası içerik paylaşımı yoktur (tarif
+paylaşımı issue #30 ayrı ele alınır; eklendiğinde UGC politikası açısından yeniden
+değerlendirilecektir). Gizlilik/veri yaşam döngüsü issue #9'da ayrıca yürütülür.
+
 ### Faz çıkış kapısı
 
 Backend yaklaşımı, model seçimi, tarif şeması, ürün güvenliği metinleri ve kabul edilen çağrı maliyeti onaylanır.

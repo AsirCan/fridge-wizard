@@ -122,6 +122,16 @@ fun RecipeContent(
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+
+        // Ürün güvenliği metni (issue #10): backend yanıtından bağımsız, her tarifte
+        // koşulsuz görünür — hiçbir kod yolu bu uyarıyı düşüremez.
+        NoteCard(
+            title = stringResource(R.string.recipe_disclaimer_header),
+            lines = listOf(stringResource(R.string.recipe_disclaimer_text)),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("recipe_disclaimer"),
+        )
     }
 }
 
@@ -201,11 +211,12 @@ private fun NoteCard(
     lines: List<String>,
     containerColor: Color,
     contentColor: Color,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = containerColor,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),

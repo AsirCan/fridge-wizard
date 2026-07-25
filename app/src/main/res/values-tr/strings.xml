@@ -71,6 +71,8 @@
     <string name="recipe_steps_header">Adımlar</string>
     <string name="recipe_allergen_header">Alerjen uyarıları</string>
     <string name="recipe_safety_header">Gıda güvenliği</string>
+    <string name="recipe_disclaimer_header">Önemli not</string>
+    <string name="recipe_disclaimer_text">Bu uygulama tıbbi veya diyetetik tavsiye vermez. Alerjen filtresi güvenlik garantisi değildir; ürün etiketlerini her zaman kontrol edin.</string>
 
     <!-- Kayıtlı tarifler -->
     <string name="saved_empty">Henüz kayıtlı tarifiniz yok.</string>
@@ -156,5 +158,7 @@
     <string name="error_rate_limited">Çok fazla istek gönderildi. Lütfen biraz bekleyip yeniden deneyin.</string>
     <string name="error_unauthorized">Oturum sorunu oluştu. Lütfen uygulamayı yeniden başlatın.</string>
     <string name="error_invalid_response">Beklenmeyen bir yanıt alındı. Lütfen yeniden deneyin.</string>
+    <string name="error_suspicious_ingredient">Malzeme adları yalnız gıda adı olmalıdır. Talimat benzeri metni kaldırıp yeniden deneyin.</string>
+    <string name="error_content_blocked">Bu istek güvenlik nedeniyle işlenemedi. Lütfen farklı malzemelerle yeniden deneyin.</string>
     <string name="error_unknown">Bir şeyler ters gitti. Lütfen yeniden deneyin.</string>
 </resources>
