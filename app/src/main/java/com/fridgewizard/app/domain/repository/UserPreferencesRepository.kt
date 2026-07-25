@@ -13,9 +13,13 @@ interface UserPreferencesRepository {
     val dietTags: Flow<Set<String>>
     val allergens: Flow<List<String>>
 
+    /** Tercih edilen mutfak; null = tercih yok. Her tarif isteğine yansır (issue #23). */
+    val preferredCuisine: Flow<String?>
+
     suspend fun setPreferredRecipeLanguage(language: RecipeLanguage?)
     suspend fun setDietTags(tags: Set<String>)
     suspend fun setAllergens(allergens: List<String>)
+    suspend fun setPreferredCuisine(cuisine: String?)
 
     /** Tüm tercihleri varsayılana döndürür ("tüm verilerimi sil" akışı — issue #18). */
     suspend fun clear()

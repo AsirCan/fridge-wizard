@@ -12,6 +12,8 @@ data class RecipeRequest(
     val maxTimeMinutes: Int? = null,
     val dietTags: List<String> = emptyList(),
     val allergens: List<String> = emptyList(),
+    /** Tercih edilen mutfak (kanonik id veya serbest metin); null = tercih yok (issue #23). */
+    val cuisine: String? = null,
 ) {
     companion object {
         const val MAX_INGREDIENTS = 50

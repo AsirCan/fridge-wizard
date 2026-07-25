@@ -147,6 +147,15 @@
     <string name="settings_language_english">English</string>
     <string name="settings_language_note">The app and generated recipes use the selected language. Device language is used by default.</string>
 
+    <!-- Cuisine preference (issue #23) -->
+    <string name="settings_cuisine_header">Cuisine</string>
+    <string name="settings_cuisine_note">Optional. The selected cuisine is applied to every recipe request. Tap again to clear.</string>
+    <string name="cuisine_turkish">Turkish</string>
+    <string name="cuisine_mediterranean">Mediterranean</string>
+    <string name="cuisine_italian">Italian</string>
+    <string name="cuisine_asian">Asian</string>
+    <string name="cuisine_mexican">Mexican</string>
+
     <!-- Data management (delete all) -->
     <string name="settings_data_header">Manage data</string>
     <string name="settings_data_summary">Stored on this device: saved recipes, recipe history, shopping list, and your preferences (language, diet, allergens).</string>

@@ -48,6 +48,13 @@ fun RecipeContent(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 InfoChip(text = stringResource(R.string.recipe_servings, recipe.servings))
                 InfoChip(text = stringResource(R.string.recipe_total_time, recipe.totalTimeMinutes))
+                // Mutfak rozeti (issue #23): tercih/ürün mutfağı yerelleştirilmiş gösterilir.
+                if (recipe.cuisine.isNotBlank()) {
+                    InfoChip(
+                        text = cuisineLabel(recipe.cuisine),
+                        modifier = Modifier.testTag("recipe_cuisine_badge"),
+                    )
+                }
             }
             if (recipe.dietTags.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -153,10 +160,11 @@ private fun DietChip(text: String) {
 
 /** Porsiyon/süre gibi kısa bilgiler için yumuşak rozet. */
 @Composable
-private fun InfoChip(text: String) {
+private fun InfoChip(text: String, modifier: Modifier = Modifier) {
     Surface(
         shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = modifier,
     ) {
         Text(
             text = text,

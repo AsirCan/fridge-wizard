@@ -21,6 +21,7 @@ fun RecipeRequest.toDto(): RecipeRequestDto = RecipeRequestDto(
     maxTimeMinutes = maxTimeMinutes,
     dietTags = dietTags,
     allergens = allergens,
+    cuisine = cuisine,
 )
 
 /** Domain tarifini kontrat DTO'suna çevirir (geçmiş payload'ı gibi yerel saklama için). */

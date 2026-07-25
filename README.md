@@ -89,7 +89,6 @@ Proje tek `:app` modülü içinde Clean Architecture paket sınırlarını kulla
 
 - CameraX ile doğrudan kamera çekimi ve çalışma zamanı kamera izni akışı (mevcut akış izin gerektirmeyen Photo Picker kullanır).
 - Güvenli üretim backend'i ve gerçek Gemini entegrasyonu (tanıma ve tarif üretimi şu an QA mock/fake'e bağlı).
-- Mutfak (cuisine) tercihi girişi (diyet ve alerjen tercihleri hazır; mutfak alanı gerçek backend şemasıyla birlikte).
 - Market ürünü eşleştirme ve fiyat karşılaştırma (yasal veri sağlayıcı kararı bekliyor).
 - Üretim API adresi, release signing anahtarları ve Play Store dağıtım varlıkları (ürün sahibi kararları).
 

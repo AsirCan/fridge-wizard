@@ -23,22 +23,32 @@ class SettingsViewModel @Inject constructor(
     private val clearAllUserData: ClearAllUserDataUseCase,
 ) : MviViewModel<SettingsUiState, SettingsAction, SettingsEffect>(SettingsUiState()) {
 
+    /** Ayarlar ekranını besleyen tek tercih anlık görüntüsü. */
+    private data class PreferencesSnapshot(
+        val language: RecipeLanguage?,
+        val dietTags: Set<String>,
+        val allergens: List<String>,
+        val cuisine: String?,
+    )
+
     init {
         viewModelScope.launch(dispatchers.io) {
             combine(
                 userPreferences.preferredRecipeLanguage,
                 userPreferences.dietTags,
                 userPreferences.allergens,
-            ) { language, dietTags, allergens ->
-                Triple(language, dietTags, allergens)
-            }.collect { (language, dietTags, allergens) ->
+                userPreferences.preferredCuisine,
+            ) { language, dietTags, allergens, cuisine ->
+                PreferencesSnapshot(language, dietTags, allergens, cuisine)
+            }.collect { snapshot ->
                 setState {
                     copy(
                         isLoading = false,
-                        preferredLanguage = language,
-                        dietTags = dietTags,
-                        allergens = allergens,
-                        isAllergenLimitReached = allergens.size >= RecipeRequest.MAX_ALLERGENS,
+                        preferredLanguage = snapshot.language,
+                        dietTags = snapshot.dietTags,
+                        allergens = snapshot.allergens,
+                        isAllergenLimitReached = snapshot.allergens.size >= RecipeRequest.MAX_ALLERGENS,
+                        preferredCuisine = snapshot.cuisine,
                     )
                 }
             }
@@ -54,6 +64,7 @@ class SettingsViewModel @Inject constructor(
             }
             SettingsAction.AddAllergen -> addAllergen()
             is SettingsAction.RemoveAllergen -> removeAllergen(action.allergen)
+            is SettingsAction.SetPreferredCuisine -> setCuisine(action.cuisine)
             SettingsAction.RequestClearAllData -> setState { copy(isClearDataDialogVisible = true) }
             SettingsAction.DismissClearDataDialog -> setState { copy(isClearDataDialogVisible = false) }
             SettingsAction.ConfirmClearAllData -> clearAllData()
@@ -113,6 +124,12 @@ class SettingsViewModel @Inject constructor(
     private fun removeAllergen(allergen: String) {
         viewModelScope.launch(dispatchers.io) {
             userPreferences.setAllergens(state.value.allergens - allergen)
+        }
+    }
+
+    private fun setCuisine(cuisine: String?) {
+        viewModelScope.launch(dispatchers.io) {
+            userPreferences.setPreferredCuisine(cuisine)
         }
     }
 }

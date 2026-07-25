@@ -17,6 +17,8 @@ data class SettingsUiState(
     val allergens: List<String> = emptyList(),
     val allergenDraft: String = "",
     val isAllergenLimitReached: Boolean = false,
+    // Tercih edilen mutfak; null = tercih yok (issue #23).
+    val preferredCuisine: String? = null,
     // "Tüm verilerimi sil" akışı (issue #18): onay diyaloğu ve silme ilerlemesi.
     val isClearDataDialogVisible: Boolean = false,
     val isClearingData: Boolean = false,
@@ -28,6 +30,9 @@ sealed interface SettingsAction : UiAction {
     data class UpdateAllergenDraft(val value: String) : SettingsAction
     data object AddAllergen : SettingsAction
     data class RemoveAllergen(val allergen: String) : SettingsAction
+
+    /** Mutfak tercihi (issue #23); null = tercihi kaldır. */
+    data class SetPreferredCuisine(val cuisine: String?) : SettingsAction
 
     /** "Tüm verilerimi sil" akışı (issue #18). */
     data object RequestClearAllData : SettingsAction

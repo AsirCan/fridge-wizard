@@ -65,4 +65,12 @@ class RecipeContentDisclaimerTest {
 
         composeRule.onNodeWithTag("recipe_disclaimer").performScrollTo().assertIsDisplayed()
     }
+
+    /** Mutfak rozeti (issue #23): tarif mutfağı meta satırında görünür. */
+    @Test
+    fun cuisineBadgeIsDisplayed() {
+        composeRule.setContent { RecipeContent(recipe = recipe()) }
+
+        composeRule.onNodeWithTag("recipe_cuisine_badge").assertIsDisplayed()
+    }
 }

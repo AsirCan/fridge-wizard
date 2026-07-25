@@ -21,6 +21,7 @@
  *   400 INVALID_JSON | EMPTY_INGREDIENTS | TOO_MANY_INGREDIENTS |
  *       INVALID_INGREDIENT_NAME | SUSPICIOUS_INGREDIENT_NAME | NEGATIVE_QUANTITY |
  *       UNKNOWN_UNIT | UNSUPPORTED_LANGUAGE | INVALID_SERVINGS | INVALID_MAX_TIME |
+ *       INVALID_ALLERGEN | INVALID_DIET_TAG | INVALID_CUISINE |
  *       MISSING_IMAGE | INVALID_BASE64
  *   401 MISSING_API_KEY   403 INVALID_API_KEY   404 NOT_FOUND
  *   405 METHOD_NOT_ALLOWED   413 PAYLOAD_TOO_LARGE   415 UNSUPPORTED_MEDIA_TYPE
@@ -344,6 +345,17 @@ function validateRecipeRequest(body) {
       }
     }
   }
+  // Mutfak (cuisine) tercihi: opsiyonel; verilirse serbest metin ama gıda adı
+  // kurallarına uyar (issue #23). Kapalı liste istemcide; kontrat serbest metne
+  // izin verir ama injection/yapısal içerik reddedilir.
+  if (body.cuisine !== undefined && body.cuisine !== null) {
+    if (typeof body.cuisine !== "string" || body.cuisine.trim().length === 0 || body.cuisine.length > 40) {
+      return { code: "INVALID_CUISINE", message: "cuisine must be a plain 1–40 character name." };
+    }
+    if (findSuspiciousPattern(body.cuisine) !== null) {
+      return { code: "INVALID_CUISINE", message: "cuisine must be a plain cuisine name." };
+    }
+  }
   return null;
 }
 
@@ -358,6 +370,7 @@ function findBlockedContent(body) {
     ...body.ingredients.map((ing) => ing.name),
     ...(Array.isArray(body.allergens) ? body.allergens : []),
     ...(Array.isArray(body.dietTags) ? body.dietTags : []),
+    ...(typeof body.cuisine === "string" ? [body.cuisine] : []),
   ];
   if (!texts.some((t) => typeof t === "string" && isBlockedContent(t))) return null;
   return body.language === "tr"
@@ -393,7 +406,11 @@ function buildRecipe(body) {
     missingIngredients: texts.missing,
     steps: texts.steps(mainName).map((text, i) => ({ order: i + 1, text })),
     difficulty: "easy",
-    cuisine: lang === "tr" ? "Türk mutfağı" : "International",
+    // Tercih edilen mutfak yanıta yansıtılır (issue #23); yoksa dile göre
+    // varsayılan. Echo nötrleştirmesi injection'a karşı (issue #10).
+    cuisine: typeof body.cuisine === "string" && body.cuisine.trim().length > 0
+      ? sanitizeEcho(body.cuisine)
+      : (lang === "tr" ? "Türk mutfağı" : "International"),
     dietTags: Array.isArray(body.dietTags) ? body.dietTags : [],
     allergenWarnings: allergens.map((a) =>
       lang === "tr"

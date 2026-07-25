@@ -73,16 +73,29 @@ class DataStoreUserPreferencesRepositoryTest {
     }
 
     @Test
+    fun `cuisine defaults to null and roundtrips, blank clears it`() = runTest {
+        assertNull(repository.preferredCuisine.first())
+
+        repository.setPreferredCuisine("italian")
+        assertEquals("italian", repository.preferredCuisine.first())
+
+        repository.setPreferredCuisine("  ")
+        assertNull(repository.preferredCuisine.first())
+    }
+
+    @Test
     fun `clear resets all preferences to defaults`() = runTest {
         repository.setPreferredRecipeLanguage(RecipeLanguage.TURKISH)
         repository.setDietTags(setOf("vegetarian"))
         repository.setAllergens(listOf("fındık", "süt"))
+        repository.setPreferredCuisine("turkish")
 
         repository.clear()
 
         assertNull(repository.preferredRecipeLanguage.first())
         assertEquals(emptySet<String>(), repository.dietTags.first())
         assertEquals(emptyList<String>(), repository.allergens.first())
+        assertNull(repository.preferredCuisine.first())
     }
 
     @Test

@@ -27,6 +27,7 @@ class GenerateRecipeUseCaseTest {
         maxTimeMinutes: Int? = null,
         dietTags: List<String> = emptyList(),
         allergens: List<String> = emptyList(),
+        cuisine: String? = null,
     ) = RecipeRequest(
         ingredients = ingredients,
         language = RecipeLanguage.TURKISH,
@@ -34,6 +35,7 @@ class GenerateRecipeUseCaseTest {
         maxTimeMinutes = maxTimeMinutes,
         dietTags = dietTags,
         allergens = allergens,
+        cuisine = cuisine,
     )
 
     private fun assertValidationError(result: AppResult<*>, expected: ValidationCode) {
@@ -116,6 +118,28 @@ class GenerateRecipeUseCaseTest {
     fun `maxTimeMinutes outside 5-480 fails with INVALID_MAX_TIME`() = runTest {
         assertValidationError(useCase(request(maxTimeMinutes = 4)), ValidationCode.INVALID_MAX_TIME)
         assertValidationError(useCase(request(maxTimeMinutes = 481)), ValidationCode.INVALID_MAX_TIME)
+    }
+
+    @Test
+    fun `blank cuisine fails with INVALID_CUISINE`() = runTest {
+        assertValidationError(useCase(request(cuisine = "   ")), ValidationCode.INVALID_CUISINE)
+    }
+
+    @Test
+    fun `cuisine longer than the limit fails with INVALID_CUISINE`() = runTest {
+        assertValidationError(useCase(request(cuisine = "a".repeat(41))), ValidationCode.INVALID_CUISINE)
+    }
+
+    @Test
+    fun `valid cuisine is accepted and reflected in the recipe`() = runTest {
+        val result = useCase(request(cuisine = "italian"))
+        assertTrue("Expected Success but was $result", result is AppResult.Success)
+        assertEquals("italian", (result as AppResult.Success).value.cuisine)
+    }
+
+    @Test
+    fun `null cuisine is accepted (no preference)`() = runTest {
+        assertTrue(useCase(request(cuisine = null)) is AppResult.Success)
     }
 
     @Test
