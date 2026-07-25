@@ -39,4 +39,9 @@ class FakeShoppingListRepository : ShoppingListRepository {
         if (failOnWrite) throw IOException("simulated persistence failure")
         _items.value = _items.value.filterNot { it.isChecked }
     }
+
+    override suspend fun clearAll() {
+        if (failOnWrite) throw IOException("simulated persistence failure")
+        _items.value = emptyList()
+    }
 }

@@ -542,6 +542,18 @@ Konsolide rapor: `testsprite_tests/testsprite-mcp-test-report.md`. Kredi kullan�
 
 **Not:** İki stray dosya bozulması (`rules.keep` sonundaki `claude`, `TC001.py` başındaki `/h`) bu dalda temizlendi.
 
+### 25 Temmuz 2026 — Issue #18: "Tüm verilerimi sil" ve yerel veri yönetimi
+
+**Kapsam:** Ayarlar ekranına "Verileri yönet" bölümü: ne saklandığının özeti + geri alınamazlık uyarılı onay diyaloğuyla korunan tek işlemlik toplu silme. Yeni `ClearAllUserDataUseCase` dört yerel kaynağı temizler: Room (kayıtlı tarifler, geçmiş, alışveriş listesi) ve DataStore tercihleri. Domain arayüzlerine `SavedRecipeRepository.deleteAll`, `ShoppingListRepository.clearAll`, `UserPreferencesRepository.clear` eklendi (`RecipeHistoryRepository.clear` zaten vardı); `SavedRecipeDao`'ya `DELETE FROM saved_recipes`. Tüm depolar Flow tabanlı olduğundan silme sonrası ekranlar süreç yeniden başlatılmadan boş duruma döner; Ayarlar ekranı da tercih akışı üzerinden anında sıfırlanır. TR/EN metinler, TalkBack için AlertDialog + snackbar geri bildirimi. Ürün metni referansı: ROADMAP §13 7.3, README "Güvenlik ve gizlilik".
+
+**Eklenen testler (200 → 206 birim + instrumented):**
+- `ClearAllUserDataUseCaseTest` (2): dört kaynak da silinir + tercihler varsayılana döner; bir depo hatası çağırana iletilir.
+- `SettingsViewModelTest` (+3): onay diyaloğu aç/kapat; onayla → veriler silinir, tercihler/durum sıfırlanır, diyalog kapanır, `UserDataCleared` etkisi; hata → `ClearDataFailed` etkisi.
+- `DataStoreUserPreferencesRepositoryTest` (+1): `clear()` tüm tercihleri varsayılana döndürür.
+- Instrumented `DeleteAllDaoTest`: gerçek SQLite'ta `SavedRecipeDao.deleteAll` ve `ShoppingListDao.deleteAll` tabloları tam boşaltır (dosya düzeyinde doğrulama; derlemesi doğrulandı, cihaz koşusu nightly).
+
+**Çalıştırma sonucu:** `testDebugUnitTest` **206/206** ✅ (0 hata) → `compileDebugAndroidTestKotlin` başarılı → `lintDebug` **0 hata**.
+
 ## Coverage Geçmişi
 
 | Tarih | Kapsam | Line coverage | Branch coverage | Rapor |

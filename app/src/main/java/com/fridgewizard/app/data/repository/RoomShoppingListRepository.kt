@@ -33,4 +33,8 @@ class RoomShoppingListRepository(
     override suspend fun clearChecked() {
         dao.deleteChecked()
     }
+
+    override suspend fun clearAll() {
+        dao.deleteAll()
+    }
 }

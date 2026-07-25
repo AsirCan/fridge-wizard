@@ -639,6 +639,7 @@ Aşağıdaki kontrol listesi tamamlanmadan proje “production-ready” olarak i
 - Analitik olaylarında görsel, ham prompt, tarif içeriği veya kişisel veri gönderilmemelidir.
 - Market verisi scraping varsayımıyla alınmaz; kullanım hakkı belgelenmemiş fiyat üretimde gösterilmez.
 - Bu uygulama tıbbi veya diyetetik tavsiye vermez; AI sonucu alerjen güvenliği garantisi değildir.
+- Ayarlar → **Verileri yönet** ile tüm yerel kullanıcı verisi (kayıtlı tarifler, geçmiş, alışveriş listesi, tercihler) geri alınamazlık uyarılı onayla tek işlemde silinebilir (issue #18).
 
 Güvenlik açığı bildirim süreci henüz tanımlanmamıştır. Repository herkese açılmadan veya beta başlamadan önce özel bildirim kanalı ve yanıt SLA'i bu bölüme eklenmelidir.
 

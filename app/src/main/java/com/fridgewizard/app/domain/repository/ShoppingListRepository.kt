@@ -14,4 +14,7 @@ interface ShoppingListRepository {
     suspend fun setChecked(itemId: String, checked: Boolean)
     suspend fun delete(itemId: String)
     suspend fun clearChecked()
+
+    /** İşaretli/işaretsiz tüm kalemleri siler ("tüm verilerimi sil" akışı — issue #18). */
+    suspend fun clearAll()
 }

@@ -31,4 +31,10 @@ class FakeUserPreferencesRepository(
     override suspend fun setAllergens(allergens: List<String>) {
         _allergens.value = allergens
     }
+
+    override suspend fun clear() {
+        _language.value = null
+        _dietTags.value = emptySet()
+        _allergens.value = emptyList()
+    }
 }
