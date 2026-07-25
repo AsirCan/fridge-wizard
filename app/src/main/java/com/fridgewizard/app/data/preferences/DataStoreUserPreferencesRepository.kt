@@ -41,6 +41,9 @@ class DataStoreUserPreferencesRepository(
             } ?: emptyList()
         }
 
+    override val preferredCuisine: Flow<String?> =
+        dataStore.data.map { preferences -> preferences[KEY_PREFERRED_CUISINE] }
+
     override suspend fun setPreferredRecipeLanguage(language: RecipeLanguage?) {
         dataStore.edit { preferences ->
             if (language == null) {
@@ -71,8 +74,18 @@ class DataStoreUserPreferencesRepository(
         }
     }
 
+    override suspend fun setPreferredCuisine(cuisine: String?) {
+        dataStore.edit { preferences ->
+            if (cuisine.isNullOrBlank()) {
+                preferences.remove(KEY_PREFERRED_CUISINE)
+            } else {
+                preferences[KEY_PREFERRED_CUISINE] = cuisine
+            }
+        }
+    }
+
     // "Tüm verilerimi sil" akışı (issue #18): tüm anahtarları kaldırır; okuma
-    // akışları böylece varsayılana (dil null, diyet/alerjen boş) döner.
+    // akışları böylece varsayılana (dil null, diyet/alerjen boş, mutfak null) döner.
     override suspend fun clear() {
         dataStore.edit { preferences -> preferences.clear() }
     }
@@ -81,5 +94,6 @@ class DataStoreUserPreferencesRepository(
         val KEY_PREFERRED_RECIPE_LANGUAGE = stringPreferencesKey("preferred_recipe_language")
         val KEY_DIET_TAGS = stringSetPreferencesKey("diet_tags")
         val KEY_ALLERGENS_JSON = stringPreferencesKey("allergens_json")
+        val KEY_PREFERRED_CUISINE = stringPreferencesKey("preferred_cuisine")
     }
 }

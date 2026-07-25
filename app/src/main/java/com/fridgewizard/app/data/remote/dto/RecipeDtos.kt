@@ -14,6 +14,7 @@ data class RecipeRequestDto(
     val maxTimeMinutes: Int? = null,
     val dietTags: List<String> = emptyList(),
     val allergens: List<String> = emptyList(),
+    val cuisine: String? = null,
 )
 
 @Serializable

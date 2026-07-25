@@ -17,3 +17,7 @@ testsprite_tests/tmp/mcp.log
 /.mcp.json
 /qa/mcp-config-result.txt
 bugreport-*.zip
+
+# Python (TestSprite kontrat testleri yerelde pytest ile koşulur)
+__pycache__/
+*.pyc

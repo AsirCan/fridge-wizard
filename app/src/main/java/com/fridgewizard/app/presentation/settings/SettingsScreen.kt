@@ -46,10 +46,12 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
+import com.fridgewizard.app.domain.model.Cuisines
 import com.fridgewizard.app.domain.model.DietTags
 import com.fridgewizard.app.domain.model.RecipeLanguage
 import com.fridgewizard.app.domain.model.RecipeRequest
 import com.fridgewizard.app.presentation.common.TabHeader
+import com.fridgewizard.app.presentation.common.cuisineLabel
 import com.fridgewizard.app.presentation.common.dietTagLabel
 
 /** Ayarlar sekmesi: tarif dili, diyet ve alerjen tercihleri (Faz 6b F1). */
@@ -216,6 +218,34 @@ fun SettingsScreen(
                                     modifier = Modifier.size(16.dp),
                                 )
                             },
+                        )
+                    }
+                }
+
+                // Mutfak tercihi (issue #23): tek seçimli; seçili çipe yeniden
+                // dokunmak tercihi kaldırır. Her tarif isteğine yansır.
+                Text(
+                    text = stringResource(R.string.settings_cuisine_header),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Text(
+                    text = stringResource(R.string.settings_cuisine_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Cuisines.STANDARD.forEach { cuisine ->
+                        val selected = state.preferredCuisine == cuisine
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                viewModel.onAction(
+                                    SettingsAction.SetPreferredCuisine(if (selected) null else cuisine),
+                                )
+                            },
+                            label = { Text(text = cuisineLabel(cuisine)) },
+                            modifier = Modifier.testTag("cuisine_$cuisine"),
                         )
                     }
                 }

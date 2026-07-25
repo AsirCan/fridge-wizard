@@ -194,6 +194,42 @@ class SettingsViewModelTest {
         assertEquals(listOf("süt"), repository.allergens.first())
     }
 
+    // ---- Mutfak tercihi (issue #23) ----
+
+    @Test
+    fun `initial state reflects stored cuisine preference`() = runTest(testDispatcher) {
+        val viewModel = createViewModel(FakeUserPreferencesRepository(initialCuisine = "italian"))
+        advanceUntilIdle()
+
+        assertEquals("italian", viewModel.state.value.preferredCuisine)
+    }
+
+    @Test
+    fun `selecting a cuisine persists and updates state`() = runTest(testDispatcher) {
+        val repository = FakeUserPreferencesRepository()
+        val viewModel = createViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.onAction(SettingsAction.SetPreferredCuisine("mediterranean"))
+        advanceUntilIdle()
+
+        assertEquals("mediterranean", viewModel.state.value.preferredCuisine)
+        assertEquals("mediterranean", repository.preferredCuisine.first())
+    }
+
+    @Test
+    fun `re-selecting the cuisine clears the preference`() = runTest(testDispatcher) {
+        val repository = FakeUserPreferencesRepository(initialCuisine = "turkish")
+        val viewModel = createViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.onAction(SettingsAction.SetPreferredCuisine(null))
+        advanceUntilIdle()
+
+        assertNull(viewModel.state.value.preferredCuisine)
+        assertNull(repository.preferredCuisine.first())
+    }
+
     // ---- "Tüm verilerimi sil" akışı (issue #18) ----
 
     @Test

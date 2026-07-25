@@ -74,6 +74,7 @@ class RecipesViewModel @Inject constructor(
                 maxTimeMinutes = input.maxTimeMinutes,
                 dietTags = userPreferences.dietTags.first().toList(),
                 allergens = userPreferences.allergens.first(),
+                cuisine = userPreferences.preferredCuisine.first(),
             )
             generateRecipe(request)
                 .onSuccess { recipe ->

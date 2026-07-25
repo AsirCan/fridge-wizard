@@ -138,6 +138,15 @@
     <string name="settings_language_english">English</string>
     <string name="settings_language_note">Uygulama ve tarifler seçilen dili kullanır. Varsayılan olarak cihaz dili kullanılır.</string>
 
+    <!-- Mutfak tercihi (issue #23) -->
+    <string name="settings_cuisine_header">Mutfak</string>
+    <string name="settings_cuisine_note">İsteğe bağlı. Seçilen mutfak her tarif isteğine yansır. Kaldırmak için tekrar dokunun.</string>
+    <string name="cuisine_turkish">Türk</string>
+    <string name="cuisine_mediterranean">Akdeniz</string>
+    <string name="cuisine_italian">İtalyan</string>
+    <string name="cuisine_asian">Asya</string>
+    <string name="cuisine_mexican">Meksika</string>
+
     <!-- Veri yönetimi (tümünü sil) -->
     <string name="settings_data_header">Verileri yönet</string>
     <string name="settings_data_summary">Bu cihazda saklananlar: kayıtlı tarifler, tarif geçmişi, alışveriş listesi ve tercihleriniz (dil, diyet, alerjenler).</string>

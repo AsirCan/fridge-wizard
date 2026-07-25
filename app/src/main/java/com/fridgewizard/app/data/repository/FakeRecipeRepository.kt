@@ -56,7 +56,9 @@ class FakeRecipeRepository(
                 ),
                 steps = buildSteps(mainIngredient, turkish),
                 difficulty = "easy",
-                cuisine = if (turkish) "Türk mutfağı" else "International",
+                // Tercih edilen mutfak varsa yanıta yansıtılır (issue #23);
+                // yoksa dile göre varsayılan mutfak adı kullanılır.
+                cuisine = request.cuisine ?: if (turkish) "Türk mutfağı" else "International",
                 dietTags = request.dietTags,
                 allergenWarnings = request.allergens.map { allergen ->
                     if (turkish) {

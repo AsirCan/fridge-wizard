@@ -52,6 +52,9 @@ enum class ValidationCode {
     TOO_MANY_ALLERGENS,
     INVALID_ALLERGEN,
     INVALID_DIET_TAG,
+
+    /** Geçersiz mutfak (cuisine) tercihi: boş/aşırı uzun/şüpheli metin (issue #23). */
+    INVALID_CUISINE,
     MISSING_IMAGE,
     INVALID_BASE64,
 }

@@ -34,6 +34,9 @@ class GenerateRecipeUseCase(
             ValidationCode.INVALID_ALLERGEN
         request.dietTags.any { it.isBlank() || it.length > RecipeRequest.MAX_PREFERENCE_LENGTH } ->
             ValidationCode.INVALID_DIET_TAG
+        request.cuisine != null &&
+            (request.cuisine.isBlank() || request.cuisine.length > RecipeRequest.MAX_PREFERENCE_LENGTH) ->
+            ValidationCode.INVALID_CUISINE
         else -> null
     }
 }

@@ -105,6 +105,19 @@ class RecipesViewModelTest {
     }
 
     @Test
+    fun `stored cuisine preference is applied to the request`() = runTest(testDispatcher) {
+        userPreferences.setPreferredCuisine("italian")
+        seedSession()
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        val recipe = viewModel.state.value.recipe
+        assertNotNull(recipe)
+        // Fake repository, istekteki mutfak tercihini yanıta yansıtır (issue #23).
+        assertEquals("italian", recipe!!.cuisine)
+    }
+
+    @Test
     fun `generation starts automatically from session input`() = runTest(testDispatcher) {
         seedSession(servings = 4)
         val viewModel = createViewModel()

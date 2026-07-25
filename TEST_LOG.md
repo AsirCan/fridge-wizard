@@ -554,6 +554,18 @@ Konsolide rapor: `testsprite_tests/testsprite-mcp-test-report.md`. Kredi kullan�
 
 **Çalıştırma sonucu:** `testDebugUnitTest` **206/206** ✅ (0 hata) → `compileDebugAndroidTestKotlin` başarılı → `lintDebug` **0 hata**.
 
+### 25 Temmuz 2026 — Issue #23: Mutfak (cuisine) tercihi
+
+**Kapsam:** Diyet/alerjen deseniyle tutarlı, tek-seçimli kalıcı mutfak tercihi. Ayarlar'a mutfak çipleri (`Cuisines.STANDARD`: Türk/Akdeniz/İtalyan/Asya/Meksika; DataStore `preferred_cuisine`; seçili çipe yeniden dokunmak tercihi kaldırır; TR/EN + `cuisineLabel`). `RecipeRequest.cuisine` alanı eklendi ve `RecipesViewModel` her isteğe yansıtıyor; `RecipeRequestDto.cuisine` + mapper. Tarif sonucunda mutfak rozeti (`RecipeContent` meta satırı; `cuisineLabel` ile yerelleştirilmiş; backend'in ürettiği serbest metin de olduğu gibi gösterilir). Doğrulama: `ValidationCode.INVALID_CUISINE` (boş/>40/şüpheli) hem istemcide (`GenerateRecipeUseCase`) hem mock backend'de; `ApiErrorMapper` kod adını otomatik eşler. Mock backend cuisine'i doğrular, blocked-content taramasına katar ve yanıta echo eder (issue #10 nötrleştirmesiyle).
+
+**Eklenen testler (206 → 215 birim + Node + TestSprite):**
+- Birim (+9): `GenerateRecipeUseCaseTest` (boş/uzun cuisine → `INVALID_CUISINE`, geçerli cuisine yanıta yansır, null kabul); `SettingsViewModelTest` (başlangıç durumu, seçim kalıcı, yeniden seçim kaldırır); `DataStoreUserPreferencesRepositoryTest` (cuisine roundtrip + boş temizler); `RecipesViewModelTest` (tercih isteğe yansır).
+- Instrumented (+1): `RecipeContentDisclaimerTest.cuisineBadgeIsDisplayed` (rozet görünür; derleme doğrulandı, cihaz koşusu nightly).
+- Node kontrat (+4): varsayılan mutfak, tercih echo, aşırı uzun ve injection reddi (`server.test.mjs`).
+- TestSprite `TC016`: cuisine yansıma + `INVALID_CUISINE` (mock'a karşı **PASS**).
+
+**Çalıştırma sonucu:** `testDebugUnitTest` **215/215** ✅ (0 hata) → `compileDebugAndroidTestKotlin` başarılı → `lintDebug` **0 hata**. `node --test qa/mock-backend/*.test.mjs` **31/31** ✅. TestSprite `TC014`/`TC015`/`TC016` mock backend'e (8090) karşı **5 passed**.
+
 ## Coverage Geçmişi
 
 | Tarih | Kapsam | Line coverage | Branch coverage | Rapor |
