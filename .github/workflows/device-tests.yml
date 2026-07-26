@@ -10,6 +10,14 @@
 # Not: GMD görevine QA mock backend bağımlılığı kablolanmadı (yalnız
 # installDebug/connectedDebugAndroidTest'e bağlı); mevcut androidTest seti
 # ağ gerektirmez. Ağ gerektiren test eklenirse bkz. docs/ci-cd.md.
+#
+# Runner ön koşulları (ilk nightly koşusu bu ikisi yüzünden kırıldı):
+#   1. Disk — emülatör userdata partition'ı için 7372.80 MB boş alan ister,
+#      ubuntu-24.04 imajında varsayılan ~4.2 GB kalıyor ve emülatör
+#      "FATAL | Not enough space to create userdata partition" ile anında
+#      ölüyor. Kullanılmayan önyüklü toolchain'ler siliniyor.
+#   2. libpulse0 — qemu-system-x86_64 libpulse.so.0'a dinamik bağlı; paket
+#      imajda yok, binary hiç yüklenemiyor. `-no-audio` bunu kurtarmıyor.
 
 name: Device Tests
 
@@ -37,6 +45,24 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Emülatör sistem bağımlılıkları (libpulse)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0
+          # Emülatör paketi Gradle setup görevinde iniyor; burada yalnızca
+          # kütüphanenin sistemde çözülebildiğini doğrula.
+          ldconfig -p | grep -q libpulse.so.0 || {
+            echo "libpulse.so.0 kurulamadi — qemu baslatilamaz"; exit 1; }
+
+      - name: Disk alanı aç (emülatör 7.2 GB userdata ister)
+        run: |
+          echo "== temizlik oncesi =="; df -h / | tail -1
+          sudo rm -rf /usr/share/dotnet /usr/share/swift /usr/local/.ghcup \
+            /opt/ghc /usr/local/share/powershell /usr/local/lib/node_modules \
+            /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force >/dev/null 2>&1 || true
+          echo "== temizlik sonrasi =="; df -h / | tail -1
+
       - name: JDK 17 kur
         uses: actions/setup-java@v5
         with:
@@ -48,47 +74,8 @@ jobs:
         with:
           cache-read-only: true
 
-      # GECICI TESHIS ADIMLARI — merge oncesi kaldirilacak.
-      - name: TESHIS - KVM ve sanallastirma
-        run: |
-          echo "== /dev/kvm =="; ls -l /dev/kvm || echo "YOK"
-          echo "== id =="; id
-          echo "== vmx/svm sayisi =="; grep -c -E '(vmx|svm)' /proc/cpuinfo || true
-          echo "== kvm modulleri =="; lsmod | grep -i kvm || echo "yok"
-          echo "== bellek =="; free -m
-
       - name: GMD emülatöründe instrumented testler
-        continue-on-error: true
-        run: ./gradlew ciPixel8DebugAndroidTest --info > gradle-info.log 2>&1 || true
-
-      - name: TESHIS - gradle info log (emülatör satırları)
-        if: always()
-        run: |
-          echo "== emulator komut satiri ve ciktisi =="
-          grep -n -i -E "emulator|avd|snapshot|gpu|kvm|qemu" gradle-info.log | tail -150 || true
-
-      - name: TESHIS - emülatörü elle başlat
-        if: always()
-        run: |
-          SDK="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
-          EMU="$SDK/emulator/emulator"
-          echo "== emulator surumu =="; "$EMU" -version | head -3 || true
-          AVD_DIR="$(find "$HOME" -maxdepth 6 -name '*.avd' -type d 2>/dev/null | head -1)"
-          echo "== bulunan avd: $AVD_DIR =="
-          [ -z "$AVD_DIR" ] && { echo "AVD bulunamadi"; exit 0; }
-          export ANDROID_AVD_HOME="$(dirname "$AVD_DIR")"
-          AVD_NAME="$(basename "$AVD_DIR" .avd)"
-          echo "== elle baslatiliyor: $AVD_NAME =="
-          "$EMU" -avd "$AVD_NAME" -no-window -no-audio -no-boot-anim \
-            -gpu swiftshader_indirect -no-snapshot-load -no-snapshot-save \
-            -verbose > emu.log 2>&1 &
-          EMU_PID=$!
-          sleep 90
-          echo "== surec yasiyor mu? =="
-          ps -p $EMU_PID > /dev/null && echo "EVET (hala calisiyor)" || echo "HAYIR (oldu)"
-          echo "== adb devices =="; "$SDK/platform-tools/adb" devices || true
-          echo "== emu.log (son 120 satir) =="; tail -120 emu.log || true
-          kill $EMU_PID 2>/dev/null || true
+        run: ./gradlew ciPixel8DebugAndroidTest
 
       - name: Test raporlarını yükle
         if: always()
