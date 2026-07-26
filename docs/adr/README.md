@@ -1,0 +1,82 @@
+# Mimari Karar Kayıtları (ADR)
+
+> Süreç belgesi — issue #29. İlk dört ADR bu belge yazılmadan önce üretildi;
+> biçim onlardan geriye dönük çıkarıldı, yeni ADR'ler aşağıdaki şablonu izler.
+
+ADR, **geri alınması pahalı** bir kararın gerekçesini kararın alındığı andaki
+bilgiyle dondurur. Amaç kod incelemesinden anlaşılamayan "neden böyle?"
+sorusunu aylar sonra cevaplayabilmek.
+
+## Ne zaman ADR yazılır?
+
+Yaz:
+
+- Katmanlar arası sınır veya modül yapısı değişiyorsa
+- Bir kütüphane/çerçeve seçiliyor ya da değiştiriliyorsa (DI, kalıcılık, ağ)
+- Veri modeli veya kalıcılık şeması geri dönüşü zor biçimde değişiyorsa
+- Gizlilik, güvenlik veya yasal sonucu olan bir tercih yapılıyorsa
+- Bir seçenek **bilerek** reddediliyorsa (reddin gerekçesi en değerli kısımdır)
+
+Yazma:
+
+- Hata düzeltmesi, refactor, bağımlılık sürüm yükseltmesi
+- Kararı kodun kendisi zaten açıkça anlatıyorsa
+- Tek bir PR'ın ötesine geçmeyen yerel tercihler
+
+Kararsız kaldığında: karar bir yıl sonra "bunu neden yapmışız?" dedirtecekse yaz.
+
+## Nasıl yazılır?
+
+1. Sıradaki numarayı al (`0005`, `0006`, …) — numaralar boşluksuz ilerler.
+2. `docs/adr/NNNN-kisa-slug.md` dosyasını şablonla oluştur.
+3. PR'ı ilgili issue ile birlikte aç; ADR ve onu uygulayan kod aynı PR'da gider.
+4. Merge sonrası aşağıdaki indekse satır ekle.
+
+### Durum yaşam döngüsü
+
+| Durum | Anlamı |
+|---|---|
+| `Önerildi` | Tartışmaya açık, henüz uygulanmadı |
+| `Kabul edildi` | Yürürlükte; kod bu kararı izler |
+| `Yerini aldı: ADR-NNNN` | Yeni bir ADR bu kararı değiştirdi |
+| `Terk edildi` | Uygulanmadan vazgeçildi (gerekçesiyle) |
+
+Kabul edilmiş bir ADR **düzenlenerek geçersizleştirilmez**: yeni ADR yazılır,
+eskisinin durumu `Yerini aldı` olarak güncellenir ve iki kayıt birbirine
+bağlanır. ADR-0002'nin ADR-0001 Karar 2'yi güncellemesi bu biçimin örneğidir.
+
+### Şablon
+
+```markdown
+# ADR-NNNN — Kısa ve İddialı Başlık
+
+- Durum: Önerildi | Kabul edildi | Yerini aldı: ADR-NNNN | Terk edildi
+- Tarih: 26 Temmuz 2026
+- Kapsam: Issue #N, ROADMAP §X.Y
+- Bağlam: Kararı zorunlu kılan durum — hangi kısıt, hangi sorun, hangi kanıt.
+
+## Karar 1 — <karar cümlesi>
+
+Ne yapılacağı, emir kipiyle ve tek cümleyle.
+
+- Gerekçe: neden bu seçenek.
+- Reddedilen seçenek(ler): ne, neden olmadı.
+- Sonuç: bu kararın getirdiği kısıt veya bakım yükü.
+
+## Karar 2 — …
+```
+
+Birden çok bağımsız karar tek ADR'de toplanabilir (ADR-0001 ve ADR-0004 böyle);
+kararlar birbirinden bağımsız olarak numaralanır ve ayrı ayrı okunabilir.
+
+## İndeks
+
+| ADR | Başlık | Durum | Tarih |
+|---|---|---|---|
+| [0001](0001-faz2-mimari-iskelet.md) | Faz 2 Mimari İskelet Kararları | Kabul edildi (Karar 2 → ADR-0002) | 14 Temmuz 2026 |
+| [0002](0002-hilt-room-datastore-network.md) | DI, Kalıcılık ve Ağ Katmanı Kararları | Kabul edildi | 14 Temmuz 2026 |
+| [0003](0003-navigation-ekranlar-remote-gecis.md) | Navigasyon, Ekran Seti ve Debug Remote Geçişi | Kabul edildi | 16 Temmuz 2026 |
+| [0004](0004-localization-sertlestirme.md) | Localization Sertleştirme: Per-App Dil, Pseudo-Locale ve Biçimlendirme | Kabul edildi | 19 Temmuz 2026 |
+
+İlgili süreç belgeleri: [CONTRIBUTING.md](../../CONTRIBUTING.md) ·
+[docs/ci-cd.md](../ci-cd.md) · [ROADMAP §18](../../ROADMAP.md)

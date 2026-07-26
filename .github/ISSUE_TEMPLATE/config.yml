@@ -1,0 +1,12 @@
+# Issue şablon yapılandırması (issue #29)
+# Boş issue kapalı: her kayıt kabul ölçütü taşıyan bir şablondan açılmalı.
+blank_issues_enabled: false
+contact_links:
+  - name: Güvenlik açığı bildirimi
+    url: https://github.com/AsirCan/fridge-wizard/security/advisories/new
+    about: >-
+      Güvenlik açıklarını herkese açık issue olarak AÇMAYIN. Private
+      vulnerability reporting üzerinden bildirin (bkz. issue #20).
+  - name: Katkı rehberi
+    url: https://github.com/AsirCan/fridge-wizard/blob/develop/CONTRIBUTING.md
+    about: Branch modeli, commit biçimi ve PR kontrol listesi.

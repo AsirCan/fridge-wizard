@@ -721,7 +721,20 @@ Belge güncellenirken planlanan bir özellik “hazır” gibi yazılmamalı; `�
 
 ## Katkı ve lisans
 
-Proje geliştirme aşamasındadır; harici katkı süreci, branch politikası, code review sahipliği ve davranış kuralları henüz kesinleştirilmemiştir.
+Branch politikası, commit biçimi, PR süreci ve code review sahipliği tanımlıdır — tek kaynak: **[CONTRIBUTING.md](CONTRIBUTING.md)**.
+
+| Süreç | Kaynak |
+|---|---|
+| Branch modeli ve günlük akış | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Issue şablonları (hata / özellik / teknik borç) | [`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/) |
+| PR şablonu ve kontrol listesi | [`.github/pull_request_template.md`](.github/pull_request_template.md) |
+| Review sahipliği | [`.github/CODEOWNERS`](.github/CODEOWNERS) |
+| Mimari karar süreci (ADR) | [`docs/adr/README.md`](docs/adr/README.md) |
+
+`main` ve `develop` korumalıdır: doğrudan push kapalı, PR + yeşil CI (`build-test-lint`, `gitleaks`) zorunludur.
+
+> [!NOTE]
+> Proje geliştirme aşamasındadır; **harici** katkı henüz alınmamaktadır. Davranış kuralları (Code of Conduct) ve güvenlik açığı bildirim süreci ([issue #20](https://github.com/AsirCan/fridge-wizard/issues/20)) repo herkese açılmadan önce tanımlanacaktır.
 
 > [!CAUTION]
 > Repository için henüz bir lisans dosyası tanımlanmamıştır. Açık kaynak kullanım, dağıtım veya türev eser hakları varsayılmamalıdır. Proje herkese açılmadan önce uygun lisans seçilip bu bölüm güncellenmelidir.

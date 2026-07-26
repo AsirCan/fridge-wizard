@@ -566,6 +566,16 @@ Konsolide rapor: `testsprite_tests/testsprite-mcp-test-report.md`. Kredi kullan�
 
 **Çalıştırma sonucu:** `testDebugUnitTest` **215/215** ✅ (0 hata) → `compileDebugAndroidTestKotlin` başarılı → `lintDebug` **0 hata**. `node --test qa/mock-backend/*.test.mjs` **31/31** ✅. TestSprite `TC014`/`TC015`/`TC016` mock backend'e (8090) karşı **5 passed**.
 
+### 26 Temmuz 2026 — Issue #29: Depo hijyeni (şablonlar, CODEOWNERS, ADR süreci)
+
+**Kapsam:** Kod değişikliği yok; depo süreç artefaktları. `.github/ISSUE_TEMPLATE/` altında üç GitHub issue form'u (hata bildirimi, özellik isteği, teknik borç) — üçünde de **kabul ölçütü alanı zorunlu**; `config.yml` ile boş issue kapatıldı ve güvenlik açıkları private vulnerability reporting'e yönlendirildi. `.github/pull_request_template.md`: doğrulama komutu + sonuç tablosu ve kalite/kullanıcı yüzeyi/güvenlik/dokümantasyon kontrol listeleri (CONTRIBUTING'deki DoD özetiyle aynı kaynak). `.github/CODEOWNERS`: varsayılan sahip + CI, ADR, build ve QA yollarına özel sahiplik. `docs/adr/README.md`: ne zaman ADR yazılır/yazılmaz, durum yaşam döngüsü, şablon ve 0001–0004 indeksi. CONTRIBUTING'e "depo süreçleri" yönlendirme tablosu ve merge kuralları bölümü; README "Katkı ve lisans" bölümü gerçek duruma göre güncellendi (lisans uyarısı issue #19'da kalıyor).
+
+**Doğrulama:**
+- Dört şablon dosyası da geçerli YAML olarak ayrıştırıldı (`npx js-yaml` → 4/4 OK); sekme/BOM kontrolü temiz.
+- Şablonlarda kullanılan etiketler (`bug`, `özellik`, `enhancement`) repo etiket listesinde mevcut.
+- Branch protection canlı durumu API'den doğrulandı ve `docs/ci/branch-protection-*.json` ile birebir uyuşuyor: `main` → required checks `build-test-lint` + `gitleaks`, `enforce_admins: true`, force-push/silme kapalı; `develop` → aynı checks, `enforce_admins: false`. Issue #29'un "branch protection" maddesi issue #5 kapsamında zaten karşılanmış durumdaydı.
+- Kod dokunulmadığından birim/lint sonuçları değişmedi; PR Validation pipeline'ı yine de tam koşar.
+
 ## Coverage Geçmişi
 
 | Tarih | Kapsam | Line coverage | Branch coverage | Rapor |

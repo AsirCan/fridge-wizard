@@ -1,6 +1,18 @@
 # Katkı Rehberi
 
-> Kuruluş: 19 Temmuz 2026. Bu belge branch modeli ve günlük çalışma akışının tek kaynağıdır; şablonlar ve CODEOWNERS için bkz. issue #29.
+> Kuruluş: 19 Temmuz 2026. Güncelleme: 26 Temmuz 2026 (issue #29 — şablonlar, CODEOWNERS, ADR süreci).
+> Bu belge branch modeli ve günlük çalışma akışının tek kaynağıdır.
+
+## Depo süreçleri — nerede ne var?
+
+| Konu | Kaynak |
+|---|---|
+| Issue açma (hata / özellik / teknik borç) | [`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/) — boş issue kapalı, kabul ölçütü zorunlu |
+| PR açma | [`.github/pull_request_template.md`](.github/pull_request_template.md) |
+| Review sahipliği | [`.github/CODEOWNERS`](.github/CODEOWNERS) |
+| Mimari karar yazma | [`docs/adr/README.md`](docs/adr/README.md) |
+| Branch koruma ayarları | [`docs/ci/branch-protection-*.json`](docs/ci/) |
+| CI pipeline'ları | [`docs/ci-cd.md`](docs/ci-cd.md) |
 
 ## Branch modeli
 
@@ -15,7 +27,7 @@
 
 ## Günlük akış
 
-1. GitHub'dan issue seç (yoksa kabul ölçütleriyle aç; milestone/etiket ver).
+1. GitHub'dan issue seç (yoksa şablonlardan biriyle aç; kabul ölçütü alanı zorunludur).
 2. `develop`'tan branch aç: `git checkout develop && git pull && git checkout -b feature/<konu>`.
 3. Küçük, odaklı commit'ler yap; TDD tercih edilir (önce test).
 4. PR'ı `develop`'a aç; açıklamada issue'yu bağla (`Closes #N`).
@@ -37,7 +49,20 @@ Conventional Commits: `feat|fix|test|docs|chore|refactor(scope): kısa özet`
 - [ ] `TEST_LOG.md` güncellendi; gerekiyorsa README / ROADMAP / ADR de
 - [ ] Gizli bilgi (anahtar, token, kişisel veri) commit'lenmedi
 
+Bu liste [PR şablonunda](.github/pull_request_template.md) genişletilmiş
+biçimde otomatik gelir — iki belge birlikte güncellenir.
+
 Ayrıntılı Definition of Ready / Definition of Done: [README — Kalite yaklaşımı](README.md#kalite-yaklaşımı). Süreç ilkeleri: [ROADMAP §18](ROADMAP.md).
+
+## Merge kuralları
+
+`main` ve `develop` korumalıdır: doğrudan push, force-push ve silme kapalı;
+PR'ın merge edilebilmesi için `build-test-lint` ve `gitleaks` check'leri yeşil
+olmalıdır. `main` ayrıca yöneticiler için de zorunludur (`enforce_admins`).
+Ayarların sürüm kontrolündeki karşılığı: [`docs/ci/`](docs/ci/).
+
+Nightly cihaz testleri (`Device Tests`) merge'i **bloklamaz**; emülatör koşusu
+uzun ve ortama duyarlı olduğu için required check değildir.
 
 ## Sürümleme
 
