@@ -8,8 +8,18 @@
 # testOptions.managedDevices ("ciPixel8").
 #
 # Not: GMD görevine QA mock backend bağımlılığı kablolanmadı (yalnız
-# installDebug/connectedDebugAndroidTest'e bağlı); mevcut androidTest seti
-# ağ gerektirmez. Ağ gerektiren test eklenirse bkz. docs/ci-cd.md.
+# installDebug/connectedDebugAndroidTest'e bağlı). "Mevcut androidTest seti
+# ağ gerektirmez" varsayımı 26 Temmuz 2026'da yanlışlandı: emülatör ilk kez
+# gerçekten kalkınca MainActivityTest.addIngredientAndGenerateRecipeEndToEnd
+# mock backend olmadan 10 sn'de timeout etti. Bkz. issue #48.
+#
+# Runner ön koşulları (ilk nightly koşusu bu ikisi yüzünden kırıldı):
+#   1. Disk — emülatör userdata partition'ı için 7372.80 MB boş alan ister,
+#      ubuntu-24.04 imajında varsayılan ~4.2 GB kalıyor ve emülatör
+#      "FATAL | Not enough space to create userdata partition" ile anında
+#      ölüyor. Kullanılmayan önyüklü toolchain'ler siliniyor.
+#   2. libpulse0 — qemu-system-x86_64 libpulse.so.0'a dinamik bağlı; paket
+#      imajda yok, binary hiç yüklenemiyor. `-no-audio` bunu kurtarmıyor.
 
 name: Device Tests
 
@@ -29,7 +39,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: KVM'i etkinleştir (emülatör hızlandırma)
         run: |
@@ -37,14 +47,32 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Emülatör sistem bağımlılıkları (libpulse)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0
+          # Emülatör paketi Gradle setup görevinde iniyor; burada yalnızca
+          # kütüphanenin sistemde çözülebildiğini doğrula.
+          ldconfig -p | grep -q libpulse.so.0 || {
+            echo "libpulse.so.0 kurulamadi — qemu baslatilamaz"; exit 1; }
+
+      - name: Disk alanı aç (emülatör 7.2 GB userdata ister)
+        run: |
+          echo "== temizlik oncesi =="; df -h / | tail -1
+          sudo rm -rf /usr/share/dotnet /usr/share/swift /usr/local/.ghcup \
+            /opt/ghc /usr/local/share/powershell /usr/local/lib/node_modules \
+            /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force >/dev/null 2>&1 || true
+          echo "== temizlik sonrasi =="; df -h / | tail -1
+
       - name: JDK 17 kur
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Gradle kur (cache ile)
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
         with:
           cache-read-only: true
 
@@ -53,7 +81,7 @@ jobs:
 
       - name: Test raporlarını yükle
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: gmd-test-reports
           path: app/build/reports/androidTests/

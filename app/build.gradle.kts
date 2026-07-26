@@ -94,6 +94,10 @@ android {
                     device = "Pixel 8"
                     apiLevel = 34
                     systemImageSource = "aosp-atd"
+                    // AGP 10.0'da varsayilan "arm64-v8a"ya geciyor; aosp-atd
+                    // imaji NDK translation desteklemedigi icin o testler
+                    // kosamaz. Mevcut davranisi sabitle (AGP uyarisi).
+                    testedAbi = "x86_64"
                 }
             }
         }
