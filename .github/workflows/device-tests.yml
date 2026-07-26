@@ -8,8 +8,10 @@
 # testOptions.managedDevices ("ciPixel8").
 #
 # Not: GMD görevine QA mock backend bağımlılığı kablolanmadı (yalnız
-# installDebug/connectedDebugAndroidTest'e bağlı); mevcut androidTest seti
-# ağ gerektirmez. Ağ gerektiren test eklenirse bkz. docs/ci-cd.md.
+# installDebug/connectedDebugAndroidTest'e bağlı). "Mevcut androidTest seti
+# ağ gerektirmez" varsayımı 26 Temmuz 2026'da yanlışlandı: emülatör ilk kez
+# gerçekten kalkınca MainActivityTest.addIngredientAndGenerateRecipeEndToEnd
+# mock backend olmadan 10 sn'de timeout etti. Bkz. issue #48.
 #
 # Runner ön koşulları (ilk nightly koşusu bu ikisi yüzünden kırıldı):
 #   1. Disk — emülatör userdata partition'ı için 7372.80 MB boş alan ister,
