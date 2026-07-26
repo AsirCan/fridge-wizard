@@ -48,8 +48,47 @@ jobs:
         with:
           cache-read-only: true
 
+      # GECICI TESHIS ADIMLARI — merge oncesi kaldirilacak.
+      - name: TESHIS - KVM ve sanallastirma
+        run: |
+          echo "== /dev/kvm =="; ls -l /dev/kvm || echo "YOK"
+          echo "== id =="; id
+          echo "== vmx/svm sayisi =="; grep -c -E '(vmx|svm)' /proc/cpuinfo || true
+          echo "== kvm modulleri =="; lsmod | grep -i kvm || echo "yok"
+          echo "== bellek =="; free -m
+
       - name: GMD emülatöründe instrumented testler
-        run: ./gradlew ciPixel8DebugAndroidTest
+        continue-on-error: true
+        run: ./gradlew ciPixel8DebugAndroidTest --info > gradle-info.log 2>&1 || true
+
+      - name: TESHIS - gradle info log (emülatör satırları)
+        if: always()
+        run: |
+          echo "== emulator komut satiri ve ciktisi =="
+          grep -n -i -E "emulator|avd|snapshot|gpu|kvm|qemu" gradle-info.log | tail -150 || true
+
+      - name: TESHIS - emülatörü elle başlat
+        if: always()
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          EMU="$SDK/emulator/emulator"
+          echo "== emulator surumu =="; "$EMU" -version | head -3 || true
+          AVD_DIR="$(find "$HOME" -maxdepth 6 -name '*.avd' -type d 2>/dev/null | head -1)"
+          echo "== bulunan avd: $AVD_DIR =="
+          [ -z "$AVD_DIR" ] && { echo "AVD bulunamadi"; exit 0; }
+          export ANDROID_AVD_HOME="$(dirname "$AVD_DIR")"
+          AVD_NAME="$(basename "$AVD_DIR" .avd)"
+          echo "== elle baslatiliyor: $AVD_NAME =="
+          "$EMU" -avd "$AVD_NAME" -no-window -no-audio -no-boot-anim \
+            -gpu swiftshader_indirect -no-snapshot-load -no-snapshot-save \
+            -verbose > emu.log 2>&1 &
+          EMU_PID=$!
+          sleep 90
+          echo "== surec yasiyor mu? =="
+          ps -p $EMU_PID > /dev/null && echo "EVET (hala calisiyor)" || echo "HAYIR (oldu)"
+          echo "== adb devices =="; "$SDK/platform-tools/adb" devices || true
+          echo "== emu.log (son 120 satir) =="; tail -120 emu.log || true
+          kill $EMU_PID 2>/dev/null || true
 
       - name: Test raporlarını yükle
         if: always()
