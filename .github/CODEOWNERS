@@ -1,0 +1,30 @@
+# Kod sahipliği (issue #29)
+#
+# Tek geliştiricili proje olsa da review disiplini için tanımlıdır: her PR
+# otomatik olarak sahibe atanır ve "kim bakacak" sorusu belirsiz kalmaz.
+# Ekip büyüdüğünde alan bazlı satırlar burada ayrışır.
+#
+# Not: CODEOWNERS'ın *zorunlu* review'a dönüşmesi için branch protection'da
+# "Require review from Code Owners" açık olmalıdır; şu an main/develop
+# korumasında review sayısı 0 (bkz. docs/ci/branch-protection-*.json).
+# Bu dosya şimdilik otomatik atama ve sahiplik kaydı görevi görür.
+
+# Varsayılan sahip — aşağıdaki daha özel kurallar ezmezse geçerlidir.
+*                       @AsirCan
+
+# CI/CD, güvenlik taraması ve depo süreçleri
+/.github/               @AsirCan
+/docs/ci/               @AsirCan
+
+# Mimari kararlar — değişiklik ADR gerektirir (bkz. docs/adr/README.md)
+/docs/adr/              @AsirCan
+
+# Build ve bağımlılık yönetimi (lisans ve tedarik zinciri etkisi)
+/gradle/libs.versions.toml  @AsirCan
+/app/build.gradle.kts       @AsirCan
+/build.gradle.kts           @AsirCan
+/settings.gradle.kts        @AsirCan
+
+# Kalite kanıtı — test günlüğü ve QA mock backend kontratı
+/TEST_LOG.md            @AsirCan
+/qa/                    @AsirCan

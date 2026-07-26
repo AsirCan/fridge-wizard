@@ -1,0 +1,58 @@
+name: Teknik borç
+description: Refactor, altyapı, test kapsamı veya bakım yükü
+title: "[Teknik borç] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: mevcut
+    attributes:
+      label: Mevcut durum
+      description: Bugün nasıl? Somut dosya/modül/görev adı ver.
+    validations:
+      required: true
+
+  - type: textarea
+    id: maliyet
+    attributes:
+      label: Borcun maliyeti
+      description: >-
+        Ödenmezse ne pahalıya patlıyor — yavaşlayan geliştirme, kırılgan CI,
+        tekrar eden hata, ölçeklenmeyen sorgu? Ölçebiliyorsan ölç.
+    validations:
+      required: true
+
+  - type: textarea
+    id: hedef
+    attributes:
+      label: Hedef durum
+    validations:
+      required: true
+
+  - type: textarea
+    id: kabul
+    attributes:
+      label: Kabul ölçütleri
+      description: >-
+        Refactor'ın davranışı değiştirmediği nasıl kanıtlanacak?
+      value: |
+        - [ ] Davranış değişmedi: mevcut testler yeşil
+        - [ ] `gradlew.bat lintDebug` 0 hata
+        - [ ] Gerekiyorsa ADR eklendi/güncellendi (bkz. docs/adr/README.md)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: alan
+    attributes:
+      label: Alan
+      multiple: true
+      options:
+        - Mimari / modülerleşme
+        - Test kapsamı
+        - CI/CD
+        - Performans
+        - Bağımlılık güncelleme
+        - Dokümantasyon
+        - Diğer
+    validations:
+      required: true

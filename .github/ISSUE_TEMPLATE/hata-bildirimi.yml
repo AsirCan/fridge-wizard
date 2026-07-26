@@ -1,0 +1,89 @@
+name: Hata bildirimi
+description: Beklenenden farklı davranan bir şeyi bildir
+title: "[Hata] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Güvenlik açıkları buraya **açılmaz** — private vulnerability reporting
+        kullanın.
+
+  - type: textarea
+    id: ozet
+    attributes:
+      label: Ne oluyor?
+      description: Gözlenen davranışı tek paragrafta anlat.
+      placeholder: Tarif ekranı yenilendiğinde liste boşalıyor ve hata gösterilmiyor.
+    validations:
+      required: true
+
+  - type: textarea
+    id: adimlar
+    attributes:
+      label: Yeniden üretme adımları
+      description: Sırayla, baştan sona. Belirsiz adım = kapatılamayan issue.
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+
+  - type: textarea
+    id: beklenen
+    attributes:
+      label: Beklenen davranış
+    validations:
+      required: true
+
+  - type: textarea
+    id: kabul
+    attributes:
+      label: Kabul ölçütleri
+      description: >-
+        Bu issue ne olduğunda kapanır? Doğrulanabilir maddeler yaz —
+        her madde en az bir otomatik testle veya somut kanıtla bağlanmalı.
+      value: |
+        - [ ] Hata yeniden üretilemiyor
+        - [ ] Regresyonu yakalayan test eklendi
+        - [ ] `TEST_LOG.md` güncellendi
+    validations:
+      required: true
+
+  - type: input
+    id: ortam
+    attributes:
+      label: Ortam
+      description: Cihaz / Android sürümü / build tipi (debug-release) / uygulama sürümü.
+      placeholder: Pixel 8 emülatör, API 34, debug, 1.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: alan
+    attributes:
+      label: Etkilenen alan
+      multiple: true
+      options:
+        - Malzeme tanıma
+        - Tarif üretimi
+        - Kayıtlı tarifler / geçmiş
+        - Alışveriş listesi
+        - Ayarlar / tercihler
+        - Localization (TR/EN)
+        - Erişilebilirlik
+        - Ağ / backend
+        - Build / CI
+        - Diğer
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Log / ekran görüntüsü
+      description: Logcat çıktısı veya görsel. Kişisel veri ve anahtarları maskele.
+      render: text
+    validations:
+      required: false

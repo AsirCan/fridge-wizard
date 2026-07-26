@@ -1,0 +1,71 @@
+name: Özellik isteği
+description: Yeni bir yetenek veya kullanıcı değeri öner
+title: "[Özellik] "
+labels: ["özellik"]
+body:
+  - type: textarea
+    id: neden
+    attributes:
+      label: Neden
+      description: >-
+        Hangi kullanıcı sorunu çözülüyor? Çözülmezse ne olur? Ürün değeri
+        yazılmayan istek Definition of Ready'yi geçemez.
+    validations:
+      required: true
+
+  - type: textarea
+    id: kapsam
+    attributes:
+      label: Kapsam
+      description: Yapılacaklar. Kapsam dışı bıraktıklarını da yazmak işe yarar.
+      value: |
+        - [ ]
+        - [ ]
+    validations:
+      required: true
+
+  - type: textarea
+    id: kabul
+    attributes:
+      label: Kabul ölçütleri
+      description: >-
+        Doğrulanabilir bitiş koşulları. "Çalışıyor" değil, "şu girdiyle şu
+        çıktıyı veren test yeşil" biçiminde yaz.
+      value: |
+        - [ ]
+        - [ ] TR/EN kaynaklar eksiksiz; hard-coded kullanıcı metni yok
+        - [ ] Loading / error / empty / offline durumları ele alındı
+        - [ ] Erişilebilirlik (TalkBack, 48dp hedef, dinamik font) doğrulandı
+        - [ ] Otomatik test(ler) eklendi; `TEST_LOG.md` güncellendi
+    validations:
+      required: true
+
+  - type: dropdown
+    id: oncelik
+    attributes:
+      label: Önerilen öncelik
+      options:
+        - "P0: blocker"
+        - "P1: yüksek"
+        - "P2: orta"
+    validations:
+      required: true
+
+  - type: textarea
+    id: riskler
+    attributes:
+      label: Gizlilik, maliyet ve yasal riskler
+      description: >-
+        Kişisel veri işleniyor mu? AI/ağ maliyeti artıyor mu? Lisans veya
+        mağaza politikası etkisi var mı? Yoksa "yok" yaz.
+    validations:
+      required: true
+
+  - type: input
+    id: roadmap
+    attributes:
+      label: ROADMAP bağlantısı
+      description: İlgili faz/bölüm (biliniyorsa).
+      placeholder: "ROADMAP §13 7.1"
+    validations:
+      required: false
