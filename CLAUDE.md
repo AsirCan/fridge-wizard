@@ -18,6 +18,67 @@ patlayan** kurallar var.
 - Varsayılan dal `develop`; `main` ve `develop` korumalıdır, doğrudan push yapılmaz.
 - Windows'ta wrapper `gradlew.bat`, bash/CI'da `./gradlew`.
 
+## İş akışı — atlanınca pahalıya patlayan dört kural
+
+Bunların dördü de 27 Tem 2026 oturumunda fiilen atlandı; her biri gerçek bir
+maliyet üretti.
+
+### 1. Issue/PR açmadan önce açık olanlara bak
+
+`gh issue list` ve `gh pr list` çalıştır. O gün issue #51 açıldı ve #48'in
+kopyası çıktı — #48 aynı iki sorunu daha önce, üstelik daha iyi kabul
+ölçütleriyle tarif ediyordu. Kopya issue, tartışmayı ikiye böler ve emeği
+harcar.
+
+Zaten açık bir issue varsa yeni açma: ona yorum yaz, ilerlemeyi ve kalan
+kabul ölçütlerini oraya işle.
+
+### 2. Yeşil CI "doğrulandı" demek değildir
+
+Merge etmeden önce pipeline'ın **ne koşmadığını** bil. `build-test-lint`
+yalnız `testDebugUnitTest` + `lintDebug` + `assembleDebug` koşar. Koşmadıkları:
+
+| Koşmayan | Neden önemli | Nasıl doğrulanır |
+|---|---|---|
+| `assembleRelease` | Release'te `isMinifyEnabled`/`isShrinkResources` açık; R8 kırılmaları yalnız burada görünür | `gradlew.bat assembleRelease` |
+| `Device Tests` | Nightly, **required check değil** — merge'i bloklamaz | `gh workflow run device-tests.yml --ref <dal>` |
+
+### 3. Nightly `Device Tests` kırmızıysa fark et
+
+Bu iş required check olmadığı için kırmızıya döndüğünde **hiçbir şeyi
+bloklamaz**; yalnız sessizce mail atar. 26–27 Tem 2026'da 18 testin 3'ü
+günlerce düşüyordu ve fark edilmemişti — feragat guardrail'i (issue #10) için
+yazılmış test hiç koşmamıştı.
+
+Cihaz davranışına dokunan bir işe başlarken son koşuya bak:
+`gh run list --workflow device-tests.yml --limit 5`.
+
+### 4. Testi dışlayarak yeşile boyama
+
+Bir testi `@Ignore`'lamak, anotasyonla dışlamak veya kapsam dışına almak
+bazen doğru karardır — ama o zaman:
+
+- `TEST_LOG.md`'ye **ayrı satırda**, nedeni ve issue referansıyla yaz.
+  Test politikasının kendi kuralı: *"Çalıştırılamayan testler nedeni ile
+  birlikte açıkça kaydedilir; çalıştırılmamış test başarılı kabul edilmez."*
+- Kullanıcıya "yeşil" derken **kaç testin dışlandığını** söyle.
+- Kalıcı çözüm için issue aç.
+
+Koşu sayısını karşılaştır: 18/18 ile 17/17 aynı şey değildir.
+
+## `TEST_LOG.md` — her değişiklikte
+
+Bu yalnız bağımlılık işlerinin kuralı değil, deponun genel Definition of
+Done'ı (bkz. `CONTRIBUTING.md` PR kontrol listesi). 27 Tem'de PR #50'de
+atlandı, ardından ayrı bir PR (#52) gerekti.
+
+Merge etmeden **önce** güncelle:
+
+- **"Ortam ve Sabitlenen Sürümler"** tablosu — toolchain sürümü değiştiyse.
+- **"Son Durum"** tablosu — koşulan testlerin gerçek sonucu; koşulmayanlar
+  ayrı satırda, nedeniyle.
+- Kayda değer bir iş yaptıysan **tarihli değişiklik kaydı** ekle.
+
 ## Bağımlılık güncellemeleri (Dependabot)
 
 **Yeşil CI, Dependabot PR'ı için yeterli kanıt değildir.** `build-test-lint`
