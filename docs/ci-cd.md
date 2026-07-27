@@ -38,7 +38,9 @@ gh api -X PUT repos/AsirCan/fridge-wizard/branches/develop/protection \
 
 Nightly workflow `ciPixel8DebugAndroidTest` koşar (GMD, KVM etkin ubuntu runner). PR pipeline'ına bilerek bağlanmadı: emülatör koşusu uzun/kırılgan olabilir, merge'i bloklamamalı. Cihaz davranışı değiştiren PR'larda workflow elle tetiklenir (`workflow_dispatch`) veya yerelde `gradlew.bat ciPixel8DebugAndroidTest` koşulur.
 
-Sınır: GMD görevi QA mock backend'e bağlanmaz (dev kolaylığı görevleri yalnız `installDebug`/`connectedDebugAndroidTest`'i kablolar). Mevcut androidTest seti ağ gerektirmiyor; ağ gerektiren instrumented test eklenirse mock'un CI'da başlatılması ve GMD emülatörüne yönlendirme ayrıca tasarlanmalı.
+Sınır: GMD görevi QA mock backend'e bağlanmaz (dev kolaylığı görevleri yalnız `installDebug`/`connectedDebugAndroidTest`'i kablolar).
+
+Bu sınıra 27 Tem 2026'da fiilen çarpıldı: `MainActivityTest.addIngredientAndGenerateRecipeEndToEnd` tarif üretimi için mock'a bağlanıyor ve GMD koşusunda 10 sn timeout ile patlıyordu. Çözüm olarak ağ gerektiren testler `@RequiresQaMockBackend` ile işaretlenir ve nightly workflow bunları `notAnnotation` argümanıyla dışlar; testler yerelde `connectedDebugAndroidTest` ile koşmaya devam eder. Mock'un CI'da başlatılıp GMD emülatörüne yönlendirilmesi (veya androidTest için Hilt ile deterministik fake enjekte edilmesi) hâlâ açık bir tasarım işidir.
 
 ## Release workflow'u — bilinçli olarak ertelendi
 

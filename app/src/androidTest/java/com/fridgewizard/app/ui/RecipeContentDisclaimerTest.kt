@@ -1,5 +1,11 @@
 package com.fridgewizard.app.ui
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -45,9 +51,28 @@ class RecipeContentDisclaimerTest {
         safetyNotes = safetyNotes,
     )
 
+    /**
+     * `RecipeContent` düz bir `Column`'dur; kaydırmayı çağıran ekran sağlar
+     * (RecipesScreen, SavedRecipeDetailScreen, HistoryRecipeDetailScreen —
+     * üçü de `verticalScroll` ile sarar). Test de aynı kabı kurmalı: aksi
+     * halde feragat kartı ekran dışında kalır ve `performScrollTo()`
+     * "Semantic Node has no parent layout with a Scroll SemanticsAction"
+     * ile patlar.
+     */
+    @Composable
+    private fun ScrollableRecipeContent(recipe: Recipe) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+        ) {
+            RecipeContent(recipe = recipe)
+        }
+    }
+
     @Test
     fun disclaimerIsAlwaysVisible_evenWithoutWarnings() {
-        composeRule.setContent { RecipeContent(recipe = recipe()) }
+        composeRule.setContent { ScrollableRecipeContent(recipe = recipe()) }
 
         composeRule.onNodeWithTag("recipe_disclaimer").performScrollTo().assertIsDisplayed()
     }
@@ -55,7 +80,7 @@ class RecipeContentDisclaimerTest {
     @Test
     fun disclaimerIsVisible_withAllWarningSectionsPresent() {
         composeRule.setContent {
-            RecipeContent(
+            ScrollableRecipeContent(
                 recipe = recipe(
                     allergenWarnings = listOf("Fındık uyarısı"),
                     safetyNotes = listOf("İyice pişirin."),
@@ -69,7 +94,7 @@ class RecipeContentDisclaimerTest {
     /** Mutfak rozeti (issue #23): tarif mutfağı meta satırında görünür. */
     @Test
     fun cuisineBadgeIsDisplayed() {
-        composeRule.setContent { RecipeContent(recipe = recipe()) }
+        composeRule.setContent { ScrollableRecipeContent(recipe = recipe()) }
 
         composeRule.onNodeWithTag("recipe_cuisine_badge").assertIsDisplayed()
     }

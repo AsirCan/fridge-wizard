@@ -77,7 +77,14 @@ jobs:
           cache-read-only: true
 
       - name: GMD emülatöründe instrumented testler
-        run: ./gradlew ciPixel8DebugAndroidTest
+        # QA mock backend'i (localhost:8090) gerektiren testler dışlanır: GMD
+        # emülatörü görevin içinde ayağa kalkıp indiğinden `adb reverse` için
+        # kararlı bir an yok. Bu testler yerelde `connectedDebugAndroidTest`
+        # ile koşar (o görev mock'u otomatik başlatır). Ayrıntı:
+        # app/src/androidTest/.../RequiresQaMockBackend.kt ve docs/ci-cd.md.
+        run: >
+          ./gradlew ciPixel8DebugAndroidTest
+          -Pandroid.testInstrumentationRunnerArguments.notAnnotation=com.fridgewizard.app.ui.RequiresQaMockBackend
 
       - name: Test raporlarını yükle
         if: always()
