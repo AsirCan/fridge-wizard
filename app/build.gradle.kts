@@ -150,6 +150,9 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.room.testing)
+    // Uçtan uca instrumented testler tarif backend'ini cihaz içinde ayağa
+    // kaldırır (issue #48) — CI'da host'a bağımlılık kalmaz.
+    androidTestImplementation(libs.okhttp.mockwebserver)
 }
 
 // ---------------------------------------------------------------------------
@@ -246,7 +249,13 @@ tasks.register("devUp") {
     dependsOn(startQaMockBackend, adbReverseQaMock)
 }
 
-// ▶ Run (installDebug) ve cihaz testleri aynı önkoşullara muhtaçtır.
-tasks.matching { it.name == "installDebug" || it.name == "connectedDebugAndroidTest" }.configureEach {
+// ▶ Run (installDebug) host'taki QA mock backend'e muhtaçtır.
+//
+// Cihaz testleri bilerek dışarıda: instrumented testler tarif backend'ini
+// MockWebServer ile cihazın kendi içinde 8090'da ayağa kaldırır (issue #48).
+// `adb reverse tcp:8090` cihaz tarafında aynı portu tuttuğu için burada
+// kurulsaydı MockWebServer bağlanamazdı. Bu ayrım sayesinde instrumented
+// testler yerelde ve GMD'de aynı şekilde, host'tan bağımsız koşar.
+tasks.matching { it.name == "installDebug" }.configureEach {
     dependsOn(startQaMockBackend, adbReverseQaMock)
 }

@@ -39,6 +39,7 @@ jobs:
       - name: Gradle kur (cache ile)
         uses: gradle/actions/setup-gradle@v6
         with:
+          cache-provider: basic
           cache-read-only: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' }}
 
       - name: Unit testler
