@@ -17,14 +17,30 @@ updates:
       timezone: Europe/Istanbul
     open-pull-requests-limit: 5
     groups:
-      # Derleme zinciri birlikte yükselmeli: AGP + Kotlin + KSP + Compose derleyicisi.
+      # Derleme zinciri birlikte yükselmeli: AGP + Kotlin + KSP + Compose
+      # derleyicisi + Gradle wrapper. Wrapper da buraya dahil: AGP'nin
+      # gerektirdiği minimum Gradle sürümü ikisini birbirine bağlar.
       build-toolchain:
         patterns:
           - "com.android.*"
           - "org.jetbrains.kotlin*"
           - "com.google.devtools.ksp*"
+          - "gradle-wrapper"
       # Kalan kütüphanelerde minör/patch güncellemeleri tek PR'da toplanır.
+      #
+      # exclude-patterns şart: PR #42'de AGP 9.2.1→9.3.1 ve Kotlin
+      # 2.3.10→2.4.10 bu gruptan geldi ve toolchain'e özel inceleme
+      # disiplinini (release derlemesi + cihaz testi, bkz. CLAUDE.md)
+      # atlattı. Grup sırasına güvenmek yerine toolchain paketleri burada
+      # açıkça dışlanır.
       minor-and-patch:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "com.android.*"
+          - "org.jetbrains.kotlin*"
+          - "com.google.devtools.ksp*"
+          - "gradle-wrapper"
         update-types:
           - minor
           - patch

@@ -29,10 +29,10 @@ gh api -X PUT repos/AsirCan/fridge-wizard/branches/develop/protection \
 
 - **Dependabot alerts** repo ayarında etkin: bilinen CVE'li bağımlılık görünür uyarı üretir.
 - **Sürüm güncellemeleri** (`.github/dependabot.yml`): haftalık, Pazartesi.
-  - `build-toolchain` grubu — AGP, Kotlin, KSP birlikte tek PR'da gelir; bunlar minör sürümde bile davranış değiştirebildiğinden PR'da `TEST_LOG.md` disiplinine uyulur ve cihaz testi de koşulur.
-  - `minor-and-patch` grubu — kalan kütüphanelerin minör/patch'leri tek PR'da toplanır.
-  - Major güncellemeler grup dışıdır; ayrı PR'da, elle değerlendirilir.
-- Her Dependabot PR'ı normal PR doğrulama pipeline'ından geçer; kırmızıysa merge edilmez.
+  - `build-toolchain` grubu — AGP, Kotlin, KSP ve Gradle wrapper birlikte tek PR'da gelir; bunlar minör sürümde bile davranış değiştirebildiğinden PR'da `TEST_LOG.md` disiplinine uyulur, `assembleRelease` (R8) ve cihaz testi de koşulur.
+  - `minor-and-patch` grubu — kalan kütüphanelerin minör/patch'leri tek PR'da toplanır. Toolchain paketleri bu gruptan `exclude-patterns` ile **açıkça dışlanmıştır**: 27 Tem 2026'da yalnız grup sırasına güvenildiği için AGP ve Kotlin bu PR'dan sızmış ve toolchain disiplinini atlatmıştı (PR #42).
+  - Major güncellemeler grup dışıdır; ayrı PR'da, changelog okunarak elle değerlendirilir.
+- Her Dependabot PR'ı normal PR doğrulama pipeline'ından geçer; kırmızıysa merge edilmez. Yeşil pipeline tek başına yeterli değildir — pipeline `assembleRelease` ve cihaz testi koşmaz; toolchain PR'larında bu ikisi elle doğrulanır (bkz. [`CLAUDE.md`](../CLAUDE.md)).
 
 ## Cihaz testleri
 

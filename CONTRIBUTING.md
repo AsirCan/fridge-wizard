@@ -13,6 +13,7 @@
 | Mimari karar yazma | [`docs/adr/README.md`](docs/adr/README.md) |
 | Branch koruma ayarları | [`docs/ci/branch-protection-*.json`](docs/ci/) |
 | CI pipeline'ları | [`docs/ci-cd.md`](docs/ci-cd.md) |
+| Bağımlılık (Dependabot) PR'ı inceleme prosedürü | [`CLAUDE.md`](CLAUDE.md) |
 
 ## Branch modeli
 
