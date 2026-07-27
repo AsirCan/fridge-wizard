@@ -1,7 +1,7 @@
 # Buzdolabı Sihirbazı — Test Günlüğü
 
 > Bu belge; her kod, kütüphane entegrasyonu ve özellik değişikliğiyle birlikte güncellenir.  
-> Son güncelleme: 19 Temmuz 2026
+> Son güncelleme: 27 Temmuz 2026
 
 ## Test Politikası
 
@@ -32,8 +32,8 @@
 | Kontrol | Durum | Sonuç / Not |
 |---|---|---|
 | Unit test | Başarılı | 35/35 geçti: Theme 3, MeasurementUnit 3, GenerateRecipeUseCase 9, RecipesViewModel 5, SavedRecipeMapper 3, DataStoreUserPreferences 4, RemoteRecipeRepository 8. |
-| Instrumented localization test | Derlendi / çalıştırılmadı | 2 test başarıyla test APK'sına derlendi; bağlı cihaz/emülatör yok. |
-| Compose UI test | Derlendi / çalıştırılmadı | 1 test güncel Compose Test v2 API'siyle derlendi; bağlı cihaz/emülatör yok. |
+| Instrumented + Compose UI test (GMD `ciPixel8`) | Başarılı | 17/17 geçti — CI koşusu [30260538822](https://github.com/AsirCan/fridge-wizard/actions/runs/30260538822), `BUILD SUCCESSFUL in 5m 13s`. |
+| — koşulmayan instrumented test | **Çalıştırılmadı** | `MainActivityTest.addIngredientAndGenerateRecipeEndToEnd`: QA mock backend GMD emülatörüne kablolanmadığı için `@RequiresQaMockBackend` ile dışlandı. Yerelde `connectedDebugAndroidTest` ile koşar. **Başarılı sayılmaz** — issue #48. |
 | Debug build | Başarılı | `assembleDebug` tamamlandı (Faz 2 iskeleti dahil). |
 | Android test APK | Başarılı | `assembleDebugAndroidTest` tamamlandı. |
 | Android Lint | Başarılı | `lintDebug`: 0 hata, 2 bilinçli araç sürümü uyarısı (AGP/Kotlin sürümleri Android Studio uyumluluğu için sabit). |
@@ -42,6 +42,34 @@
 | TestSprite bulut testi (backend kontratı) | Başarılı | 10/10 test geçti — Faz 4 API kontratını temsil eden QA mock backend üzerinde (auth, doğrulama, rate limit, payload limitleri, lokalizasyon). Rapor: `testsprite_tests/testsprite-mcp-test-report.md`. |
 
 ## Değişiklik ve Test Kayıtları
+
+### 27 Temmuz 2026 — Bağımlılık yükseltmesi ve ilk yeşil cihaz koşusu
+
+**Kapsam**
+
+- Dependabot PR'ları: `gitleaks-action` v2→v3 (#41), `gradle/actions` v5→v6 (#40),
+  Gradle 9.4.1→9.6.1 + AGP 9.2.1→9.3.1 + Kotlin 2.3.10→2.4.10 + exifinterface
+  1.4.1→1.4.2 (#42).
+- Dependabot grup yapılandırması sertleştirildi (#49): toolchain paketleri
+  `minor-and-patch` grubundan `exclude-patterns` ile dışlandı; #42'de bu paketler
+  sızıp toolchain inceleme disiplinini atlatmıştı.
+- Kırmızı cihaz testleri düzeltildi (#50, issue #48).
+
+**Testler**
+
+| Kontrol | Durum | Sonuç / Not |
+|---|---|---|
+| `assembleRelease` (R8 + shrinker) | Başarılı | Yerelde, #42 içeriğiyle: `BUILD SUCCESSFUL in 5m 56s`. CI bu görevi koşmuyor — toolchain bump'ında elle doğrulandı. |
+| `compileDebugAndroidTestKotlin` | Başarılı | #50 test değişiklikleri derlendi. |
+| `lintDebug` | Başarılı | 0 hata. |
+| GMD `ciPixel8DebugAndroidTest` | Başarılı | 17/17. Bump öncesi (`f66efd9`) ve sonrası (`50d4fa5`) koşular birebir aynı 3 testte kırmızıydı → yükseltme sıfır regresyon getirdi. |
+
+**Not:** `RecipeContent` düz bir `Column`; kaydırmayı çağıran ekran sağlıyor.
+Disclaimer testleri composable'ı çıplak render ettiği için `performScrollTo()`
+patlıyordu — test artık üretimdeki `verticalScroll` kabını kuruyor. Feragat
+guardrail'i (issue #10) böylece **ilk kez cihazda gerçekten doğrulandı**.
+
+**Bilinen açık:** Uçtan uca tarif üretimi akışı CI'da doğrulanmıyor (issue #48).
 
 ### 14 Temmuz 2026 — Faz 1 teknik temel
 
