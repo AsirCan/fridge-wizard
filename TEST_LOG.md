@@ -16,10 +16,11 @@
 
 | Bileşen | Sürüm |
 |---|---:|
-| Android Gradle Plugin | 9.2.1 — kurulu Android Studio ile uyumlu |
-| Gradle Wrapper | 9.4.1 |
+| Android Gradle Plugin | 9.3.1 — kurulu Android Studio ile uyumlu |
+| Gradle Wrapper | 9.6.1 |
 | JDK runtime / bytecode hedefi | Temurin 17.0.19 / Java 17 |
-| Kotlin / Compose Compiler | 2.3.10 |
+| Kotlin / Compose Compiler | 2.4.10 |
+| KSP | 2.3.10 — Kotlin 2.4.x destekli (KSP, Kotlin ile lockstep değildir) |
 | Compose BOM | 2026.06.01 |
 | Compile / target / minimum SDK | 37 / 37 / 24 |
 | Activity Compose | 1.13.0 |
