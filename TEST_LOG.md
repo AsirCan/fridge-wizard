@@ -32,8 +32,7 @@
 | Kontrol | Durum | Sonuç / Not |
 |---|---|---|
 | Unit test | Başarılı | 35/35 geçti: Theme 3, MeasurementUnit 3, GenerateRecipeUseCase 9, RecipesViewModel 5, SavedRecipeMapper 3, DataStoreUserPreferences 4, RemoteRecipeRepository 8. |
-| Instrumented + Compose UI test (GMD `ciPixel8`) | Başarılı | 17/17 geçti — CI koşusu [30260538822](https://github.com/AsirCan/fridge-wizard/actions/runs/30260538822), `BUILD SUCCESSFUL in 5m 13s`. |
-| — koşulmayan instrumented test | **Çalıştırılmadı** | `MainActivityTest.addIngredientAndGenerateRecipeEndToEnd`: QA mock backend GMD emülatörüne kablolanmadığı için `@RequiresQaMockBackend` ile dışlandı. Yerelde `connectedDebugAndroidTest` ile koşar. **Başarılı sayılmaz** — issue #48. |
+| Instrumented + Compose UI test (GMD `ciPixel8`) | Başarılı | **18/18** geçti (0 atlandı, 0 düştü) — CI koşusu [30262460485](https://github.com/AsirCan/fridge-wizard/actions/runs/30262460485), `BUILD SUCCESSFUL in 8m 28s`. Dışlanan test yok; uçtan uca tarif akışı dahil tüm set koşuyor (issue #48 kapandı). |
 | Debug build | Başarılı | `assembleDebug` tamamlandı (Faz 2 iskeleti dahil). |
 | Android test APK | Başarılı | `assembleDebugAndroidTest` tamamlandı. |
 | Android Lint | Başarılı | `lintDebug`: 0 hata, 2 bilinçli araç sürümü uyarısı (AGP/Kotlin sürümleri Android Studio uyumluluğu için sabit). |
@@ -69,7 +68,14 @@ Disclaimer testleri composable'ı çıplak render ettiği için `performScrollTo
 patlıyordu — test artık üretimdeki `verticalScroll` kabını kuruyor. Feragat
 guardrail'i (issue #10) böylece **ilk kez cihazda gerçekten doğrulandı**.
 
-**Bilinen açık:** Uçtan uca tarif üretimi akışı CI'da doğrulanmıyor (issue #48).
+**Uçtan uca akış (issue #48, aynı gün kapandı):** `addIngredientAndGenerateRecipeEndToEnd`
+host'taki QA mock backend'e bağlandığı için GMD'de koşamıyordu. Tarif backend'i
+artık MockWebServer ile **cihazın içinde** ayağa kalkıyor: instrumentation
+testleri uygulamayla aynı süreçte koştuğundan, debug varyantının derlendiği
+`API_BASE_URL` (`localhost:8090`) adresine bağlanan sunucu istekleri doğrudan
+karşılıyor. Host'a ve `adb reverse`'e bağımlılık kalmadı; `adb reverse` yalnız
+`installDebug`'a bağlı (cihaz tarafında 8090'ı tutup MockWebServer'ı
+engellerdi). Dışlanan test yok — GMD koşusu **18/18**.
 
 ### 14 Temmuz 2026 — Faz 1 teknik temel
 
