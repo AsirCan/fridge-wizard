@@ -33,6 +33,12 @@ class MainActivityTest {
         composeRule.onNodeWithTag("continue_button").assertIsNotEnabled()
     }
 
+    /**
+     * Uçtan uca akış tarif üretimi için QA mock backend'ine bağlanır; GMD
+     * emülatöründe mock kablolanmadığı için orada koşamaz (bkz.
+     * [RequiresQaMockBackend]). Yerelde `connectedDebugAndroidTest` ile koşar.
+     */
+    @RequiresQaMockBackend
     @Test
     fun addIngredientAndGenerateRecipeEndToEnd() {
         composeRule.onNodeWithTag("ingredient_name_input").performTextInput("domates")
