@@ -1,8 +1,8 @@
 [versions]
-agp = "9.2.1"
+agp = "9.3.1"
 gradle = "9.4.1"
 jdk = "17"
-kotlin = "2.3.10"
+kotlin = "2.4.10"
 composeBom = "2026.06.01"
 coreKtx = "1.19.0"
 activityCompose = "1.13.0"
@@ -22,7 +22,7 @@ kotlinxSerialization = "1.11.0"
 navigationCompose = "2.9.8"
 hiltNavigationCompose = "1.4.0"
 materialIconsCore = "1.7.8"
-exifinterface = "1.4.1"
+exifinterface = "1.4.2"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
