@@ -10,8 +10,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.fridgewizard.app.BuildConfig
 import com.fridgewizard.app.MainActivity
 import com.fridgewizard.app.R
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,6 +26,73 @@ import org.junit.runner.RunWith
 class MainActivityTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
+
+    /**
+     * Tarif backend'i cihazın kendi içinde ayağa kalkar (issue #48).
+     *
+     * Debug varyantı `API_BASE_URL = http://localhost:8090/` ile derlenir.
+     * Instrumentation testleri uygulamayla **aynı süreçte** koştuğu için
+     * buradan 8090'a bağlanan MockWebServer, uygulamanın isteklerini
+     * doğrudan karşılar — host'ta çalışan bir sunucuya ve `adb reverse`'e
+     * ihtiyaç kalmaz. Bu sayede test yerelde ve GMD emülatöründe aynı
+     * şekilde koşar.
+     *
+     * `installDebug` hâlâ host'taki QA mock backend'i kullanır (elle
+     * çalıştırma kolaylığı); `adb reverse` yalnız orada kurulur, aksi halde
+     * cihaz tarafında 8090'ı tutup bu sunucuyu engellerdi.
+     */
+    private lateinit var backend: MockWebServer
+
+    @Before
+    fun startBackend() {
+        val port = BuildConfig.API_BASE_URL.toHttpUrl().port
+        backend = MockWebServer()
+        backend.start(port)
+    }
+
+    @After
+    fun stopBackend() {
+        backend.close()
+    }
+
+    /**
+     * `qa/mock-backend/server.mjs` şema v1 yanıtının sabitlenmiş karşılığı.
+     * Kontrat değişirse bu gövde de güncellenmeli — DTO'lar
+     * `ignoreUnknownKeys` ile okunduğundan fazla alanlar zararsızdır.
+     */
+    private fun enqueueRecipe() {
+        backend.enqueue(
+            MockResponse.Builder()
+                .code(200)
+                .addHeader("Content-Type", "application/json")
+                .body(
+                    """
+                    {
+                      "id": "rcp-mock-e2e",
+                      "title": "Pratik domates Tava",
+                      "description": "Domates ve mevcut malzemelerinizle hazırlanan basit bir tarif.",
+                      "language": "tr",
+                      "servings": 2,
+                      "prepTimeMinutes": 10,
+                      "cookTimeMinutes": 15,
+                      "totalTimeMinutes": 25,
+                      "usedIngredients": [{"id":"ing-0","name":"domates","quantity":null,"unit":null}],
+                      "missingIngredients": [{"id":"ing-olive-oil","name":"zeytinyağı","quantity":2,"unit":"tbsp"}],
+                      "steps": [
+                        {"order":1,"text":"Malzemeleri hazırlayın."},
+                        {"order":2,"text":"Tavada pişirin."}
+                      ],
+                      "difficulty": "easy",
+                      "cuisine": "Türk mutfağı",
+                      "dietTags": [],
+                      "allergenWarnings": [],
+                      "safetyNotes": ["İyice pişirin."]
+                    }
+                    """.trimIndent(),
+                )
+                .build(),
+        )
+    }
 
     @Test
     fun localizedAppNameIsDisplayed() {
@@ -33,14 +106,10 @@ class MainActivityTest {
         composeRule.onNodeWithTag("continue_button").assertIsNotEnabled()
     }
 
-    /**
-     * Uçtan uca akış tarif üretimi için QA mock backend'ine bağlanır; GMD
-     * emülatöründe mock kablolanmadığı için orada koşamaz (bkz.
-     * [RequiresQaMockBackend]). Yerelde `connectedDebugAndroidTest` ile koşar.
-     */
-    @RequiresQaMockBackend
     @Test
     fun addIngredientAndGenerateRecipeEndToEnd() {
+        enqueueRecipe()
+
         composeRule.onNodeWithTag("ingredient_name_input").performTextInput("domates")
         composeRule.onNodeWithTag("add_ingredient_button").performClick()
         // Yeni tasarımda devam butonu kaydırılabilir içeriğin altında kalabilir.

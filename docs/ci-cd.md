@@ -38,9 +38,9 @@ gh api -X PUT repos/AsirCan/fridge-wizard/branches/develop/protection \
 
 Nightly workflow `ciPixel8DebugAndroidTest` koşar (GMD, KVM etkin ubuntu runner). PR pipeline'ına bilerek bağlanmadı: emülatör koşusu uzun/kırılgan olabilir, merge'i bloklamamalı. Cihaz davranışı değiştiren PR'larda workflow elle tetiklenir (`workflow_dispatch`) veya yerelde `gradlew.bat ciPixel8DebugAndroidTest` koşulur.
 
-Sınır: GMD görevi QA mock backend'e bağlanmaz (dev kolaylığı görevleri yalnız `installDebug`/`connectedDebugAndroidTest`'i kablolar).
+Ağ gerektiren instrumented testler (issue #48): tarif backend'i **cihazın içinde** MockWebServer ile ayağa kaldırılır. Instrumentation testleri uygulamayla aynı süreçte koştuğu için, debug varyantının derlendiği `API_BASE_URL = http://localhost:8090/` adresine bağlanan MockWebServer uygulamanın isteklerini doğrudan karşılar — host'ta sunucuya ve `adb reverse`'e gerek kalmaz. Test yerelde ve GMD'de aynı şekilde koşar.
 
-Bu sınıra 27 Tem 2026'da fiilen çarpıldı: `MainActivityTest.addIngredientAndGenerateRecipeEndToEnd` tarif üretimi için mock'a bağlanıyor ve GMD koşusunda 10 sn timeout ile patlıyordu. Çözüm olarak ağ gerektiren testler `@RequiresQaMockBackend` ile işaretlenir ve nightly workflow bunları `notAnnotation` argümanıyla dışlar; testler yerelde `connectedDebugAndroidTest` ile koşmaya devam eder. Mock'un CI'da başlatılıp GMD emülatörüne yönlendirilmesi (veya androidTest için Hilt ile deterministik fake enjekte edilmesi) hâlâ açık bir tasarım işidir.
+Bu yüzden `adb reverse` yalnız `installDebug`'a bağlıdır (elle çalıştırma kolaylığı); `connectedDebugAndroidTest`'e bilerek bağlanmaz, çünkü cihaz tarafında 8090'ı tutup MockWebServer'ı engellerdi.
 
 ## Release workflow'u — bilinçli olarak ertelendi
 
