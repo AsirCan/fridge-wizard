@@ -42,6 +42,50 @@
 
 ## Değişiklik ve Test Kayıtları
 
+### 31 Temmuz 2026 — [Faz 4] `:backend` Ktor BFF'i ve kontrat paritesi (Issue #1, B2 adımı)
+
+**Kapsam**
+
+- `:backend` (Ktor 3.5.1 / Netty) modülü: `GET /health`,
+  `POST /api/v1/recipes/generate`, `POST /api/v1/ingredients/recognize`.
+- Kimlik doğrulama (paylaşılan anahtar, sabit süreli karşılaştırma, anahtar
+  ortam değişkeninden), çağıran başına kayan pencere kotası, tek biçim hata
+  modeli, prompt injection guardrail'leri ve 422 içerik güvenliği reddi.
+- Doğrulama sınırları ve hata kodları `:shared`'den geliyor — istemciyle ikizleme yok.
+- Loglama: **yalnız metot + yol + durum**; gövde, görsel ve malzeme adı
+  loglanmaz (ROADMAP §8.2.5).
+- CI `Unit testler` adımı `:backend:test` ile genişletildi.
+
+**Kapsam dışı bırakılanlar (bilinçli)**
+
+- **Gerçek Gemini çağrısı yok.** Tarif üretimi `DeterministicRecipeGenerator`
+  ile; gerçek model entegrasyonu issue #2'nin kapsamı ve `RecipeGenerator`
+  arayüzüne takılacak.
+- **`X-Debug-Simulate` başlığı taşınmadı.** QA fikstüründe deterministik hata
+  senaryoları için doğru; üretim servisinde bir başlıkla 429/504 ürettirebilmek
+  saldırı yüzeyi olurdu. Kota bunun yerine gerçek sayaçla, saat enjekte edilerek
+  test edilir.
+- Kota bellek içi ve tek örneğe özgü; yatay ölçeklemede paylaşılan sayaca
+  taşınmalı (hosting kararıyla birlikte, C adımı).
+
+**Not (Kotlin inceliği):** `x == null` akıllı dönüşüm yapar ama
+`x !in birKüme` **yapmaz** — `fail()` `Nothing` dönse bile tip `String?` kalır.
+Dil doğrulamasında bu derleme hatası üretti; `== null ||` kalıbı eklendi.
+
+**Testler**
+
+| Kontrol | Durum | Sonuç / Not |
+|---|---|---|
+| `:backend:test` | Başarılı | **25/25** — `ContractParityTest` 21, `RateLimiterTest` 4. |
+| `:shared:test` | Başarılı | 3/3. |
+| `:app:testDebugUnitTest` | Başarılı | 219/219. |
+| **Toplam** | **247** | |
+| `lintDebug` | Başarılı | 0 hata. |
+
+Tek koşu: `BUILD SUCCESSFUL in 1m 34s` (49 görev). `ContractParityTest`,
+`qa/mock-backend/server.test.mjs` senaryolarını bilerek aynı adlandırmayla
+tekrarlar; ikisi ayrışırsa istemci sessizce kırılır.
+
 ### 31 Temmuz 2026 — [Faz 4] Sözleşme tekilleştirme: `ValidationCode` ve istek sınırları `:shared`'e (Issue #1, B1 adımı)
 
 **Kapsam**
