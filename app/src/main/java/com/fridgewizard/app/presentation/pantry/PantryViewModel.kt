@@ -10,8 +10,7 @@ import com.fridgewizard.app.presentation.mvi.MviViewModel
 import com.fridgewizard.shared.contract.RecipeRequestLimits
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.time.Instant
-import java.time.ZoneId
+import java.util.TimeZone
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -162,8 +161,25 @@ class PantryViewModel @Inject constructor(
     private fun formatQuantity(value: Double): String =
         if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()
 
-    private fun todayEpochDay(): Long =
-        Instant.ofEpochMilli(clock.nowMillis()).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+    /**
+     * Yerel takvim gününü epoch gün sayısına çevirir.
+     *
+     * `java.time` bilerek kullanılmıyor: `Instant.atZone` API 26 ister, uygulama
+     * `minSdk = 24`. Desugaring açmak yerine aritmetik tercih edildi — tek bir
+     * çağrı için toolchain bağımlılığı eklemek orantısız.
+     *
+     * [TimeZone.getOffset] o andaki yaz saati farkını da içerir; [Math.floorDiv]
+     * 1970 öncesi tarihlerde doğru yuvarlar (`/` sıfıra doğru kırpardı).
+     */
+    private fun todayEpochDay(): Long {
+        val nowMillis = clock.nowMillis()
+        val offsetMillis = TimeZone.getDefault().getOffset(nowMillis).toLong()
+        return Math.floorDiv(nowMillis + offsetMillis, MILLIS_PER_DAY)
+    }
+
+    private companion object {
+        const val MILLIS_PER_DAY = 24L * 60 * 60 * 1000
+    }
 
     private fun write(operation: suspend () -> Unit, onSuccess: () -> Unit) {
         viewModelScope.launch(dispatchers.io) {

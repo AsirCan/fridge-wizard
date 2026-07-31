@@ -33,7 +33,15 @@ class PantryViewModelTest {
     /** Sabit an: 15 Haziran 2026, 12:00 UTC. */
     private val fixedMillis = Instant.parse("2026-06-15T12:00:00Z").toEpochMilli()
 
-    /** Beklenen "bugün", ViewModel ile aynı yerel-gün kuralıyla hesaplanır. */
+    /**
+     * Beklenen "bugün". Bilerek `java.time` ile hesaplanır: ViewModel API 24
+     * uyumluluğu için elle aritmetik yapıyor (`minSdk = 24`, `Instant.atZone`
+     * API 26 ister), bu değer de o aritmetiği **bağımsız bir referans
+     * uygulamasına** karşı doğrular. Testte java.time serbest — JVM'de koşar.
+     *
+     * Sabit yazılmaz: koşulduğu saat dilimine göre değişir, aksi halde test
+     * CI'da (UTC) geçip yerelde düşerdi.
+     */
     private val today = Instant.ofEpochMilli(fixedMillis)
         .atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
 

@@ -7,8 +7,12 @@ import com.fridgewizard.app.domain.model.Ingredient
 import com.fridgewizard.app.domain.model.IngredientSource
 import com.fridgewizard.shared.contract.RecipeRequestLimits
 import com.fridgewizard.shared.measurement.MeasurementUnit
+import com.fridgewizard.app.domain.model.PantryItem
 import com.fridgewizard.app.domain.model.RecipeRequest
+import com.fridgewizard.app.domain.repository.PantryRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -31,14 +35,26 @@ class IngredientsViewModelTest {
         override fun newId(): String = "id-${++counter}"
     }
 
+    /** Kiler varsayılan olarak boştur; testler gerektiğinde [pantryItems]'i doldurur. */
+    private class FakePantryRepository : PantryRepository {
+        val pantryItems = MutableStateFlow<List<PantryItem>>(emptyList())
+        override fun observeItems(): Flow<List<PantryItem>> = pantryItems
+        override suspend fun getItems(): List<PantryItem> = pantryItems.value
+        override suspend fun upsert(item: PantryItem) = Unit
+        override suspend fun delete(itemId: String) = Unit
+        override suspend fun clearAll() = Unit
+    }
+
     private val testDispatcher = StandardTestDispatcher()
     private val session = InMemoryRecipeSessionRepository()
     private val recognitionSession = InMemoryRecognitionSessionRepository()
+    private val pantryRepository = FakePantryRepository()
 
     private fun createViewModel() = IngredientsViewModel(
         session = session,
         recognitionSession = recognitionSession,
         idGenerator = SequentialIdGenerator(),
+        pantryRepository = pantryRepository,
     )
 
     private fun IngredientsViewModel.submit(name: String, quantity: String = "", unit: String = "") {
@@ -278,6 +294,60 @@ class IngredientsViewModelTest {
         assertEquals(30, pending.maxTimeMinutes)
 
         assertEquals(IngredientsEffect.NavigateToRecipes, viewModel.effects.first())
+    }
+
+    @Test
+    fun `pantry items join the recipe request`() = runTest(testDispatcher) {
+        pantryRepository.pantryItems.value = listOf(
+            PantryItem(id = "p1", name = "tuz", addedAtEpochMillis = 0),
+        )
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        viewModel.submit(name = "yumurta")
+
+        viewModel.onAction(IngredientsAction.ContinueToRecipes)
+        advanceUntilIdle()
+
+        val pending = session.pendingInput.value
+        assertNotNull(pending)
+        assertEquals(listOf("yumurta", "tuz"), pending!!.ingredients.map { it.name })
+        assertEquals(
+            IngredientSource.PANTRY,
+            pending.ingredients.first { it.name == "tuz" }.source,
+        )
+    }
+
+    @Test
+    fun `pantry alone is enough to continue`() = runTest(testDispatcher) {
+        pantryRepository.pantryItems.value = listOf(
+            PantryItem(id = "p1", name = "tuz", addedAtEpochMillis = 0),
+        )
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        assertTrue("kiler doluyken devam edilebilmeli", viewModel.state.value.canContinue)
+        viewModel.onAction(IngredientsAction.ContinueToRecipes)
+        advanceUntilIdle()
+
+        assertNull("acik dugme hata uretmemeli", viewModel.state.value.inputError)
+        assertNotNull(session.pendingInput.value)
+    }
+
+    @Test
+    fun `user ingredient wins over pantry duplicate`() = runTest(testDispatcher) {
+        pantryRepository.pantryItems.value = listOf(
+            PantryItem(id = "p1", name = "Yumurta", quantity = 99.0, addedAtEpochMillis = 0),
+        )
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        viewModel.submit(name = "yumurta", quantity = "2")
+
+        viewModel.onAction(IngredientsAction.ContinueToRecipes)
+        advanceUntilIdle()
+
+        val pending = session.pendingInput.value!!
+        assertEquals(1, pending.ingredients.size)
+        assertEquals(2.0, pending.ingredients.single().quantity!!, 0.001)
     }
 
     @Test

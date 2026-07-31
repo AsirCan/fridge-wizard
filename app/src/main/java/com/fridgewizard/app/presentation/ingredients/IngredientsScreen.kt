@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
@@ -61,6 +62,7 @@ import com.fridgewizard.app.presentation.common.toMessageRes
 fun IngredientsScreen(
     onNavigateToRecipes: () -> Unit,
     onNavigateToRecognition: () -> Unit,
+    onNavigateToPantry: () -> Unit,
     viewModel: IngredientsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -90,6 +92,11 @@ fun IngredientsScreen(
                     .padding(top = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                PantryEntryCard(
+                    itemCount = state.pantryItemCount,
+                    onClick = onNavigateToPantry,
+                )
+
                 DraftCard(state = state, viewModel = viewModel, onNavigateToRecognition = onNavigateToRecognition)
 
                 state.inputError?.let { error ->
@@ -401,6 +408,59 @@ private fun ServingsCard(
             ) {
                 Text(text = stringResource(R.string.symbol_plus), style = MaterialTheme.typography.titleMedium)
             }
+        }
+    }
+}
+
+/**
+ * Kiler giriş noktası (issue #21).
+ *
+ * Alt gezinmeye beşinci sekme eklenmedi (ürün kararı): Türkçe etiketlerle
+ * küçük ekran + büyük fontta sıkışıyor. Kiler buradan tam ekran açılır.
+ */
+@Composable
+private fun PantryEntryCard(
+    itemCount: Int,
+    onClick: () -> Unit,
+) {
+    val contentDesc = stringResource(R.string.pantry_entry_content_desc)
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = contentDesc }
+            .testTag("pantry_entry_card"),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(text = stringResource(R.string.pantry_header_emoji), fontSize = 24.sp)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.pantry_entry_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                Text(
+                    text = if (itemCount > 0) {
+                        stringResource(R.string.pantry_entry_subtitle, itemCount)
+                    } else {
+                        stringResource(R.string.pantry_entry_empty_subtitle)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                // Kart zaten açıklandı; ok yalnız görsel ipucu.
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
         }
     }
 }

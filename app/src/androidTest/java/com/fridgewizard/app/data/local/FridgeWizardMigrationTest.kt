@@ -157,6 +157,49 @@ class FridgeWizardMigrationTest {
         }
     }
 
+    /** v5: kalıcı kiler tablosu (issue #21). */
+    @Test
+    fun migrate4To5_createsPantryTableAndPreservesExistingData() {
+        helper.createDatabase(TEST_DB, 4).apply {
+            execSQL(
+                """
+                INSERT INTO shopping_list_items (
+                    id, name, quantity, unit, isChecked, sourceRecipeTitle, addedAtEpochMillis
+                ) VALUES ('sl-1', 'domates', 2.0, 'piece', 0, 'Pratik Tava', 5000)
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB,
+            5,
+            true,
+            FridgeWizardDatabase.MIGRATION_4_5,
+        )
+
+        // Mevcut veri korunmalı: kiler tablosu eklemek başka tabloya dokunmaz.
+        db.query("SELECT id, name FROM shopping_list_items").use { cursor ->
+            assertTrue("existing shopping list row should survive", cursor.moveToFirst())
+            assertEquals("sl-1", cursor.getString(0))
+            assertEquals("domates", cursor.getString(1))
+        }
+
+        // Yeni tablo yazılabilir olmalı; SKT ve miktar null kabul eder.
+        db.execSQL(
+            """
+            INSERT INTO pantry_items (id, name, quantity, unit, expiryEpochDay, addedAtEpochMillis)
+            VALUES ('p-1', 'tuz', NULL, NULL, NULL, 6000)
+            """.trimIndent(),
+        )
+        db.query("SELECT id, name, expiryEpochDay FROM pantry_items").use { cursor ->
+            assertTrue("pantry row should be readable", cursor.moveToFirst())
+            assertEquals("p-1", cursor.getString(0))
+            assertEquals("tuz", cursor.getString(1))
+            assertTrue("expiry is optional", cursor.isNull(2))
+        }
+    }
+
     private companion object {
         const val TEST_DB = "migration-test.db"
     }
