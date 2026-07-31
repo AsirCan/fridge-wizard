@@ -74,13 +74,55 @@ kullanmaya devam ediyor: üretim aritmetiğini bağımsız referansa karşı do�
 |---|---|---|
 | `:app:testDebugUnitTest` | Başarılı | **244/244**. Yeni 25: `PantryExpiry` 5, `PantryMerger` 6, `PantryViewModel` 11, `IngredientsViewModel`'e 3 entegrasyon testi. |
 | `lintDebug` | Başarılı | 0 hata (TR/EN eksiksiz; `MissingTranslation` ve `HardcodedText` hata seviyesinde). |
-| Room migration testi (cihaz) | **Yazıldı, koşulmadı** | `migrate4To5_createsPantryTableAndPreservesExistingData` eklendi: mevcut alışveriş listesi satırının korunduğunu ve `pantry_items`'in yazılıp okunabildiğini doğruluyor. Instrumented test olduğu için cihaz koşusu gerekiyor. |
-| GMD `ciPixel8DebugAndroidTest` | **Koşulmadı** | Yeni ekran ve migration cihazda doğrulanmalı; PR merge öncesi `workflow_dispatch` ile tetiklenmeli. |
+| Room migration testi (cihaz) | Başarılı | `migrate4To5_createsPantryTableAndPreservesExistingData` cihazda koştu: mevcut alışveriş listesi satırı korunuyor, `pantry_items` yazılıp okunabiliyor. Issue #21'in "migration testli" ölçütü karşılandı. |
+| GMD `ciPixel8DebugAndroidTest` | Başarılı | **19/19** (0 atlandı, 0 düştü) — `workflow_dispatch`, koşu [30626595021](https://github.com/AsirCan/fridge-wizard/actions/runs/30626595021), `BUILD SUCCESSFUL in 5m 24s`. Sayı 18→19: yeni migration testi gerçekten koştu. |
 
-**Uyarı (CLAUDE.md kural 2/3):** Bu iş cihaz davranışına dokunuyor (yeni ekran,
-yeni rota, şema yükseltmesi) ve cihaz testleri **koşulmadı**. `build-test-lint`
-bunları görmez. Merge öncesi `Device Tests` elle tetiklenmelidir; aksi halde
-migration ve yeni ekran cihazda hiç doğrulanmamış olur.
+### 31 Temmuz 2026 — [Faz 4] `:backend` Ktor BFF'i ve kontrat paritesi (Issue #1, B2 adımı)
+
+**Kapsam**
+
+- `:backend` (Ktor 3.5.1 / Netty) modülü: `GET /health`,
+  `POST /api/v1/recipes/generate`, `POST /api/v1/ingredients/recognize`.
+- Kimlik doğrulama (paylaşılan anahtar, sabit süreli karşılaştırma, anahtar
+  ortam değişkeninden), çağıran başına kayan pencere kotası, tek biçim hata
+  modeli, prompt injection guardrail'leri ve 422 içerik güvenliği reddi.
+- Doğrulama sınırları ve hata kodları `:shared`'den geliyor — istemciyle ikizleme yok.
+- Loglama: **yalnız metot + yol + durum**; gövde, görsel ve malzeme adı
+  loglanmaz (ROADMAP §8.2.5).
+- CI `Unit testler` adımı `:backend:test` ile genişletildi.
+
+**Kapsam dışı bırakılanlar (bilinçli)**
+
+- **Gerçek Gemini çağrısı yok.** Tarif üretimi `DeterministicRecipeGenerator`
+  ile; gerçek model entegrasyonu issue #2'nin kapsamı ve `RecipeGenerator`
+  arayüzüne takılacak.
+- **`X-Debug-Simulate` başlığı taşınmadı.** QA fikstüründe deterministik hata
+  senaryoları için doğru; üretim servisinde bir başlıkla 429/504 ürettirebilmek
+  saldırı yüzeyi olurdu. Kota bunun yerine gerçek sayaçla, saat enjekte edilerek
+  test edilir.
+- Kota bellek içi ve tek örneğe özgü; yatay ölçeklemede paylaşılan sayaca
+  taşınmalı (hosting kararıyla birlikte, C adımı).
+
+**Not (Kotlin inceliği):** `x == null` akıllı dönüşüm yapar ama
+`x !in birKüme` **yapmaz** — `fail()` `Nothing` dönse bile tip `String?` kalır.
+Dil doğrulamasında bu derleme hatası üretti; `== null ||` kalıbı eklendi.
+
+**Testler**
+
+| Kontrol | Durum | Sonuç / Not |
+|---|---|---|
+| `:backend:test` | Başarılı | **25/25** — `ContractParityTest` 21, `RateLimiterTest` 4. |
+| `:shared:test` | Başarılı | 3/3. |
+| `:app:testDebugUnitTest` | Başarılı | Dal üzerinde 219/219 ölçüldü (kiler henüz `develop`'a girmemişti). |
+| `lintDebug` | Başarılı | 0 hata. |
+
+Tek koşu: `BUILD SUCCESSFUL in 1m 34s` (49 görev). `ContractParityTest`,
+`qa/mock-backend/server.test.mjs` senaryolarını bilerek aynı adlandırmayla
+tekrarlar; ikisi ayrışırsa istemci sessizce kırılır.
+
+**Kiler merge'inden sonra yeniden koşuldu** (`develop` bu dala alındı,
+`TEST_LOG.md` çakışması çözüldü): `:app` 244 + `:backend` 25 + `:shared` 3 =
+**272/272**, `lintDebug` 0 hata, `BUILD SUCCESSFUL in 1m 56s`.
 
 ### 31 Temmuz 2026 — [Faz 4] Sözleşme tekilleştirme: `ValidationCode` ve istek sınırları `:shared`'e (Issue #1, B1 adımı)
 
