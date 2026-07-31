@@ -1,7 +1,7 @@
 package com.fridgewizard.app.data.remote
 
 import com.fridgewizard.app.core.common.AppError
-import com.fridgewizard.app.core.common.ValidationCode
+import com.fridgewizard.shared.contract.ValidationCode
 import com.fridgewizard.app.data.remote.dto.ErrorResponseDto
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json

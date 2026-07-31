@@ -2,7 +2,7 @@ package com.fridgewizard.app.data.repository
 
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.AppResult
-import com.fridgewizard.app.core.common.ValidationCode
+import com.fridgewizard.shared.contract.ValidationCode
 import com.fridgewizard.app.data.remote.ApiErrorMapper
 import com.fridgewizard.app.data.remote.RecipeApiService
 import com.fridgewizard.app.domain.model.IngredientSource

@@ -47,6 +47,7 @@ import com.fridgewizard.app.domain.model.RecipeScaler
 import com.fridgewizard.app.presentation.common.RecipeContent
 import com.fridgewizard.app.presentation.common.rememberRecipeShareText
 import com.fridgewizard.app.presentation.common.shareRecipeText
+import com.fridgewizard.shared.contract.RecipeRequestLimits
 
 /**
  * Kayıtlı tarif detayı. Kayıt kaynağı Room olduğu için tarif,
@@ -126,10 +127,10 @@ fun SavedRecipeDetailScreen(
                     ServingsScalerCard(
                         servings = displayRecipe.servings,
                         onDecrease = {
-                            targetServings = (displayRecipe.servings - 1).coerceIn(RecipeRequest.SERVINGS_RANGE)
+                            targetServings = (displayRecipe.servings - 1).coerceIn(RecipeRequestLimits.SERVINGS_RANGE)
                         },
                         onIncrease = {
-                            targetServings = (displayRecipe.servings + 1).coerceIn(RecipeRequest.SERVINGS_RANGE)
+                            targetServings = (displayRecipe.servings + 1).coerceIn(RecipeRequestLimits.SERVINGS_RANGE)
                         },
                     )
                     if (displayRecipe.servings != recipe.servings) {
@@ -176,7 +177,7 @@ private fun ServingsScalerCard(
             )
             OutlinedButton(
                 onClick = onDecrease,
-                enabled = servings > RecipeRequest.SERVINGS_RANGE.first,
+                enabled = servings > RecipeRequestLimits.SERVINGS_RANGE.first,
                 shape = RoundedCornerShape(12.dp),
                 contentPadding = PaddingValues(0.dp),
                 modifier = Modifier
@@ -188,7 +189,7 @@ private fun ServingsScalerCard(
             }
             Button(
                 onClick = onIncrease,
-                enabled = servings < RecipeRequest.SERVINGS_RANGE.last,
+                enabled = servings < RecipeRequestLimits.SERVINGS_RANGE.last,
                 shape = RoundedCornerShape(12.dp),
                 contentPadding = PaddingValues(0.dp),
                 modifier = Modifier

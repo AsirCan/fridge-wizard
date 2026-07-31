@@ -5,7 +5,7 @@ import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.common.EpochClock
 import com.fridgewizard.app.core.common.IdGenerator
-import com.fridgewizard.app.core.common.ValidationCode
+import com.fridgewizard.shared.contract.ValidationCode
 import com.fridgewizard.app.core.common.onFailure
 import com.fridgewizard.app.core.common.onSuccess
 import com.fridgewizard.app.domain.model.Recipe

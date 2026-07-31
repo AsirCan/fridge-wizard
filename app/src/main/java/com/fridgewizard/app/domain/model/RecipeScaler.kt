@@ -1,5 +1,6 @@
 package com.fridgewizard.app.domain.model
 
+import com.fridgewizard.shared.contract.RecipeRequestLimits
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import kotlin.math.max
 import kotlin.math.roundToLong
@@ -22,7 +23,7 @@ object RecipeScaler {
 
     fun scale(recipe: Recipe, targetServings: Int): Recipe {
         if (recipe.servings <= 0) return recipe
-        val target = targetServings.coerceIn(RecipeRequest.SERVINGS_RANGE)
+        val target = targetServings.coerceIn(RecipeRequestLimits.SERVINGS_RANGE)
         if (target == recipe.servings) return recipe
         val factor = target.toDouble() / recipe.servings
         return recipe.copy(

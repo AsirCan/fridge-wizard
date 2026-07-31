@@ -53,6 +53,7 @@ import com.fridgewizard.app.domain.model.RecipeRequest
 import com.fridgewizard.app.presentation.common.TabHeader
 import com.fridgewizard.app.presentation.common.cuisineLabel
 import com.fridgewizard.app.presentation.common.dietTagLabel
+import com.fridgewizard.shared.contract.RecipeRequestLimits
 
 /** Ayarlar sekmesi: tarif dili, diyet ve alerjen tercihleri (Faz 6b F1). */
 @OptIn(ExperimentalLayoutApi::class)
@@ -196,7 +197,7 @@ fun SettingsScreen(
                 }
                 if (state.isAllergenLimitReached) {
                     Text(
-                        text = stringResource(R.string.settings_allergen_limit, RecipeRequest.MAX_ALLERGENS),
+                        text = stringResource(R.string.settings_allergen_limit, RecipeRequestLimits.MAX_ALLERGENS),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.testTag("allergen_limit_text"),

@@ -2,7 +2,8 @@ package com.fridgewizard.app.domain.usecase
 
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.AppResult
-import com.fridgewizard.app.core.common.ValidationCode
+import com.fridgewizard.shared.contract.RecipeRequestLimits
+import com.fridgewizard.shared.contract.ValidationCode
 import com.fridgewizard.app.data.repository.FakeRecipeRepository
 import com.fridgewizard.app.domain.model.Ingredient
 import com.fridgewizard.app.domain.model.RecipeLanguage
@@ -58,7 +59,7 @@ class GenerateRecipeUseCaseTest {
 
     @Test
     fun `more than 10 allergens fails with TOO_MANY_ALLERGENS`() = runTest {
-        val tooMany = List(RecipeRequest.MAX_ALLERGENS + 1) { "alerjen-$it" }
+        val tooMany = List(RecipeRequestLimits.MAX_ALLERGENS + 1) { "alerjen-$it" }
         assertValidationError(useCase(request(allergens = tooMany)), ValidationCode.TOO_MANY_ALLERGENS)
     }
 
@@ -66,7 +67,7 @@ class GenerateRecipeUseCaseTest {
     fun `blank or oversized allergen fails with INVALID_ALLERGEN`() = runTest {
         assertValidationError(useCase(request(allergens = listOf("   "))), ValidationCode.INVALID_ALLERGEN)
         assertValidationError(
-            useCase(request(allergens = listOf("a".repeat(RecipeRequest.MAX_PREFERENCE_LENGTH + 1)))),
+            useCase(request(allergens = listOf("a".repeat(RecipeRequestLimits.MAX_PREFERENCE_LENGTH + 1)))),
             ValidationCode.INVALID_ALLERGEN,
         )
     }
@@ -75,7 +76,7 @@ class GenerateRecipeUseCaseTest {
     fun `blank or oversized diet tag fails with INVALID_DIET_TAG`() = runTest {
         assertValidationError(useCase(request(dietTags = listOf(" "))), ValidationCode.INVALID_DIET_TAG)
         assertValidationError(
-            useCase(request(dietTags = listOf("d".repeat(RecipeRequest.MAX_PREFERENCE_LENGTH + 1)))),
+            useCase(request(dietTags = listOf("d".repeat(RecipeRequestLimits.MAX_PREFERENCE_LENGTH + 1)))),
             ValidationCode.INVALID_DIET_TAG,
         )
     }
