@@ -690,7 +690,7 @@ Uygun sağlayıcı bulunamazsa MVP, alışveriş listesiyle yayınlanabilir; fiy
 - [x] Çevrimdışı alışveriş listesi (12.6.4): Room v2 `shopping_list_items` + migration 1→2 (testli), işaretleme/silme/toplu temizlik, tarif kaynağı korunuyor.
 - [x] Birleştirme motoru: normalize ad + birim boyutu anahtarı; kütle/hacim ortak tabana çevrilip okunabilir birime formatlanıyor; güvenli olmayan çevrimler otomatik birleştirilmiyor (14 unit test).
 - [x] Tarif eksiklerini tek işlemle listeye ekleme (çift ekleme korumalı).
-- [ ] Fiyat karşılaştırma: yasal veri sağlayıcı kararı bekliyor (12.6.1) — MVP fiyatsız yayınlanabilir.
+- [x] Fiyat karşılaştırma (12.6.1): sağlayıcı keşfi tamamlandı; kamuya açık yasal API bulunmadığı için **MVP fiyatsız yayınlanır** ([ADR-0005](docs/adr/0005-fiyat-karsilastirma-saglayici-ve-feature-flag.md)). Özellik `FeatureFlagRepository` arkasında kapalı; `MarketPrice` / `UnitPriceCalculator` sözleşmesi ileride sağlayıcı bulunursa kullanılmak üzere donduruldu.
 
 ### Faz çıkış kapısı
 

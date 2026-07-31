@@ -14,9 +14,11 @@ import com.fridgewizard.app.data.local.SavedRecipeMapper
 import com.fridgewizard.app.data.local.ShoppingListDao
 import com.fridgewizard.app.data.local.ShoppingListItemMapper
 import com.fridgewizard.app.data.preferences.DataStoreUserPreferencesRepository
+import com.fridgewizard.app.data.repository.DataStoreFeatureFlagRepository
 import com.fridgewizard.app.data.repository.RoomRecipeHistoryRepository
 import com.fridgewizard.app.data.repository.RoomSavedRecipeRepository
 import com.fridgewizard.app.data.repository.RoomShoppingListRepository
+import com.fridgewizard.app.domain.repository.FeatureFlagRepository
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
 import com.fridgewizard.app.domain.repository.ShoppingListRepository
@@ -89,4 +91,9 @@ object DataModule {
     @Singleton
     fun provideUserPreferencesRepository(dataStore: DataStore<Preferences>): UserPreferencesRepository =
         DataStoreUserPreferencesRepository(dataStore)
+
+    @Provides
+    @Singleton
+    fun provideFeatureFlagRepository(dataStore: DataStore<Preferences>): FeatureFlagRepository =
+        DataStoreFeatureFlagRepository(dataStore)
 }

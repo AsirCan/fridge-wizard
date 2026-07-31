@@ -18,6 +18,9 @@ testsprite_tests/tmp/mcp.log
 /qa/mcp-config-result.txt
 bugreport-*.zip
 
+# Kotlin derleyici oturum/hata artıkları
+.kotlin/
+
 # Python (TestSprite kontrat testleri yerelde pytest ile koşulur)
 __pycache__/
 *.pyc
