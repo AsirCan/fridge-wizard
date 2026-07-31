@@ -3,7 +3,7 @@
 > Buzdolabındaki malzemeleri keşfetmeyi, doğrulamayı ve kişiselleştirilmiş tariflere dönüştürmeyi hedefleyen Android uygulaması.
 
 ![Platform](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)
-![Kotlin](https://img.shields.io/badge/Kotlin-2.3.10-7F52FF?logo=kotlin&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.4.10-7F52FF?logo=kotlin&logoColor=white)
 ![API](https://img.shields.io/badge/minSdk-24-blue)
 ![Target](https://img.shields.io/badge/targetSdk-37-blue)
 ![Status](https://img.shields.io/badge/status-active_development-orange)
@@ -372,7 +372,7 @@ Karşılaştırmada kampanya koşulları, üyelik, teslimat, bölge, stok belirs
 
 | Katman | Teknoloji |
 |---|---|
-| Dil | Kotlin 2.3.10 |
+| Dil | Kotlin 2.4.10 |
 | UI | Jetpack Compose, Material 3 |
 | Mimari | Clean Architecture, MVVM, MVI/UDF |
 | Asenkron | Kotlin Coroutines, Flow, StateFlow, Channel |
@@ -382,7 +382,7 @@ Karşılaştırmada kampanya koşulları, üyelik, teslimat, bölge, stok belirs
 | Ağ | Retrofit 3.0.0, OkHttp 5.4.0 |
 | JSON | kotlinx.serialization 1.11.0 |
 | Test | JUnit 4, Coroutines Test, MockWebServer, AndroidX Test, Compose UI Test |
-| Build | Gradle 9.4.1, AGP 9.2.1, Kotlin DSL, Version Catalog |
+| Build | Gradle 9.6.1, AGP 9.3.1, Kotlin DSL, Version Catalog |
 | Java | JDK 17 |
 | Android | minSdk 24, targetSdk 37, compileSdk 37 |
 
@@ -418,7 +418,9 @@ BuzdolabiSihirbazi/
 
 ### Gereksinimler
 
-- Android Studio'nun AGP `9.2.1` ile uyumlu bir sürümü
+- Android Studio Quail 2 (`2026.1.2`) veya üstü — AGP `9.3.1` bunu gerektirir;
+  Quail 1 (`2026.1.1`) ve öncesi IDE sync'te "incompatible version of the
+  Android Gradle plugin" hatası verir (komut satırı derlemesi etkilenmez)
 - JDK 17
 - Android SDK Platform 37
 - Android SDK Build Tools ve ADB
