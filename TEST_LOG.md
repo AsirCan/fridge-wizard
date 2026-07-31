@@ -42,6 +42,41 @@
 
 ## Değişiklik ve Test Kayıtları
 
+### 31 Temmuz 2026 — [F6] Kiler (pantry): kalıcı malzeme listesi ve SKT takibi (Issue #21)
+
+**Kapsam**
+
+- Kalıcı kiler: Room `pantry_items` tablosu, **migration v4→v5**, DAO, mapper,
+  `RoomPantryRepository`, Hilt bağlantıları.
+- `PantryScreen` (tam ekran), `PantryViewModel`, Malzemeler ekranında giriş kartı.
+- İsteğe bağlı SKT; liste içi vurgu (geçmiş / 3 gün içinde yaklaşıyor).
+- Kiler, tarif isteğine `PantryMerger` ile katılıyor; kullanıcının girdiği
+  malzeme her zaman kazanır, kilerden ikinci kopya eklenmez.
+- TR/EN 24 metin anahtarı.
+
+**Ürün kararı:** alt gezinme **4 sekmede kaldı**. Beşinci sekme Material 3 üst
+sınırı ve Türkçe etiketlerle küçük ekran + büyük fontta sıkışıyor
+(erişilebilirlik, issue #15). Kiler Malzemeler'den tam ekran açılır.
+
+**Kapsam dışı (issue notu):** SKT bildirimi ayrı ürün kararı ve izin gerektirir;
+bu issue'nun kapsamında değil.
+
+**Lint'in yakaladığı çökme:** `PantryViewModel` "bugün" hesabında
+`java.time.Instant.atZone` kullanıyordu — **API 26** ister, uygulama
+`minSdk = 24`. 22 kiler testi JVM'de koştuğu için yeşildi; API 24-25 cihazlarda
+uygulama çökerdi. Desugaring açmak yerine API 24 güvenli aritmetiğe geçildi
+(`TimeZone.getOffset` + `Math.floorDiv`). Test tarafı bilerek `java.time`
+kullanmaya devam ediyor: üretim aritmetiğini bağımsız referansa karşı doğrular.
+
+**Testler**
+
+| Kontrol | Durum | Sonuç / Not |
+|---|---|---|
+| `:app:testDebugUnitTest` | Başarılı | **244/244**. Yeni 25: `PantryExpiry` 5, `PantryMerger` 6, `PantryViewModel` 11, `IngredientsViewModel`'e 3 entegrasyon testi. |
+| `lintDebug` | Başarılı | 0 hata (TR/EN eksiksiz; `MissingTranslation` ve `HardcodedText` hata seviyesinde). |
+| Room migration testi (cihaz) | Başarılı | `migrate4To5_createsPantryTableAndPreservesExistingData` cihazda koştu: mevcut alışveriş listesi satırı korunuyor, `pantry_items` yazılıp okunabiliyor. Issue #21'in "migration testli" ölçütü karşılandı. |
+| GMD `ciPixel8DebugAndroidTest` | Başarılı | **19/19** (0 atlandı, 0 düştü) — `workflow_dispatch`, koşu [30626595021](https://github.com/AsirCan/fridge-wizard/actions/runs/30626595021), `BUILD SUCCESSFUL in 5m 24s`. Sayı 18→19: yeni migration testi gerçekten koştu. |
+
 ### 31 Temmuz 2026 — [Faz 4] `:backend` Ktor BFF'i ve kontrat paritesi (Issue #1, B2 adımı)
 
 **Kapsam**
@@ -78,13 +113,16 @@ Dil doğrulamasında bu derleme hatası üretti; `== null ||` kalıbı eklendi.
 |---|---|---|
 | `:backend:test` | Başarılı | **25/25** — `ContractParityTest` 21, `RateLimiterTest` 4. |
 | `:shared:test` | Başarılı | 3/3. |
-| `:app:testDebugUnitTest` | Başarılı | 219/219. |
-| **Toplam** | **247** | |
+| `:app:testDebugUnitTest` | Başarılı | Dal üzerinde 219/219 ölçüldü (kiler henüz `develop`'a girmemişti). |
 | `lintDebug` | Başarılı | 0 hata. |
 
 Tek koşu: `BUILD SUCCESSFUL in 1m 34s` (49 görev). `ContractParityTest`,
 `qa/mock-backend/server.test.mjs` senaryolarını bilerek aynı adlandırmayla
 tekrarlar; ikisi ayrışırsa istemci sessizce kırılır.
+
+**Kiler merge'inden sonra yeniden koşuldu** (`develop` bu dala alındı,
+`TEST_LOG.md` çakışması çözüldü): `:app` 244 + `:backend` 25 + `:shared` 3 =
+**272/272**, `lintDebug` 0 hata, `BUILD SUCCESSFUL in 1m 56s`.
 
 ### 31 Temmuz 2026 — [Faz 4] Sözleşme tekilleştirme: `ValidationCode` ve istek sınırları `:shared`'e (Issue #1, B1 adımı)
 

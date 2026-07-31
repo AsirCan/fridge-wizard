@@ -2,8 +2,12 @@ package com.fridgewizard.app.domain.model
 
 import com.fridgewizard.shared.measurement.MeasurementUnit
 
-/** Malzemenin geldiği kaynak (ROADMAP 9.3.4 tanıma veri sözleşmesi). */
-enum class IngredientSource { IMAGE, BARCODE, OCR, USER }
+/**
+ * Malzemenin geldiği kaynak (ROADMAP 9.3.4 tanıma veri sözleşmesi).
+ * [PANTRY], kilerden otomatik katılan kalemleri işaretler (issue #21) —
+ * kullanıcı hangi malzemenin nereden geldiğini görebilmelidir.
+ */
+enum class IngredientSource { IMAGE, BARCODE, OCR, USER, PANTRY }
 
 /**
  * Doğrulanmış veya doğrulama bekleyen malzeme.

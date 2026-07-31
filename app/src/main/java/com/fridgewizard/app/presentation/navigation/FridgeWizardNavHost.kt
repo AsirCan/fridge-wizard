@@ -26,6 +26,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.fridgewizard.app.R
 import com.fridgewizard.app.presentation.ingredients.IngredientsScreen
+import com.fridgewizard.app.presentation.pantry.PantryScreen
 import com.fridgewizard.app.presentation.recognition.RecognitionScreen
 import com.fridgewizard.app.presentation.recipes.RecipesScreen
 import com.fridgewizard.app.presentation.saved.HistoryRecipeDetailScreen
@@ -59,6 +60,14 @@ data object RecognitionRoute
 
 @Serializable
 data object ShoppingListRoute
+
+/**
+ * Kiler (issue #21). Alt gezinmeye eklenmedi (ürün kararı): Türkçe etiketlerle
+ * beşinci sekme küçük ekran + büyük fontta sıkışıyor. Malzemeler'den tam ekran
+ * açılır, çubuk gizlenir.
+ */
+@Serializable
+data object PantryRoute
 
 @Serializable
 data object SettingsRoute
@@ -159,6 +168,12 @@ fun FridgeWizardNavHost(
                 IngredientsScreen(
                     onNavigateToRecipes = { navController.navigate(RecipesRoute) },
                     onNavigateToRecognition = { navController.navigate(RecognitionRoute) },
+                    onNavigateToPantry = { navController.navigate(PantryRoute) },
+                )
+            }
+            composable<PantryRoute> {
+                PantryScreen(
+                    onNavigateBack = { navController.popBackStack() },
                 )
             }
             composable<RecognitionRoute> {

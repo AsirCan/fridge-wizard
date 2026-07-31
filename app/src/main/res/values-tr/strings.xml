@@ -181,4 +181,30 @@
     <string name="error_suspicious_ingredient">Malzeme adları yalnız gıda adı olmalıdır. Talimat benzeri metni kaldırıp yeniden deneyin.</string>
     <string name="error_content_blocked">Bu istek güvenlik nedeniyle işlenemedi. Lütfen farklı malzemelerle yeniden deneyin.</string>
     <string name="error_unknown">Bir şeyler ters gitti. Lütfen yeniden deneyin.</string>
+
+    <!-- Kiler (issue #21) -->
+    <string name="title_pantry">Kiler</string>
+    <string name="pantry_entry_title">Kiler</string>
+    <string name="pantry_entry_subtitle">Evde hep var: %1$d malzeme</string>
+    <string name="pantry_entry_empty_subtitle">Evde hep bulunan malzemeleri ekleyin</string>
+    <string name="pantry_entry_content_desc">Kileri aç</string>
+    <string name="pantry_empty">Kileriniz boş. Tuz, yağ, un gibi malzemeleri ekleyin; her seferinde yeniden yazmak zorunda kalmayın.</string>
+    <string name="pantry_name_label">Malzeme</string>
+    <string name="pantry_quantity_label">Miktar (isteğe bağlı)</string>
+    <string name="pantry_unit_label">Birim (isteğe bağlı)</string>
+    <string name="pantry_add">Ekle</string>
+    <string name="pantry_update">Güncelle</string>
+    <string name="pantry_cancel_edit">Vazgeç</string>
+    <string name="pantry_edit_content_desc">%1$s düzenle</string>
+    <string name="pantry_expiry_expired">Son kullanma tarihi geçmiş</string>
+    <string name="pantry_expiry_soon">Son kullanma tarihi yaklaşıyor</string>
+    <string name="pantry_saved_snackbar">Kilere kaydedildi.</string>
+    <string name="pantry_deleted_snackbar">%1$s kilerden çıkarıldı.</string>
+    <string name="pantry_operation_failed_snackbar">Kiler güncellenemedi. Lütfen yeniden deneyin.</string>
+    <string name="pantry_error_name_blank">Bir malzeme adı girin.</string>
+    <string name="pantry_error_name_too_long">Bu ad çok uzun.</string>
+    <string name="pantry_error_quantity_invalid">Miktar pozitif bir sayı olmalı.</string>
+    <string name="pantry_error_unit_unknown">Bu birimi tanımadık. g, kg, ml, l, adet, bardak… deneyin.</string>
+    <string name="pantry_error_duplicate">Bu malzeme kilerde zaten var.</string>
+    <string name="ingredients_from_pantry_label">Kilerden</string>
 </resources>
