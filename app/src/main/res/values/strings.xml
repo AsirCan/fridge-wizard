@@ -190,4 +190,31 @@
     <string name="error_suspicious_ingredient">Ingredient names should be plain food names. Please remove instruction-like text and try again.</string>
     <string name="error_content_blocked">This request could not be processed for safety reasons. Please try again with different ingredients.</string>
     <string name="error_unknown">Something went wrong. Please try again.</string>
+
+    <!-- Pantry (issue #21) -->
+    <string name="pantry_header_emoji" translatable="false">🧺</string>
+    <string name="title_pantry">Pantry</string>
+    <string name="pantry_entry_title">Pantry</string>
+    <string name="pantry_entry_subtitle">%1$d items always at home</string>
+    <string name="pantry_entry_empty_subtitle">Add staples you always have at home</string>
+    <string name="pantry_entry_content_desc">Open pantry</string>
+    <string name="pantry_empty">Your pantry is empty. Add staples like salt, oil or flour so you don\'t retype them every time.</string>
+    <string name="pantry_name_label">Ingredient</string>
+    <string name="pantry_quantity_label">Amount (optional)</string>
+    <string name="pantry_unit_label">Unit (optional)</string>
+    <string name="pantry_add">Add</string>
+    <string name="pantry_update">Update</string>
+    <string name="pantry_cancel_edit">Cancel</string>
+    <string name="pantry_edit_content_desc">Edit %1$s</string>
+    <string name="pantry_expiry_expired">Past its expiry date</string>
+    <string name="pantry_expiry_soon">Expiring soon</string>
+    <string name="pantry_saved_snackbar">Saved to pantry.</string>
+    <string name="pantry_deleted_snackbar">%1$s removed from pantry.</string>
+    <string name="pantry_operation_failed_snackbar">Could not update the pantry. Please try again.</string>
+    <string name="pantry_error_name_blank">Enter an ingredient name.</string>
+    <string name="pantry_error_name_too_long">This name is too long.</string>
+    <string name="pantry_error_quantity_invalid">Amount must be a positive number.</string>
+    <string name="pantry_error_unit_unknown">We don\'t recognise this unit. Try g, kg, ml, l, piece, cup…</string>
+    <string name="pantry_error_duplicate">This ingredient is already in your pantry.</string>
+    <string name="ingredients_from_pantry_label">From pantry</string>
 </resources>

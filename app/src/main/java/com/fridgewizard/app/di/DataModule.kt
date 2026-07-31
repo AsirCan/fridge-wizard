@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
 import com.fridgewizard.app.data.local.FridgeWizardDatabase
+import com.fridgewizard.app.data.local.PantryDao
 import com.fridgewizard.app.data.local.RecipeHistoryDao
 import com.fridgewizard.app.data.local.RecipeHistoryMapper
 import com.fridgewizard.app.data.local.SavedRecipeDao
@@ -15,10 +16,12 @@ import com.fridgewizard.app.data.local.ShoppingListDao
 import com.fridgewizard.app.data.local.ShoppingListItemMapper
 import com.fridgewizard.app.data.preferences.DataStoreUserPreferencesRepository
 import com.fridgewizard.app.data.repository.DataStoreFeatureFlagRepository
+import com.fridgewizard.app.data.repository.RoomPantryRepository
 import com.fridgewizard.app.data.repository.RoomRecipeHistoryRepository
 import com.fridgewizard.app.data.repository.RoomSavedRecipeRepository
 import com.fridgewizard.app.data.repository.RoomShoppingListRepository
 import com.fridgewizard.app.domain.repository.FeatureFlagRepository
+import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
 import com.fridgewizard.app.domain.repository.ShoppingListRepository
@@ -50,6 +53,7 @@ object DataModule {
                 FridgeWizardDatabase.MIGRATION_1_2,
                 FridgeWizardDatabase.MIGRATION_2_3,
                 FridgeWizardDatabase.MIGRATION_3_4,
+                FridgeWizardDatabase.MIGRATION_4_5,
             )
             .build()
 
@@ -64,6 +68,10 @@ object DataModule {
     @Provides
     fun provideRecipeHistoryDao(database: FridgeWizardDatabase): RecipeHistoryDao =
         database.recipeHistoryDao()
+
+    @Provides
+    fun providePantryDao(database: FridgeWizardDatabase): PantryDao =
+        database.pantryDao()
 
     @Provides
     @Singleton
@@ -91,6 +99,11 @@ object DataModule {
     @Singleton
     fun provideUserPreferencesRepository(dataStore: DataStore<Preferences>): UserPreferencesRepository =
         DataStoreUserPreferencesRepository(dataStore)
+
+    @Provides
+    @Singleton
+    fun providePantryRepository(dao: PantryDao): PantryRepository =
+        RoomPantryRepository(dao)
 
     @Provides
     @Singleton

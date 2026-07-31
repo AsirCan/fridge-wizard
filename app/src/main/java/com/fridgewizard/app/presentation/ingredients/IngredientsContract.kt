@@ -1,6 +1,7 @@
 package com.fridgewizard.app.presentation.ingredients
 
 import com.fridgewizard.app.domain.model.Ingredient
+import com.fridgewizard.app.domain.model.PantryItem
 import com.fridgewizard.app.presentation.mvi.UiAction
 import com.fridgewizard.app.presentation.mvi.UiEffect
 import com.fridgewizard.app.presentation.mvi.UiState
@@ -30,9 +31,19 @@ data class IngredientsUiState(
     val servings: Int = DEFAULT_SERVINGS,
     val maxTimeText: String = "",
     val inputError: IngredientInputError? = null,
+    /**
+     * Kilerdeki kalemler (issue #21). Listeye karıştırılmaz — kullanıcının
+     * düzenlediği liste kendi kontrolünde kalır; kiler tarif isteği kurulurken
+     * [com.fridgewizard.app.domain.model.PantryMerger] ile katılır.
+     */
+    val pantryItems: List<PantryItem> = emptyList(),
 ) : UiState {
     val canContinue: Boolean
-        get() = ingredients.isNotEmpty()
+        get() = ingredients.isNotEmpty() || pantryItems.isNotEmpty()
+
+    /** Giriş kartında gösterilen kiler kalemi sayısı. */
+    val pantryItemCount: Int
+        get() = pantryItems.size
 
     companion object {
         const val DEFAULT_SERVINGS = 2

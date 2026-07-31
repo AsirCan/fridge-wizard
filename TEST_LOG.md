@@ -42,6 +42,46 @@
 
 ## Değişiklik ve Test Kayıtları
 
+### 31 Temmuz 2026 — [F6] Kiler (pantry): kalıcı malzeme listesi ve SKT takibi (Issue #21)
+
+**Kapsam**
+
+- Kalıcı kiler: Room `pantry_items` tablosu, **migration v4→v5**, DAO, mapper,
+  `RoomPantryRepository`, Hilt bağlantıları.
+- `PantryScreen` (tam ekran), `PantryViewModel`, Malzemeler ekranında giriş kartı.
+- İsteğe bağlı SKT; liste içi vurgu (geçmiş / 3 gün içinde yaklaşıyor).
+- Kiler, tarif isteğine `PantryMerger` ile katılıyor; kullanıcının girdiği
+  malzeme her zaman kazanır, kilerden ikinci kopya eklenmez.
+- TR/EN 24 metin anahtarı.
+
+**Ürün kararı:** alt gezinme **4 sekmede kaldı**. Beşinci sekme Material 3 üst
+sınırı ve Türkçe etiketlerle küçük ekran + büyük fontta sıkışıyor
+(erişilebilirlik, issue #15). Kiler Malzemeler'den tam ekran açılır.
+
+**Kapsam dışı (issue notu):** SKT bildirimi ayrı ürün kararı ve izin gerektirir;
+bu issue'nun kapsamında değil.
+
+**Lint'in yakaladığı çökme:** `PantryViewModel` "bugün" hesabında
+`java.time.Instant.atZone` kullanıyordu — **API 26** ister, uygulama
+`minSdk = 24`. 22 kiler testi JVM'de koştuğu için yeşildi; API 24-25 cihazlarda
+uygulama çökerdi. Desugaring açmak yerine API 24 güvenli aritmetiğe geçildi
+(`TimeZone.getOffset` + `Math.floorDiv`). Test tarafı bilerek `java.time`
+kullanmaya devam ediyor: üretim aritmetiğini bağımsız referansa karşı doğrular.
+
+**Testler**
+
+| Kontrol | Durum | Sonuç / Not |
+|---|---|---|
+| `:app:testDebugUnitTest` | Başarılı | **244/244**. Yeni 25: `PantryExpiry` 5, `PantryMerger` 6, `PantryViewModel` 11, `IngredientsViewModel`'e 3 entegrasyon testi. |
+| `lintDebug` | Başarılı | 0 hata (TR/EN eksiksiz; `MissingTranslation` ve `HardcodedText` hata seviyesinde). |
+| Room migration testi (cihaz) | **Yazıldı, koşulmadı** | `migrate4To5_createsPantryTableAndPreservesExistingData` eklendi: mevcut alışveriş listesi satırının korunduğunu ve `pantry_items`'in yazılıp okunabildiğini doğruluyor. Instrumented test olduğu için cihaz koşusu gerekiyor. |
+| GMD `ciPixel8DebugAndroidTest` | **Koşulmadı** | Yeni ekran ve migration cihazda doğrulanmalı; PR merge öncesi `workflow_dispatch` ile tetiklenmeli. |
+
+**Uyarı (CLAUDE.md kural 2/3):** Bu iş cihaz davranışına dokunuyor (yeni ekran,
+yeni rota, şema yükseltmesi) ve cihaz testleri **koşulmadı**. `build-test-lint`
+bunları görmez. Merge öncesi `Device Tests` elle tetiklenmelidir; aksi halde
+migration ve yeni ekran cihazda hiç doğrulanmamış olur.
+
 ### 31 Temmuz 2026 — [Faz 4] Sözleşme tekilleştirme: `ValidationCode` ve istek sınırları `:shared`'e (Issue #1, B1 adımı)
 
 **Kapsam**

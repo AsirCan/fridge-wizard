@@ -5,8 +5,10 @@ import com.fridgewizard.app.core.common.IdGenerator
 import com.fridgewizard.app.domain.model.Ingredient
 import com.fridgewizard.shared.contract.RecipeRequestLimits
 import com.fridgewizard.shared.measurement.MeasurementUnit
+import com.fridgewizard.app.domain.model.PantryMerger
 import com.fridgewizard.app.domain.model.PendingRecipeInput
 import com.fridgewizard.app.domain.model.RecipeRequest
+import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.domain.repository.RecipeSessionRepository
 import com.fridgewizard.app.domain.repository.RecognitionSessionRepository
 import com.fridgewizard.app.presentation.mvi.MviViewModel
@@ -26,9 +28,17 @@ class IngredientsViewModel @Inject constructor(
     private val session: RecipeSessionRepository,
     private val recognitionSession: RecognitionSessionRepository,
     private val idGenerator: IdGenerator,
+    private val pantryRepository: PantryRepository,
 ) : MviViewModel<IngredientsUiState, IngredientsAction, IngredientsEffect>(IngredientsUiState()) {
 
     init {
+        viewModelScope.launch {
+            // Kiler yalnız gösterim ve istek kurulumu için izlenir; kullanıcının
+            // düzenlediği listeye karıştırılmaz (issue #21).
+            pantryRepository.observeItems().collect { items ->
+                setState { copy(pantryItems = items) }
+            }
+        }
         viewModelScope.launch {
             recognitionSession.recognizedIngredients.collect { incoming ->
                 if (incoming.isNotEmpty()) {
@@ -123,7 +133,12 @@ class IngredientsViewModel @Inject constructor(
 
     private fun continueToRecipes() {
         val current = state.value
-        if (current.ingredients.isEmpty()) {
+        // Kiler burada katılır: kullanıcının ekranda düzenlediği liste her zaman
+        // kazanır, kilerden ikinci kopya eklenmez (issue #21).
+        val ingredients = PantryMerger.merge(current.ingredients, current.pantryItems)
+        // Muhafız birleştirilmiş liste üzerinden çalışır; aksi halde kileri dolu
+        // ama listesi boş kullanıcı, açık bir düğmeye basıp hata görürdü.
+        if (ingredients.isEmpty()) {
             setState { copy(inputError = IngredientInputError.EMPTY_INGREDIENTS) }
             return
         }
@@ -143,7 +158,7 @@ class IngredientsViewModel @Inject constructor(
 
         session.setPendingInput(
             PendingRecipeInput(
-                ingredients = current.ingredients,
+                ingredients = ingredients,
                 servings = current.servings,
                 maxTimeMinutes = maxTimeMinutes,
             ),
