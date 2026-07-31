@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -52,7 +51,9 @@ import com.fridgewizard.app.R
 import com.fridgewizard.app.domain.model.RecipeHistoryEntry
 import com.fridgewizard.app.domain.model.SavedRecipe
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
+import com.fridgewizard.app.presentation.common.ListSkeleton
 import com.fridgewizard.app.presentation.common.TabHeader
+import com.fridgewizard.app.presentation.common.rememberSkeletonVisible
 
 /**
  * Kayıtlı sekmesi: kalıcı kayıtlar ile üretim geçmişi arasında segmentli
@@ -120,7 +121,7 @@ fun SavedRecipesScreen(
             }
 
             when {
-                state.isLoading -> LoadingContent()
+                state.isLoading -> LoadingContent(isVisible = rememberSkeletonVisible(true))
                 state.section == SavedSection.SAVED -> SavedContent(
                     state = state,
                     onOpenRecipe = onOpenRecipe,
@@ -139,15 +140,20 @@ fun SavedRecipesScreen(
     }
 }
 
+/**
+ * Kayıtlı liste iskeleti (issue #36). Room'dan gelen yükleme çoğu zaman bir
+ * kareden kısa sürer; [isVisible] false iken hiçbir şey çizilmez, böylece
+ * eski spinner'ın yanıp sönmesi ortadan kalkar.
+ */
 @Composable
-private fun LoadingContent() {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        CircularProgressIndicator(modifier = Modifier.testTag("loading_indicator"))
-    }
+private fun LoadingContent(isVisible: Boolean) {
+    if (!isVisible) return
+    ListSkeleton(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .testTag("loading_indicator"),
+    )
 }
 
 @Composable

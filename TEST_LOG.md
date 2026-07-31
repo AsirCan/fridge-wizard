@@ -42,6 +42,39 @@
 
 ## Değişiklik ve Test Kayıtları
 
+### 31 Temmuz 2026 — İskelet (skeleton) yükleme ekranları (Issue #36)
+
+**Kapsam**
+
+- Ortak `Modifier.shimmerPlaceholder()` (`ui/theme/Shimmer.kt`): ek bağımlılık
+  yok; `rememberInfiniteTransition` + kayan `Brush.linearGradient`. Animasyon
+  değeri yalnız çizim aşamasında okunur — her karede yeniden kompozisyon değil,
+  yalnız yeniden çizim olur.
+- `RecipeSkeleton` (başlık + meta çipleri + malzeme satırları + adım blokları)
+  ve `ListSkeleton`; tarif üretimi, kayıtlı liste, alışveriş listesi ve tanıma
+  ekranlarında `CircularProgressIndicator` yerine geçtiler.
+- Titreşim politikası (`SkeletonTiming`): yükleme 300 ms'den kısa sürerse
+  iskelet hiç çizilmez; çizildiyse en az 500 ms kalır. Room'dan gelen anlık
+  listelerde eski spinner'ın yanıp sönmesi böylece ortadan kalktı.
+- Erişilebilirlik: iskelet bloklarına `contentDescription` verilmez (TalkBack
+  gürültüsü yok); sistem animasyonları kapalıyken (`ANIMATOR_DURATION_SCALE` 0)
+  shimmer durur, düz yer tutucu kalır.
+- `testTag("loading_indicator")` iskelet köküne taşındı; mevcut testler
+  değiştirilmeden geçerli kaldı.
+
+**Kapsam dışı:** screenshot senaryosu (#14 altyapısı yok), kayıtlı/geçmiş
+detay ekranları ile kiler ekranı (issue kapsamındaki dört ekran yapıldı),
+`#25` ile paylaşılacak geniş hareket sözlüğü (şimdilik yalnız shimmer
+süre/easing token'ları).
+
+**Testler**
+
+| Kontrol | Durum | Sonuç / Not |
+|---|---|---|
+| `testDebugUnitTest` | Başarılı | 250/250 yeşil (0 atlandı). Yeni: `SkeletonTimingTest` 6 — eşikler, kalan süre aritmetiği, negatife düşmeme ve saatin geri gitmesi. |
+| `lintDebug` | Başarılı | 0 hata, 5 uyarı — beşi de bu değişiklikten bağımsız (bağımlılık sürümü, `PluralsCandidate`, 2 kullanılmayan kaynak, `UseKtx`). |
+| GMD `ciPixel8DebugAndroidTest` | Başarılı | **21/21** geçti (0 atlandı, 0 düştü), `BUILD SUCCESSFUL`. Yeni: `SkeletonVisibilityTest` 2 — uzun yüklemede iskelet çıkıyor, anında biten yüklemede hiç çıkmıyor. `MainActivityTest` 4/4: uçtan uca tarif akışı iskeletle de geçiyor (spinner beklentisine bağlı test yoktu). |
+
 ### 31 Temmuz 2026 — [F6] Kiler (pantry): kalıcı malzeme listesi ve SKT takibi (Issue #21)
 
 **Kapsam**
