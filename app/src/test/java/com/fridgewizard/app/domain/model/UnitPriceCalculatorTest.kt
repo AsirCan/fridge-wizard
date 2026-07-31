@@ -1,5 +1,6 @@
 package com.fridgewizard.app.domain.model
 
+import com.fridgewizard.shared.measurement.MeasurementUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

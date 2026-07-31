@@ -8,7 +8,7 @@ import com.fridgewizard.app.data.remote.dto.RecognitionCandidateDto
 import com.fridgewizard.app.data.remote.dto.RecognizeRequestDto
 import com.fridgewizard.app.domain.model.Ingredient
 import com.fridgewizard.app.domain.model.IngredientSource
-import com.fridgewizard.app.domain.model.MeasurementUnit
+import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.domain.model.RecipeLanguage
 import com.fridgewizard.app.domain.repository.IngredientRecognitionRepository
 import java.io.IOException

@@ -3,7 +3,7 @@ package com.fridgewizard.app.presentation.ingredients
 import androidx.lifecycle.viewModelScope
 import com.fridgewizard.app.core.common.IdGenerator
 import com.fridgewizard.app.domain.model.Ingredient
-import com.fridgewizard.app.domain.model.MeasurementUnit
+import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.domain.model.PendingRecipeInput
 import com.fridgewizard.app.domain.model.RecipeRequest
 import com.fridgewizard.app.domain.repository.RecipeSessionRepository

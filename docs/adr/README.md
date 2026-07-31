@@ -78,6 +78,7 @@ kararlar birbirinden bağımsız olarak numaralanır ve ayrı ayrı okunabilir.
 | [0003](0003-navigation-ekranlar-remote-gecis.md) | Navigasyon, Ekran Seti ve Debug Remote Geçişi | Kabul edildi | 16 Temmuz 2026 |
 | [0004](0004-localization-sertlestirme.md) | Localization Sertleştirme: Per-App Dil, Pseudo-Locale ve Biçimlendirme | Kabul edildi | 19 Temmuz 2026 |
 | [0005](0005-fiyat-karsilastirma-saglayici-ve-feature-flag.md) | Fiyat Karşılaştırma Yasal Veri Sağlayıcı Seçimi ve Feature Flag Mimarisi | Kabul edildi | 31 Temmuz 2026 |
+| [0006](0006-uretim-backend-teknolojisi-ve-paylasilan-modul.md) | Üretim Backend'i: Ktor, Monorepo Yerleşimi, Paylaşılan Modül ve Kimlik Doğrulama Modeli | Kabul edildi | 31 Temmuz 2026 |
 
 İlgili süreç belgeleri: [CONTRIBUTING.md](../../CONTRIBUTING.md) ·
 [docs/ci-cd.md](../ci-cd.md) · [ROADMAP §18](../../ROADMAP.md)

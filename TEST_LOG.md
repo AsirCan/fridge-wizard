@@ -42,6 +42,36 @@
 
 ## Değişiklik ve Test Kayıtları
 
+### 31 Temmuz 2026 — [Faz 4] Backend teknoloji kararı ve `:shared` modülü çıkarımı (Issue #1, A adımı)
+
+**Kapsam**
+
+- ADR-0006: üretim BFF'i Kotlin/Ktor; bu repoda `:backend` modülü; ortak sözleşme
+  `:shared` modülünde; kimlik Play Integrity + kısa ömürlü token; hosting kararı
+  bilinçli olarak ertelendi (üç seçenek ADR'de karşılaştırıldı).
+- `:shared` (saf Kotlin/JVM) modülü kuruldu; `MeasurementUnit` ve testi buraya
+  taşındı (`com.fridgewizard.shared.measurement`), 28 dosyada import güncellendi.
+  Amaç: tablo bugüne kadar Kotlin ile QA mock'undaki `UNIT_ALIASES` arasında
+  ikizlenmişti ve bu TestSprite koşu №1'de bulgu üretmişti.
+- CI `Unit testler` adımı `:shared:test :app:testDebugUnitTest` olarak
+  genişletildi — aksi halde taşınan testler CI'da sessizce koşmadan kalıyordu.
+
+**Not (toolchain tuzağı):** AGP 9 Kotlin plugin'ini kendi classpath'ine koyuyor.
+`:shared` modülünde sürümlü `kotlin-jvm` uygulamak *"plugin already on the
+classpath with an unknown version"* hatası veriyor; kök `build.gradle.kts`'te
+`alias(libs.plugins.kotlin.jvm) apply false` ile sürüm bir kez sabitlenmeli.
+
+**Testler**
+
+| Kontrol | Durum | Sonuç / Not |
+|---|---|---|
+| `:shared:test` | Başarılı | 3/3 — taşınan `MeasurementUnitTest`. |
+| `:app:testDebugUnitTest` | Başarılı | 219/219. Taşımadan önceki toplam 222 ile birebir aynı (219 + 3). |
+| `lintDebug` | Başarılı | 0 hata. |
+
+Tek koşu: `BUILD SUCCESSFUL in 2m 54s` (45 görev). Davranış değişmediği için
+cihaz testleri koşulmadı; refactor saf import/modül taşımasıdır.
+
 ### 31 Temmuz 2026 — [Faz 6] Fiyat Karşılaştırma Keşfi, ADR-0005 ve Feature Flag (Issue #24)
 
 **Kapsam**

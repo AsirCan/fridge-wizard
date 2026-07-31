@@ -5,7 +5,7 @@ import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
 import com.fridgewizard.app.data.session.InMemoryRecognitionSessionRepository
 import com.fridgewizard.app.domain.model.Ingredient
 import com.fridgewizard.app.domain.model.IngredientSource
-import com.fridgewizard.app.domain.model.MeasurementUnit
+import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.domain.model.RecipeRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first

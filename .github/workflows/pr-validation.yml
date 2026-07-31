@@ -43,7 +43,9 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' }}
 
       - name: Unit testler
-        run: ./gradlew testDebugUnitTest
+        # :shared açıkça yazılır — `testDebugUnitTest` yalnız :app'i kapsar ve
+        # paylaşılan sözleşme testleri (ADR-0006) sessizce koşmadan kalırdı.
+        run: ./gradlew :shared:test :app:testDebugUnitTest
 
       - name: Unit test coverage raporu
         run: ./gradlew createDebugUnitTestCoverageReport

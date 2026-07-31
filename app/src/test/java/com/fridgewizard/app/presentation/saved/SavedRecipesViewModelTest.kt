@@ -1,7 +1,7 @@
 package com.fridgewizard.app.presentation.saved
 
 import com.fridgewizard.app.core.common.DispatcherProvider
-import com.fridgewizard.app.domain.model.MeasurementUnit
+import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.domain.model.Recipe
 import com.fridgewizard.app.domain.model.RecipeHistoryEntry
 import com.fridgewizard.app.domain.model.RecipeIngredient

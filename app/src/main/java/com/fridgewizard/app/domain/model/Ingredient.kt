@@ -1,5 +1,7 @@
 package com.fridgewizard.app.domain.model
 
+import com.fridgewizard.shared.measurement.MeasurementUnit
+
 /** Malzemenin geldiği kaynak (ROADMAP 9.3.4 tanıma veri sözleşmesi). */
 enum class IngredientSource { IMAGE, BARCODE, OCR, USER }
 

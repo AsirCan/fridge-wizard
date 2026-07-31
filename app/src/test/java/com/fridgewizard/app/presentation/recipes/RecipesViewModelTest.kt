@@ -7,7 +7,7 @@ import com.fridgewizard.app.core.common.ValidationCode
 import com.fridgewizard.app.data.repository.FakeRecipeRepository
 import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
 import com.fridgewizard.app.domain.model.Ingredient
-import com.fridgewizard.app.domain.model.MeasurementUnit
+import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.domain.model.PendingRecipeInput
 import com.fridgewizard.app.domain.model.RecipeLanguage
 import com.fridgewizard.app.domain.usecase.GenerateRecipeUseCase

@@ -2,7 +2,7 @@ package com.fridgewizard.app.data.local
 
 import com.fridgewizard.app.data.remote.dto.RecipeIngredientDto
 import com.fridgewizard.app.data.remote.dto.RecipeStepDto
-import com.fridgewizard.app.domain.model.MeasurementUnit
+import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.domain.model.Recipe
 import com.fridgewizard.app.domain.model.RecipeIngredient
 import com.fridgewizard.app.domain.model.RecipeLanguage
