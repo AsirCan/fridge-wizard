@@ -5,6 +5,7 @@ import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
 import com.fridgewizard.app.data.session.InMemoryRecognitionSessionRepository
 import com.fridgewizard.app.domain.model.Ingredient
 import com.fridgewizard.app.domain.model.IngredientSource
+import com.fridgewizard.shared.contract.RecipeRequestLimits
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.domain.model.RecipeRequest
 import kotlinx.coroutines.Dispatchers
@@ -118,7 +119,7 @@ class IngredientsViewModelTest {
     fun `name longer than contract limit is rejected`() {
         val viewModel = createViewModel()
 
-        viewModel.submit(name = "a".repeat(RecipeRequest.MAX_INGREDIENT_NAME_LENGTH + 1))
+        viewModel.submit(name = "a".repeat(RecipeRequestLimits.MAX_INGREDIENT_NAME_LENGTH + 1))
 
         val state = viewModel.state.value
         assertTrue(state.ingredients.isEmpty())
@@ -183,15 +184,15 @@ class IngredientsViewModelTest {
     fun `ingredient limit of contract maximum is enforced`() {
         val viewModel = createViewModel()
 
-        repeat(RecipeRequest.MAX_INGREDIENTS) { index ->
+        repeat(RecipeRequestLimits.MAX_INGREDIENTS) { index ->
             viewModel.submit(name = "malzeme-$index")
         }
-        assertEquals(RecipeRequest.MAX_INGREDIENTS, viewModel.state.value.ingredients.size)
+        assertEquals(RecipeRequestLimits.MAX_INGREDIENTS, viewModel.state.value.ingredients.size)
 
         viewModel.submit(name = "fazla-malzeme")
 
         val state = viewModel.state.value
-        assertEquals(RecipeRequest.MAX_INGREDIENTS, state.ingredients.size)
+        assertEquals(RecipeRequestLimits.MAX_INGREDIENTS, state.ingredients.size)
         assertEquals(IngredientInputError.TOO_MANY_INGREDIENTS, state.inputError)
     }
 
@@ -224,10 +225,10 @@ class IngredientsViewModelTest {
         val viewModel = createViewModel()
 
         repeat(20) { viewModel.onAction(IngredientsAction.IncreaseServings) }
-        assertEquals(RecipeRequest.SERVINGS_RANGE.last, viewModel.state.value.servings)
+        assertEquals(RecipeRequestLimits.SERVINGS_RANGE.last, viewModel.state.value.servings)
 
         repeat(20) { viewModel.onAction(IngredientsAction.DecreaseServings) }
-        assertEquals(RecipeRequest.SERVINGS_RANGE.first, viewModel.state.value.servings)
+        assertEquals(RecipeRequestLimits.SERVINGS_RANGE.first, viewModel.state.value.servings)
     }
 
     @Test
@@ -328,12 +329,12 @@ class IngredientsViewModelTest {
     @Test
     fun `recognized additions respect the contract maximum`() = runTest(testDispatcher) {
         val viewModel = createViewModel()
-        repeat(RecipeRequest.MAX_INGREDIENTS - 1) { index -> viewModel.submit(name = "malzeme-$index") }
+        repeat(RecipeRequestLimits.MAX_INGREDIENTS - 1) { index -> viewModel.submit(name = "malzeme-$index") }
         advanceUntilIdle()
 
         recognitionSession.publish(listOf(recognized("r-1", "domates"), recognized("r-2", "biber")))
         advanceUntilIdle()
 
-        assertEquals(RecipeRequest.MAX_INGREDIENTS, viewModel.state.value.ingredients.size)
+        assertEquals(RecipeRequestLimits.MAX_INGREDIENTS, viewModel.state.value.ingredients.size)
     }
 }

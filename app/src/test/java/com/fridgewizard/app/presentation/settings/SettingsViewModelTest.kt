@@ -11,6 +11,7 @@ import com.fridgewizard.app.testing.FakeSavedRecipeRepository
 import com.fridgewizard.app.testing.FakeShoppingListRepository
 import com.fridgewizard.app.testing.FakeUserPreferencesRepository
 import com.fridgewizard.app.testing.sampleRecipe
+import com.fridgewizard.shared.contract.RecipeRequestLimits
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -169,7 +170,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `allergen list is capped at the contract limit`() = runTest(testDispatcher) {
-        val initial = (1..RecipeRequest.MAX_ALLERGENS).map { "alerjen$it" }
+        val initial = (1..RecipeRequestLimits.MAX_ALLERGENS).map { "alerjen$it" }
         val repository = FakeUserPreferencesRepository(initialAllergens = initial)
         val viewModel = createViewModel(repository)
         advanceUntilIdle()

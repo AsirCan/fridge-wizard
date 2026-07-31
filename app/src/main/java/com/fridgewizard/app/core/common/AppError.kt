@@ -1,5 +1,7 @@
 package com.fridgewizard.app.core.common
 
+import com.fridgewizard.shared.contract.ValidationCode
+
 /**
  * Uygulama genelindeki ortak hata modeli (ROADMAP 8 / 2.1).
  * Katmanlar arasında istisna fırlatmak yerine bu tip taşınır;
@@ -34,27 +36,4 @@ sealed interface AppError {
     data object ImageUnreadable : AppError
 
     data class Unknown(val cause: Throwable? = null) : AppError
-}
-
-/** API kontratındaki 400 doğrulama kodlarının domain karşılığı. */
-enum class ValidationCode {
-    EMPTY_INGREDIENTS,
-    TOO_MANY_INGREDIENTS,
-    INVALID_INGREDIENT_NAME,
-
-    /** Talimat benzeri/yapısal içerikli malzeme adı; injection guardrail'i (issue #10). */
-    SUSPICIOUS_INGREDIENT_NAME,
-    NEGATIVE_QUANTITY,
-    UNKNOWN_UNIT,
-    UNSUPPORTED_LANGUAGE,
-    INVALID_SERVINGS,
-    INVALID_MAX_TIME,
-    TOO_MANY_ALLERGENS,
-    INVALID_ALLERGEN,
-    INVALID_DIET_TAG,
-
-    /** Geçersiz mutfak (cuisine) tercihi: boş/aşırı uzun/şüpheli metin (issue #23). */
-    INVALID_CUISINE,
-    MISSING_IMAGE,
-    INVALID_BASE64,
 }

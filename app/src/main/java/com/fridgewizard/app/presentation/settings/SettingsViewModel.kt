@@ -8,6 +8,7 @@ import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.domain.usecase.ClearAllUserDataUseCase
 import com.fridgewizard.app.presentation.common.AppLocaleApplier
 import com.fridgewizard.app.presentation.mvi.MviViewModel
+import com.fridgewizard.shared.contract.RecipeRequestLimits
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.combine
@@ -47,7 +48,7 @@ class SettingsViewModel @Inject constructor(
                         preferredLanguage = snapshot.language,
                         dietTags = snapshot.dietTags,
                         allergens = snapshot.allergens,
-                        isAllergenLimitReached = snapshot.allergens.size >= RecipeRequest.MAX_ALLERGENS,
+                        isAllergenLimitReached = snapshot.allergens.size >= RecipeRequestLimits.MAX_ALLERGENS,
                         preferredCuisine = snapshot.cuisine,
                     )
                 }
@@ -60,7 +61,7 @@ class SettingsViewModel @Inject constructor(
             is SettingsAction.SetPreferredLanguage -> setLanguage(action.language)
             is SettingsAction.ToggleDietTag -> toggleDietTag(action.tag)
             is SettingsAction.UpdateAllergenDraft -> setState {
-                copy(allergenDraft = action.value.take(RecipeRequest.MAX_PREFERENCE_LENGTH))
+                copy(allergenDraft = action.value.take(RecipeRequestLimits.MAX_PREFERENCE_LENGTH))
             }
             SettingsAction.AddAllergen -> addAllergen()
             is SettingsAction.RemoveAllergen -> removeAllergen(action.allergen)
@@ -109,7 +110,7 @@ class SettingsViewModel @Inject constructor(
         val draft = state.value.allergenDraft.trim()
         if (draft.isEmpty()) return
         val current = state.value.allergens
-        if (current.size >= RecipeRequest.MAX_ALLERGENS) {
+        if (current.size >= RecipeRequestLimits.MAX_ALLERGENS) {
             setState { copy(isAllergenLimitReached = true) }
             return
         }

@@ -42,6 +42,35 @@
 
 ## Değişiklik ve Test Kayıtları
 
+### 31 Temmuz 2026 — [Faz 4] Sözleşme tekilleştirme: `ValidationCode` ve istek sınırları `:shared`'e (Issue #1, B1 adımı)
+
+**Kapsam**
+
+Ktor servisinin (B2) üzerine kurulacağı sözleşme tamamlandı. `:shared`'e taşınan
+ikizlemeler artık dört kalem — hepsi bugüne kadar **elle** eşitleniyordu:
+
+| Taşınan | İkizlendiği yer | Kırılganlık kanıtı |
+|---|---|---|
+| `MeasurementUnit` (A adımı) | Kotlin + mock `UNIT_ALIASES` | TestSprite koşu №1 bulgusu: TR birimleri kontratta eksikti |
+| `ValidationCode` (15 kod) | `AppError.kt` + mock hata kodları | İstemci kodu **isimle** eşliyor (`ApiErrorMapper`); tek harf sapma hatayı sessizce `InvalidResponse`'a düşürür |
+| İstek sınırları (6 sabit) | `RecipeRequest` companion + mock | Sınıfın kendi yorumu: "Sınır değerleri backend API kontratıyla birebir aynıdır" |
+
+- `ValidationCode` → `com.fridgewizard.shared.contract`; `AppError.kt`'den çıkarıldı.
+- `RecipeRequest` companion sabitleri → `RecipeRequestLimits`; 19 dosyada
+  referans ve import güncellendi.
+
+**Testler**
+
+| Kontrol | Durum | Sonuç / Not |
+|---|---|---|
+| `:shared:test` | Başarılı | 3/3. |
+| `:app:testDebugUnitTest` | Başarılı | 219/219. |
+| **Toplam** | **222** | A adımıyla birebir aynı; saf taşıma, davranış değişmedi. |
+| `lintDebug` | Başarılı | 0 hata. |
+
+Tek koşu: `BUILD SUCCESSFUL in 1m 20s`. Cihaz testleri koşulmadı (davranış
+değişmedi).
+
 ### 31 Temmuz 2026 — [Faz 4] Backend teknoloji kararı ve `:shared` modülü çıkarımı (Issue #1, A adımı)
 
 **Kapsam**

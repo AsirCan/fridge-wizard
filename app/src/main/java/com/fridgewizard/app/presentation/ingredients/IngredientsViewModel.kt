@@ -3,6 +3,7 @@ package com.fridgewizard.app.presentation.ingredients
 import androidx.lifecycle.viewModelScope
 import com.fridgewizard.app.core.common.IdGenerator
 import com.fridgewizard.app.domain.model.Ingredient
+import com.fridgewizard.shared.contract.RecipeRequestLimits
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.domain.model.PendingRecipeInput
 import com.fridgewizard.app.domain.model.RecipeRequest
@@ -46,7 +47,7 @@ class IngredientsViewModel @Inject constructor(
                     val key = candidate.name.trim().lowercase()
                     key.isNotEmpty() && existingNames.add(key)
                 }
-                .take((RecipeRequest.MAX_INGREDIENTS - ingredients.size).coerceAtLeast(0))
+                .take((RecipeRequestLimits.MAX_INGREDIENTS - ingredients.size).coerceAtLeast(0))
             copy(ingredients = ingredients + additions)
         }
     }
@@ -63,9 +64,9 @@ class IngredientsViewModel @Inject constructor(
             is IngredientsAction.RemoveIngredient ->
                 setState { copy(ingredients = ingredients.filterNot { it.id == action.id }) }
             IngredientsAction.IncreaseServings ->
-                setState { copy(servings = (servings + 1).coerceAtMost(RecipeRequest.SERVINGS_RANGE.last)) }
+                setState { copy(servings = (servings + 1).coerceAtMost(RecipeRequestLimits.SERVINGS_RANGE.last)) }
             IngredientsAction.DecreaseServings ->
-                setState { copy(servings = (servings - 1).coerceAtLeast(RecipeRequest.SERVINGS_RANGE.first)) }
+                setState { copy(servings = (servings - 1).coerceAtLeast(RecipeRequestLimits.SERVINGS_RANGE.first)) }
             is IngredientsAction.UpdateMaxTime ->
                 setState { copy(maxTimeText = action.value, inputError = null) }
             IngredientsAction.ContinueToRecipes -> continueToRecipes()
@@ -102,10 +103,10 @@ class IngredientsViewModel @Inject constructor(
     private fun validateDraft(current: IngredientsUiState, name: String): IngredientInputError? {
         val quantity = parseQuantity(current.draftQuantity)
         return when {
-            current.ingredients.size >= RecipeRequest.MAX_INGREDIENTS ->
+            current.ingredients.size >= RecipeRequestLimits.MAX_INGREDIENTS ->
                 IngredientInputError.TOO_MANY_INGREDIENTS
             name.isEmpty() -> IngredientInputError.NAME_REQUIRED
-            name.length > RecipeRequest.MAX_INGREDIENT_NAME_LENGTH -> IngredientInputError.NAME_TOO_LONG
+            name.length > RecipeRequestLimits.MAX_INGREDIENT_NAME_LENGTH -> IngredientInputError.NAME_TOO_LONG
             current.draftQuantity.isNotBlank() && (quantity == null || !quantity.isFinite() || quantity <= 0.0) ->
                 IngredientInputError.QUANTITY_INVALID
             current.draftUnit.isNotBlank() && MeasurementUnit.fromRaw(current.draftUnit) == null ->
@@ -133,7 +134,7 @@ class IngredientsViewModel @Inject constructor(
             maxTimeMinutes = null
         } else {
             val parsed = maxTimeInput.toIntOrNull()
-            if (parsed == null || parsed !in RecipeRequest.MAX_TIME_RANGE) {
+            if (parsed == null || parsed !in RecipeRequestLimits.MAX_TIME_RANGE) {
                 setState { copy(inputError = IngredientInputError.MAX_TIME_INVALID) }
                 return
             }

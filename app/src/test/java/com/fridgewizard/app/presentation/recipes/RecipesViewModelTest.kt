@@ -3,7 +3,7 @@ package com.fridgewizard.app.presentation.recipes
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.common.IdGenerator
-import com.fridgewizard.app.core.common.ValidationCode
+import com.fridgewizard.shared.contract.ValidationCode
 import com.fridgewizard.app.data.repository.FakeRecipeRepository
 import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
 import com.fridgewizard.app.domain.model.Ingredient

@@ -7,7 +7,7 @@ import com.fridgewizard.app.presentation.mvi.UiState
 
 /**
  * Form seviyesindeki girdi hataları. API kontratındaki
- * [com.fridgewizard.app.core.common.ValidationCode] kurallarının
+ * [com.fridgewizard.shared.contract.ValidationCode] kurallarının
  * kullanıcı girişi anındaki karşılığıdır; metin eşlemesi UI'da yapılır.
  */
 enum class IngredientInputError {

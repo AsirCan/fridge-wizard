@@ -3,7 +3,7 @@ package com.fridgewizard.app.presentation.common
 import androidx.annotation.StringRes
 import com.fridgewizard.app.R
 import com.fridgewizard.app.core.common.AppError
-import com.fridgewizard.app.core.common.ValidationCode
+import com.fridgewizard.shared.contract.ValidationCode
 import com.fridgewizard.app.presentation.ingredients.IngredientInputError
 
 /** Domain hatasını kullanıcıya gösterilecek yerelleştirilmiş metne eşler (ROADMAP 8.2.1). */
