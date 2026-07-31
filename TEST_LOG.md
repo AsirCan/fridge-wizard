@@ -1,7 +1,7 @@
 # Buzdolabı Sihirbazı — Test Günlüğü
 
 > Bu belge; her kod, kütüphane entegrasyonu ve özellik değişikliğiyle birlikte güncellenir.  
-> Son güncelleme: 27 Temmuz 2026
+> Son güncelleme: 31 Temmuz 2026
 
 ## Test Politikası
 
@@ -41,6 +41,26 @@
 | TestSprite bulut testi (backend kontratı) | Başarılı | 10/10 test geçti — Faz 4 API kontratını temsil eden QA mock backend üzerinde (auth, doğrulama, rate limit, payload limitleri, lokalizasyon). Rapor: `testsprite_tests/testsprite-mcp-test-report.md`. |
 
 ## Değişiklik ve Test Kayıtları
+
+### 31 Temmuz 2026 — [Faz 6] Fiyat Karşılaştırma Keşfi, ADR-0005 ve Feature Flag (Issue #24)
+
+**Kapsam**
+
+- TR marketlerinde (Migros, CarrefourSA, A101, BİM, Şok vb.) yasal veri sağlayıcısı keşfi yapıldı. Kamuya açık, üçüncü taraf uygulamalara izin veren resmi bir API bulunmadığı için ROADMAP §12.6.1 gereği "MVP fiyatsız yayınlanacak" kararı alındı (ADR-0005).
+- İzinsiz web scraping kesinlikle reddedildi.
+- Dinamik `FeatureFlagRepository` (varsayılan: `false`), `MarketPrice` domain modeli ve `UnitPriceCalculator` (`₺/kg`, `₺/L`, `₺/adet`) birim fiyat normalizasyonu eklendi.
+- ROADMAP §12.6.1 durum satırı "karar bekliyor"dan ADR-0005'e bağlandı.
+
+**Testler**
+
+| Kontrol | Durum | Sonuç / Not |
+|---|---|---|
+| `testDebugUnitTest` | Başarılı | 222/222 yeşil. Yeni: `DataStoreFeatureFlagRepositoryTest` 2/2, `UnitPriceCalculatorTest` 5/5. |
+| `lintDebug` | Başarılı | 0 hata. |
+| `assembleRelease` (R8 + shrinker) | Başarılı | CI bu görevi koşmuyor; elle doğrulandı. |
+
+Üçü tek koşuda, sabitlenen AGP 9.3.1 ile: `BUILD SUCCESSFUL in 7m 39s` (95 görev).
+| GMD `ciPixel8DebugAndroidTest` | Koşulmadı | Değişiklik cihaz davranışına dokunmuyor (domain + DI + belge); bayrak arkasında UI yok. |
 
 ### 27 Temmuz 2026 — Bağımlılık yükseltmesi ve ilk yeşil cihaz koşusu
 

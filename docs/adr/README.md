@@ -77,6 +77,7 @@ kararlar birbirinden bağımsız olarak numaralanır ve ayrı ayrı okunabilir.
 | [0002](0002-hilt-room-datastore-network.md) | DI, Kalıcılık ve Ağ Katmanı Kararları | Kabul edildi | 14 Temmuz 2026 |
 | [0003](0003-navigation-ekranlar-remote-gecis.md) | Navigasyon, Ekran Seti ve Debug Remote Geçişi | Kabul edildi | 16 Temmuz 2026 |
 | [0004](0004-localization-sertlestirme.md) | Localization Sertleştirme: Per-App Dil, Pseudo-Locale ve Biçimlendirme | Kabul edildi | 19 Temmuz 2026 |
+| [0005](0005-fiyat-karsilastirma-saglayici-ve-feature-flag.md) | Fiyat Karşılaştırma Yasal Veri Sağlayıcı Seçimi ve Feature Flag Mimarisi | Kabul edildi | 31 Temmuz 2026 |
 
 İlgili süreç belgeleri: [CONTRIBUTING.md](../../CONTRIBUTING.md) ·
 [docs/ci-cd.md](../ci-cd.md) · [ROADMAP §18](../../ROADMAP.md)
