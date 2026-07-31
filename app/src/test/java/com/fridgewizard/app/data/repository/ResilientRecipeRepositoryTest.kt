@@ -4,7 +4,7 @@ import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.AppResult
 import com.fridgewizard.app.core.common.ValidationCode
 import com.fridgewizard.app.domain.model.Ingredient
-import com.fridgewizard.app.domain.model.MeasurementUnit
+import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.domain.model.Recipe
 import com.fridgewizard.app.domain.model.RecipeIngredient
 import com.fridgewizard.app.domain.model.RecipeLanguage

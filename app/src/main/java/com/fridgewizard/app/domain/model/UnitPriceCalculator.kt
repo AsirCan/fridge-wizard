@@ -1,5 +1,6 @@
 package com.fridgewizard.app.domain.model
 
+import com.fridgewizard.shared.measurement.MeasurementUnit
 import kotlin.math.roundToLong
 
 /**

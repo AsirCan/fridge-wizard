@@ -1,6 +1,6 @@
 package com.fridgewizard.app.domain.usecase
 
-import com.fridgewizard.app.domain.model.MeasurementUnit
+import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.domain.model.RecipeLanguage
 import com.fridgewizard.app.domain.model.ShoppingListItem
 import com.fridgewizard.app.testing.FakeRecipeHistoryRepository

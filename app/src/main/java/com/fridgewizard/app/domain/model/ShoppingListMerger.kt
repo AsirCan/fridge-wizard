@@ -1,5 +1,7 @@
 package com.fridgewizard.app.domain.model
 
+import com.fridgewizard.shared.measurement.MeasurementUnit
+
 /**
  * Alışveriş listesi birleştirme kuralları (ROADMAP 12.6.4, README planı):
  *

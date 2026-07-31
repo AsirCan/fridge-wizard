@@ -1,9 +1,13 @@
-package com.fridgewizard.app.domain.model
+package com.fridgewizard.shared.measurement
 
 /**
  * Kanonik ölçü birimleri. [fromRaw], kullanıcı/AI girdisindeki Türkçe ve
  * İngilizce serbest birim adlarını kanonik birime normalize eder
  * (QA bulgusu: TR birimleri kontratta eksikti — TestSprite koşusu №1).
+ *
+ * ADR-0006 Karar 3: bu tablo istemci ile üretim backend'inin **ortak
+ * sözleşmesidir**. Daha önce Kotlin tarafında ve QA mock'unda (`UNIT_ALIASES`)
+ * ikizlenmişti; kayma somut bir QA bulgusu üretti. Artık tek kaynak burasıdır.
  */
 enum class MeasurementUnit(val canonical: String) {
     GRAM("g"),

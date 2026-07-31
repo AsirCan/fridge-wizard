@@ -1,5 +1,7 @@
 package com.fridgewizard.app.domain.model
 
+import com.fridgewizard.shared.measurement.MeasurementUnit
+
 /** Tarif üretiminde desteklenen içerik dilleri. */
 enum class RecipeLanguage(val code: String) {
     TURKISH("tr"),

@@ -2,7 +2,7 @@ package com.fridgewizard.app.presentation.common
 
 import androidx.annotation.StringRes
 import com.fridgewizard.app.R
-import com.fridgewizard.app.domain.model.MeasurementUnit
+import com.fridgewizard.shared.measurement.MeasurementUnit
 import java.text.NumberFormat
 import java.util.Locale
 

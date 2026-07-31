@@ -1,5 +1,7 @@
 package com.fridgewizard.app.domain.model
 
+import com.fridgewizard.shared.measurement.MeasurementUnit
+
 /**
  * Çevrimdışı alışveriş listesi kalemi (ROADMAP 12.6.4).
  * [sourceRecipeTitle], kalemin hangi tariften geldiğini korur (12.6.4 "tarif kaynağını koruma").

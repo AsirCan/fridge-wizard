@@ -1,5 +1,7 @@
 package com.fridgewizard.app.domain.model
 
+import com.fridgewizard.shared.measurement.MeasurementUnit
+
 /**
  * Birim fiyat türü (ADR-0005).
  */

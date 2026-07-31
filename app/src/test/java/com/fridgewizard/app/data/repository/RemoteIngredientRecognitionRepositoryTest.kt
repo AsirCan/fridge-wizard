@@ -6,7 +6,7 @@ import com.fridgewizard.app.core.common.ValidationCode
 import com.fridgewizard.app.data.remote.ApiErrorMapper
 import com.fridgewizard.app.data.remote.RecipeApiService
 import com.fridgewizard.app.domain.model.IngredientSource
-import com.fridgewizard.app.domain.model.MeasurementUnit
+import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.domain.model.RecipeLanguage
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.test.runTest

@@ -24,3 +24,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "Buzdolabi Sihirbazi"
 include(":app")
+// ADR-0006: istemci ve üretim backend'inin ortak sözleşmesi (saf Kotlin/JVM).
+include(":shared")

@@ -1,4 +1,4 @@
-package com.fridgewizard.app.domain.model
+package com.fridgewizard.shared.measurement
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -7,6 +7,9 @@ import org.junit.Test
 /**
  * QA bulgusu regresyonu (TestSprite koşusu №1): Türkçe ölçü birimleri
  * kanonik birimlere normalize edilmelidir.
+ *
+ * ADR-0006 Karar 3 ile bu test `:shared` modülüne taşındı: tablo artık hem
+ * istemcinin hem üretim backend'inin sözleşmesi.
  */
 class MeasurementUnitTest {
 

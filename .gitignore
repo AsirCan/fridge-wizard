@@ -3,7 +3,9 @@
 /local.properties
 .idea/
 .DS_Store
-/build
+# Her modülün build çıktısı (kök, :app, :shared ve ileride :backend).
+# Yalnız `/build` yazılırsa modül dizinleri kapsam dışı kalır.
+build/
 /captures
 .externalNativeBuild
 .cxx

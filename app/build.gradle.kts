@@ -110,6 +110,9 @@ ksp {
 }
 
 dependencies {
+    // ADR-0006: istemci ile üretim backend'inin ortak sözleşmesi (ölçü birimleri).
+    implementation(project(":shared"))
+
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     // Uygulama içi dil seçimi (per-app locale) API 24-32'de AppCompat ister.

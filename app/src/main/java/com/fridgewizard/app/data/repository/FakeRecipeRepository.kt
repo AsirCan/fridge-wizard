@@ -2,7 +2,7 @@ package com.fridgewizard.app.data.repository
 
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.AppResult
-import com.fridgewizard.app.domain.model.MeasurementUnit
+import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.domain.model.Recipe
 import com.fridgewizard.app.domain.model.RecipeIngredient
 import com.fridgewizard.app.domain.model.RecipeLanguage
