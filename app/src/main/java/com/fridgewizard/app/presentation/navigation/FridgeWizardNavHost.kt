@@ -18,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -26,6 +28,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.fridgewizard.app.R
 import com.fridgewizard.app.presentation.ingredients.IngredientsScreen
+import com.fridgewizard.app.presentation.onboarding.OnboardingScreen
 import com.fridgewizard.app.presentation.pantry.PantryScreen
 import com.fridgewizard.app.presentation.recognition.RecognitionScreen
 import com.fridgewizard.app.presentation.recipes.RecipesScreen
@@ -73,6 +76,13 @@ data object PantryRoute
 data object SettingsRoute
 
 /**
+ * Tanıtım (issue #22). İlk açılışta başlangıç hedefidir; Ayarlar'dan da
+ * elle açılabilir. Alt gezinmede sekmesi yoktur, çubuk gizlenir.
+ */
+@Serializable
+data object OnboardingRoute
+
+/**
  * Alt gezinme sekmeleri (ROADMAP 11a — Faz 5b): dört üst düzey hedef.
  * Tarif/tanıma/detay gibi akış ekranları tam ekran açılır, çubuk gizlenir.
  */
@@ -118,6 +128,24 @@ private val topLevelDestinations = listOf(
 @Composable
 fun FridgeWizardNavHost(
     navController: NavHostController = rememberNavController(),
+    appStartViewModel: AppStartViewModel = hiltViewModel(),
+) {
+    val appStartState by appStartViewModel.state.collectAsStateWithLifecycle()
+
+    // Bayrak okunmadan NavHost kurulmaz: yanlış başlangıç hedefiyle kurulursa
+    // tanıtım bir kare görünüp kaybolur (ya da tam tersi). Okuma tek bir
+    // DataStore erişimidir, kullanıcı bunu bir çerçeve olarak görmez.
+    when (appStartState) {
+        AppStartState.LOADING -> Unit
+        AppStartState.ONBOARDING -> FridgeWizardNavHostContent(navController, OnboardingRoute)
+        AppStartState.MAIN -> FridgeWizardNavHostContent(navController, IngredientsRoute)
+    }
+}
+
+@Composable
+private fun FridgeWizardNavHostContent(
+    navController: NavHostController,
+    startDestination: Any,
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
@@ -161,9 +189,24 @@ fun FridgeWizardNavHost(
     ) { padding ->
         NavHost(
             navController = navController,
-            startDestination = IngredientsRoute,
+            startDestination = startDestination,
             modifier = Modifier.padding(padding),
         ) {
+            composable<OnboardingRoute> {
+                OnboardingScreen(
+                    onFinished = {
+                        // Ayarlardan açıldıysa geri dönülür; ilk açılış akışında
+                        // tanıtım yığından düşürülür ki geri tuşu oraya dönmesin.
+                        if (navController.previousBackStackEntry != null) {
+                            navController.popBackStack()
+                        } else {
+                            navController.navigate(IngredientsRoute) {
+                                popUpTo(OnboardingRoute) { inclusive = true }
+                            }
+                        }
+                    },
+                )
+            }
             composable<IngredientsRoute> {
                 IngredientsScreen(
                     onNavigateToRecipes = { navController.navigate(RecipesRoute) },
@@ -214,7 +257,9 @@ fun FridgeWizardNavHost(
                 ShoppingListScreen()
             }
             composable<SettingsRoute> {
-                SettingsScreen()
+                SettingsScreen(
+                    onNavigateToOnboarding = { navController.navigate(OnboardingRoute) },
+                )
             }
         }
     }
