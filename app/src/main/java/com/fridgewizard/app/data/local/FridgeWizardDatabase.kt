@@ -6,14 +6,20 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [SavedRecipeEntity::class, ShoppingListItemEntity::class, RecipeHistoryEntity::class],
-    version = 4,
+    entities = [
+        SavedRecipeEntity::class,
+        ShoppingListItemEntity::class,
+        RecipeHistoryEntity::class,
+        PantryItemEntity::class,
+    ],
+    version = 5,
     exportSchema = true,
 )
 abstract class FridgeWizardDatabase : RoomDatabase() {
     abstract fun savedRecipeDao(): SavedRecipeDao
     abstract fun shoppingListDao(): ShoppingListDao
     abstract fun recipeHistoryDao(): RecipeHistoryDao
+    abstract fun pantryDao(): PantryDao
 
     companion object {
         const val NAME = "fridge_wizard.db"
@@ -59,6 +65,25 @@ abstract class FridgeWizardDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
                     "ALTER TABLE `saved_recipes` ADD COLUMN `isFavorite` INTEGER NOT NULL DEFAULT 0",
+                )
+            }
+        }
+
+        /** v5: kalıcı kiler tablosu (ROADMAP §12a F6, issue #21). */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `pantry_items` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `quantity` REAL,
+                        `unit` TEXT,
+                        `expiryEpochDay` INTEGER,
+                        `addedAtEpochMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
                 )
             }
         }

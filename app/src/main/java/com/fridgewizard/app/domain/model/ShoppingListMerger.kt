@@ -27,7 +27,7 @@ object ShoppingListMerger {
         val mergeable = existing.filterNot { it.isChecked } + incoming
 
         val merged = mergeable
-            .groupBy { MergeKey(it.name.trim().lowercase(), it.unit.mergeGroup()) }
+            .groupBy { MergeKey(ingredientNameKey(it.name), it.unit.mergeGroup()) }
             .map { (key, group) -> mergeGroup(key.group, group) }
 
         return checked + merged
