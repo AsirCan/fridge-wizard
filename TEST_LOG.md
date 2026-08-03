@@ -78,9 +78,6 @@
 **Tarama bulgusu olmayan yüzeyler:** kaynak kodda/APK'da sabit üretim sırrı yok (yalnız QA mock fikstürünün açık `dev-mock-key`'i), Room erişimi tümüyle parametreli `@Query` (dinamik SQL yok), CORS açılmıyor, debug simülasyon başlıkları yalnız loopback'e bağlanan QA fikstüründe, korumalı rotaların hepsi `guard()` üzerinden geçiyor, bağımlılıklar güncel (gitleaks + Dependabot CI'da).
 
 **Doğrulama:** `./gradlew :shared:test :backend:test` başarılı (yeni testler: sınır üstü gövde 413, geçersiz anahtar denemelerinin kotaya sayılması, izlenen çağıran sayısı sınırı, süresi geçen kayıtların düşürülmesi). Android tarafında kod değişikliği olmadığından `lintDebug`/`assembleDebug` bu değişiklikle koşulmadı; PR Validation pipeline'ı ikisini de koşar.
->>>>>>> develop
->>>>>>> develop
->>>>>>> develop
 
 ### 3 Ağustos 2026 — Canlı LLM / Gemini tarif motoru: sürümlenmiş prompt, JSON Schema doğrulama ve kontrollü repair/retry (Issue #2)
 
