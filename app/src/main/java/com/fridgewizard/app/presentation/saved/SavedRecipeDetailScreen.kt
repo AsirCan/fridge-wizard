@@ -28,6 +28,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -45,6 +46,8 @@ import com.fridgewizard.app.R
 import com.fridgewizard.app.domain.model.RecipeRequest
 import com.fridgewizard.app.domain.model.RecipeScaler
 import com.fridgewizard.app.presentation.common.RecipeContent
+import com.fridgewizard.app.presentation.common.RecipeShareBottomSheet
+import com.fridgewizard.app.presentation.common.RecipeShareHelper
 import com.fridgewizard.app.presentation.common.rememberRecipeShareText
 import com.fridgewizard.app.presentation.common.shareRecipeText
 import com.fridgewizard.shared.contract.RecipeRequestLimits
@@ -74,6 +77,19 @@ fun SavedRecipeDetailScreen(
         remember(original, target) { RecipeScaler.scale(original, target) }
     }
     val shareText = displayRecipe?.let { rememberRecipeShareText(it) }
+    var showShareSheet by remember { mutableStateOf(false) }
+
+    if (showShareSheet && displayRecipe != null && shareText != null) {
+        RecipeShareBottomSheet(
+            onShareAsImage = {
+                RecipeShareHelper.shareRecipeImage(context, displayRecipe)
+            },
+            onShareAsText = {
+                shareRecipeText(context, displayRecipe.title, shareText)
+            },
+            onDismiss = { showShareSheet = false },
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -93,7 +109,7 @@ fun SavedRecipeDetailScreen(
                 actions = {
                     if (displayRecipe != null && shareText != null) {
                         IconButton(
-                            onClick = { shareRecipeText(context, displayRecipe.title, shareText) },
+                            onClick = { showShareSheet = true },
                             modifier = Modifier.testTag("share_button"),
                         ) {
                             Icon(

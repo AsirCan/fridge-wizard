@@ -333,4 +333,15 @@
     <string name="error_camera_unavailable">Bu cihazda kamera kullanılamıyor.</string>
     <string name="camera_preview_content_desc">Kamera vizörü</string>
     <string name="recognition_take_photo_button">Kamera ile fotoğraf çek</string>
+
+    <!-- Görsel Tarif Paylaşım Kartı (issue #30) -->
+    <string name="share_sheet_title">Tarifi Paylaş</string>
+    <string name="share_option_card_title">Görsel Kart Olarak Paylaş</string>
+    <string name="share_option_card_desc">Şık tasarımlı tarif kartı görseli oluşturur</string>
+    <string name="share_option_text_title">Metin Olarak Paylaş</string>
+    <string name="share_option_text_desc">Tarif adımlarını ve malzemeleri düz metin olarak paylaşır</string>
+    <string name="card_brand_name">Buzdolabı Sihirbazı</string>
+    <string name="card_more_ingredients">+%1$d malzeme daha</string>
+    <string name="card_footer_tagline">Buzdolabı Sihirbazı ile akıllıca pişir</string>
+    <string name="share_image_error">Paylaşım görseli oluşturulamadı</string>
 </resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Tarif görsel kartı paylaşımı için geçici dosyalar (issue #30) -->
+    <cache-path
+        name="share_images"
+        path="share_images/" />
+</paths>

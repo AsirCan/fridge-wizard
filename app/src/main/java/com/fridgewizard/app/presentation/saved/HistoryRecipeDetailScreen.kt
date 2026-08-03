@@ -25,7 +25,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -36,6 +38,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
 import com.fridgewizard.app.presentation.common.RecipeContent
+import com.fridgewizard.app.presentation.common.RecipeShareBottomSheet
+import com.fridgewizard.app.presentation.common.RecipeShareHelper
 import com.fridgewizard.app.presentation.common.rememberRecipeShareText
 import com.fridgewizard.app.presentation.common.shareRecipeText
 
@@ -67,6 +71,19 @@ fun HistoryRecipeDetailScreen(
     val context = LocalContext.current
     val entry = state.history.firstOrNull { it.recipe.id == recipeId }
     val shareText = entry?.let { rememberRecipeShareText(it.recipe) }
+    var showShareSheet by remember { mutableStateOf(false) }
+
+    if (showShareSheet && entry != null && shareText != null) {
+        RecipeShareBottomSheet(
+            onShareAsImage = {
+                RecipeShareHelper.shareRecipeImage(context, entry.recipe)
+            },
+            onShareAsText = {
+                shareRecipeText(context, entry.recipe.title, shareText)
+            },
+            onDismiss = { showShareSheet = false },
+        )
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -87,7 +104,7 @@ fun HistoryRecipeDetailScreen(
                 actions = {
                     if (entry != null && shareText != null) {
                         IconButton(
-                            onClick = { shareRecipeText(context, entry.recipe.title, shareText) },
+                            onClick = { showShareSheet = true },
                             modifier = Modifier.testTag("share_button"),
                         ) {
                             Icon(

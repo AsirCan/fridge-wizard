@@ -32,16 +32,48 @@
 
 | Kontrol | Durum | Sonuç / Not |
 |---|---|---|
-| Unit test | Başarılı | **263/263** geçti (0 atlandı) — 3 Ağustos 2026, CameraX ve izin akışı dahil (issue #4). |
+| Unit test | Başarılı | **263/263** geçti (0 atlandı) — 3 Ağustos 2026, görsel tarif paylaşım kartı dahil (issue #30). |
 | Instrumented + Compose UI test (GMD `ciPixel8`) | Başarılı | **24/24** geçti (0 atlandı, 0 düştü) — 31 Tem 2026 yerel koşu. |
 | Debug build | Başarılı | `assembleDebug` tamamlandı. |
-| Release build | Başarılı | `assembleRelease` tamamlandı (R8 + shrinker doğrulandı). |
+| Release build | Başarılı | `assembleRelease` tamamlandı (R8 + shrinker doğrulandı) — 3 Ağustos 2026. |
 | Android test APK | Başarılı | `assembleDebugAndroidTest` tamamlandı. |
-| Android Lint | Başarılı | `lintDebug`: **0 hata**. |
+| Android Lint | Başarılı | `lintDebug`: **0 hata** — 3 Ağustos 2026. |
 | Coverage | Başarılı | Unit-test raporu: instruction %45,7, line %42,9, branch %44,0. |
 | TestSprite bulut testi (backend kontratı) | Başarılı | 10/10 test geçti — QA mock backend üzerinde. |
 
 ## Değişiklik ve Test Kayıtları
+
+### 3 Ağustos 2026 — Tarif paylaşımında görsel şablon / paylaşılabilir kart (Issue #30)
+
+**Kapsam**
+
+- `RecipeCardBitmapGenerator` — Android Canvas + StaticLayout ile 1080px genişliğinde marka şablonlu tarif kartı bitmap üreteci oluşturuldu.
+- `RecipeShareHelper` — Bitmap üretimini `Dispatchers.IO`'da çalıştırıp, cache'e JPEG olarak yazıp `FileProvider` URI'si ile sistem Intent Chooser açan yardımcı sınıf oluşturuldu. Hata durumunda Toast gösteriliyor.
+- `RecipeShareBottomSheet` — `ModalBottomSheet` ile "Görsel Kart Olarak Paylaş" ve "Metin Olarak Paylaş" seçenekleri sunan composable oluşturuldu.
+- `FileProvider` tanımı (`AndroidManifest.xml`) ve `file_paths.xml` (`cache-path share_images/`) eklendi.
+- `RecipesScreen`, `SavedRecipeDetailScreen`, `HistoryRecipeDetailScreen` — paylaş butonu BottomSheet'e bağlandı.
+- TR/EN string kaynakları (`share_sheet_title`, `share_option_card_title/desc`, `share_option_text_title/desc`, `card_brand_name`, `card_more_ingredients`, `card_footer_tagline`, `share_image_error`) eklendi.
+
+**İyileştirmeler**
+
+- `RecipeCardBitmapGenerator`: Renk dönüşümleri `intColor()` helper'ı ile tutarlı hale getirildi.
+- `RecipeShareHelper`: Canvas + disk I/O işlemleri `Dispatchers.IO`'ya taşındı, hata durumunda Toast bildirimi eklendi.
+- `RecipeShareBottomSheet`: Boş `Text("")` yerine semantik `Spacer` kullanıldı.
+
+**Koşulan Testler**
+
+| Komut | Sonuç | Not |
+|---|---|---|
+| `testDebugUnitTest` | ✅ 263/263 | Tüm mevcut testler regresyonsuz geçti. |
+| `lintDebug` | ✅ 0 hata | — |
+| `assembleRelease` | ✅ | R8 + shrinker doğrulandı. |
+
+**Koşulmayan Testler**
+
+| Test | Neden |
+|---|---|
+| `RecipeCardBitmapGeneratorTest` (instrumented) | Bitmap üretimi Android Canvas gerektirir; cihaz/emülatör bağlantısı olmadan koşulamaz. `androidTest` altında hazır, cihazda doğrulanacak. |
+| `connectedDebugAndroidTest` | CI ortamında bağlı cihaz/emülatör yok. |
 
 ### 3 Ağustos 2026 — CameraX ile uygulama içi çekim ve kamera izin akışı (Issue #4)
 

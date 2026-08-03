@@ -346,4 +346,15 @@
     <string name="error_camera_unavailable">Camera is not available on this device.</string>
     <string name="camera_preview_content_desc">Camera viewfinder</string>
     <string name="recognition_take_photo_button">Take photo with camera</string>
+
+    <!-- Visual Recipe Share Card (issue #30) -->
+    <string name="share_sheet_title">Share Recipe</string>
+    <string name="share_option_card_title">Share as Image Card</string>
+    <string name="share_option_card_desc">Generate a beautifully formatted recipe card image</string>
+    <string name="share_option_text_title">Share as Text</string>
+    <string name="share_option_text_desc">Share plain text recipe with ingredients and steps</string>
+    <string name="card_brand_name">Fridge Wizard</string>
+    <string name="card_more_ingredients">+%1$d more ingredients</string>
+    <string name="card_footer_tagline">Cook smart with Fridge Wizard</string>
+    <string name="share_image_error">Could not create share image</string>
 </resources>
