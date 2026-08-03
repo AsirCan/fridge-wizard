@@ -13,6 +13,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -60,6 +61,9 @@ data class HistoryRecipeDetailRoute(val recipeId: String)
 
 @Serializable
 data object RecognitionRoute
+
+@Serializable
+data object CameraRoute
 
 @Serializable
 data object ShoppingListRoute
@@ -219,9 +223,34 @@ private fun FridgeWizardNavHostContent(
                     onNavigateBack = { navController.popBackStack() },
                 )
             }
-            composable<RecognitionRoute> {
+            composable<RecognitionRoute> { backStackEntry ->
+                val viewModel: com.fridgewizard.app.presentation.recognition.RecognitionViewModel = hiltViewModel()
+                val capturedUri by backStackEntry.savedStateHandle
+                    .getStateFlow<String?>("camera_captured_uri", null)
+                    .collectAsStateWithLifecycle()
+
+                LaunchedEffect(capturedUri) {
+                    capturedUri?.let { uri ->
+                        viewModel.onAction(com.fridgewizard.app.presentation.recognition.RecognitionAction.ImagePicked(uri))
+                        backStackEntry.savedStateHandle.remove<String>("camera_captured_uri")
+                    }
+                }
+
                 RecognitionScreen(
                     onNavigateBack = { navController.popBackStack() },
+                    onNavigateToCamera = { navController.navigate(CameraRoute) },
+                    viewModel = viewModel,
+                )
+            }
+            composable<CameraRoute> {
+                com.fridgewizard.app.presentation.camera.CameraScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onPhotoCaptured = { uriString ->
+                        navController.previousBackStackEntry
+                            ?.savedStateHandle
+                            ?.set("camera_captured_uri", uriString)
+                        navController.popBackStack()
+                    },
                 )
             }
             composable<RecipesRoute> {

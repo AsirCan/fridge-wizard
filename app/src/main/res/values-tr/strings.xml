@@ -24,8 +24,39 @@
     <string name="settings_diet_note">Seçtiğin diyetler her tarif isteğine uygulanır.</string>
     <string name="diet_vegetarian">Vejetaryen</string>
     <string name="diet_vegan">Vegan</string>
+    <string name="diet_pescatarian">Pesketaryen</string>
+    <string name="diet_flexitarian">Fleksitaryen</string>
+    <string name="diet_ovo_vegetarian">Ovo-vejetaryen</string>
+    <string name="diet_lacto_vegetarian">Lakto-vejetaryen</string>
     <string name="diet_gluten_free">Glutensiz</string>
     <string name="diet_lactose_free">Laktozsuz</string>
+    <string name="diet_low_carb">Düşük karbonhidrat</string>
+    <string name="diet_low_fat">Düşük yağ</string>
+    <string name="diet_low_sodium">Düşük sodyum</string>
+    <string name="diet_sugar_free">Şekersiz</string>
+    <string name="diet_low_calorie">Düşük kalorili</string>
+    <string name="diet_keto">Keto</string>
+    <string name="diet_paleo">Paleo</string>
+    <string name="diet_whole30">Whole30</string>
+    <string name="diet_dash">DASH</string>
+    <string name="diet_mediterranean_diet">Akdeniz diyeti</string>
+    <string name="diet_low_fodmap">Düşük FODMAP</string>
+    <string name="diet_halal">Helal</string>
+    <string name="diet_kosher">Koşer</string>
+    <string name="diet_raw_food">Çiğ beslenme</string>
+    <string name="diet_macrobiotic">Makrobiyotik</string>
+    <string name="diet_fruitarian">Frutaryen</string>
+    <!-- Diyet kategori başlıkları (bottom sheet) -->
+    <string name="diet_category_nutrition_style">Beslenme biçimi</string>
+    <string name="diet_category_restriction">Kısıtlamalar</string>
+    <string name="diet_category_popular_diet">Popüler diyetler</string>
+    <string name="diet_category_religious_cultural">Dini / kültürel</string>
+    <string name="diet_category_other">Diğer</string>
+    <!-- "Tümünü gör" butonu ve bottom sheet -->
+    <string name="settings_diet_show_all">Tümünü gör (%1$d seçili)</string>
+    <string name="settings_diet_show_all_none">Tüm diyetleri gör</string>
+    <string name="settings_diet_sheet_title">Diyet tercihleri</string>
+    <string name="settings_picker_search_hint">Ara…</string>
     <string name="settings_allergen_header">Alerjenler</string>
     <string name="settings_allergen_note">Eklediğin alerjenler her tarifte uyarı olarak vurgulanır.</string>
     <string name="settings_allergen_hint">Alerjen ekle (ör. fındık)</string>
@@ -141,11 +172,73 @@
     <!-- Mutfak tercihi (issue #23) -->
     <string name="settings_cuisine_header">Mutfak</string>
     <string name="settings_cuisine_note">İsteğe bağlı. Seçilen mutfak her tarif isteğine yansır. Kaldırmak için tekrar dokunun.</string>
+    <!-- Türkiye & Yakın -->
     <string name="cuisine_turkish">Türk</string>
+    <string name="cuisine_ottoman">Osmanlı</string>
+    <string name="cuisine_aegean">Ege</string>
+    <string name="cuisine_black_sea">Karadeniz</string>
+    <string name="cuisine_southeastern">Güneydoğu</string>
+    <!-- Akdeniz & Güney Avrupa -->
     <string name="cuisine_mediterranean">Akdeniz</string>
+    <string name="cuisine_greek">Yunan</string>
     <string name="cuisine_italian">İtalyan</string>
-    <string name="cuisine_asian">Asya</string>
+    <string name="cuisine_spanish">İspanyol</string>
+    <string name="cuisine_french">Fransız</string>
+    <string name="cuisine_portuguese">Portekiz</string>
+    <!-- Ortadoğu & Kuzey Afrika -->
+    <string name="cuisine_lebanese">Lübnan</string>
+    <string name="cuisine_persian">Fars (İran)</string>
+    <string name="cuisine_arab">Arap</string>
+    <string name="cuisine_moroccan">Fas</string>
+    <string name="cuisine_egyptian">Mısır</string>
+    <string name="cuisine_israeli">İsrail</string>
+    <!-- Güney Asya -->
+    <string name="cuisine_indian">Hint</string>
+    <string name="cuisine_pakistani">Pakistan</string>
+    <string name="cuisine_sri_lankan">Sri Lanka</string>
+    <string name="cuisine_nepali">Nepal</string>
+    <!-- Doğu Asya -->
+    <string name="cuisine_chinese">Çin</string>
+    <string name="cuisine_japanese">Japon</string>
+    <string name="cuisine_korean">Kore</string>
+    <string name="cuisine_taiwanese">Tayvan</string>
+    <!-- Güneydoğu Asya -->
+    <string name="cuisine_thai">Tayland</string>
+    <string name="cuisine_vietnamese">Vietnam</string>
+    <string name="cuisine_indonesian">Endonezya</string>
+    <string name="cuisine_malaysian">Malezya</string>
+    <string name="cuisine_filipino">Filipin</string>
+    <!-- Avrupa -->
+    <string name="cuisine_german">Alman</string>
+    <string name="cuisine_british">İngiliz</string>
+    <string name="cuisine_hungarian">Macar</string>
+    <string name="cuisine_russian">Rus</string>
+    <string name="cuisine_polish">Polonya</string>
+    <string name="cuisine_scandinavian">İskandinav</string>
+    <!-- Amerika -->
+    <string name="cuisine_american">Amerikan</string>
     <string name="cuisine_mexican">Meksika</string>
+    <string name="cuisine_brazilian">Brezilya</string>
+    <string name="cuisine_argentinian">Arjantin</string>
+    <string name="cuisine_peruvian">Peru</string>
+    <string name="cuisine_caribbean">Karayip</string>
+    <!-- Afrika -->
+    <string name="cuisine_ethiopian">Etiyopya</string>
+    <string name="cuisine_nigerian">Nijerya</string>
+    <string name="cuisine_south_african">Güney Afrika</string>
+    <!-- Mutfak bölge başlıkları (bottom sheet) -->
+    <string name="cuisine_region_turkey_nearby">Türkiye \u0026 Yakın</string>
+    <string name="cuisine_region_mediterranean_south_europe">Akdeniz \u0026 Güney Avrupa</string>
+    <string name="cuisine_region_middle_east_north_africa">Ortadoğu \u0026 Kuzey Afrika</string>
+    <string name="cuisine_region_south_asia">Güney Asya</string>
+    <string name="cuisine_region_east_asia">Doğu Asya</string>
+    <string name="cuisine_region_southeast_asia">Güneydoğu Asya</string>
+    <string name="cuisine_region_europe">Avrupa</string>
+    <string name="cuisine_region_americas">Amerika</string>
+    <string name="cuisine_region_africa">Afrika</string>
+    <!-- "Tümünü gör" butonu -->
+    <string name="settings_cuisine_show_all">Tüm mutfakları gör</string>
+    <string name="settings_cuisine_sheet_title">Mutfaklar</string>
 
     <!-- Veri yönetimi (tümünü sil) -->
     <string name="settings_data_header">Verileri yönet</string>
@@ -224,4 +317,20 @@
     <string name="settings_onboarding_header">Tanıtım</string>
     <string name="settings_onboarding_note">Tanıtım sayfalarını ve gizlilik özetini istediğin zaman yeniden okuyabilirsin.</string>
     <string name="settings_onboarding_button">Tanıtımı yeniden göster</string>
+
+    <!-- Kamera & CameraX (issue #4) -->
+    <string name="title_camera">Fotoğraf Çek</string>
+    <string name="camera_capture_button">Fotoğraf çek</string>
+    <string name="camera_permission_rationale_title">Kamera erişimi gerekiyor</string>
+    <string name="camera_permission_rationale_body">Buzdolabınızı veya malzemelerinizi doğrudan tarayabilmek için kamera erişimine ihtiyacımız var. Fotoğraf yalnızca malzeme tanıma için kullanılır ve saklanmaz.</string>
+    <string name="camera_permission_grant_button">Kameraya izin ver</string>
+    <string name="camera_permission_deny_button">Şimdi değil</string>
+    <string name="camera_permission_denied_title">Kamera erişimi reddedildi</string>
+    <string name="camera_permission_denied_body">Fotoğraf çekme özelliğini kullanabilmek için Ayarlar sayfasından kamera iznini etkinleştirebilirsiniz.</string>
+    <string name="camera_permission_open_settings">Ayarları Aç</string>
+    <string name="camera_capture_content_desc">Malzemelerin fotoğrafını çek</string>
+    <string name="camera_quality_tip">İpucu: İyi ışıklandırma ve net bir açı en doğru sonuçları verir.</string>
+    <string name="error_camera_unavailable">Bu cihazda kamera kullanılamıyor.</string>
+    <string name="camera_preview_content_desc">Kamera vizörü</string>
+    <string name="recognition_take_photo_button">Kamera ile fotoğraf çek</string>
 </resources>

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -36,7 +37,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -50,13 +54,17 @@ import com.fridgewizard.app.domain.model.Cuisines
 import com.fridgewizard.app.domain.model.DietTags
 import com.fridgewizard.app.domain.model.RecipeLanguage
 import com.fridgewizard.app.domain.model.RecipeRequest
+import com.fridgewizard.app.presentation.common.PickerGroup
+import com.fridgewizard.app.presentation.common.SearchablePickerSheet
 import com.fridgewizard.app.presentation.common.TabHeader
 import com.fridgewizard.app.presentation.common.cuisineLabel
+import com.fridgewizard.app.presentation.common.cuisineRegionLabel
+import com.fridgewizard.app.presentation.common.dietCategoryLabel
 import com.fridgewizard.app.presentation.common.dietTagLabel
 import com.fridgewizard.shared.contract.RecipeRequestLimits
 
 /** Ayarlar sekmesi: tarif dili, diyet ve alerjen tercihleri (Faz 6b F1). */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     onNavigateToOnboarding: () -> Unit,
@@ -66,6 +74,10 @@ fun SettingsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val dataClearedMessage = stringResource(R.string.settings_data_cleared_confirmation)
     val dataClearFailedMessage = stringResource(R.string.settings_data_clear_failed)
+
+    // Bottom sheet görünürlükleri — saf UI state olduğu için ViewModel'de tutulmaz.
+    var isDietSheetVisible by rememberSaveable { mutableStateOf(false) }
+    var isCuisineSheetVisible by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
@@ -81,6 +93,41 @@ fun SettingsScreen(
             isClearing = state.isClearingData,
             onConfirm = { viewModel.onAction(SettingsAction.ConfirmClearAllData) },
             onDismiss = { viewModel.onAction(SettingsAction.DismissClearDataDialog) },
+        )
+    }
+
+    // ── Diyet bottom sheet ──
+    if (isDietSheetVisible) {
+        SearchablePickerSheet(
+            title = stringResource(R.string.settings_diet_sheet_title),
+            groups = DietTags.CATEGORIZED.map { group ->
+                PickerGroup(groupKey = group.categoryKey, items = group.tags)
+            },
+            selectedItems = state.dietTags,
+            singleSelect = false,
+            labelResolver = { tag -> dietTagLabel(tag) },
+            groupLabelResolver = { key -> dietCategoryLabel(key) },
+            onItemToggle = { tag -> viewModel.onAction(SettingsAction.ToggleDietTag(tag)) },
+            onDismiss = { isDietSheetVisible = false },
+        )
+    }
+
+    // ── Mutfak bottom sheet ──
+    if (isCuisineSheetVisible) {
+        SearchablePickerSheet(
+            title = stringResource(R.string.settings_cuisine_sheet_title),
+            groups = Cuisines.CATEGORIZED.map { group ->
+                PickerGroup(groupKey = group.regionKey, items = group.cuisines)
+            },
+            selectedItems = state.preferredCuisine?.let { setOf(it) } ?: emptySet(),
+            singleSelect = true,
+            labelResolver = { cuisine -> cuisineLabel(cuisine) },
+            groupLabelResolver = { key -> cuisineRegionLabel(key) },
+            onItemToggle = { cuisine ->
+                val newValue = if (cuisine == state.preferredCuisine) null else cuisine
+                viewModel.onAction(SettingsAction.SetPreferredCuisine(newValue))
+            },
+            onDismiss = { isCuisineSheetVisible = false },
         )
     }
 
@@ -144,6 +191,7 @@ fun SettingsScreen(
                     )
                 }
 
+                // ── Diyet tercihleri ──
                 Text(
                     text = stringResource(R.string.settings_diet_header),
                     style = MaterialTheme.typography.titleMedium,
@@ -155,7 +203,7 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DietTags.STANDARD.forEach { tag ->
+                    DietTags.POPULAR.forEach { tag ->
                         FilterChip(
                             selected = tag in state.dietTags,
                             onClick = { viewModel.onAction(SettingsAction.ToggleDietTag(tag)) },
@@ -164,7 +212,22 @@ fun SettingsScreen(
                         )
                     }
                 }
+                // "Tümünü gör" butonu
+                val dietSelectedCount = state.dietTags.size
+                TextButton(
+                    onClick = { isDietSheetVisible = true },
+                    modifier = Modifier.testTag("diet_show_all_button"),
+                ) {
+                    Text(
+                        text = if (dietSelectedCount > 0) {
+                            stringResource(R.string.settings_diet_show_all, dietSelectedCount)
+                        } else {
+                            stringResource(R.string.settings_diet_show_all_none)
+                        },
+                    )
+                }
 
+                // ── Alerjenler ──
                 Text(
                     text = stringResource(R.string.settings_allergen_header),
                     style = MaterialTheme.typography.titleMedium,
@@ -224,8 +287,7 @@ fun SettingsScreen(
                     }
                 }
 
-                // Mutfak tercihi (issue #23): tek seçimli; seçili çipe yeniden
-                // dokunmak tercihi kaldırır. Her tarif isteğine yansır.
+                // ── Mutfak tercihi (issue #23) ──
                 Text(
                     text = stringResource(R.string.settings_cuisine_header),
                     style = MaterialTheme.typography.titleMedium,
@@ -237,7 +299,7 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Cuisines.STANDARD.forEach { cuisine ->
+                    Cuisines.POPULAR.forEach { cuisine ->
                         val selected = state.preferredCuisine == cuisine
                         FilterChip(
                             selected = selected,
@@ -250,6 +312,13 @@ fun SettingsScreen(
                             modifier = Modifier.testTag("cuisine_$cuisine"),
                         )
                     }
+                }
+                // "Tümünü gör" butonu
+                TextButton(
+                    onClick = { isCuisineSheetVisible = true },
+                    modifier = Modifier.testTag("cuisine_show_all_button"),
+                ) {
+                    Text(text = stringResource(R.string.settings_cuisine_show_all))
                 }
 
                 // Tanıtım (issue #22): ilk açılışta bir kez gösterilir, buradan

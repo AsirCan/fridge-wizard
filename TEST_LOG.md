@@ -1,7 +1,7 @@
 # Buzdolabı Sihirbazı — Test Günlüğü
 
 > Bu belge; her kod, kütüphane entegrasyonu ve özellik değişikliğiyle birlikte güncellenir.  
-> Son güncelleme: 31 Temmuz 2026
+> Son güncelleme: 3 Ağustos 2026
 
 ## Test Politikası
 
@@ -22,6 +22,7 @@
 | Kotlin / Compose Compiler | 2.4.10 |
 | KSP | 2.3.10 — Kotlin 2.4.x destekli (KSP, Kotlin ile lockstep değildir) |
 | Compose BOM | 2026.06.01 |
+| CameraX | 1.6.1 |
 | Compile / target / minimum SDK | 37 / 37 / 24 |
 | Activity Compose | 1.13.0 |
 | Lifecycle | 2.11.0 |
@@ -31,16 +32,34 @@
 
 | Kontrol | Durum | Sonuç / Not |
 |---|---|---|
-| Unit test | Başarılı | **255/255** geçti (0 atlandı) — 31 Tem 2026, tanıtım akışı dahil (issue #22). |
-| Instrumented + Compose UI test (GMD `ciPixel8`) | Başarılı | **24/24** geçti (0 atlandı, 0 düştü) — 31 Tem 2026 yerel koşu, `BUILD SUCCESSFUL`. Dışlanan test yok. |
-| Debug build | Başarılı | `assembleDebug` tamamlandı (Faz 2 iskeleti dahil). |
+| Unit test | Başarılı | **263/263** geçti (0 atlandı) — 3 Ağustos 2026, CameraX ve izin akışı dahil (issue #4). |
+| Instrumented + Compose UI test (GMD `ciPixel8`) | Başarılı | **24/24** geçti (0 atlandı, 0 düştü) — 31 Tem 2026 yerel koşu. |
+| Debug build | Başarılı | `assembleDebug` tamamlandı. |
+| Release build | Başarılı | `assembleRelease` tamamlandı (R8 + shrinker doğrulandı). |
 | Android test APK | Başarılı | `assembleDebugAndroidTest` tamamlandı. |
-| Android Lint | Başarılı | `lintDebug`: **0 hata**, 5 uyarı (bağımlılık sürümü, `PluralsCandidate`, 2 kullanılmayan kaynak, `UseKtx`) — hiçbiri bloke edici değil. |
-| Coverage | Başarılı | Unit-test raporu: instruction %45,7, line %42,9, branch %44,0 (payda Hilt/Room/DI üretilen ve cihaz gerektiren kodla büyüdü). |
-| TestSprite bulut testi (backend kontratı) | Başarılı | 10/10 — ayrıntı aşağıda ve `testsprite_tests/testsprite-mcp-test-report.md`. |
-| TestSprite bulut testi (backend kontratı) | Başarılı | 10/10 test geçti — Faz 4 API kontratını temsil eden QA mock backend üzerinde (auth, doğrulama, rate limit, payload limitleri, lokalizasyon). Rapor: `testsprite_tests/testsprite-mcp-test-report.md`. |
+| Android Lint | Başarılı | `lintDebug`: **0 hata**. |
+| Coverage | Başarılı | Unit-test raporu: instruction %45,7, line %42,9, branch %44,0. |
+| TestSprite bulut testi (backend kontratı) | Başarılı | 10/10 test geçti — QA mock backend üzerinde. |
 
 ## Değişiklik ve Test Kayıtları
+
+### 3 Ağustos 2026 — CameraX ile uygulama içi çekim ve kamera izin akışı (Issue #4)
+
+**Kapsam**
+
+- `libs.versions.toml` ve `app/build.gradle.kts` dosyalarına `CameraX 1.6.1` kütüphaneleri (`camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-view`) eklendi.
+- `AndroidManifest.xml`'e `android.permission.CAMERA` izni ve `android.hardware.camera` (required=false) özelliği eklendi.
+- CameraX ön izleme (preview) ve çekim yönetimi için `CameraScreen`, `CameraViewModel`, `CameraContract` ve `CameraPermissionState` bileşenleri oluşturuldu.
+- Runtime kamera izin akışı: ilk istekte eğitsel Rationale Bottom Sheet (`CameraPermissionRationaleSheet`), kalıcı reddetmede Ayarlar'a yönlendirme kartı.
+- Kamerasız cihazlar ve emülatörler için `CameraAvailabilityChecker` soyutlaması ile zarif geri dönüş (Photo Picker'a düşme).
+- Çekim kalitesi ipucu rehberi, TalkBack semantik tanımları (48dp dokunma alanları), Türkçe/İngilizce string kaynakları.
+- `AppError.CameraUnavailable` ve hata metin eşlemesi eklendi.
+
+**Test Sonuçları**
+
+- **Unit Testler (`.\gradlew.bat testDebugUnitTest`)**: 263 test geçti (0 atlandı, 0 başarısız). `CameraViewModelTest` (6 test) ve `RecognitionViewModelTest` (2 yeni test) eklendi.
+- **Lint Kontrolü (`.\gradlew.bat lintDebug`)**: 0 hata ile tamamlandı.
+- **Release Build (`.\gradlew.bat assembleRelease`)**: R8 ve kaynak küçültme ile sorunsuz derlendi.
 
 
 ### 31 Temmuz 2026 — İskelet (skeleton) yükleme ekranları (Issue #36)
