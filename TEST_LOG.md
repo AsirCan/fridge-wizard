@@ -43,6 +43,18 @@
 
 ## Değişiklik ve Test Kayıtları
 
+### 3 Ağustos 2026 — Güvenlik taraması: BFF gövde okuma sınırı ve kimlik doğrulama öncesi kota
+
+**Kapsam**
+
+- `Routing.kt` — istek gövdesi artık parça parça ve sınırla okunuyor; bildirilen `Content-Length` sınırın üstündeyse gövde hiç okunmuyor. Önceki akış tüm gövdeyi belleğe alıp sonra boyuta baktığı için istemci sunucunun ne kadar bellek ayıracağını belirleyebiliyordu. Sınır aşımında yanıt yine 413 `PAYLOAD_TOO_LARGE` ve bağlantı koparılmıyor (sınırlı boşaltma).
+- `Routing.kt` — kota kimlik doğrulamadan **önce** çağıran adresi için uygulanıyor. Önceki sırada geçersiz anahtarla gelen istekler hiç sayılmıyordu; paylaşılan anahtar sınırsız deneme-yanılma ile aranabiliyordu.
+- `RateLimiter.kt` — izlenen çağıran sayısı sınırlandı (varsayılan 10.000) ve penceresi geçen kayıtlar düşürülüyor; kimlik artık çağıran adresinden geldiği için sayaç tablosu sınırsız büyüyemez.
+
+**Tarama bulgusu olmayan yüzeyler:** kaynak kodda/APK'da sabit üretim sırrı yok (yalnız QA mock fikstürünün açık `dev-mock-key`'i), Room erişimi tümüyle parametreli `@Query` (dinamik SQL yok), CORS açılmıyor, debug simülasyon başlıkları yalnız loopback'e bağlanan QA fikstüründe, korumalı rotaların hepsi `guard()` üzerinden geçiyor, bağımlılıklar güncel (gitleaks + Dependabot CI'da).
+
+**Doğrulama:** `./gradlew :shared:test :backend:test` başarılı (yeni testler: sınır üstü gövde 413, geçersiz anahtar denemelerinin kotaya sayılması, izlenen çağıran sayısı sınırı, süresi geçen kayıtların düşürülmesi). Android tarafında kod değişikliği olmadığından `lintDebug`/`assembleDebug` bu değişiklikle koşulmadı; PR Validation pipeline'ı ikisini de koşar.
+
 ### 3 Ağustos 2026 — Tarif paylaşımında görsel şablon / paylaşılabilir kart (Issue #30)
 
 **Kapsam**

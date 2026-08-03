@@ -111,6 +111,37 @@ class ContractParityTest {
         assertEquals("INVALID_API_KEY", response.errorCode())
     }
 
+    @Test
+    fun `gecersiz anahtarla yapilan denemeler de kotaya sayilir`() = testApplication {
+        application {
+            bffModule(
+                authenticator = SharedKeyAuthenticator(apiKey),
+                rateLimiter = RateLimiter(2, Duration.ofMinutes(1)),
+                recipeGenerator = DeterministicRecipeGenerator(),
+            )
+        }
+        repeat(2) {
+            assertEquals(HttpStatusCode.Forbidden, generate(validRequest(), key = "wrong-key").status)
+        }
+        val throttled = generate(validRequest(), key = "wrong-key")
+        assertEquals(
+            "anahtar deneme-yanilma kotaya takilmali",
+            HttpStatusCode.TooManyRequests,
+            throttled.status,
+        )
+        assertEquals("RATE_LIMITED", throttled.errorCode())
+    }
+
+    @Test
+    fun `sinirin uzerindeki govde 413 doner`() = testApplication {
+        installBff()
+        // 100 KB JSON sınırının üzerinde tek bir malzeme adı.
+        val oversized = """{"ingredients":[{"name":"${"a".repeat(200 * 1024)}"}],"language":"tr","servings":2}"""
+        val response = generate(oversized)
+        assertEquals(HttpStatusCode.PayloadTooLarge, response.status)
+        assertEquals("PAYLOAD_TOO_LARGE", response.errorCode())
+    }
+
     // ---------- prompt injection guardrail'leri ----------
 
     @Test

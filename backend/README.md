@@ -58,6 +58,10 @@ bilerek aynı adlandırmayla tekrarlanmıştır.
 
 - **Kota bellek içidir ve tek örneğe özgüdür.** Yatay ölçeklemede paylaşılan bir
   sayaca (Redis vb.) taşınmalıdır; karar hosting kararıyla birlikte verilecektir.
+  Kota kimlik doğrulamadan önce çağıran adresi için, sonra da geçerli çağıran
+  kimliği için uygulanır; ters vekil arkasında adres vekilden geldiği için
+  `X-Forwarded-For`'a güvenilecekse bu bilinçli bir yapılandırma kararıdır
+  (şu an başlığa güvenilmez, bağlantının kendi adresi kullanılır).
 - **Paylaşılan anahtar üretim için yeterli değildir.** APK'ya gömülen her sır
   çıkarılabilir. Üretim modeli Play Integrity + kısa ömürlü token'dır
   (ADR-0006 Karar 4); istemci ayağı issue #7.
