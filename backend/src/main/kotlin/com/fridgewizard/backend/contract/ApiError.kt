@@ -32,6 +32,7 @@ enum class ApiErrorCode(val status: HttpStatusCode) {
 
     /** Gıda dışı/zararlı istek veya model safety reddi (issue #10). */
     CONTENT_BLOCKED(HttpStatusCode.UnprocessableEntity),
+    AI_GENERATION_FAILED(HttpStatusCode.BadGateway),
     RATE_LIMITED(HttpStatusCode.TooManyRequests),
     UPSTREAM_TIMEOUT(HttpStatusCode.GatewayTimeout),
     INTERNAL_ERROR(HttpStatusCode.InternalServerError),
