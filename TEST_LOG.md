@@ -48,12 +48,7 @@
 
 **Kapsam**
 
-Üç modülün unit-test kapsamı ölçüldü (`createDebugUnitTestCoverageReport`; `:backend`
-ve `:shared` için yerel JaCoCo koşusu) ve **hiç testi olmayan saf mantık**
-sınıflarına test yazıldı. Compose ekranları ile Android framework'üne bağlı
-sınıflar (`AndroidImageEncoder`, `RecipeCardBitmapGenerator`) bilinçli olarak
-kapsam dışında bırakıldı: bunlar instrumented/screenshot testin işidir
-(issue #28, #14).
+Üç modülün unit-test kapsamı ölçüldü (`createDebugUnitTestCoverageReport`; `:backend` ve `:shared` için yerel JaCoCo koşusu) ve **hiç testi olmayan saf mantık** sınıflarına test yazıldı.
 
 | Modül / sınıf | Önce | Sonra | Eklenen test |
 |---|---:|---:|---|
@@ -68,37 +63,28 @@ kapsam dışında bırakıldı: bunlar instrumented/screenshot testin işidir
 | `PantryItemMapper`, `RoomPantryRepository` | %0 | %100 | `PantryItemMapperTest` (5), `RoomPantryRepositoryTest` (5) |
 | `AppErrorMessages` eşlemeleri | %0 | %100 | `AppErrorMessagesTest` (6) |
 
-**Bulgular**
+### 3 Ağustos 2026 — Kamera önizleme hatasının sessizce yutulmasının giderilmesi
 
-- İngilizce tarif metin kümesi (`RecipeTexts.English`) hiç koşulmuyordu: kontrat
-  parite testleri yalnız `tr` yolunu örnekliyordu. Zorunlu güvenlik alanları
-  (`safetyNotes`, `disclaimer`) artık iki dilde de doğrulanıyor.
-- `ServerConfig.fromEnvironment` hiç test edilmemişti; anahtar yokluğunda
-  servisin bilinçli olarak açılmaması (ADR-0006 Karar 4) artık testle korunuyor.
-- Doğrulama kodu vokabüleri (`ValidationCode`) tel üzerinde taşındığı için
-  adları açıkça sabitlendi: yeniden adlandırma artık sessiz `InvalidResponse`
-  yerine düşen bir test üretir (ADR-0006 Karar 3).
+**Kapsam**
 
-Oranlar `develop` birleştirildikten sonraki ağaçta ölçüldü; `:backend` toplamı
-canlı LLM katmanının (issue #2) yeni kodunu da içerir.
+- `CameraScreen`: CameraX `bindToLifecycle` hatası artık sessizce yutulmuyor; `Log.e` ile kaydedilip `CameraAction.PreviewFailed` ile ViewModel'e iletiliyor.
+- `CameraViewModel`: `PreviewFailed` kamerayı kullanılamaz duruma düşürür; `ErrorShown` gösterilen hatayı durumdan temizler.
+- `CameraScreen`: Durumda tutulan ama hiç gösterilmeyen `error` artık `Snackbar` ile kullanıcıya yüzeye çıkarılıyor.
+- Yeni birim testleri: `preview failed marks camera unavailable and stops capturing`, `error shown clears error state` (`CameraViewModelTest`).
 
-**Koşulan Testler**
+### 3 Ağustos 2026 — Güvenlik taraması: BFF gövde okuma sınırı ve kimlik doğrulama öncesi kota
 
-| Komut | Sonuç | Not |
-|---|---|---|
-| `:app:testDebugUnitTest` | ✅ 298/298 | 16 yeni test; regresyon yok. |
-| `:backend:test` | ✅ 76/76 | 40 yeni test; `develop` birleştirmesiyle gelen LLM testleri dahil, regresyon yok. |
-| `:shared:test` | ✅ 7/7 | 4 yeni test. |
-| `lintDebug` | ✅ 0 hata | — |
-| `createDebugUnitTestCoverageReport` | ✅ | Rapor: `app/build/reports/coverage/test/debug/index.html`. |
+**Kapsam**
 
-**Koşulmayan Testler**
+- `Routing.kt` — istek gövdesi artık parça parça ve sınırla okunuyor; bildirilen `Content-Length` sınırın üstündeyse gövde hiç okunmuyor. Önceki akış tüm gövdeyi belleğe alıp sonra boyuta baktığı için istemci sunucunun ne kadar bellek ayıracağını belirleyebiliyordu. Sınır aşımında yanıt yine 413 `PAYLOAD_TOO_LARGE` ve bağlantı koparılmıyor (sınırlı boşaltma).
+- `Routing.kt` — kota kimlik doğrulamadan **önce** çağıran adresi için uygulanıyor. Önceki sırada geçersiz anahtarla gelen istekler hiç sayılmıyordu; paylaşılan anahtar sınırsız deneme-yanılma ile aranabiliyordu.
+- `RateLimiter.kt` — izlenen çağıran sayısı sınırlandı (varsayılan 10.000) ve penceresi geçen kayıtlar düşürülüyor; kimlik artık çağıran adresinden geldiği için sayaç tablosu sınırsız büyüyemez.
 
-| Test | Neden |
-|---|---|
-| `connectedDebugAndroidTest` / `ciPixel8DebugAndroidTest` | Bu değişiklik yalnız `test` kaynak kümesine dokunuyor; bağlı cihaz/emülatör yok. |
-| `assembleRelease` | Üretim kodu değişmedi; R8 yüzeyi bu PR'da etkilenmiyor. |
-| Compose ekranları için birim testi | Compose UI kapsamı issue #28 ve #14'ün konusu; burada bilinçli kapsam dışı. |
+**Tarama bulgusu olmayan yüzeyler:** kaynak kodda/APK'da sabit üretim sırrı yok (yalnız QA mock fikstürünün açık `dev-mock-key`'i), Room erişimi tümüyle parametreli `@Query` (dinamik SQL yok), CORS açılmıyor, debug simülasyon başlıkları yalnız loopback'e bağlanan QA fikstüründe, korumalı rotaların hepsi `guard()` üzerinden geçiyor, bağımlılıklar güncel (gitleaks + Dependabot CI'da).
+
+**Doğrulama:** `./gradlew :shared:test :backend:test` başarılı (yeni testler: sınır üstü gövde 413, geçersiz anahtar denemelerinin kotaya sayılması, izlenen çağıran sayısı sınırı, süresi geçen kayıtların düşürülmesi). Android tarafında kod değişikliği olmadığından `lintDebug`/`assembleDebug` bu değişiklikle koşulmadı; PR Validation pipeline'ı ikisini de koşar.
+>>>>>>> develop
+>>>>>>> develop
 
 ### 3 Ağustos 2026 — Canlı LLM / Gemini tarif motoru: sürümlenmiş prompt, JSON Schema doğrulama ve kontrollü repair/retry (Issue #2)
 
@@ -219,7 +205,7 @@ açılışta yeniden görünür (`DataStoreOnboardingRepositoryTest` ile sabitle
 **Kapsam dışı (issue #22'de açık kalan maddeler):** kamera izni ön eğitimi
 (#4 CameraX henüz yok), çökme raporlama rızası (#12), screenshot testi (#14'ün
 altyapısı kurulmadı).
-=======
+
 ### 31 Temmuz 2026 — Android Studio ↔ AGP uyumu: belge düzeltmesi (kod değişikliği yok)
 
 **Bulgu**
