@@ -63,9 +63,11 @@
 
 - Bu oturumun ortamında Maven Central egress'i tüm artefaktlar için `429`
   (rate-limited) döndürdüğü ve yerel Gradle önbelleğinde `foojay-resolver`
-  eklentisi bulunmadığı için `testDebugUnitTest` ve `lintDebug` **yerelde
-  koşulamadı**; doğrulama CI'ya bırakıldı. Çalıştırılmamış test başarılı kabul
-  edilmez — CI sonucu bu satıra işlenecektir.
+  eklentisi bulunmadığı için `testDebugUnitTest` ve `lintDebug` yerelde
+  koşulamadı; doğrulama CI'ya bırakıldı.
+- CI sonucu (PR #68): `build-test-lint` (required) **başarılı** —
+  `testDebugUnitTest` + `lintDebug` + `assembleDebug` yeşil; `gitleaks` ve
+  `backend-contract` de başarılı.
 
 ### 3 Ağustos 2026 — Tarif paylaşımında görsel şablon / paylaşılabilir kart (Issue #30)
 
