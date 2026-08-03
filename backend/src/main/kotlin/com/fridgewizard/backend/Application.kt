@@ -1,13 +1,20 @@
 package com.fridgewizard.backend
 
 import com.fridgewizard.backend.recipe.DeterministicRecipeGenerator
+import com.fridgewizard.backend.recipe.LlmRecipeGenerator
 import com.fridgewizard.backend.recipe.RecipeGenerator
 import com.fridgewizard.backend.security.ClientAuthenticator
 import com.fridgewizard.backend.security.RateLimiter
 import com.fridgewizard.backend.security.SharedKeyAuthenticator
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
+import kotlinx.serialization.json.Json
+import org.slf4j.LoggerFactory
 import java.time.Duration
 
 /**
@@ -42,14 +49,36 @@ data class ServerConfig(
 }
 
 fun main() {
+    val logger = LoggerFactory.getLogger("ApplicationMain")
     val config = ServerConfig.fromEnvironment()
     val authenticator = SharedKeyAuthenticator(config.apiKey)
     val rateLimiter = RateLimiter(config.rateLimitRequests, config.rateLimitWindow)
+
+    val llmApiKey = System.getenv("LLM_API_KEY") ?: System.getenv("GEMINI_API_KEY")
+    val llmModel = System.getenv("LLM_MODEL") ?: System.getenv("GEMINI_MODEL") ?: LlmRecipeGenerator.DEFAULT_MODEL
+
+    val recipeGenerator: RecipeGenerator = if (!llmApiKey.isNullOrBlank()) {
+        logger.info("LLM API Key algılandı. Canlı LlmRecipeGenerator ($llmModel) başlatılıyor...")
+        val ktorClient = HttpClient(CIO) {
+            install(ContentNegotiation) {
+                json(Json { ignoreUnknownKeys = true })
+            }
+        }
+        LlmRecipeGenerator(
+            apiKey = llmApiKey,
+            modelName = llmModel,
+            client = ktorClient,
+        )
+    } else {
+        logger.info("LLM API Key bulunamadı. Çevrimdışı/Test için DeterministicRecipeGenerator kullanılıyor.")
+        DeterministicRecipeGenerator()
+    }
+
     embeddedServer(Netty, port = config.port) {
         bffModule(
             authenticator = authenticator,
             rateLimiter = rateLimiter,
-            recipeGenerator = DeterministicRecipeGenerator(),
+            recipeGenerator = recipeGenerator,
         )
     }.start(wait = true)
 }
