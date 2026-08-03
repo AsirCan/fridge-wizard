@@ -7,7 +7,6 @@ import com.fridgewizard.app.domain.repository.SavedRecipeRepository
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** Geçmiş girişini gözlemler ve istenirse kalıcı kayıtlara devreder. */
@@ -38,17 +37,16 @@ class HistoryRecipeDetailViewModel @Inject constructor(
         val recipe = state.value.history.firstOrNull { it.recipe.id == recipeId }?.recipe ?: return
         if (state.value.isSaving || state.value.isSaved) return
         setState { copy(isSaving = true) }
-        viewModelScope.launch(dispatchers.io) {
-            try {
-                savedRecipeRepository.save(recipe)
-                setState { copy(isSaving = false, isSaved = true) }
-                sendEffect(HistoryRecipeDetailEffect.RecipeSaved)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
+        launchCatching(
+            dispatchers.io,
+            onError = {
                 setState { copy(isSaving = false) }
                 sendEffect(HistoryRecipeDetailEffect.SaveFailed)
-            }
+            },
+        ) {
+            savedRecipeRepository.save(recipe)
+            setState { copy(isSaving = false, isSaved = true) }
+            sendEffect(HistoryRecipeDetailEffect.RecipeSaved)
         }
     }
 }

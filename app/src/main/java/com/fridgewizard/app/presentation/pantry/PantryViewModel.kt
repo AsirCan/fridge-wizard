@@ -13,7 +13,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.TimeZone
 import java.util.UUID
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -182,15 +181,12 @@ class PantryViewModel @Inject constructor(
     }
 
     private fun write(operation: suspend () -> Unit, onSuccess: () -> Unit) {
-        viewModelScope.launch(dispatchers.io) {
-            try {
-                operation()
-                onSuccess()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                sendEffect(PantryEffect.OperationFailed)
-            }
+        launchCatching(
+            dispatchers.io,
+            onError = { sendEffect(PantryEffect.OperationFailed) },
+        ) {
+            operation()
+            onSuccess()
         }
     }
 }

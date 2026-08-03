@@ -32,7 +32,7 @@
 
 | Kontrol | Durum | Sonuç / Not |
 |---|---|---|
-| Unit test | Başarılı | **263/263** geçti (0 atlandı) — 3 Ağustos 2026, görsel tarif paylaşım kartı dahil (issue #30). |
+| Unit test | Başarılı | **282/282** geçti (0 atlandı) — 3 Ağustos 2026, `launchCatching` refactoru sonrası doğrulandı. |
 | Instrumented + Compose UI test (GMD `ciPixel8`) | Başarılı | **24/24** geçti (0 atlandı, 0 düştü) — 31 Tem 2026 yerel koşu. |
 | Debug build | Başarılı | `assembleDebug` tamamlandı. |
 | Release build | Başarılı | `assembleRelease` tamamlandı (R8 + shrinker doğrulandı) — 3 Ağustos 2026. |
@@ -42,6 +42,19 @@
 | TestSprite bulut testi (backend kontratı) | Başarılı | 10/10 test geçti — QA mock backend üzerinde. |
 
 ## Değişiklik ve Test Kayıtları
+
+### 3 Ağustos 2026 — ViewModel'lerde tekrar eden coroutine hata kalıbının paylaşımlı yardımcıya taşınması (refactor)
+
+**Kapsam**
+
+- `MviViewModel` tabanına `launchCatching(context, onError, block)` yardımcı metodu eklendi. `viewModelScope.launch(...) { try { … } catch (CancellationException) { throw } catch (Exception) { … } }` kalıbı neredeyse her ViewModel'de birebir tekrar ediyordu; iptal güvenliği (yapısal eşzamanlılık için `CancellationException`'ın yeniden fırlatılması) tek noktada toplandı.
+- Kalıbın kopyalandığı yerler yardımcıya taşındı: `OnboardingViewModel`, `ShoppingListViewModel`, `PantryViewModel`, `SavedRecipesViewModel` (3 çağrı), `HistoryRecipeDetailViewModel`, `RecipesViewModel` (2 çağrı). Kullanıcıya görünen davranış (efektler, durum güncellemeleri) korundu; yeni string/kaynak yok.
+
+**Test**
+
+- `gradlew.bat testDebugUnitTest` — **282/282** geçti (0 atlandı).
+- `gradlew.bat lintDebug` — **0 hata**.
+- `gradlew.bat assembleRelease` — R8 + shrinker ile başarıyla derlendi.
 
 ### 3 Ağustos 2026 — Tarif paylaşımında görsel şablon / paylaşılabilir kart (Issue #30)
 

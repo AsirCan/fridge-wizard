@@ -101,17 +101,16 @@ class RecipesViewModel @Inject constructor(
         val recipe = state.value.recipe ?: return
         if (state.value.isSaving || state.value.isSaved) return
         setState { copy(isSaving = true) }
-        viewModelScope.launch(dispatchers.io) {
-            try {
-                savedRecipeRepository.save(recipe)
-                setState { copy(isSaving = false, isSaved = true) }
-                sendEffect(RecipesEffect.RecipeSaved)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
+        launchCatching(
+            dispatchers.io,
+            onError = {
                 setState { copy(isSaving = false) }
                 sendEffect(RecipesEffect.SaveFailed)
-            }
+            },
+        ) {
+            savedRecipeRepository.save(recipe)
+            setState { copy(isSaving = false, isSaved = true) }
+            sendEffect(RecipesEffect.RecipeSaved)
         }
     }
 
@@ -120,17 +119,16 @@ class RecipesViewModel @Inject constructor(
         if (recipe.missingIngredients.isEmpty()) return
         if (state.value.isAddingToShoppingList || state.value.isAddedToShoppingList) return
         setState { copy(isAddingToShoppingList = true) }
-        viewModelScope.launch(dispatchers.io) {
-            try {
-                shoppingListRepository.addItemsMerging(recipe.toShoppingListItems())
-                setState { copy(isAddingToShoppingList = false, isAddedToShoppingList = true) }
-                sendEffect(RecipesEffect.AddedToShoppingList)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
+        launchCatching(
+            dispatchers.io,
+            onError = {
                 setState { copy(isAddingToShoppingList = false) }
                 sendEffect(RecipesEffect.AddToShoppingListFailed)
-            }
+            },
+        ) {
+            shoppingListRepository.addItemsMerging(recipe.toShoppingListItems())
+            setState { copy(isAddingToShoppingList = false, isAddedToShoppingList = true) }
+            sendEffect(RecipesEffect.AddedToShoppingList)
         }
     }
 
