@@ -32,17 +32,12 @@
 
 | Kontrol | Durum | Sonuç / Not |
 |---|---|---|
-| Unit test (`:app`) | Başarılı | **298/298** geçti (0 atlandı) — 3 Ağustos 2026, kiler kalıcılığı ve hata eşlemesi testleri dahil. |
-| Unit test (`:backend` / `:shared`) | Başarılı | **76/76** ve **7/7** geçti (0 atlandı) — 3 Ağustos 2026, canlı LLM / Gemini tarif motoru (issue #2) ve kapsam testleri dahil. |
-| Instrumented + Compose UI test (GMD `ciPixel8`) | Başarılı | **24/24** geçti (0 atlandı, 0 düştü) — 31 Tem 2026 yerel koşu. |
-| Debug build | Başarılı | `assembleDebug` tamamlandı. |
-| Release build | Başarılı | `assembleRelease` tamamlandı (R8 + shrinker doğrulandı) — 3 Ağustos 2026. |
-| Android test APK | Başarılı | `assembleDebugAndroidTest` tamamlandı. |
-| Android Lint | Başarılı | `lintDebug`: **0 hata** — 3 Ağustos 2026. |
-| Coverage | Başarılı | `:app` unit-test raporu: instruction %26,0 (üretilen Hilt/Room sınıfları ve Compose ekranları dahil). `:backend` %78,9, `:shared` %99,1 (yerel JaCoCo ölçümü) — 3 Ağustos 2026. |
-| TestSprite bulut testi (backend kontratı) | Başarılı | 10/10 test geçti — QA mock backend üzerinde. |
+### 3 Ağustos 2026 — ViewModel'lerde tekrar eden coroutine hata kalıbının paylaşımlı yardımcıya taşınması (refactor)
 
-## Değişiklik ve Test Kayıtları
+**Kapsam**
+
+- `MviViewModel` tabanına `launchCatching(context, onError, block)` yardımcı metodu eklendi.
+- `OnboardingViewModel`, `ShoppingListViewModel`, `PantryViewModel`, `SavedRecipesViewModel`, `HistoryRecipeDetailViewModel`, `RecipesViewModel` refactor edildi.
 
 ### 3 Ağustos 2026 — Kapsam analizi ve en az test edilen modüllere unit test
 
@@ -83,6 +78,7 @@
 **Tarama bulgusu olmayan yüzeyler:** kaynak kodda/APK'da sabit üretim sırrı yok (yalnız QA mock fikstürünün açık `dev-mock-key`'i), Room erişimi tümüyle parametreli `@Query` (dinamik SQL yok), CORS açılmıyor, debug simülasyon başlıkları yalnız loopback'e bağlanan QA fikstüründe, korumalı rotaların hepsi `guard()` üzerinden geçiyor, bağımlılıklar güncel (gitleaks + Dependabot CI'da).
 
 **Doğrulama:** `./gradlew :shared:test :backend:test` başarılı (yeni testler: sınır üstü gövde 413, geçersiz anahtar denemelerinin kotaya sayılması, izlenen çağıran sayısı sınırı, süresi geçen kayıtların düşürülmesi). Android tarafında kod değişikliği olmadığından `lintDebug`/`assembleDebug` bu değişiklikle koşulmadı; PR Validation pipeline'ı ikisini de koşar.
+>>>>>>> develop
 >>>>>>> develop
 >>>>>>> develop
 

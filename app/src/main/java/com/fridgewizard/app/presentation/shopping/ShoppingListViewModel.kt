@@ -6,7 +6,6 @@ import com.fridgewizard.app.domain.repository.ShoppingListRepository
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -36,14 +35,10 @@ class ShoppingListViewModel @Inject constructor(
     }
 
     private fun write(operation: suspend () -> Unit) {
-        viewModelScope.launch(dispatchers.io) {
-            try {
-                operation()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                sendEffect(ShoppingListEffect.OperationFailed)
-            }
-        }
+        launchCatching(
+            dispatchers.io,
+            onError = { sendEffect(ShoppingListEffect.OperationFailed) },
+            block = operation,
+        )
     }
 }

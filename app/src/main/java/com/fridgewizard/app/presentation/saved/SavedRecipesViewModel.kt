@@ -7,7 +7,6 @@ import com.fridgewizard.app.domain.repository.SavedRecipeRepository
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -49,38 +48,20 @@ class SavedRecipesViewModel @Inject constructor(
 
     private fun toggleFavorite(recipeId: String) {
         val current = state.value.recipes.firstOrNull { it.recipe.id == recipeId } ?: return
-        viewModelScope.launch(dispatchers.io) {
-            try {
-                savedRecipeRepository.setFavorite(recipeId, !current.isFavorite)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                sendEffect(SavedRecipesEffect.FavoriteFailed)
-            }
+        launchCatching(dispatchers.io, onError = { sendEffect(SavedRecipesEffect.FavoriteFailed) }) {
+            savedRecipeRepository.setFavorite(recipeId, !current.isFavorite)
         }
     }
 
     private fun delete(recipeId: String) {
-        viewModelScope.launch(dispatchers.io) {
-            try {
-                savedRecipeRepository.delete(recipeId)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                sendEffect(SavedRecipesEffect.DeleteFailed)
-            }
+        launchCatching(dispatchers.io, onError = { sendEffect(SavedRecipesEffect.DeleteFailed) }) {
+            savedRecipeRepository.delete(recipeId)
         }
     }
 
     private fun clearHistory() {
-        viewModelScope.launch(dispatchers.io) {
-            try {
-                historyRepository.clear()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                sendEffect(SavedRecipesEffect.ClearHistoryFailed)
-            }
+        launchCatching(dispatchers.io, onError = { sendEffect(SavedRecipesEffect.ClearHistoryFailed) }) {
+            historyRepository.clear()
         }
     }
 }
