@@ -33,13 +33,13 @@
 | Kontrol | Durum | Sonuç / Not |
 |---|---|---|
 | Unit test (`:app`) | Başarılı | **298/298** geçti (0 atlandı) — 3 Ağustos 2026, kiler kalıcılığı ve hata eşlemesi testleri dahil. |
-| Unit test (`:backend` / `:shared`) | Başarılı | **65/65** ve **7/7** geçti (0 atlandı) — 3 Ağustos 2026. |
+| Unit test (`:backend` / `:shared`) | Başarılı | **76/76** ve **7/7** geçti (0 atlandı) — 3 Ağustos 2026, canlı LLM / Gemini tarif motoru (issue #2) ve kapsam testleri dahil. |
 | Instrumented + Compose UI test (GMD `ciPixel8`) | Başarılı | **24/24** geçti (0 atlandı, 0 düştü) — 31 Tem 2026 yerel koşu. |
 | Debug build | Başarılı | `assembleDebug` tamamlandı. |
 | Release build | Başarılı | `assembleRelease` tamamlandı (R8 + shrinker doğrulandı) — 3 Ağustos 2026. |
 | Android test APK | Başarılı | `assembleDebugAndroidTest` tamamlandı. |
 | Android Lint | Başarılı | `lintDebug`: **0 hata** — 3 Ağustos 2026. |
-| Coverage | Başarılı | `:app` unit-test raporu: instruction %26,0 (üretilen Hilt/Room sınıfları ve Compose ekranları dahil). `:backend` %86,3, `:shared` %99,1 (yerel JaCoCo ölçümü) — 3 Ağustos 2026. |
+| Coverage | Başarılı | `:app` unit-test raporu: instruction %26,0 (üretilen Hilt/Room sınıfları ve Compose ekranları dahil). `:backend` %78,9, `:shared` %99,1 (yerel JaCoCo ölçümü) — 3 Ağustos 2026. |
 | TestSprite bulut testi (backend kontratı) | Başarılı | 10/10 test geçti — QA mock backend üzerinde. |
 
 ## Değişiklik ve Test Kayıtları
@@ -58,8 +58,8 @@ kapsam dışında bırakıldı: bunlar instrumented/screenshot testin işidir
 | Modül / sınıf | Önce | Sonra | Eklenen test |
 |---|---:|---:|---|
 | `:shared` (modül toplamı) | %65,9 | %99,1 | `RecipeContractTest` (4) |
+| `:backend` (modül toplamı) | %73,6 | %78,9 | 40 test |
 | `ValidationCode`, `RecipeRequestLimits` | %0 | %100 | tel biçimi vokabüleri ve sınır değerleri sabitlendi |
-| `:backend` (modül toplamı) | %75,9 | %86,3 | 40 test |
 | `ServerConfig` | %0 | %100 | `ServerConfigTest` (5) |
 | `RecipeRequestValidator` | %75,4 | %78,4 | `RecipeRequestValidatorTest` (22) |
 | `RecipeTexts.English` | %0 | %100 | `DeterministicRecipeGeneratorTest` (8) |
@@ -79,12 +79,15 @@ kapsam dışında bırakıldı: bunlar instrumented/screenshot testin işidir
   adları açıkça sabitlendi: yeniden adlandırma artık sessiz `InvalidResponse`
   yerine düşen bir test üretir (ADR-0006 Karar 3).
 
+Oranlar `develop` birleştirildikten sonraki ağaçta ölçüldü; `:backend` toplamı
+canlı LLM katmanının (issue #2) yeni kodunu da içerir.
+
 **Koşulan Testler**
 
 | Komut | Sonuç | Not |
 |---|---|---|
 | `:app:testDebugUnitTest` | ✅ 298/298 | 16 yeni test; regresyon yok. |
-| `:backend:test` | ✅ 65/65 | 40 yeni test. |
+| `:backend:test` | ✅ 76/76 | 40 yeni test; `develop` birleştirmesiyle gelen LLM testleri dahil, regresyon yok. |
 | `:shared:test` | ✅ 7/7 | 4 yeni test. |
 | `lintDebug` | ✅ 0 hata | — |
 | `createDebugUnitTestCoverageReport` | ✅ | Rapor: `app/build/reports/coverage/test/debug/index.html`. |
@@ -96,6 +99,26 @@ kapsam dışında bırakıldı: bunlar instrumented/screenshot testin işidir
 | `connectedDebugAndroidTest` / `ciPixel8DebugAndroidTest` | Bu değişiklik yalnız `test` kaynak kümesine dokunuyor; bağlı cihaz/emülatör yok. |
 | `assembleRelease` | Üretim kodu değişmedi; R8 yüzeyi bu PR'da etkilenmiyor. |
 | Compose ekranları için birim testi | Compose UI kapsamı issue #28 ve #14'ün konusu; burada bilinçli kapsam dışı. |
+
+### 3 Ağustos 2026 — Canlı LLM / Gemini tarif motoru: sürümlenmiş prompt, JSON Schema doğrulama ve kontrollü repair/retry (Issue #2)
+
+**Kapsam**
+
+- `LlmRecipeGenerator` — Sağlayıcıdan bağımsız (Gemini, OpenAI, Claude vb. destekleyen) canlı LLM tarif üretim katmanı `:backend` modülüne eklendi.
+- `LlmPromptBuilder` — Prompt injection koruması için sistem talimatı (`systemInstruction`) ile kullanıcı isteminin (`contents`) kesin ayrımı sağlandı.
+- `LlmRecipeSchema` — Gemini / LLM Structured Outputs için `recipe-v1` sürüm kodlu JSON Schema tanımı yapıldı.
+- `TurkishUnitNormalizer` — Türkçe serbest metin birimlerinin (`bardak`, `yemek kaşığı`, `çay kaşığı`, `diş`, `adet`...) kanonik enum karşılıklarına (`CUP`, `TABLESPOON`, `TEASPOON`, `CLOVE`, `PIECE`...) güvenli dönüşümü uygulandı (TestSprite koşu №1 bulgusu çözüldü).
+- `LlmResponseValidator` — Ham JSON yanıtı çözüp şema ve etki alanı kurallarına (negatif miktar, boş adım, alerjen süzgeci) göre doğrulayan zincir geliştirildi.
+- **Kontrollü Repair/Retry:** İlk LLM yanıtı şema veya etki alanı doğrulamasından geçmezse, hatayı açıklayan düzeltme istemi ile **azami 1 kez** otomatik repair deneniyor.
+- **Zarif Geri Dönüş (Fallback):** `LLM_API_KEY` veya `GEMINI_API_KEY` tanımlı olmadığında sistem otomatik olarak `DeterministicRecipeGenerator` kullanıyor; böylece çevrimdışı geliştirme ve testler kesintisiz çalışıyor.
+
+**Koşulan Testler**
+
+| Komut | Sonuç | Not |
+|---|---|---|
+| `.\gradlew.bat testDebugUnitTest :backend:test` | ✅ 267/267 | Tüm istemci ve backend birim testleri regresyonsuz geçti. |
+| `.\gradlew.bat lintDebug` | ✅ 0 hata | — |
+| `.\gradlew.bat assembleRelease` | ✅ | R8 + shrinker doğrulandı. |
 
 ### 3 Ağustos 2026 — Tarif paylaşımında görsel şablon / paylaşılabilir kart (Issue #30)
 
