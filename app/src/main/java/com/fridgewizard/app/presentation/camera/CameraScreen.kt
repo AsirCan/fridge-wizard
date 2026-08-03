@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -34,6 +35,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -60,10 +63,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
 import com.fridgewizard.app.core.common.AppError
+import com.fridgewizard.app.presentation.common.toMessageRes
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.concurrent.Executor
+
+private const val TAG = "CameraScreen"
 
 /**
  * CameraX ile uygulama içi çekim ve kamera izin ekranı (issue #4).
@@ -79,8 +85,20 @@ fun CameraScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     var imageCapture: ImageCapture? by remember { mutableStateOf(null) }
+
+    // Çekim gibi kurtarılabilir hataları snackbar ile yüzeye çıkar; önizleme
+    // bağlama hatası tam ekran "kullanılamıyor" durumuyla ele alındığı için
+    // kamera kullanılabilirken (yalnız çekim hataları) gösterilir.
+    val errorMessage = state.error?.let { stringResource(it.toMessageRes()) }
+    LaunchedEffect(errorMessage) {
+        if (errorMessage != null && state.isCameraAvailable) {
+            snackbarHostState.showSnackbar(errorMessage)
+            viewModel.onAction(CameraAction.ErrorShown)
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -117,6 +135,7 @@ fun CameraScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text(text = stringResource(R.string.title_camera)) },
@@ -149,6 +168,9 @@ fun CameraScreen(
                         lifecycleOwner = lifecycleOwner,
                         isCapturing = state.isCapturing,
                         onImageCaptureReady = { capture -> imageCapture = capture },
+                        onBindError = {
+                            viewModel.onAction(CameraAction.PreviewFailed(AppError.CameraUnavailable))
+                        },
                         onCaptureClick = {
                             val capture = imageCapture ?: return@CameraPreviewContent
                             takePhoto(
@@ -198,6 +220,7 @@ private fun CameraPreviewContent(
     lifecycleOwner: androidx.lifecycle.LifecycleOwner,
     isCapturing: Boolean,
     onImageCaptureReady: (ImageCapture) -> Unit,
+    onBindError: () -> Unit,
     onCaptureClick: () -> Unit,
 ) {
     val previewView = remember { PreviewView(context) }
@@ -224,15 +247,21 @@ private fun CameraPreviewContent(
                     capture,
                 )
                 onImageCaptureReady(capture)
-            } catch (_: Exception) {
-                // Kamera bağlama hatası
+            } catch (e: Exception) {
+                // Bağlama hatası sessizce yutulmaz: kaydedilir ve kullanıcıya
+                // görünür bir duruma (kamera kullanılamıyor) çevrilir.
+                Log.e(TAG, "CameraX bindToLifecycle başarısız", e)
+                onBindError()
             }
         }, ContextCompat.getMainExecutor(context))
 
         onDispose {
             try {
                 cameraProviderFuture.get().unbindAll()
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                // Yaşam döngüsü sonlanırken yayılacak yer yok; en azından kaydedilir.
+                Log.w(TAG, "CameraX unbindAll (dispose) başarısız", e)
+            }
         }
     }
 

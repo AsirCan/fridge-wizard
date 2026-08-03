@@ -43,6 +43,30 @@
 
 ## Değişiklik ve Test Kayıtları
 
+### 3 Ağustos 2026 — Kamera önizleme hatasının sessizce yutulmasının giderilmesi
+
+**Kapsam**
+
+- `CameraScreen`: CameraX `bindToLifecycle` hatası artık sessizce yutulmuyor;
+  `Log.e` ile kaydedilip `CameraAction.PreviewFailed` ile ViewModel'e iletiliyor.
+  `onDispose` içindeki `unbindAll` hatası da boş `catch` yerine `Log.w` ile
+  kaydediliyor.
+- `CameraViewModel`: `PreviewFailed` kamerayı kullanılamaz duruma düşürür
+  (boş önizleme + tepkisiz çekim butonu yerine "kamera kullanılamıyor" ekranı);
+  `ErrorShown` gösterilen hatayı durumdan temizler.
+- `CameraScreen`: Durumda tutulan ama hiç gösterilmeyen `error` (ör. çekim
+  hatası) artık `Snackbar` ile kullanıcıya yüzeye çıkarılıyor.
+- Yeni birim testleri: `preview failed marks camera unavailable and stops
+  capturing`, `error shown clears error state` (`CameraViewModelTest`).
+
+**Test durumu**
+
+- Bu oturumun ortamında Maven Central egress'i tüm artefaktlar için `429`
+  (rate-limited) döndürdüğü ve yerel Gradle önbelleğinde `foojay-resolver`
+  eklentisi bulunmadığı için `testDebugUnitTest` ve `lintDebug` **yerelde
+  koşulamadı**; doğrulama CI'ya bırakıldı. Çalıştırılmamış test başarılı kabul
+  edilmez — CI sonucu bu satıra işlenecektir.
+
 ### 3 Ağustos 2026 — Tarif paylaşımında görsel şablon / paylaşılabilir kart (Issue #30)
 
 **Kapsam**
