@@ -59,6 +59,7 @@ import com.fridgewizard.shared.contract.RecipeRequestLimits
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
+    onNavigateToOnboarding: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -249,6 +250,25 @@ fun SettingsScreen(
                             modifier = Modifier.testTag("cuisine_$cuisine"),
                         )
                     }
+                }
+
+                // Tanıtım (issue #22): ilk açılışta bir kez gösterilir, buradan
+                // her zaman yeniden açılabilir — gizlilik özeti de orada.
+                Text(
+                    text = stringResource(R.string.settings_onboarding_header),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Text(
+                    text = stringResource(R.string.settings_onboarding_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FilledTonalButton(
+                    onClick = onNavigateToOnboarding,
+                    modifier = Modifier.testTag("show_onboarding_button"),
+                ) {
+                    Text(text = stringResource(R.string.settings_onboarding_button))
                 }
 
                 // Verileri yönet (issue #18): saklananın özeti + tek işlemle

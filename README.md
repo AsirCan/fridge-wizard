@@ -68,6 +68,7 @@ Proje tek `:app` modülü içinde Clean Architecture paket sınırlarını kulla
 ### Bugün çalışanlar
 
 - Navigation Compose ile çok ekranlı uçtan uca akış: malzemeler → tarif → kaydedilenler/detay, alışveriş listesi, ayarlar, fotoğraftan tanıma.
+- İlk açılış tanıtımı: değer önerisi, yapay zekâ doğrulama beklentisi ve gizlilik özeti; DataStore bayrağıyla bir kez gösterilir, Ayarlar'dan yeniden açılabilir.
 - Malzeme yönetimi: ad/miktar/birim doğrulama, TR birim normalizasyonu, mükerrer ve sınır kontrolleri.
 - Fotoğraftan malzeme tanıma akışı: Photo Picker, EXIF düzeltmeli ve bellek kontrollü görsel ön işleme, düşük güvenli adayların kullanıcı onayı (debug'da QA mock'a karşı çalışır).
 - Tarif üretimi: debug'da gerçek HTTP (QA mock + tek kontrollü retry'lı dayanıklılık katmanı), release'te deterministik fake.
@@ -115,6 +116,7 @@ Proje tek `:app` modülü içinde Clean Architecture paket sınırlarını kulla
 | Gerçek AI tarif/tanıma motoru | ⏳ Planlandı | Güvenli backend (BFF) + Gemini, şema doğrulama ve guardrail'ler Faz 4; kontrat QA mock ile 13/13 doğrulandı. |
 | Market fiyat karşılaştırma | ⚠️ Koşullu | Yasal ve sürdürülebilir sağlayıcı bulunursa Faz 6'da pilot. |
 | Release sertleştirme (R8, cleartext) | ✅ Hazır | Kod+kaynak küçültme etkin, cleartext kapalı, temel akışlar R8 sonrası cihazda smoke'tan geçti. |
+| Onboarding + gizlilik özeti | ✅ Hazır | İlk açılışta 3 sayfalık tanıtım (DataStore bayrağı), atlanabilir; Ayarlar'dan yeniden açılır (Faz 6b F7). |
 | Google Play yayını | ⏳ Planlandı | İmza anahtarları, mağaza varlıkları ve go/no-go ürün sahibi kararları. |
 
 Durum açıklamaları:
@@ -126,10 +128,12 @@ Durum açıklamaları:
 
 ## Mevcut uygulama akışı
 
-Uygulama açılışta malzeme yönetimi ekranına gelir; buradan tüm akışlara ulaşılır:
+Uygulama ilk kurulumda tanıtımla, sonraki açılışlarda doğrudan malzeme yönetimi
+ekranıyla başlar; buradan tüm akışlara ulaşılır:
 
 ```mermaid
 flowchart TD
+    S[İlk açılış: tanıtım + gizlilik özeti] -->|Atla / Başlayalım| A
     A[Malzemeler ekranı] -->|elle ekleme| B[Doğrulama + birim normalizasyonu]
     A -->|Fotoğraftan tanı| P[Photo Picker + görsel ön işleme]
     P --> Q[Tanıma adayları + kullanıcı onayı]
@@ -149,6 +153,7 @@ flowchart TD
     N -->|Geçmiş segmenti| O[Geçmiş detayı → kaydet / paylaş]
     K -->|arama + favori filtre| P[Detay: porsiyon ölçekleme + paylaş]
     A --> M[Ayarlar: dil, diyet, alerjen - DataStore]
+    M -->|Tanıtımı yeniden göster| S
 ```
 
 > [!NOTE]

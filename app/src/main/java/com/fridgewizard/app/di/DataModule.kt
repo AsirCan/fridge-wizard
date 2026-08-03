@@ -14,6 +14,7 @@ import com.fridgewizard.app.data.local.SavedRecipeDao
 import com.fridgewizard.app.data.local.SavedRecipeMapper
 import com.fridgewizard.app.data.local.ShoppingListDao
 import com.fridgewizard.app.data.local.ShoppingListItemMapper
+import com.fridgewizard.app.data.preferences.DataStoreOnboardingRepository
 import com.fridgewizard.app.data.preferences.DataStoreUserPreferencesRepository
 import com.fridgewizard.app.data.repository.DataStoreFeatureFlagRepository
 import com.fridgewizard.app.data.repository.RoomPantryRepository
@@ -21,6 +22,7 @@ import com.fridgewizard.app.data.repository.RoomRecipeHistoryRepository
 import com.fridgewizard.app.data.repository.RoomSavedRecipeRepository
 import com.fridgewizard.app.data.repository.RoomShoppingListRepository
 import com.fridgewizard.app.domain.repository.FeatureFlagRepository
+import com.fridgewizard.app.domain.repository.OnboardingRepository
 import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
@@ -109,4 +111,11 @@ object DataModule {
     @Singleton
     fun provideFeatureFlagRepository(dataStore: DataStore<Preferences>): FeatureFlagRepository =
         DataStoreFeatureFlagRepository(dataStore)
+
+    // Tanıtım bayrağı (issue #22) tercihlerle aynı dosyada tutulur; toplu
+    // silme bayrağı da temizler ve uygulama fabrika ayarına döner.
+    @Provides
+    @Singleton
+    fun provideOnboardingRepository(dataStore: DataStore<Preferences>): OnboardingRepository =
+        DataStoreOnboardingRepository(dataStore)
 }

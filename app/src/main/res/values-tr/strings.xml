@@ -207,4 +207,21 @@
     <string name="pantry_error_unit_unknown">Bu birimi tanımadık. g, kg, ml, l, adet, bardak… deneyin.</string>
     <string name="pantry_error_duplicate">Bu malzeme kilerde zaten var.</string>
     <string name="ingredients_from_pantry_label">Kilerden</string>
+
+    <!-- Tanıtım (issue #22) -->
+    <string name="onboarding_skip">Atla</string>
+    <string name="onboarding_back">Geri</string>
+    <string name="onboarding_next">İleri</string>
+    <string name="onboarding_start">Başlayalım</string>
+    <string name="onboarding_page_indicator_desc">Sayfa %1$d / %2$d</string>
+    <string name="onboarding_page1_title">Buzdolabındakiyle pişir</string>
+    <string name="onboarding_page1_body">Malzemelerini yaz ya da fotoğraftan tanıt; onlarla yapabileceğin tarifi bulalım.</string>
+    <string name="onboarding_page1_highlight">Tara → Doğrula → Pişir</string>
+    <string name="onboarding_page2_title">Tarifleri yapay zekâ üretir</string>
+    <string name="onboarding_page2_body">Sonuçlar bir öneridir: pişirmeden önce miktarları ve süreleri kontrol et. Alerjen filtresi güvenlik garantisi değildir; ürün etiketlerini oku.</string>
+    <string name="onboarding_page3_title">Verilerin cihazında kalır</string>
+    <string name="onboarding_page3_body">Fotoğraflar yalnız o analiz için kullanılır, saklanmaz. Tariflerin, listen ve tercihlerin cihazında tutulur; Ayarlar\'dan hepsini silebilirsin.</string>
+    <string name="settings_onboarding_header">Tanıtım</string>
+    <string name="settings_onboarding_note">Tanıtım sayfalarını ve gizlilik özetini istediğin zaman yeniden okuyabilirsin.</string>
+    <string name="settings_onboarding_button">Tanıtımı yeniden göster</string>
 </resources>
