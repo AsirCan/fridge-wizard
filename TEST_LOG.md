@@ -47,27 +47,23 @@
 
 **Kapsam**
 
-- `CameraScreen`: CameraX `bindToLifecycle` hatası artık sessizce yutulmuyor;
-  `Log.e` ile kaydedilip `CameraAction.PreviewFailed` ile ViewModel'e iletiliyor.
-  `onDispose` içindeki `unbindAll` hatası da boş `catch` yerine `Log.w` ile
-  kaydediliyor.
-- `CameraViewModel`: `PreviewFailed` kamerayı kullanılamaz duruma düşürür
-  (boş önizleme + tepkisiz çekim butonu yerine "kamera kullanılamıyor" ekranı);
-  `ErrorShown` gösterilen hatayı durumdan temizler.
-- `CameraScreen`: Durumda tutulan ama hiç gösterilmeyen `error` (ör. çekim
-  hatası) artık `Snackbar` ile kullanıcıya yüzeye çıkarılıyor.
-- Yeni birim testleri: `preview failed marks camera unavailable and stops
-  capturing`, `error shown clears error state` (`CameraViewModelTest`).
+- `CameraScreen`: CameraX `bindToLifecycle` hatası artık sessizce yutulmuyor; `Log.e` ile kaydedilip `CameraAction.PreviewFailed` ile ViewModel'e iletiliyor.
+- `CameraViewModel`: `PreviewFailed` kamerayı kullanılamaz duruma düşürür; `ErrorShown` gösterilen hatayı durumdan temizler.
+- `CameraScreen`: Durumda tutulan ama hiç gösterilmeyen `error` artık `Snackbar` ile kullanıcıya yüzeye çıkarılıyor.
+- Yeni birim testleri: `preview failed marks camera unavailable and stops capturing`, `error shown clears error state` (`CameraViewModelTest`).
 
-**Test durumu**
+### 3 Ağustos 2026 — Güvenlik taraması: BFF gövde okuma sınırı ve kimlik doğrulama öncesi kota
 
-- Bu oturumun ortamında Maven Central egress'i tüm artefaktlar için `429`
-  (rate-limited) döndürdüğü ve yerel Gradle önbelleğinde `foojay-resolver`
-  eklentisi bulunmadığı için `testDebugUnitTest` ve `lintDebug` yerelde
-  koşulamadı; doğrulama CI'ya bırakıldı.
-- CI sonucu (PR #68): `build-test-lint` (required) **başarılı** —
-  `testDebugUnitTest` + `lintDebug` + `assembleDebug` yeşil; `gitleaks` ve
-  `backend-contract` de başarılı.
+**Kapsam**
+
+- `Routing.kt` — istek gövdesi artık parça parça ve sınırla okunuyor; bildirilen `Content-Length` sınırın üstündeyse gövde hiç okunmuyor. Önceki akış tüm gövdeyi belleğe alıp sonra boyuta baktığı için istemci sunucunun ne kadar bellek ayıracağını belirleyebiliyordu. Sınır aşımında yanıt yine 413 `PAYLOAD_TOO_LARGE` ve bağlantı koparılmıyor (sınırlı boşaltma).
+- `Routing.kt` — kota kimlik doğrulamadan **önce** çağıran adresi için uygulanıyor. Önceki sırada geçersiz anahtarla gelen istekler hiç sayılmıyordu; paylaşılan anahtar sınırsız deneme-yanılma ile aranabiliyordu.
+- `RateLimiter.kt` — izlenen çağıran sayısı sınırlandı (varsayılan 10.000) ve penceresi geçen kayıtlar düşürülüyor; kimlik artık çağıran adresinden geldiği için sayaç tablosu sınırsız büyüyemez.
+
+**Tarama bulgusu olmayan yüzeyler:** kaynak kodda/APK'da sabit üretim sırrı yok (yalnız QA mock fikstürünün açık `dev-mock-key`'i), Room erişimi tümüyle parametreli `@Query` (dinamik SQL yok), CORS açılmıyor, debug simülasyon başlıkları yalnız loopback'e bağlanan QA fikstüründe, korumalı rotaların hepsi `guard()` üzerinden geçiyor, bağımlılıklar güncel (gitleaks + Dependabot CI'da).
+
+**Doğrulama:** `./gradlew :shared:test :backend:test` başarılı (yeni testler: sınır üstü gövde 413, geçersiz anahtar denemelerinin kotaya sayılması, izlenen çağıran sayısı sınırı, süresi geçen kayıtların düşürülmesi). Android tarafında kod değişikliği olmadığından `lintDebug`/`assembleDebug` bu değişiklikle koşulmadı; PR Validation pipeline'ı ikisini de koşar.
+>>>>>>> develop
 
 ### 3 Ağustos 2026 — Canlı LLM / Gemini tarif motoru: sürümlenmiş prompt, JSON Schema doğrulama ve kontrollü repair/retry (Issue #2)
 
