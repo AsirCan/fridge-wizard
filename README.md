@@ -80,6 +80,7 @@ Proje tek `:app` modülü içinde Clean Architecture paket sınırlarını kulla
 - Çevrimdışı alışveriş listesi: birim boyutuna göre güvenli birleştirme, işaretleme, tarif kaynağı takibi.
 - DataStore tabanlı ayarlar: tarif dili tercihi, diyet çipleri ve alerjen listesi; tercihler her tarif isteğine otomatik yansır, tarifte rozet/uyarı olarak görünür.
 - Sistem tercihine uyumlu açık/koyu tema; TR/EN yerelleştirme; TalkBack semantiği.
+- İskelet (shimmer) yükleme ekranları: tarif üretimi, kayıtlı liste, alışveriş listesi ve tanıma ekranlarında spinner yerine gelecek içeriğin biçimi çizilir; kısa yüklemelerde hiç görünmez, sistem animasyonları kapalıysa shimmer durur.
 - `UiState` / `UiAction` / `UiEffect` tabanlı MVVM + MVI, Hilt DI.
 - Yerelleştirilmiş uygulama hata modeli ve HTTP hata eşlemesi.
 - 192 JVM unit testi, emülatörde 13/13 instrumented test (19 Temmuz 2026: migration 1→2→3→4 + geçmiş DAO dahil), lint 0 hata, TestSprite kontrat kapsaması 13/13.
@@ -116,7 +117,11 @@ Proje tek `:app` modülü içinde Clean Architecture paket sınırlarını kulla
 | Gerçek AI tarif/tanıma motoru | ⏳ Planlandı | Güvenli backend (BFF) + Gemini, şema doğrulama ve guardrail'ler Faz 4; kontrat QA mock ile 13/13 doğrulandı. |
 | Market fiyat karşılaştırma | ⚠️ Koşullu | Yasal ve sürdürülebilir sağlayıcı bulunursa Faz 6'da pilot. |
 | Release sertleştirme (R8, cleartext) | ✅ Hazır | Kod+kaynak küçültme etkin, cleartext kapalı, temel akışlar R8 sonrası cihazda smoke'tan geçti. |
+
+| İskelet yükleme ekranları | ✅ Hazır | Shimmer'lı yer tutucular + titreşim politikası (300 ms/500 ms); animasyon kapalıyken statik (Faz 5b D3a). |
+
 | Onboarding + gizlilik özeti | ✅ Hazır | İlk açılışta 3 sayfalık tanıtım (DataStore bayrağı), atlanabilir; Ayarlar'dan yeniden açılır (Faz 6b F7). |
+
 | Google Play yayını | ⏳ Planlandı | İmza anahtarları, mağaza varlıkları ve go/no-go ürün sahibi kararları. |
 
 Durum açıklamaları:

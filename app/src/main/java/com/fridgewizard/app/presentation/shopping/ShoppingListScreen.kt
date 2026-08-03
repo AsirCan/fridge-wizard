@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,8 +39,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
 import com.fridgewizard.app.domain.model.ShoppingListItem
+import com.fridgewizard.app.presentation.common.ListSkeleton
 import com.fridgewizard.app.presentation.common.TabHeader
 import com.fridgewizard.app.presentation.common.formatQuantity
+import com.fridgewizard.app.presentation.common.rememberSkeletonVisible
 import com.fridgewizard.app.presentation.common.toLabelRes
 
 /** Alışveriş listesi sekmesi: işaretleme, silme ve toplu temizlik (Faz 5b). */
@@ -92,13 +93,16 @@ fun ShoppingListScreen(
             }
 
             when {
+                // Liste Room'dan anlık gelir; iskelet yalnız yükleme uzarsa
+                // görünür, kısa yüklemede hiç çizilmez (issue #36).
                 state.isLoading -> {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.testTag("loading_indicator"))
+                    if (rememberSkeletonVisible(true)) {
+                        ListSkeleton(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 20.dp, vertical = 12.dp)
+                                .testTag("loading_indicator"),
+                        )
                     }
                 }
 

@@ -12,7 +12,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,7 +38,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
 import com.fridgewizard.app.presentation.common.RecipeContent
+import com.fridgewizard.app.presentation.common.RecipeSkeleton
 import com.fridgewizard.app.presentation.common.rememberRecipeShareText
+import com.fridgewizard.app.presentation.common.rememberSkeletonVisible
 import com.fridgewizard.app.presentation.common.shareRecipeText
 import com.fridgewizard.app.presentation.common.toMessageRes
 
@@ -70,6 +71,7 @@ fun RecipesScreen(
 
     val context = LocalContext.current
     val shareText = state.recipe?.let { rememberRecipeShareText(it) }
+    val showSkeleton = rememberSkeletonVisible(state.isLoading)
 
     Scaffold(
         topBar = {
@@ -113,19 +115,25 @@ fun RecipesScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (state.isLoading) {
+            // İskelet, gelecek tarifin biçimini önceden çizer (issue #36):
+            // spinner→içerik yerine biçim→içerik sürekliliği kurulur. Kısa
+            // yüklemelerde hiç görünmez (bkz. SkeletonTiming).
+            if (showSkeleton) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(top = 48.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 24.dp)
+                        .testTag("loading_indicator"),
                 ) {
                     Text(text = stringResource(R.string.cooking_emoji), fontSize = 44.sp)
-                    CircularProgressIndicator(modifier = Modifier.testTag("loading_indicator"))
                     Text(
                         text = stringResource(R.string.recipe_loading),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    RecipeSkeleton(modifier = Modifier.padding(top = 8.dp))
                 }
             }
 

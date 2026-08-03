@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,6 +37,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
 import com.fridgewizard.app.domain.model.Ingredient
+import com.fridgewizard.app.presentation.common.ListSkeleton
+import com.fridgewizard.app.presentation.common.rememberSkeletonVisible
 import com.fridgewizard.app.presentation.common.toMessageRes
 import kotlin.math.roundToInt
 
@@ -132,20 +133,22 @@ fun RecognitionScreen(
                 )
             }
 
-            if (state.isProcessing) {
+            // Gelecek aday listesinin biçimi önceden çizilir (issue #36).
+            if (rememberSkeletonVisible(state.isProcessing)) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 24.dp),
+                        .padding(top = 24.dp)
+                        .testTag("loading_indicator"),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.testTag("loading_indicator"))
                     Text(
                         text = stringResource(R.string.recognition_processing),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    ListSkeleton(rowCount = 3)
                 }
             }
 
