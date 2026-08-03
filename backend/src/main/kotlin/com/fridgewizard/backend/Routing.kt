@@ -18,19 +18,34 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.plugins.origin
+import io.ktor.server.request.contentLength
 import io.ktor.server.request.contentType
-import io.ktor.server.request.receiveText
+import io.ktor.server.request.receiveStream
 import io.ktor.server.response.respond
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.time.Instant
 
 private const val MAX_JSON_BODY_BYTES = 100 * 1024
 private const val MAX_IMAGE_BYTES = 4 * 1024 * 1024
 private const val RECOGNITION_SCHEMA_VERSION = "recognition-v1"
+
+/** Gövde okuma parça boyutu. */
+private const val READ_CHUNK_BYTES = 8 * 1024
+
+/**
+ * Sınırı aşan gövdede boşa okunacak en fazla bayt. Boşaltma istemcinin 413'ü
+ * okuyabilmesi içindir; sınırsız olması sınırın kendisini anlamsız kılar.
+ */
+private const val MAX_DRAIN_BYTES = 1024 * 1024
 
 /** Düşük güven eşiği; istemcinin kuralıyla aynı (ROADMAP §9.3.4). */
 private const val LOW_CONFIDENCE_THRESHOLD = 0.6
@@ -92,44 +107,93 @@ fun Application.configureRouting(
 
 private val BASE64_PATTERN = Regex("""[A-Za-z0-9+/=\r\n]+""")
 
-/** Kimlik doğrulama + kota; her korumalı rotanın ilk adımı. */
+/**
+ * Kota + kimlik doğrulama; her korumalı rotanın ilk adımı.
+ *
+ * Kota **kimlik doğrulamadan önce** çağıran adresi için uygulanır: aksi halde
+ * geçersiz anahtarla gelen istekler hiç sayılmaz ve paylaşılan anahtar
+ * sınırsız deneme-yanılma ile aranabilir (kimliksiz istek seli de aynı şekilde
+ * ücretsiz kalır). Anahtar geçerliyse çağıran kotası ayrıca uygulanır.
+ */
 private fun ApplicationCall.guard(
     authenticator: ClientAuthenticator,
     rateLimiter: RateLimiter,
 ): ClientIdentity {
+    rateLimiter.enforce("ip:${request.origin.remoteAddress}")
     val identity = authenticator.authenticate(request.headers["X-API-Key"])
-    rateLimiter.checkRetryAfterSeconds(identity.id)?.let { retryAfter ->
+    rateLimiter.enforce(identity.id)
+    return identity
+}
+
+private fun RateLimiter.enforce(clientId: String) {
+    checkRetryAfterSeconds(clientId)?.let { retryAfter ->
         throw ApiException(
             ApiErrorCode.RATE_LIMITED,
             "Rate limit exceeded. Retry after $retryAfter seconds.",
             retryAfterSeconds = retryAfter,
         )
     }
-    return identity
 }
 
 /**
  * Gövdeyi okur ve çözümler.
  *
- * `receiveText` yerine boyut kontrolü elle yapılır: sınır aşımı bağlantı
- * koparmadan 413 ile yanıtlanmalıdır (QA koşusu №2 bulgusu — koparılan bağlantı
- * istemcide "connection aborted" üretiyordu).
+ * Gövde parça parça ve sınırla okunur: tüm gövdeyi belleğe alıp sonra boyuta
+ * bakmak, sunucunun istemcinin gönderdiği kadar bellek ayırması demektir
+ * (sınırsız gövdeyle bellek tükenmesi). Sınır aşımı bağlantı koparmadan 413 ile
+ * yanıtlanır (QA koşusu №2 bulgusu — koparılan bağlantı istemcide "connection
+ * aborted" üretiyordu).
  */
 private suspend inline fun <reified T> ApplicationCall.receiveJson(limitBytes: Int): T {
     val contentType = request.contentType().withoutParameters()
     if (contentType != ContentType.Application.Json) {
         throw ApiException(ApiErrorCode.UNSUPPORTED_MEDIA_TYPE, "Content-Type must be application/json.")
     }
-    val raw = receiveText()
-    if (raw.toByteArray(Charsets.UTF_8).size > limitBytes) {
-        throw ApiException(ApiErrorCode.PAYLOAD_TOO_LARGE, "Request body exceeds the allowed size.")
-    }
+    val raw = receiveTextWithinLimit(limitBytes)
     return try {
         bodyJson.decodeFromString<T>(raw)
     } catch (_: SerializationException) {
         throw ApiException(ApiErrorCode.INVALID_JSON, "Request body must be valid JSON.")
     } catch (_: IllegalArgumentException) {
         throw ApiException(ApiErrorCode.INVALID_JSON, "Request body must be a JSON object.")
+    }
+}
+
+/**
+ * Gövdeyi en fazla [limitBytes] bayt tamponlayarak okur; sınır aşılırsa kalan
+ * gövde (sınırlı miktarda) boşaltılır ve 413 fırlatılır.
+ */
+private suspend fun ApplicationCall.receiveTextWithinLimit(limitBytes: Int): String {
+    // Bildirilen boyut zaten sınırın üstündeyse gövde hiç okunmaz.
+    val declaredLength = request.contentLength()
+    if (declaredLength != null && declaredLength > limitBytes) {
+        throw ApiException(ApiErrorCode.PAYLOAD_TOO_LARGE, "Request body exceeds the allowed size.")
+    }
+    val stream = receiveStream()
+    return withContext(Dispatchers.IO) {
+        val buffer = ByteArrayOutputStream()
+        val chunk = ByteArray(READ_CHUNK_BYTES)
+        while (true) {
+            val read = stream.read(chunk)
+            if (read < 0) break
+            if (buffer.size() + read > limitBytes) {
+                stream.drain()
+                throw ApiException(ApiErrorCode.PAYLOAD_TOO_LARGE, "Request body exceeds the allowed size.")
+            }
+            buffer.write(chunk, 0, read)
+        }
+        buffer.toString(Charsets.UTF_8.name())
+    }
+}
+
+/** Kalan gövdeyi sınırlı miktarda okuyup atar. */
+private fun InputStream.drain() {
+    val chunk = ByteArray(READ_CHUNK_BYTES)
+    var drained = 0
+    while (drained < MAX_DRAIN_BYTES) {
+        val read = read(chunk)
+        if (read < 0) break
+        drained += read
     }
 }
 

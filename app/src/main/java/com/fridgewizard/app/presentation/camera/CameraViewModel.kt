@@ -29,6 +29,8 @@ class CameraViewModel @Inject constructor(
             CameraAction.CapturePhoto -> startCapture()
             is CameraAction.PhotoCaptured -> onPhotoCaptured(action.uriString)
             is CameraAction.CaptureFailed -> onCaptureFailed(action.error)
+            is CameraAction.PreviewFailed -> onPreviewFailed(action.error)
+            CameraAction.ErrorShown -> setState { copy(error = null) }
         }
     }
 
@@ -56,5 +58,14 @@ class CameraViewModel @Inject constructor(
 
     private fun onCaptureFailed(error: AppError) {
         setState { copy(isCapturing = false, error = error) }
+    }
+
+    /**
+     * Önizleme bağlama hatası kamerayı kullanılamaz duruma düşürür: boş bir
+     * önizleme ve tepkisiz bir çekim butonu yerine kullanıcıya açık bir
+     * "kamera kullanılamıyor" ekranı gösterilir.
+     */
+    private fun onPreviewFailed(error: AppError) {
+        setState { copy(isCameraAvailable = false, isCapturing = false, error = error) }
     }
 }

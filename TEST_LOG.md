@@ -32,29 +32,55 @@
 
 | Kontrol | Durum | Sonuç / Not |
 |---|---|---|
-| Unit test | Başarılı | **282/282** geçti (0 atlandı) — 3 Ağustos 2026, `develop` merge'i (issue #2) sonrası `:app:testDebugUnitTest` ile doğrulandı. |
-| Instrumented + Compose UI test (GMD `ciPixel8`) | Başarılı | **24/24** geçti (0 atlandı, 0 düştü) — 31 Tem 2026 yerel koşu. |
-| Debug build | Başarılı | `assembleDebug` tamamlandı. |
-| Release build | Başarılı | `assembleRelease` tamamlandı (R8 + shrinker doğrulandı) — 3 Ağustos 2026. |
-| Android test APK | Başarılı | `assembleDebugAndroidTest` tamamlandı. |
-| Android Lint | Başarılı | `lintDebug`: **0 hata** — 3 Ağustos 2026. |
-| Coverage | Başarılı | Unit-test raporu: instruction %45,7, line %42,9, branch %44,0. |
-| TestSprite bulut testi (backend kontratı) | Başarılı | 10/10 test geçti — QA mock backend üzerinde. |
-
-## Değişiklik ve Test Kayıtları
-
 ### 3 Ağustos 2026 — ViewModel'lerde tekrar eden coroutine hata kalıbının paylaşımlı yardımcıya taşınması (refactor)
 
 **Kapsam**
 
-- `MviViewModel` tabanına `launchCatching(context, onError, block)` yardımcı metodu eklendi. `viewModelScope.launch(...) { try { … } catch (CancellationException) { throw } catch (Exception) { … } }` kalıbı neredeyse her ViewModel'de birebir tekrar ediyordu; iptal güvenliği (yapısal eşzamanlılık için `CancellationException`'ın yeniden fırlatılması) tek noktada toplandı.
-- Kalıbın kopyalandığı yerler yardımcıya taşındı: `OnboardingViewModel`, `ShoppingListViewModel`, `PantryViewModel`, `SavedRecipesViewModel` (3 çağrı), `HistoryRecipeDetailViewModel`, `RecipesViewModel` (2 çağrı). Kullanıcıya görünen davranış (efektler, durum güncellemeleri) korundu; yeni string/kaynak yok.
+- `MviViewModel` tabanına `launchCatching(context, onError, block)` yardımcı metodu eklendi.
+- `OnboardingViewModel`, `ShoppingListViewModel`, `PantryViewModel`, `SavedRecipesViewModel`, `HistoryRecipeDetailViewModel`, `RecipesViewModel` refactor edildi.
 
-**Test**
+### 3 Ağustos 2026 — Kapsam analizi ve en az test edilen modüllere unit test
 
-- `gradlew.bat testDebugUnitTest` — **282/282** geçti (0 atlandı).
-- `gradlew.bat lintDebug` — **0 hata**.
-- `gradlew.bat assembleRelease` — R8 + shrinker ile başarıyla derlendi.
+**Kapsam**
+
+Üç modülün unit-test kapsamı ölçüldü (`createDebugUnitTestCoverageReport`; `:backend` ve `:shared` için yerel JaCoCo koşusu) ve **hiç testi olmayan saf mantık** sınıflarına test yazıldı.
+
+| Modül / sınıf | Önce | Sonra | Eklenen test |
+|---|---:|---:|---|
+| `:shared` (modül toplamı) | %65,9 | %99,1 | `RecipeContractTest` (4) |
+| `:backend` (modül toplamı) | %73,6 | %78,9 | 40 test |
+| `ValidationCode`, `RecipeRequestLimits` | %0 | %100 | tel biçimi vokabüleri ve sınır değerleri sabitlendi |
+| `ServerConfig` | %0 | %100 | `ServerConfigTest` (5) |
+| `RecipeRequestValidator` | %75,4 | %78,4 | `RecipeRequestValidatorTest` (22) |
+| `RecipeTexts.English` | %0 | %100 | `DeterministicRecipeGeneratorTest` (8) |
+| `SharedKeyAuthenticator` | %87,9 | %98,7 | `SharedKeyAuthenticatorTest` (5) |
+| `:app` (modül toplamı) | %25,4 | %26,0 | 16 test |
+| `PantryItemMapper`, `RoomPantryRepository` | %0 | %100 | `PantryItemMapperTest` (5), `RoomPantryRepositoryTest` (5) |
+| `AppErrorMessages` eşlemeleri | %0 | %100 | `AppErrorMessagesTest` (6) |
+
+### 3 Ağustos 2026 — Kamera önizleme hatasının sessizce yutulmasının giderilmesi
+
+**Kapsam**
+
+- `CameraScreen`: CameraX `bindToLifecycle` hatası artık sessizce yutulmuyor; `Log.e` ile kaydedilip `CameraAction.PreviewFailed` ile ViewModel'e iletiliyor.
+- `CameraViewModel`: `PreviewFailed` kamerayı kullanılamaz duruma düşürür; `ErrorShown` gösterilen hatayı durumdan temizler.
+- `CameraScreen`: Durumda tutulan ama hiç gösterilmeyen `error` artık `Snackbar` ile kullanıcıya yüzeye çıkarılıyor.
+- Yeni birim testleri: `preview failed marks camera unavailable and stops capturing`, `error shown clears error state` (`CameraViewModelTest`).
+
+### 3 Ağustos 2026 — Güvenlik taraması: BFF gövde okuma sınırı ve kimlik doğrulama öncesi kota
+
+**Kapsam**
+
+- `Routing.kt` — istek gövdesi artık parça parça ve sınırla okunuyor; bildirilen `Content-Length` sınırın üstündeyse gövde hiç okunmuyor. Önceki akış tüm gövdeyi belleğe alıp sonra boyuta baktığı için istemci sunucunun ne kadar bellek ayıracağını belirleyebiliyordu. Sınır aşımında yanıt yine 413 `PAYLOAD_TOO_LARGE` ve bağlantı koparılmıyor (sınırlı boşaltma).
+- `Routing.kt` — kota kimlik doğrulamadan **önce** çağıran adresi için uygulanıyor. Önceki sırada geçersiz anahtarla gelen istekler hiç sayılmıyordu; paylaşılan anahtar sınırsız deneme-yanılma ile aranabiliyordu.
+- `RateLimiter.kt` — izlenen çağıran sayısı sınırlandı (varsayılan 10.000) ve penceresi geçen kayıtlar düşürülüyor; kimlik artık çağıran adresinden geldiği için sayaç tablosu sınırsız büyüyemez.
+
+**Tarama bulgusu olmayan yüzeyler:** kaynak kodda/APK'da sabit üretim sırrı yok (yalnız QA mock fikstürünün açık `dev-mock-key`'i), Room erişimi tümüyle parametreli `@Query` (dinamik SQL yok), CORS açılmıyor, debug simülasyon başlıkları yalnız loopback'e bağlanan QA fikstüründe, korumalı rotaların hepsi `guard()` üzerinden geçiyor, bağımlılıklar güncel (gitleaks + Dependabot CI'da).
+
+**Doğrulama:** `./gradlew :shared:test :backend:test` başarılı (yeni testler: sınır üstü gövde 413, geçersiz anahtar denemelerinin kotaya sayılması, izlenen çağıran sayısı sınırı, süresi geçen kayıtların düşürülmesi). Android tarafında kod değişikliği olmadığından `lintDebug`/`assembleDebug` bu değişiklikle koşulmadı; PR Validation pipeline'ı ikisini de koşar.
+>>>>>>> develop
+>>>>>>> develop
+>>>>>>> develop
 
 ### 3 Ağustos 2026 — Canlı LLM / Gemini tarif motoru: sürümlenmiş prompt, JSON Schema doğrulama ve kontrollü repair/retry (Issue #2)
 

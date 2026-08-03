@@ -46,6 +46,38 @@ class RateLimiterTest {
     }
 
     @Test
+    fun `izlenen cagiran sayisi sinirlidir`() {
+        val rateLimiter = RateLimiter(
+            maxRequests = 5,
+            window = Duration.ofSeconds(60),
+            maxTrackedClients = 2,
+        ) { now }
+        assertNull(rateLimiter.checkRetryAfterSeconds("client-a"))
+        assertNull(rateLimiter.checkRetryAfterSeconds("client-b"))
+        assertNotNull(
+            "tablo doluyken yeni cagiran reddedilmeli",
+            rateLimiter.checkRetryAfterSeconds("client-c"),
+        )
+        assertNull("bilinen cagiran etkilenmemeli", rateLimiter.checkRetryAfterSeconds("client-a"))
+    }
+
+    @Test
+    fun `penceresi gecen cagiranlar tablodan dusurulur`() {
+        val rateLimiter = RateLimiter(
+            maxRequests = 5,
+            window = Duration.ofSeconds(60),
+            maxTrackedClients = 1,
+        ) { now }
+        assertNull(rateLimiter.checkRetryAfterSeconds("client-a"))
+
+        now = now.plusSeconds(61)
+        assertNull(
+            "suresi gecen kayit temizlendikten sonra yeni cagirana yer acilmali",
+            rateLimiter.checkRetryAfterSeconds("client-b"),
+        )
+    }
+
+    @Test
     fun `kota cagiran basinadir`() {
         val rateLimiter = limiter(maxRequests = 1, windowSeconds = 60)
         assertNull(rateLimiter.checkRetryAfterSeconds("client-a"))
