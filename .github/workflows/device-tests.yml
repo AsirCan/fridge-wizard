@@ -72,7 +72,7 @@ jobs:
           java-version: "17"
 
       - name: Gradle kur (cache ile)
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@v6.2.0
         with:
           cache-provider: basic
           cache-read-only: true

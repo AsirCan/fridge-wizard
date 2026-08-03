@@ -16,7 +16,7 @@
 
 | Bileşen | Sürüm |
 |---|---:|
-| Android Gradle Plugin | 9.3.1 — kurulu Android Studio ile uyumlu |
+| Android Gradle Plugin | 9.3.1 — IDE sync için Android Studio Quail 2 (2026.1.2) veya üstü şart |
 | Gradle Wrapper | 9.6.1 |
 | JDK runtime / bytecode hedefi | Temurin 17.0.19 / Java 17 |
 | Kotlin / Compose Compiler | 2.4.10 |
@@ -31,16 +31,17 @@
 
 | Kontrol | Durum | Sonuç / Not |
 |---|---|---|
-| Unit test | Başarılı | 35/35 geçti: Theme 3, MeasurementUnit 3, GenerateRecipeUseCase 9, RecipesViewModel 5, SavedRecipeMapper 3, DataStoreUserPreferences 4, RemoteRecipeRepository 8. |
-| Instrumented + Compose UI test (GMD `ciPixel8`) | Başarılı | **18/18** geçti (0 atlandı, 0 düştü) — CI koşusu [30262460485](https://github.com/AsirCan/fridge-wizard/actions/runs/30262460485), `BUILD SUCCESSFUL in 8m 28s`. Dışlanan test yok; uçtan uca tarif akışı dahil tüm set koşuyor (issue #48 kapandı). |
+| Unit test | Başarılı | **255/255** geçti (0 atlandı) — 31 Tem 2026, tanıtım akışı dahil (issue #22). |
+| Instrumented + Compose UI test (GMD `ciPixel8`) | Başarılı | **24/24** geçti (0 atlandı, 0 düştü) — 31 Tem 2026 yerel koşu, `BUILD SUCCESSFUL`. Dışlanan test yok. |
 | Debug build | Başarılı | `assembleDebug` tamamlandı (Faz 2 iskeleti dahil). |
 | Android test APK | Başarılı | `assembleDebugAndroidTest` tamamlandı. |
-| Android Lint | Başarılı | `lintDebug`: 0 hata, 2 bilinçli araç sürümü uyarısı (AGP/Kotlin sürümleri Android Studio uyumluluğu için sabit). |
+| Android Lint | Başarılı | `lintDebug`: **0 hata**, 5 uyarı (bağımlılık sürümü, `PluralsCandidate`, 2 kullanılmayan kaynak, `UseKtx`) — hiçbiri bloke edici değil. |
 | Coverage | Başarılı | Unit-test raporu: instruction %45,7, line %42,9, branch %44,0 (payda Hilt/Room/DI üretilen ve cihaz gerektiren kodla büyüdü). |
 | TestSprite bulut testi (backend kontratı) | Başarılı | 10/10 — ayrıntı aşağıda ve `testsprite_tests/testsprite-mcp-test-report.md`. |
 | TestSprite bulut testi (backend kontratı) | Başarılı | 10/10 test geçti — Faz 4 API kontratını temsil eden QA mock backend üzerinde (auth, doğrulama, rate limit, payload limitleri, lokalizasyon). Rapor: `testsprite_tests/testsprite-mcp-test-report.md`. |
 
 ## Değişiklik ve Test Kayıtları
+
 
 ### 31 Temmuz 2026 — İskelet (skeleton) yükleme ekranları (Issue #36)
 
@@ -67,13 +68,70 @@ detay ekranları ile kiler ekranı (issue kapsamındaki dört ekran yapıldı),
 `#25` ile paylaşılacak geniş hareket sözlüğü (şimdilik yalnız shimmer
 süre/easing token'ları).
 
+### 31 Temmuz 2026 — [F7] Onboarding: tanıtım sayfaları ve gizlilik özeti (Issue #22)
+
+**Kapsam**
+
+- 3 sayfalık tanıtım (`HorizontalPager`): değer önerisi → yapay zekâ doğrulama
+  beklentisi → gizlilik özeti. Atla, geri/ileri, son sayfada "Başlayalım".
+- `OnboardingRepository` + `DataStoreOnboardingRepository` (`onboarding_completed`
+  anahtarı, temiz kurulumda `false`), Hilt bağlantısı.
+- `AppStartViewModel`: başlangıç hedefi açılışta **bir kez** belirlenir; bayrak
+  okunana kadar NavHost kurulmaz (yanlış hedefle bir kare çizmemek için).
+- Ayarlar → "Tanıtımı yeniden göster"; tanıtım tam ekran açılır, dönünce ayarlara
+  geri gelinir.
+- TR/EN 17 metin anahtarı. Erişilebilirlik: emoji dekoratif işaretlendi
+  (`clearAndSetSemantics`), nokta göstergesi TalkBack'e "Sayfa x / y" olarak
+  okunur, içerik büyük yazı tipinde kaydırılabilir.
+
+**Ürün sahibi kararları (31 Tem 2026):** sayfa sayısı 3; "tüm verilerimi sil"
+bayrağı da temizler — uygulama fabrika ayarına döner ve tanıtım bir sonraki
+açılışta yeniden görünür (`DataStoreOnboardingRepositoryTest` ile sabitlendi).
+
+**Kapsam dışı (issue #22'de açık kalan maddeler):** kamera izni ön eğitimi
+(#4 CameraX henüz yok), çökme raporlama rızası (#12), screenshot testi (#14'ün
+altyapısı kurulmadı).
+=======
+### 31 Temmuz 2026 — Android Studio ↔ AGP uyumu: belge düzeltmesi (kod değişikliği yok)
+
+**Bulgu**
+
+- Kurulu Android Studio **Quail 1 (2026.1.1)** projeyi sync edemiyor:
+  *"The project is using an incompatible version (AGP 9.3.1)… Latest supported
+  version is AGP 9.2.1."* Resmî uyumluluk tablosu: Quail 1 → AGP 7.1–9.2,
+  **Quail 2 (2026.1.2) → AGP 7.1–9.3**.
+- Bu bir derleme kırılması **değil**: AGP 9.3.1 komut satırında ve CI'da
+  doğrulanmış (27 Tem kaydı: `assembleRelease` + `lintDebug` + GMD 17/17;
+  30 Tem kaydı: `BUILD SUCCESSFUL in 7m 39s`). Yalnız IDE sync tıkanıyor.
+- Karar: araç zinciri **korunuyor**, IDE Quail 2+'ya yükseltiliyor.
+  (14 Tem 2026'da AGP 9.3.0 için ters yön seçilmiş ve araç zinciri geri
+  çekilmişti; bu kez sürüm CI'da doğrulanmış olduğu için IDE tarafı taşınıyor.)
+
+**Düzeltilen yanlış kayıtlar**
+
+- `TEST_LOG.md` "Ortam ve Sabitlenen Sürümler": AGP satırı "kurulu Android
+  Studio ile uyumlu" diyordu — yanlıştı; gereken minimum Studio sürümü yazıldı.
+- `README.md`: sürüm tablosu hâlâ Gradle 9.4.1 / AGP 9.2.1 / Kotlin 2.3.10
+  gösteriyordu (PR #42 sonrası eşitlenmemiş); rozet ve kurulum önkoşulu dahil
+  güncellendi.
+
+
+
 **Testler**
 
 | Kontrol | Durum | Sonuç / Not |
 |---|---|---|
+
 | `testDebugUnitTest` | Başarılı | 250/250 yeşil (0 atlandı). Yeni: `SkeletonTimingTest` 6 — eşikler, kalan süre aritmetiği, negatife düşmeme ve saatin geri gitmesi. |
 | `lintDebug` | Başarılı | 0 hata, 5 uyarı — beşi de bu değişiklikten bağımsız (bağımlılık sürümü, `PluralsCandidate`, 2 kullanılmayan kaynak, `UseKtx`). |
 | GMD `ciPixel8DebugAndroidTest` | Başarılı | **21/21** geçti (0 atlandı, 0 düştü), `BUILD SUCCESSFUL`. Yeni: `SkeletonVisibilityTest` 2 — uzun yüklemede iskelet çıkıyor, anında biten yüklemede hiç çıkmıyor. `MainActivityTest` 4/4: uçtan uca tarif akışı iskeletle de geçiyor (spinner beklentisine bağlı test yoktu). |
+
+| `testDebugUnitTest` | Başarılı | 255/255 yeşil (0 atlandı). Yeni: `DataStoreOnboardingRepositoryTest` 3, `OnboardingViewModelTest` 4, `AppStartViewModelTest` 4. |
+| `lintDebug` | Başarılı | 0 hata, 5 uyarı — beşi de bu değişiklikten bağımsız ve önceden vardı (ktor/logback `NewerVersionAvailable`, `pantry_entry_subtitle` `PluralsCandidate`, kullanılmayan `title_ingredients` + `ingredients_from_pantry_label`, `AndroidImageEncoder` `UseKtx`). |
+| GMD `ciPixel8DebugAndroidTest` | Başarılı | **24/24** geçti (0 atlandı, 0 düştü), `BUILD SUCCESSFUL`. Yeni: `OnboardingPagesTest` 5 (sayfa ilerleme, atla, son sayfa CTA'sı, gösterge erişilebilirliği). `MainActivityTest` 4/4 — tanıtım artık ana akışın önünde açıldığı için test önce onu atlıyor. |
+
+| Tüm derleme ve test görevleri | Koşulmadı | Değişiklik yalnız Markdown belgeleri; ürün kodu, yapı betiği veya sürüm katalogu değişmedi. |
+
 
 ### 31 Temmuz 2026 — [F6] Kiler (pantry): kalıcı malzeme listesi ve SKT takibi (Issue #21)
 

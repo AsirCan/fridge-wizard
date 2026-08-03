@@ -56,6 +56,29 @@ class MainActivityTest {
     }
 
     /**
+     * Tanıtım (issue #22) temiz kurulumda ilk açılışta ana akışın önünde
+     * durur. Bu sınıf malzeme akışını doğrular; tanıtım görünüyorsa atlanır.
+     * "Atla" bayrağı DataStore'a yazdığı için sonraki testlerde ekran
+     * yeniden çıkmaz — koşum sırasından bağımsız çalışır.
+     */
+    @Before
+    fun skipOnboardingIfShown() {
+        // Başlangıç hedefi DataStore'dan okunana kadar NavHost kurulmaz; iki
+        // olasılıktan biri görünene kadar beklenir, aksi halde test tanıtım
+        // ekranı belirmeden ana ekranı aramaya başlardı.
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            isDisplayed("onboarding_skip_button") || isDisplayed("continue_button")
+        }
+        if (!isDisplayed("onboarding_skip_button")) return
+
+        composeRule.onNodeWithTag("onboarding_skip_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) { isDisplayed("continue_button") }
+    }
+
+    private fun isDisplayed(tag: String): Boolean =
+        composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
+    /**
      * `qa/mock-backend/server.mjs` şema v1 yanıtının sabitlenmiş karşılığı.
      * Kontrat değişirse bu gövde de güncellenmeli — DTO'lar
      * `ignoreUnknownKeys` ile okunduğundan fazla alanlar zararsızdır.
