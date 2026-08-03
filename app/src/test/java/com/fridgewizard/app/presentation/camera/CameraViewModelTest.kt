@@ -112,4 +112,27 @@ class CameraViewModelTest {
         assertFalse(viewModel.state.value.isCapturing)
         assertEquals(AppError.ImageUnreadable, viewModel.state.value.error)
     }
+
+    @Test
+    fun `preview failed marks camera unavailable and stops capturing`() = runTest(testDispatcher) {
+        val viewModel = createViewModel(hasCamera = true)
+        viewModel.onAction(CameraAction.CapturePhoto)
+
+        viewModel.onAction(CameraAction.PreviewFailed(AppError.CameraUnavailable))
+
+        assertFalse(viewModel.state.value.isCameraAvailable)
+        assertFalse(viewModel.state.value.isCapturing)
+        assertEquals(AppError.CameraUnavailable, viewModel.state.value.error)
+    }
+
+    @Test
+    fun `error shown clears error state`() = runTest(testDispatcher) {
+        val viewModel = createViewModel()
+        viewModel.onAction(CameraAction.CaptureFailed(AppError.ImageUnreadable))
+        assertEquals(AppError.ImageUnreadable, viewModel.state.value.error)
+
+        viewModel.onAction(CameraAction.ErrorShown)
+
+        assertNull(viewModel.state.value.error)
+    }
 }

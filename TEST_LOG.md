@@ -43,6 +43,15 @@
 
 ## Değişiklik ve Test Kayıtları
 
+### 3 Ağustos 2026 — Kamera önizleme hatasının sessizce yutulmasının giderilmesi
+
+**Kapsam**
+
+- `CameraScreen`: CameraX `bindToLifecycle` hatası artık sessizce yutulmuyor; `Log.e` ile kaydedilip `CameraAction.PreviewFailed` ile ViewModel'e iletiliyor.
+- `CameraViewModel`: `PreviewFailed` kamerayı kullanılamaz duruma düşürür; `ErrorShown` gösterilen hatayı durumdan temizler.
+- `CameraScreen`: Durumda tutulan ama hiç gösterilmeyen `error` artık `Snackbar` ile kullanıcıya yüzeye çıkarılıyor.
+- Yeni birim testleri: `preview failed marks camera unavailable and stops capturing`, `error shown clears error state` (`CameraViewModelTest`).
+
 ### 3 Ağustos 2026 — Güvenlik taraması: BFF gövde okuma sınırı ve kimlik doğrulama öncesi kota
 
 **Kapsam**
@@ -54,6 +63,7 @@
 **Tarama bulgusu olmayan yüzeyler:** kaynak kodda/APK'da sabit üretim sırrı yok (yalnız QA mock fikstürünün açık `dev-mock-key`'i), Room erişimi tümüyle parametreli `@Query` (dinamik SQL yok), CORS açılmıyor, debug simülasyon başlıkları yalnız loopback'e bağlanan QA fikstüründe, korumalı rotaların hepsi `guard()` üzerinden geçiyor, bağımlılıklar güncel (gitleaks + Dependabot CI'da).
 
 **Doğrulama:** `./gradlew :shared:test :backend:test` başarılı (yeni testler: sınır üstü gövde 413, geçersiz anahtar denemelerinin kotaya sayılması, izlenen çağıran sayısı sınırı, süresi geçen kayıtların düşürülmesi). Android tarafında kod değişikliği olmadığından `lintDebug`/`assembleDebug` bu değişiklikle koşulmadı; PR Validation pipeline'ı ikisini de koşar.
+>>>>>>> develop
 
 ### 3 Ağustos 2026 — Canlı LLM / Gemini tarif motoru: sürümlenmiş prompt, JSON Schema doğrulama ve kontrollü repair/retry (Issue #2)
 
@@ -174,7 +184,7 @@ açılışta yeniden görünür (`DataStoreOnboardingRepositoryTest` ile sabitle
 **Kapsam dışı (issue #22'de açık kalan maddeler):** kamera izni ön eğitimi
 (#4 CameraX henüz yok), çökme raporlama rızası (#12), screenshot testi (#14'ün
 altyapısı kurulmadı).
-=======
+
 ### 31 Temmuz 2026 — Android Studio ↔ AGP uyumu: belge düzeltmesi (kod değişikliği yok)
 
 **Bulgu**

@@ -36,6 +36,16 @@ sealed interface CameraAction : UiAction {
 
     /** Fotoğraf çekim hatası meydana geldiğinde. */
     data class CaptureFailed(val error: AppError) : CameraAction
+
+    /**
+     * Kamera önizlemesi yaşam döngüsüne bağlanamadığında (CameraX
+     * `bindToLifecycle` hatası) çağrılır. Sessizce yutulmak yerine
+     * kullanıcıya görünür bir duruma çevrilir.
+     */
+    data class PreviewFailed(val error: AppError) : CameraAction
+
+    /** Hata kullanıcıya (snackbar ile) gösterildikten sonra durumdan temizlenir. */
+    data object ErrorShown : CameraAction
 }
 
 sealed interface CameraEffect : UiEffect {
