@@ -26,7 +26,7 @@ materialIconsCore = "1.7.8"
 exifinterface = "1.4.2"
 # Üretim BFF'i (ADR-0006). Yalnız :backend modülünde kullanılır.
 ktor = "3.5.1"
-logback = "1.5.38"
+logback = "1.6.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
