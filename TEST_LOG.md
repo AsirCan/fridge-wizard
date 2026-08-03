@@ -32,7 +32,7 @@
 
 | Kontrol | Durum | Sonuç / Not |
 |---|---|---|
-| Unit test | Başarılı | **263/263** geçti (0 atlandı) — 3 Ağustos 2026, görsel tarif paylaşım kartı dahil (issue #30). |
+| Unit test | Başarılı | **267/267** geçti (0 atlandı) — 3 Ağustos 2026, canlı LLM / Gemini tarif motoru ve birim normalizasyonu dahil (issue #2). |
 | Instrumented + Compose UI test (GMD `ciPixel8`) | Başarılı | **24/24** geçti (0 atlandı, 0 düştü) — 31 Tem 2026 yerel koşu. |
 | Debug build | Başarılı | `assembleDebug` tamamlandı. |
 | Release build | Başarılı | `assembleRelease` tamamlandı (R8 + shrinker doğrulandı) — 3 Ağustos 2026. |
@@ -68,6 +68,26 @@
 - CI sonucu (PR #68): `build-test-lint` (required) **başarılı** —
   `testDebugUnitTest` + `lintDebug` + `assembleDebug` yeşil; `gitleaks` ve
   `backend-contract` de başarılı.
+
+### 3 Ağustos 2026 — Canlı LLM / Gemini tarif motoru: sürümlenmiş prompt, JSON Schema doğrulama ve kontrollü repair/retry (Issue #2)
+
+**Kapsam**
+
+- `LlmRecipeGenerator` — Sağlayıcıdan bağımsız (Gemini, OpenAI, Claude vb. destekleyen) canlı LLM tarif üretim katmanı `:backend` modülüne eklendi.
+- `LlmPromptBuilder` — Prompt injection koruması için sistem talimatı (`systemInstruction`) ile kullanıcı isteminin (`contents`) kesin ayrımı sağlandı.
+- `LlmRecipeSchema` — Gemini / LLM Structured Outputs için `recipe-v1` sürüm kodlu JSON Schema tanımı yapıldı.
+- `TurkishUnitNormalizer` — Türkçe serbest metin birimlerinin (`bardak`, `yemek kaşığı`, `çay kaşığı`, `diş`, `adet`...) kanonik enum karşılıklarına (`CUP`, `TABLESPOON`, `TEASPOON`, `CLOVE`, `PIECE`...) güvenli dönüşümü uygulandı (TestSprite koşu №1 bulgusu çözüldü).
+- `LlmResponseValidator` — Ham JSON yanıtı çözüp şema ve etki alanı kurallarına (negatif miktar, boş adım, alerjen süzgeci) göre doğrulayan zincir geliştirildi.
+- **Kontrollü Repair/Retry:** İlk LLM yanıtı şema veya etki alanı doğrulamasından geçmezse, hatayı açıklayan düzeltme istemi ile **azami 1 kez** otomatik repair deneniyor.
+- **Zarif Geri Dönüş (Fallback):** `LLM_API_KEY` veya `GEMINI_API_KEY` tanımlı olmadığında sistem otomatik olarak `DeterministicRecipeGenerator` kullanıyor; böylece çevrimdışı geliştirme ve testler kesintisiz çalışıyor.
+
+**Koşulan Testler**
+
+| Komut | Sonuç | Not |
+|---|---|---|
+| `.\gradlew.bat testDebugUnitTest :backend:test` | ✅ 267/267 | Tüm istemci ve backend birim testleri regresyonsuz geçti. |
+| `.\gradlew.bat lintDebug` | ✅ 0 hata | — |
+| `.\gradlew.bat assembleRelease` | ✅ | R8 + shrinker doğrulandı. |
 
 ### 3 Ağustos 2026 — Tarif paylaşımında görsel şablon / paylaşılabilir kart (Issue #30)
 
@@ -168,7 +188,7 @@ açılışta yeniden görünür (`DataStoreOnboardingRepositoryTest` ile sabitle
 **Kapsam dışı (issue #22'de açık kalan maddeler):** kamera izni ön eğitimi
 (#4 CameraX henüz yok), çökme raporlama rızası (#12), screenshot testi (#14'ün
 altyapısı kurulmadı).
-=======
+
 ### 31 Temmuz 2026 — Android Studio ↔ AGP uyumu: belge düzeltmesi (kod değişikliği yok)
 
 **Bulgu**
