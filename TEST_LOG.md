@@ -32,16 +32,70 @@
 
 | Kontrol | Durum | Sonuç / Not |
 |---|---|---|
-| Unit test | Başarılı | **263/263** geçti (0 atlandı) — 3 Ağustos 2026, görsel tarif paylaşım kartı dahil (issue #30). |
+| Unit test (`:app`) | Başarılı | **298/298** geçti (0 atlandı) — 3 Ağustos 2026, kiler kalıcılığı ve hata eşlemesi testleri dahil. |
+| Unit test (`:backend` / `:shared`) | Başarılı | **65/65** ve **7/7** geçti (0 atlandı) — 3 Ağustos 2026. |
 | Instrumented + Compose UI test (GMD `ciPixel8`) | Başarılı | **24/24** geçti (0 atlandı, 0 düştü) — 31 Tem 2026 yerel koşu. |
 | Debug build | Başarılı | `assembleDebug` tamamlandı. |
 | Release build | Başarılı | `assembleRelease` tamamlandı (R8 + shrinker doğrulandı) — 3 Ağustos 2026. |
 | Android test APK | Başarılı | `assembleDebugAndroidTest` tamamlandı. |
 | Android Lint | Başarılı | `lintDebug`: **0 hata** — 3 Ağustos 2026. |
-| Coverage | Başarılı | Unit-test raporu: instruction %45,7, line %42,9, branch %44,0. |
+| Coverage | Başarılı | `:app` unit-test raporu: instruction %26,0 (üretilen Hilt/Room sınıfları ve Compose ekranları dahil). `:backend` %86,3, `:shared` %99,1 (yerel JaCoCo ölçümü) — 3 Ağustos 2026. |
 | TestSprite bulut testi (backend kontratı) | Başarılı | 10/10 test geçti — QA mock backend üzerinde. |
 
 ## Değişiklik ve Test Kayıtları
+
+### 3 Ağustos 2026 — Kapsam analizi ve en az test edilen modüllere unit test
+
+**Kapsam**
+
+Üç modülün unit-test kapsamı ölçüldü (`createDebugUnitTestCoverageReport`; `:backend`
+ve `:shared` için yerel JaCoCo koşusu) ve **hiç testi olmayan saf mantık**
+sınıflarına test yazıldı. Compose ekranları ile Android framework'üne bağlı
+sınıflar (`AndroidImageEncoder`, `RecipeCardBitmapGenerator`) bilinçli olarak
+kapsam dışında bırakıldı: bunlar instrumented/screenshot testin işidir
+(issue #28, #14).
+
+| Modül / sınıf | Önce | Sonra | Eklenen test |
+|---|---:|---:|---|
+| `:shared` (modül toplamı) | %65,9 | %99,1 | `RecipeContractTest` (4) |
+| `ValidationCode`, `RecipeRequestLimits` | %0 | %100 | tel biçimi vokabüleri ve sınır değerleri sabitlendi |
+| `:backend` (modül toplamı) | %75,9 | %86,3 | 40 test |
+| `ServerConfig` | %0 | %100 | `ServerConfigTest` (5) |
+| `RecipeRequestValidator` | %75,4 | %78,4 | `RecipeRequestValidatorTest` (22) |
+| `RecipeTexts.English` | %0 | %100 | `DeterministicRecipeGeneratorTest` (8) |
+| `SharedKeyAuthenticator` | %87,9 | %98,7 | `SharedKeyAuthenticatorTest` (5) |
+| `:app` (modül toplamı) | %25,4 | %26,0 | 16 test |
+| `PantryItemMapper`, `RoomPantryRepository` | %0 | %100 | `PantryItemMapperTest` (5), `RoomPantryRepositoryTest` (5) |
+| `AppErrorMessages` eşlemeleri | %0 | %100 | `AppErrorMessagesTest` (6) |
+
+**Bulgular**
+
+- İngilizce tarif metin kümesi (`RecipeTexts.English`) hiç koşulmuyordu: kontrat
+  parite testleri yalnız `tr` yolunu örnekliyordu. Zorunlu güvenlik alanları
+  (`safetyNotes`, `disclaimer`) artık iki dilde de doğrulanıyor.
+- `ServerConfig.fromEnvironment` hiç test edilmemişti; anahtar yokluğunda
+  servisin bilinçli olarak açılmaması (ADR-0006 Karar 4) artık testle korunuyor.
+- Doğrulama kodu vokabüleri (`ValidationCode`) tel üzerinde taşındığı için
+  adları açıkça sabitlendi: yeniden adlandırma artık sessiz `InvalidResponse`
+  yerine düşen bir test üretir (ADR-0006 Karar 3).
+
+**Koşulan Testler**
+
+| Komut | Sonuç | Not |
+|---|---|---|
+| `:app:testDebugUnitTest` | ✅ 298/298 | 16 yeni test; regresyon yok. |
+| `:backend:test` | ✅ 65/65 | 40 yeni test. |
+| `:shared:test` | ✅ 7/7 | 4 yeni test. |
+| `lintDebug` | ✅ 0 hata | — |
+| `createDebugUnitTestCoverageReport` | ✅ | Rapor: `app/build/reports/coverage/test/debug/index.html`. |
+
+**Koşulmayan Testler**
+
+| Test | Neden |
+|---|---|
+| `connectedDebugAndroidTest` / `ciPixel8DebugAndroidTest` | Bu değişiklik yalnız `test` kaynak kümesine dokunuyor; bağlı cihaz/emülatör yok. |
+| `assembleRelease` | Üretim kodu değişmedi; R8 yüzeyi bu PR'da etkilenmiyor. |
+| Compose ekranları için birim testi | Compose UI kapsamı issue #28 ve #14'ün konusu; burada bilinçli kapsam dışı. |
 
 ### 3 Ağustos 2026 — Tarif paylaşımında görsel şablon / paylaşılabilir kart (Issue #30)
 
