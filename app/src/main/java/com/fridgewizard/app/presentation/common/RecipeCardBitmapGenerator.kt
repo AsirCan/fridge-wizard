@@ -12,6 +12,7 @@ import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.TextUtils
 import com.fridgewizard.app.R
 import com.fridgewizard.app.domain.model.Recipe
 import com.fridgewizard.app.domain.model.RecipeIngredient
@@ -36,14 +37,12 @@ object RecipeCardBitmapGenerator {
         val servingsText = resources.getString(R.string.recipe_servings, recipe.servings)
         val timeText = resources.getString(R.string.recipe_total_time, recipe.totalTimeMinutes)
         val usedHeader = resources.getString(R.string.recipe_used_ingredients_header)
-        val missingHeader = resources.getString(R.string.recipe_missing_ingredients_header)
         val stepsHeader = resources.getString(R.string.recipe_steps_header)
 
-        // Pre-render height calculation
-        val contentWidth = CARD_WIDTH - (PADDING * 2)
+        val contentWidth = CARD_WIDTH - (PADDING * 2) - 64f // Accounting for card margins and inner padding
 
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = intColor(0xFF1C1B1F)
+            color = intColor(0xFF191C1A)
             textSize = 52f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
@@ -51,58 +50,61 @@ object RecipeCardBitmapGenerator {
         val titleLayout = StaticLayout.Builder.obtain(recipe.title, 0, recipe.title.length, titlePaint, contentWidth.toInt())
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
             .setMaxLines(3)
+            .setEllipsize(TextUtils.TruncateAt.END)
             .build()
 
-        val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = intColor(0xFF49454F)
-            textSize = 34f
-            typeface = Typeface.DEFAULT
-        }
-
         val sectionPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = intColor(0xFF1C1B1F)
+            color = intColor(0xFF191C1A)
             textSize = 38f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
 
         val stepPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = intColor(0xFF49454F)
+            color = intColor(0xFF404943)
             textSize = 32f
             typeface = Typeface.DEFAULT
         }
 
-        // Calculate dynamic card height
-        var calculatedHeight = 240f // Header banner
-        calculatedHeight += PADDING + titleLayout.height + 24f // Title
-        calculatedHeight += 80f + 32f // Info pills (time, servings, cuisine)
+        // 1. Calculate dynamic card height
+        var calculatedHeight = 220f // Header banner
+        calculatedHeight += PADDING + titleLayout.height + 28f // Title
+        calculatedHeight += 84f + 36f // Info pills (time, servings, cuisine)
 
-        // Ingredients calculation
         val maxDisplayedIngredients = 6
         val allIngredients = recipe.usedIngredients + recipe.missingIngredients
-        val displayedIngredients = allIngredients.take(maxDisplayedIngredients)
+        val usedToDisplay = recipe.usedIngredients.take(4)
+        val missingToDisplay = recipe.missingIngredients.take(2)
+        val totalDisplayedCount = usedToDisplay.size + missingToDisplay.size
 
-        calculatedHeight += 48f + (displayedIngredients.size * 52f) + 32f
+        calculatedHeight += 56f + (totalDisplayedCount * 54f)
+        val remainingCount = allIngredients.size - totalDisplayedCount
+        if (remainingCount > 0) {
+            calculatedHeight += 52f
+        }
+        calculatedHeight += 36f // Space after ingredients
 
-        // Steps preview
+        // Steps preview calculation
         val maxSteps = 3
         val displayedSteps = recipe.steps.take(maxSteps)
-        calculatedHeight += 48f
+        calculatedHeight += 56f
         displayedSteps.forEach { step ->
-            val layout = StaticLayout.Builder.obtain("${step.order}. ${step.text}", 0, "${step.order}. ${step.text}".length, stepPaint, contentWidth.toInt())
+            val stepText = "${step.order}. ${step.text}"
+            val layout = StaticLayout.Builder.obtain(stepText, 0, stepText.length, stepPaint, contentWidth.toInt())
                 .setMaxLines(2)
+                .setEllipsize(TextUtils.TruncateAt.END)
                 .build()
-            calculatedHeight += layout.height + 16f
+            calculatedHeight += layout.height + 20f
         }
-        calculatedHeight += 120f // Footer padding
+        calculatedHeight += 120f // Footer space
 
-        val cardHeight = max(1350, calculatedHeight.toInt() + 100)
+        val cardHeight = max(1350, calculatedHeight.toInt() + 80)
 
         val bitmap = Bitmap.createBitmap(CARD_WIDTH, cardHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
-        // 1. Background Fill
+        // Outer Background Fill (Soft neutral tint)
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = intColor(0xFFFBF8F5)
+            color = intColor(0xFFF4F6F4)
         }
         canvas.drawRect(0f, 0f, CARD_WIDTH.toFloat(), cardHeight.toFloat(), bgPaint)
 
@@ -111,11 +113,11 @@ object RecipeCardBitmapGenerator {
         val cardRect = RectF(cardMargin, cardMargin, CARD_WIDTH - cardMargin, cardHeight - cardMargin)
         val containerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = intColor(0xFFFFFFFF)
-            setShadowLayer(16f, 0f, 8f, intColor(0x1A000000))
+            setShadowLayer(20f, 0f, 10f, intColor(0x18000000))
         }
         canvas.drawRoundRect(cardRect, CORNER_RADIUS, CORNER_RADIUS, containerPaint)
 
-        // 2. Header Banner Gradient
+        // 2. Header Banner Gradient (Emerald / Forest Green)
         val headerHeight = 220f
         val headerRect = RectF(cardMargin, cardMargin, CARD_WIDTH - cardMargin, cardMargin + headerHeight)
         val headerPath = Path().apply {
@@ -128,7 +130,7 @@ object RecipeCardBitmapGenerator {
 
         val headerGradient = LinearGradient(
             cardMargin, cardMargin, CARD_WIDTH - cardMargin, cardMargin + headerHeight,
-            intColor(0xFF2E7D32), intColor(0xFF1B5E20), Shader.TileMode.CLAMP,
+            intColor(0xFF007A53), intColor(0xFF004D36), Shader.TileMode.CLAMP,
         )
 
         val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -136,13 +138,13 @@ object RecipeCardBitmapGenerator {
         }
         canvas.drawPath(headerPath, headerPaint)
 
-        // Brand Name in Header
+        // Brand Name Badge in Header
         val brandPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = intColor(0xFFFFFFFF)
             textSize = 44f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText("🧊✨ $brandName", cardMargin + PADDING, cardMargin + 120f, brandPaint)
+        canvas.drawText("🧊✨ $brandName", cardMargin + PADDING, cardMargin + 130f, brandPaint)
 
         var currentY = cardMargin + headerHeight + PADDING
 
@@ -154,11 +156,16 @@ object RecipeCardBitmapGenerator {
         currentY += titleLayout.height + 32f
 
         // 4. Info Pills (Servings, Time, Cuisine)
-        val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = intColor(0xFFF3EDF7)
+        val pillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = intColor(0xFFEAF5EF)
+        }
+        val pillBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = intColor(0xFFC2E8D4)
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
         }
         val pillTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = intColor(0xFF49454F)
+            color = intColor(0xFF00523C)
             textSize = 30f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
@@ -169,57 +176,57 @@ object RecipeCardBitmapGenerator {
 
         var pillX = cardMargin + PADDING
         pills.forEach { pillText ->
-            val pillWidth = pillTextPaint.measureText(pillText) + 40f
-            val pillRect = RectF(pillX, currentY, pillX + pillWidth, currentY + 60f)
-            canvas.drawRoundRect(pillRect, 30f, 30f, pillPaint)
-            canvas.drawText(pillText, pillX + 20f, currentY + 41f, pillTextPaint)
-            pillX += pillWidth + 16f
+            val pillWidth = pillTextPaint.measureText(pillText) + 52f
+            val pillRect = RectF(pillX, currentY, pillX + pillWidth, currentY + 66f)
+            canvas.drawRoundRect(pillRect, 33f, 33f, pillBgPaint)
+            canvas.drawRoundRect(pillRect, 33f, 33f, pillBorderPaint)
+            canvas.drawText(pillText, pillX + 26f, currentY + 44f, pillTextPaint)
+            pillX += pillWidth + 20f
         }
 
-        currentY += 92f
+        currentY += 102f
 
         // 5. Divider Line
         val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = intColor(0xFFE7E0EC)
+            color = intColor(0xFFE1E4E0)
             strokeWidth = 2f
         }
         canvas.drawLine(cardMargin + PADDING, currentY, CARD_WIDTH - cardMargin - PADDING, currentY, dividerPaint)
-        currentY += 40f
+        currentY += 44f
 
         // 6. Ingredients Section
         canvas.drawText("🥗 $usedHeader", cardMargin + PADDING, currentY + 36f, sectionPaint)
-        currentY += 60f
+        currentY += 64f
 
         val bulletPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = intColor(0xFF2E7D32)
+            color = intColor(0xFF007A53)
         }
         val ingredientTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = intColor(0xFF1C1B1F)
+            color = intColor(0xFF191C1A)
             textSize = 34f
         }
 
-        recipe.usedIngredients.take(4).forEach { ing ->
+        usedToDisplay.forEach { ing ->
             canvas.drawCircle(cardMargin + PADDING + 12f, currentY + 18f, 8f, bulletPaint)
             canvas.drawText(formatIngredient(ing), cardMargin + PADDING + 36f, currentY + 28f, ingredientTextPaint)
-            currentY += 50f
+            currentY += 52f
         }
 
-        if (recipe.missingIngredients.isNotEmpty()) {
+        if (missingToDisplay.isNotEmpty()) {
             val missingBulletPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = intColor(0xFFB3261E)
+                color = intColor(0xFFBA1A1A)
             }
-            recipe.missingIngredients.take(2).forEach { ing ->
+            missingToDisplay.forEach { ing ->
                 canvas.drawCircle(cardMargin + PADDING + 12f, currentY + 18f, 8f, missingBulletPaint)
-                canvas.drawText("${ing.name} (${resources.getString(R.string.pantry_expiry_soon)})", cardMargin + PADDING + 36f, currentY + 28f, ingredientTextPaint)
-                currentY += 50f
+                canvas.drawText(formatIngredient(ing), cardMargin + PADDING + 36f, currentY + 28f, ingredientTextPaint)
+                currentY += 52f
             }
         }
 
-        val remainingCount = allIngredients.size - (recipe.usedIngredients.take(4).size + recipe.missingIngredients.take(2).size)
         if (remainingCount > 0) {
             val moreText = resources.getString(R.string.card_more_ingredients, remainingCount)
             val morePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = intColor(0xFF79747E)
+                color = intColor(0xFF707973)
                 textSize = 30f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
             }
@@ -229,40 +236,46 @@ object RecipeCardBitmapGenerator {
 
         currentY += 24f
         canvas.drawLine(cardMargin + PADDING, currentY, CARD_WIDTH - cardMargin - PADDING, currentY, dividerPaint)
-        currentY += 40f
+        currentY += 44f
 
         // 7. Recipe Steps Preview
         canvas.drawText("📝 $stepsHeader", cardMargin + PADDING, currentY + 36f, sectionPaint)
-        currentY += 60f
+        currentY += 64f
 
         displayedSteps.forEach { step ->
             val stepText = "${step.order}. ${step.text}"
             val stepLayout = StaticLayout.Builder.obtain(stepText, 0, stepText.length, stepPaint, contentWidth.toInt())
                 .setMaxLines(2)
+                .setEllipsize(TextUtils.TruncateAt.END)
                 .build()
 
             canvas.save()
             canvas.translate(cardMargin + PADDING, currentY)
             stepLayout.draw(canvas)
             canvas.restore()
-            currentY += stepLayout.height + 20f
+            currentY += stepLayout.height + 22f
         }
 
         // 8. Card Footer
-        val footerY = cardHeight - cardMargin - 40f
+        val footerY = cardHeight - cardMargin - 44f
         val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = intColor(0xFF79747E)
+            color = intColor(0xFF707973)
             textSize = 28f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
         }
-        canvas.drawText(tagline, cardMargin + PADDING, footerY, footerPaint)
+        canvas.drawText("✨ $tagline", cardMargin + PADDING, footerY, footerPaint)
 
         return bitmap
     }
 
     private fun formatIngredient(ing: RecipeIngredient): String {
         val qty = ing.quantity?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() } ?: ""
-        return if (qty.isNotBlank()) "${ing.name} — $qty" else ing.name
+        val unitStr = ing.unit?.name?.lowercase() ?: ""
+        val qtyWithUnit = if (qty.isNotBlank()) {
+            if (unitStr.isNotBlank()) "$qty $unitStr" else qty
+        } else ""
+
+        return if (qtyWithUnit.isNotBlank()) "${ing.name} — $qtyWithUnit" else ing.name
     }
 
     private fun intColor(colorLong: Long): Int = colorLong.toInt()
