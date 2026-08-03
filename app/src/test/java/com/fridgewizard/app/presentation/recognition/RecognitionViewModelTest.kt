@@ -74,13 +74,17 @@ class RecognitionViewModelTest {
         userVerified = false,
     )
 
-    private fun createViewModel(deviceLanguage: RecipeLanguage = RecipeLanguage.TURKISH) = RecognitionViewModel(
+    private fun createViewModel(
+        deviceLanguage: RecipeLanguage = RecipeLanguage.TURKISH,
+        hasCamera: Boolean = true,
+    ) = RecognitionViewModel(
         imageEncoder = encoder,
         recognitionRepository = recognition,
         recognitionSession = session,
         userPreferences = userPreferences,
         dispatchers = TestDispatcherProvider(testDispatcher),
         languageProvider = { deviceLanguage },
+        cameraAvailabilityChecker = { hasCamera },
     )
 
     @Before
@@ -211,5 +215,23 @@ class RecognitionViewModelTest {
         advanceUntilIdle()
 
         assertEquals(1, recognition.callCount)
+    }
+
+    @Test
+    fun `camera availability is set in state`() {
+        val viewModelWithCamera = createViewModel(hasCamera = true)
+        assertTrue(viewModelWithCamera.state.value.isCameraAvailable)
+
+        val viewModelWithoutCamera = createViewModel(hasCamera = false)
+        assertFalse(viewModelWithoutCamera.state.value.isCameraAvailable)
+    }
+
+    @Test
+    fun `take photo clicked sends NavigateToCamera effect`() = runTest(testDispatcher) {
+        val viewModel = createViewModel()
+
+        viewModel.onAction(RecognitionAction.TakePhotoClicked)
+
+        assertEquals(RecognitionEffect.NavigateToCamera, viewModel.effects.first())
     }
 }

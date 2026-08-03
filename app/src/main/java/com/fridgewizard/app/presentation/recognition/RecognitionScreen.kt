@@ -42,14 +42,17 @@ import com.fridgewizard.app.presentation.common.rememberSkeletonVisible
 import com.fridgewizard.app.presentation.common.toMessageRes
 import kotlin.math.roundToInt
 
+import androidx.compose.material3.OutlinedButton
+
 /**
- * Fotoğraftan malzeme tanıma: Photo Picker ile görsel seçilir, adaylar
- * güven skoruyla listelenir, kullanıcı doğruladıklarını malzemelerine ekler.
+ * Fotoğraftan malzeme tanıma: Photo Picker ile görsel seçilir veya CameraX
+ * ile fotoğraf çekilir, adaylar güven skoruyla listelenir, kullanıcı doğruladıklarını malzemelerine ekler.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecognitionScreen(
     onNavigateBack: () -> Unit,
+    onNavigateToCamera: () -> Unit = {},
     viewModel: RecognitionViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -64,6 +67,7 @@ fun RecognitionScreen(
         viewModel.effects.collect { effect ->
             when (effect) {
                 RecognitionEffect.SelectionPublished -> onNavigateBack()
+                RecognitionEffect.NavigateToCamera -> onNavigateToCamera()
             }
         }
     }
@@ -112,6 +116,25 @@ fun RecognitionScreen(
                 )
             }
 
+            if (state.isCameraAvailable) {
+                OutlinedButton(
+                    onClick = { viewModel.onAction(RecognitionAction.TakePhotoClicked) },
+                    enabled = !state.isProcessing,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("take_photo_button"),
+                ) {
+                    Text(text = stringResource(R.string.camera_emoji), fontSize = 18.sp)
+                    Text(
+                        text = stringResource(R.string.recognition_take_photo_button),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+            }
+
             Button(
                 onClick = {
                     photoPicker.launch(
@@ -125,11 +148,9 @@ fun RecognitionScreen(
                     .height(52.dp)
                     .testTag("pick_photo_button"),
             ) {
-                Text(text = stringResource(R.string.camera_emoji), fontSize = 18.sp)
                 Text(
                     text = stringResource(R.string.recognition_pick_button),
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(start = 8.dp),
                 )
             }
 

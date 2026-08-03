@@ -104,4 +104,10 @@ object AppModule {
 
     @Provides
     fun provideAppLocaleApplier(impl: AppCompatLocaleApplier): AppLocaleApplier = impl
+
+    @Provides
+    fun provideCameraAvailabilityChecker(@ApplicationContext context: android.content.Context): com.fridgewizard.app.presentation.camera.CameraAvailabilityChecker =
+        com.fridgewizard.app.presentation.camera.CameraAvailabilityChecker {
+            context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_ANY)
+        }
 }

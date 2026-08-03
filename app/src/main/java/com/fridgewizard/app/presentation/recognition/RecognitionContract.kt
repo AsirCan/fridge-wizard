@@ -17,6 +17,7 @@ data class RecognitionUiState(
     val selectedIds: Set<String> = emptySet(),
     val error: AppError? = null,
     val hasResult: Boolean = false,
+    val isCameraAvailable: Boolean = true,
 ) : UiState {
     val canConfirm: Boolean
         get() = selectedIds.isNotEmpty() && !isProcessing
@@ -26,6 +27,9 @@ sealed interface RecognitionAction : UiAction {
     /** Kullanıcı galeriden/fotoğraf seçiciden bir görsel seçti. */
     data class ImagePicked(val uriString: String) : RecognitionAction
 
+    /** Kullanıcı kamera ile fotoğraf çek butonuna bastı. */
+    data object TakePhotoClicked : RecognitionAction
+
     data class ToggleCandidate(val ingredientId: String) : RecognitionAction
 
     /** Seçili adayları doğrulanmış malzeme olarak malzeme ekranına gönderir. */
@@ -34,4 +38,5 @@ sealed interface RecognitionAction : UiAction {
 
 sealed interface RecognitionEffect : UiEffect {
     data object SelectionPublished : RecognitionEffect
+    data object NavigateToCamera : RecognitionEffect
 }

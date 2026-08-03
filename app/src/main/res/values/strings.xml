@@ -29,8 +29,39 @@
     <string name="settings_diet_note">Selected diets are applied to every recipe request.</string>
     <string name="diet_vegetarian">Vegetarian</string>
     <string name="diet_vegan">Vegan</string>
+    <string name="diet_pescatarian">Pescatarian</string>
+    <string name="diet_flexitarian">Flexitarian</string>
+    <string name="diet_ovo_vegetarian">Ovo-vegetarian</string>
+    <string name="diet_lacto_vegetarian">Lacto-vegetarian</string>
     <string name="diet_gluten_free">Gluten-free</string>
     <string name="diet_lactose_free">Lactose-free</string>
+    <string name="diet_low_carb">Low carb</string>
+    <string name="diet_low_fat">Low fat</string>
+    <string name="diet_low_sodium">Low sodium</string>
+    <string name="diet_sugar_free">Sugar-free</string>
+    <string name="diet_low_calorie">Low calorie</string>
+    <string name="diet_keto">Keto</string>
+    <string name="diet_paleo">Paleo</string>
+    <string name="diet_whole30">Whole30</string>
+    <string name="diet_dash">DASH</string>
+    <string name="diet_mediterranean_diet">Mediterranean diet</string>
+    <string name="diet_low_fodmap">Low FODMAP</string>
+    <string name="diet_halal">Halal</string>
+    <string name="diet_kosher">Kosher</string>
+    <string name="diet_raw_food">Raw food</string>
+    <string name="diet_macrobiotic">Macrobiotic</string>
+    <string name="diet_fruitarian">Fruitarian</string>
+    <!-- Diet category headers (bottom sheet) -->
+    <string name="diet_category_nutrition_style">Nutrition style</string>
+    <string name="diet_category_restriction">Restrictions</string>
+    <string name="diet_category_popular_diet">Popular diets</string>
+    <string name="diet_category_religious_cultural">Religious / cultural</string>
+    <string name="diet_category_other">Other</string>
+    <!-- "Show all" button and bottom sheet -->
+    <string name="settings_diet_show_all">Show all (%1$d selected)</string>
+    <string name="settings_diet_show_all_none">Show all diets</string>
+    <string name="settings_diet_sheet_title">Dietary preferences</string>
+    <string name="settings_picker_search_hint">Search…</string>
     <string name="settings_allergen_header">Allergens</string>
     <string name="settings_allergen_note">Your allergens are highlighted as warnings in every recipe.</string>
     <string name="settings_allergen_hint">Add an allergen (e.g. peanut)</string>
@@ -150,11 +181,73 @@
     <!-- Cuisine preference (issue #23) -->
     <string name="settings_cuisine_header">Cuisine</string>
     <string name="settings_cuisine_note">Optional. The selected cuisine is applied to every recipe request. Tap again to clear.</string>
+    <!-- Türkiye & Yakın -->
     <string name="cuisine_turkish">Turkish</string>
+    <string name="cuisine_ottoman">Ottoman</string>
+    <string name="cuisine_aegean">Aegean</string>
+    <string name="cuisine_black_sea">Black Sea</string>
+    <string name="cuisine_southeastern">Southeastern Anatolian</string>
+    <!-- Akdeniz & Güney Avrupa -->
     <string name="cuisine_mediterranean">Mediterranean</string>
+    <string name="cuisine_greek">Greek</string>
     <string name="cuisine_italian">Italian</string>
-    <string name="cuisine_asian">Asian</string>
+    <string name="cuisine_spanish">Spanish</string>
+    <string name="cuisine_french">French</string>
+    <string name="cuisine_portuguese">Portuguese</string>
+    <!-- Ortadoğu & Kuzey Afrika -->
+    <string name="cuisine_lebanese">Lebanese</string>
+    <string name="cuisine_persian">Persian</string>
+    <string name="cuisine_arab">Arab</string>
+    <string name="cuisine_moroccan">Moroccan</string>
+    <string name="cuisine_egyptian">Egyptian</string>
+    <string name="cuisine_israeli">Israeli</string>
+    <!-- Güney Asya -->
+    <string name="cuisine_indian">Indian</string>
+    <string name="cuisine_pakistani">Pakistani</string>
+    <string name="cuisine_sri_lankan">Sri Lankan</string>
+    <string name="cuisine_nepali">Nepali</string>
+    <!-- Doğu Asya -->
+    <string name="cuisine_chinese">Chinese</string>
+    <string name="cuisine_japanese">Japanese</string>
+    <string name="cuisine_korean">Korean</string>
+    <string name="cuisine_taiwanese">Taiwanese</string>
+    <!-- Güneydoğu Asya -->
+    <string name="cuisine_thai">Thai</string>
+    <string name="cuisine_vietnamese">Vietnamese</string>
+    <string name="cuisine_indonesian">Indonesian</string>
+    <string name="cuisine_malaysian">Malaysian</string>
+    <string name="cuisine_filipino">Filipino</string>
+    <!-- Avrupa -->
+    <string name="cuisine_german">German</string>
+    <string name="cuisine_british">British</string>
+    <string name="cuisine_hungarian">Hungarian</string>
+    <string name="cuisine_russian">Russian</string>
+    <string name="cuisine_polish">Polish</string>
+    <string name="cuisine_scandinavian">Scandinavian</string>
+    <!-- Amerika -->
+    <string name="cuisine_american">American</string>
     <string name="cuisine_mexican">Mexican</string>
+    <string name="cuisine_brazilian">Brazilian</string>
+    <string name="cuisine_argentinian">Argentinian</string>
+    <string name="cuisine_peruvian">Peruvian</string>
+    <string name="cuisine_caribbean">Caribbean</string>
+    <!-- Afrika -->
+    <string name="cuisine_ethiopian">Ethiopian</string>
+    <string name="cuisine_nigerian">Nigerian</string>
+    <string name="cuisine_south_african">South African</string>
+    <!-- Cuisine region headers (bottom sheet) -->
+    <string name="cuisine_region_turkey_nearby">Turkey \u0026 Nearby</string>
+    <string name="cuisine_region_mediterranean_south_europe">Mediterranean \u0026 Southern Europe</string>
+    <string name="cuisine_region_middle_east_north_africa">Middle East \u0026 North Africa</string>
+    <string name="cuisine_region_south_asia">South Asia</string>
+    <string name="cuisine_region_east_asia">East Asia</string>
+    <string name="cuisine_region_southeast_asia">Southeast Asia</string>
+    <string name="cuisine_region_europe">Europe</string>
+    <string name="cuisine_region_americas">Americas</string>
+    <string name="cuisine_region_africa">Africa</string>
+    <!-- "Show all" button -->
+    <string name="settings_cuisine_show_all">Show all cuisines</string>
+    <string name="settings_cuisine_sheet_title">Cuisines</string>
 
     <!-- Data management (delete all) -->
     <string name="settings_data_header">Manage data</string>
@@ -237,4 +330,20 @@
     <string name="settings_onboarding_header">Intro</string>
     <string name="settings_onboarding_note">Read the intro pages and the privacy summary again whenever you like.</string>
     <string name="settings_onboarding_button">Show the intro again</string>
+
+    <!-- Camera & CameraX (issue #4) -->
+    <string name="title_camera">Take Photo</string>
+    <string name="camera_capture_button">Take photo</string>
+    <string name="camera_permission_rationale_title">Camera access needed</string>
+    <string name="camera_permission_rationale_body">To scan your fridge or ingredients directly, we need camera access. The photo is used only for ingredient recognition and is not stored.</string>
+    <string name="camera_permission_grant_button">Allow camera</string>
+    <string name="camera_permission_deny_button">Not now</string>
+    <string name="camera_permission_denied_title">Camera access denied</string>
+    <string name="camera_permission_denied_body">You can enable camera access in Settings to use the photo capture feature.</string>
+    <string name="camera_permission_open_settings">Open Settings</string>
+    <string name="camera_capture_content_desc">Capture photo of ingredients</string>
+    <string name="camera_quality_tip">Tip: Good lighting and a clear view of your ingredients give the best results.</string>
+    <string name="error_camera_unavailable">Camera is not available on this device.</string>
+    <string name="camera_preview_content_desc">Camera viewfinder</string>
+    <string name="recognition_take_photo_button">Take photo with camera</string>
 </resources>

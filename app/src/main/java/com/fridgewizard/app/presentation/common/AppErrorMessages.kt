@@ -24,6 +24,7 @@ fun AppError.toMessageRes(): Int = when (this) {
     AppError.InvalidResponse -> R.string.error_invalid_response
     AppError.ContentBlocked -> R.string.error_content_blocked
     AppError.ImageUnreadable -> R.string.error_image_unreadable
+    AppError.CameraUnavailable -> R.string.error_camera_unavailable
     is AppError.Unknown -> R.string.error_unknown
 }
 

@@ -15,6 +15,8 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+import com.fridgewizard.app.presentation.camera.CameraAvailabilityChecker
+
 /**
  * Görsel seçimi → ön işleme → tanıma → kullanıcı doğrulaması akışı.
  * Kullanıcının onayladığı adaylar userVerified=true olarak oturum
@@ -28,11 +30,15 @@ class RecognitionViewModel @Inject constructor(
     private val userPreferences: UserPreferencesRepository,
     private val dispatchers: DispatcherProvider,
     private val languageProvider: RecipeLanguageProvider,
-) : MviViewModel<RecognitionUiState, RecognitionAction, RecognitionEffect>(RecognitionUiState()) {
+    cameraAvailabilityChecker: CameraAvailabilityChecker = CameraAvailabilityChecker { true },
+) : MviViewModel<RecognitionUiState, RecognitionAction, RecognitionEffect>(
+    RecognitionUiState(isCameraAvailable = cameraAvailabilityChecker.isAvailable()),
+) {
 
     override fun onAction(action: RecognitionAction) {
         when (action) {
             is RecognitionAction.ImagePicked -> recognize(action.uriString)
+            RecognitionAction.TakePhotoClicked -> sendEffect(RecognitionEffect.NavigateToCamera)
             is RecognitionAction.ToggleCandidate -> toggle(action.ingredientId)
             RecognitionAction.ConfirmSelection -> confirm()
         }

@@ -35,5 +35,8 @@ sealed interface AppError {
     /** Cihazdaki görsel açılamadı/çözümlenemedi; kullanıcı farklı görsel seçmeli. */
     data object ImageUnreadable : AppError
 
+    /** Cihazda kamera donanımı yok veya erişilemiyor (issue #4). */
+    data object CameraUnavailable : AppError
+
     data class Unknown(val cause: Throwable? = null) : AppError
 }
