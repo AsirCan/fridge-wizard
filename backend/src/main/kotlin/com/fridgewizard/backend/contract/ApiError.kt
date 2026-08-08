@@ -25,6 +25,14 @@ enum class ApiErrorCode(val status: HttpStatusCode) {
     INVALID_JSON(HttpStatusCode.BadRequest),
     MISSING_API_KEY(HttpStatusCode.Unauthorized),
     INVALID_API_KEY(HttpStatusCode.Forbidden),
+
+    // Kısa ömürlü belirteç akışı (issue #1, ADR-0006 Karar 4 / ADR-0008).
+    // Üçü de bilerek 401/403 aralığında: istemci `ApiErrorMapper` bu iki
+    // durumu `AppError.Unauthorized`'a eşliyor, yeni kod istemciyi kırmıyor.
+    MISSING_AUTH_TOKEN(HttpStatusCode.Unauthorized),
+    EXPIRED_AUTH_TOKEN(HttpStatusCode.Unauthorized),
+    INVALID_AUTH_TOKEN(HttpStatusCode.Forbidden),
+    INTEGRITY_VERIFICATION_FAILED(HttpStatusCode.Forbidden),
     NOT_FOUND(HttpStatusCode.NotFound),
     METHOD_NOT_ALLOWED(HttpStatusCode.MethodNotAllowed),
     PAYLOAD_TOO_LARGE(HttpStatusCode.PayloadTooLarge),

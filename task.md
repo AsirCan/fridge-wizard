@@ -40,25 +40,35 @@ yapılmış**. Kalanlar aşağıda.
 Her faz **tek başına merge edilebilir** olacak şekilde ayrıldı; oturum yarıda
 kesilirse yarım iş kalmaz.
 
-### ⬜ Faz A — Kimlik doğrulama: Play Integrity + kısa ömürlü token
+### ✅ Faz A — Kimlik doğrulama: Play Integrity + kısa ömürlü token
 
-ADR-0006 Karar 4'ün uygulanması. Kapsam maddesi 3.
+ADR-0006 Karar 4'ün uygulanması. Kapsam maddesi 3. **Tamamlandı 8 Ağu 2026.**
 
-- [ ] `IntegrityVerifier` arayüzü + iki uygulama:
+- [x] `IntegrityVerifier` arayüzü + iki uygulama:
       `PlayIntegrityVerifier` (gerçek, Google Play Integrity API) ve
       `PermissiveIntegrityVerifier` (yerel geliştirme/kontrat testi)
-- [ ] `POST /api/v1/auth/token` — bütünlük belirteci al, doğrula, kısa ömürlü
+- [x] `POST /api/v1/auth/token` — bütünlük belirteci al, doğrula, kısa ömürlü
       token dön (`expiresInSeconds`, cihaz bazlı `subject`)
-- [ ] Token imzalama: HMAC-SHA256, sır `AUTH_TOKEN_SECRET` env'den; TTL
+- [x] Token imzalama: HMAC-SHA256, sır `AUTH_TOKEN_SECRET` env'den; TTL
       yapılandırılabilir (varsayılan 15 dk)
-- [ ] `Authorization: Bearer <token>` doğrulaması korumalı rotalarda
-- [ ] **Geriye uyum:** `X-API-Key` yolu `AUTH_MODE=shared-key` ile açık kalır
-      (QA fikstürü ve mevcut kontrat testleri kırılmasın)
-- [ ] Kota, token'daki cihaz kimliğine bağlanır (IP kotası korunur)
-- [ ] Yeni hata kodları istemci `ApiErrorMapper` ile uyumlu
-- [ ] ADR-0008 — kimlik doğrulama uygulaması ve mod seçimi
-- [ ] Testler: token üretimi/doğrulaması, süresi geçmiş token, imza kurcalama,
-      mod geçişi, kontrat paritesi korunuyor
+- [x] `Authorization: Bearer <token>` doğrulaması korumalı rotalarda
+- [x] **Geriye uyum:** `X-API-Key` yolu `AUTH_MODE=shared-key` ile açık kalır
+- [x] Kota, token'daki cihaz kimliğine bağlanır (IP kotası korunur);
+      `/auth/token` de kotaya tabi
+- [x] Yeni hata kodları 401/403 aralığında — istemci `ApiErrorMapper`
+      değişikliği gerekmiyor
+- [x] ADR-0008 yazıldı
+- [x] Testler: `AccessTokenServiceTest` (10), `PlayIntegrityVerifierTest` (10),
+      `AuthTokenFlowTest` (9) — **110 backend testi yeşil**
+
+**Eklenen dosyalar:** `security/AccessToken.kt`, `security/IntegrityVerifier.kt`,
+`security/PlayIntegrityVerifier.kt`, `security/AccessTokenProvider.kt`,
+`contract/AuthDtos.kt`, `docs/adr/0008-*.md`
+
+**Not:** `AuthTokenResponse.tokenType` alanına `@EncodeDefault` gerekti —
+kotlinx.serialization varsayılan değerleri atlıyor ve alan yanıttan tamamen
+düşüyordu. Global `encodeDefaults` açmak diğer DTO'ların tel biçimini
+değiştirip mock fikstürüyle pariteyi bozardı.
 
 ### ⬜ Faz B — Yapılandırılmış loglama + request ID
 
@@ -131,12 +141,13 @@ kullanıcı basacak.
 
 ## Durum notu
 
-**Son güncelleme:** 8 Ağustos 2026 — plan oluşturuldu, Faz A başlıyor.
+**Son güncelleme:** 8 Ağustos 2026 — **Faz A tamamlandı**, 110 backend testi yeşil.
 
-**Şu an nerede:** Faz A — kimlik doğrulama.
+**Şu an nerede:** Faz B — yapılandırılmış loglama + request ID.
 
-**Sonraki adım:** `IntegrityVerifier` + token issuer + `Authorization: Bearer`
-doğrulaması, `X-API-Key` geriye uyumu korunarak.
+**Sonraki adım:** JSON log çıktısı (logback encoder), `X-Request-Id`
+üretimi/propagasyonu ve MDC'ye yazılması, gecikme (ms) alanı, PII sızmadığını
+doğrulayan test.
 
 **Bilinen riskler / kararlar:**
 - Play Integrity'nin gerçek doğrulayıcısı Google API çağrısı yapar; kullanıcının

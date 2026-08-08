@@ -4,26 +4,40 @@ import com.fridgewizard.backend.contract.ApiErrorCode
 import com.fridgewizard.backend.contract.ApiException
 
 /**
- * İstemci kimliği doğrulaması (ADR-0006 Karar 4).
+ * İstemci kimliği doğrulaması (ADR-0006 Karar 4, ADR-0008).
  *
- * **Üretim modeli:** istemci Play Integrity belirtecini sunar, BFF doğrular ve
- * kısa ömürlü kendi token'ını döner. Bu entegrasyonun istemci ayağı issue #7,
- * sunucu ayağı ise gerçek dağıtım kararından sonra gelir.
+ * İki mod desteklenir ve seçim yapılandırmadadır:
  *
- * **Bu adımda:** paylaşılan anahtar doğrulaması, mock fikstürüyle birebir aynı
- * `X-API-Key` sözleşmesiyle. Anahtar **ortam değişkeninden** okunur; kaynak
- * kodda ve APK'da sabit anahtar yoktur. Statik anahtarın üretim için yetersiz
- * olduğu ADR-0006'da kayıt altındadır: APK'ya gömülen her sır çıkarılabilir,
- * asıl savunma kota ve rate limit'tir.
+ * - **`shared-key`** — `X-API-Key` başlığı. QA mock fikstürüyle birebir aynı
+ *   sözleşme. Yerel geliştirme ve TestSprite kontrat planı buna bağlıdır;
+ *   üretimde kullanılmaz.
+ * - **`integrity-token`** — `Authorization: Bearer <token>`. Belirteç
+ *   `POST /api/v1/auth/token` uç noktasından, Play Integrity doğrulaması
+ *   karşılığında alınır. Üretim modu budur.
+ *
+ * Statik anahtarın üretim için neden yetersiz olduğu ADR-0006'da kayıtlı:
+ * APK'ya gömülen her sır çıkarılabilir ve sızdığında rotasyon tüm kurulu
+ * istemcileri kırar. Asıl savunma yine de kota ve rate limit'tir — bütünlük
+ * doğrulaması maliyeti sınırlar, sıfırlamaz.
  */
 fun interface ClientAuthenticator {
     /** Geçersizse [ApiException] fırlatır; geçerliyse çağıran kimliğini döner. */
-    fun authenticate(apiKey: String?): ClientIdentity
+    fun authenticate(credentials: AuthCredentials): ClientIdentity
 }
+
+/** İstekten çıkarılan kimlik bilgileri; hangisinin kullanılacağını mod belirler. */
+data class AuthCredentials(
+    val apiKey: String? = null,
+    val bearerToken: String? = null,
+)
 
 /** Kota ve loglama için çağıran kimliği. Kişisel veri taşımaz. */
 data class ClientIdentity(val id: String)
 
+/**
+ * Paylaşılan anahtar doğrulaması. Anahtar **ortam değişkeninden** okunur;
+ * kaynak kodda ve APK'da sabit anahtar yoktur.
+ */
 class SharedKeyAuthenticator(private val expectedKey: String) : ClientAuthenticator {
 
     init {
@@ -32,7 +46,8 @@ class SharedKeyAuthenticator(private val expectedKey: String) : ClientAuthentica
         }
     }
 
-    override fun authenticate(apiKey: String?): ClientIdentity {
+    override fun authenticate(credentials: AuthCredentials): ClientIdentity {
+        val apiKey = credentials.apiKey
         if (apiKey.isNullOrEmpty()) {
             throw ApiException(ApiErrorCode.MISSING_API_KEY, "X-API-Key header is required.")
         }
@@ -55,5 +70,36 @@ class SharedKeyAuthenticator(private val expectedKey: String) : ClientAuthentica
             result = result or (x xor y)
         }
         return result == 0
+    }
+}
+
+/**
+ * Kısa ömürlü erişim belirteci doğrulaması (üretim modu).
+ *
+ * `X-API-Key` bu modda **kabul edilmez**: iki yolun aynı anda açık olması,
+ * paylaşılan anahtarın üretimde de geçerli olması demekti ve modun tüm
+ * gerekçesini boşa çıkarırdı.
+ */
+class AccessTokenAuthenticator(
+    private val accessTokenService: AccessTokenService,
+) : ClientAuthenticator {
+
+    override fun authenticate(credentials: AuthCredentials): ClientIdentity =
+        accessTokenService.verify(credentials.bearerToken)
+}
+
+/**
+ * Bütünlük belirtecini kısa ömürlü erişim belirteciyle takas eder.
+ *
+ * Doğrulama ile belirteç üretimini tek yerde birleştirir; rota katmanı
+ * doğrulamanın nasıl yapıldığını bilmez.
+ */
+class TokenIssuer(
+    private val integrityVerifier: IntegrityVerifier,
+    private val accessTokenService: AccessTokenService,
+) {
+    suspend fun issue(integrityToken: String): IssuedToken {
+        val device = integrityVerifier.verify(integrityToken)
+        return accessTokenService.issue(device.deviceId)
     }
 }

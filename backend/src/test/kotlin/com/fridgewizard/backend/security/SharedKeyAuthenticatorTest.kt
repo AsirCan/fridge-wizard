@@ -15,14 +15,14 @@ class SharedKeyAuthenticatorTest {
     private val authenticator = SharedKeyAuthenticator("dogru-anahtar")
 
     private fun codeOf(apiKey: String?): String {
-        val error = runCatching { authenticator.authenticate(apiKey) }.exceptionOrNull()
+        val error = runCatching { authenticator.authenticate(AuthCredentials(apiKey = apiKey)) }.exceptionOrNull()
         assertTrue("anahtar '$apiKey' reddedilmeliydi, gelen: $error", error is ApiException)
         return (error as ApiException).code
     }
 
     @Test
     fun `dogru anahtar cagiran kimligi doner`() {
-        assertEquals(ClientIdentity("shared-key"), authenticator.authenticate("dogru-anahtar"))
+        assertEquals(ClientIdentity("shared-key"), authenticator.authenticate(AuthCredentials(apiKey = "dogru-anahtar")))
     }
 
     @Test
@@ -52,8 +52,8 @@ class SharedKeyAuthenticatorTest {
     fun `cok baytli anahtar dogru karsilastirilir`() {
         val unicodeAuthenticator = SharedKeyAuthenticator("çilekli-anahtar")
 
-        assertEquals(ClientIdentity("shared-key"), unicodeAuthenticator.authenticate("çilekli-anahtar"))
-        val error = runCatching { unicodeAuthenticator.authenticate("cilekli-anahtar") }.exceptionOrNull()
+        assertEquals(ClientIdentity("shared-key"), unicodeAuthenticator.authenticate(AuthCredentials(apiKey = "çilekli-anahtar")))
+        val error = runCatching { unicodeAuthenticator.authenticate(AuthCredentials(apiKey = "cilekli-anahtar")) }.exceptionOrNull()
         assertEquals(ApiErrorCode.INVALID_API_KEY.name, (error as ApiException).code)
     }
 }
