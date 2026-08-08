@@ -32,7 +32,31 @@
 
 | Kontrol | Durum | Sonuç / Not |
 |---|---|---|
+### 8 Ağustos 2026 — [Faz 7] Release signing ve Play App Signing prosedürü (Issue #6)
+
+**Kapsam**
+
+- `app/build.gradle.kts` — `signingConfigs.release` bloğu eklendi. Keystore yerelde `local.properties` (`release.storeFile` vs.) üzerinden, CI ortamında ortam değişkenleri (`RELEASE_KEYSTORE_FILE` vs.) üzerinden okunur. Keystore bulunamazsa `storeFile` null kalır — `assembleRelease` imzasız build üretir ve build kırılmaz. `versionName` SemVer standartı olan `"1.0.0"` değerine çekildi.
+- `.gitignore` — `*.p12`, `*.jks`, `*.keystore`, `*.pfx`, `signing.properties`, `release.properties` dosya uzantıları eklenerek keystore dosyalarının commit edilmesi engellendi.
+- `.github/workflows/release.yml` — `v*` tag push'u ile çalışan CI release pipeline'ı kuruldu. Secrets'tan keystore base64 decode edilir, imzalı AAB (`bundleRelease`), imzalı APK (`assembleRelease`) ve R8 obfuscation `mapping.txt` üretilip GitHub Release'e aktarılır. Keystore geçici dosyası `if: always()` ile temizlenir.
+- `docs/release-signing.md` — Upload keystore üretimi, yerel/CI build, Play App Signing mimarisi, sürümleme kuralları ve Upload key reset prosedürü uçtan uca belgelendi.
+- `docs/adr/0007-release-signing-play-app-signing.md` — Mimari karar kaydı eklendi.
+- `docs/ci-cd.md`, `CONTRIBUTING.md`, `README.md` güncellendi.
+
+**Doğrulama**
+
+| Komut | Sonuç | Not |
+|---|---|---|
+| `.\gradlew.bat testDebugUnitTest` | ✅ Başarılı | 267/267 unit test regresyonsuz geçti. |
+| `.\gradlew.bat lintDebug` | ✅ Başarılı | 0 hata. |
+| `.\gradlew.bat assembleRelease` | ✅ Başarılı | Keystore olmadan imzasız release APK başarıyla üretildi; R8 & shrinker doğrulaması geçti. |
+| `.\gradlew.bat ciPixel8DebugAndroidTest` | ✅ Başarılı | Gradle Managed Devices ile arka planda 28/28 cihaz testi (UI/Instrumented) başarıyla koşuldu. |
+
+
+---
+
 ### 8 Ağustos 2026 — CameraPermissionFlowTest yanlış testTag düzeltmesi
+
 
 **Kapsam**
 

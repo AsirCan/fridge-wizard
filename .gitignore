@@ -26,3 +26,12 @@ bugreport-*.zip
 # Python (TestSprite kontrat testleri yerelde pytest ile koşulur)
 __pycache__/
 *.pyc
+
+# Release signing — keystore ve parola dosyaları asla commit'lenmez.
+# Dosya adı veya uzantı fark etmeksizin engellenir (issue #6).
+*.jks
+*.keystore
+*.p12
+*.pfx
+signing.properties
+release.properties

@@ -1,6 +1,8 @@
+import java.io.FileInputStream
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -18,12 +20,45 @@ android {
         version = release(37)
     }
 
+    signingConfigs {
+        create("release") {
+            // Yerel: local.properties'ten okunur (gitignore'da, repo'ya girmez).
+            // CI: ortam değişkenlerinden okunur (GitHub Actions secrets).
+            // Hiçbiri tanımlı değilse storeFile null kalır — AGP imzasız
+            // çıktı üretir ama build kırılmaz (R8 doğrulaması etkilenmez).
+            val releaseProps = Properties().apply {
+                val file = rootProject.file("local.properties")
+                if (file.exists()) {
+                    FileInputStream(file).use { load(it) }
+                }
+            }
+
+            val ksPath = System.getenv("RELEASE_KEYSTORE_FILE")
+                ?: releaseProps.getProperty("release.storeFile")
+            val ksFile = ksPath?.let { file(it) }
+
+            if (ksFile != null && ksFile.exists()) {
+                storeFile = ksFile
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                    ?: releaseProps.getProperty("release.storePassword") ?: ""
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                    ?: releaseProps.getProperty("release.keyAlias") ?: "upload"
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+                    ?: releaseProps.getProperty("release.keyPassword") ?: ""
+            }
+        }
+    }
+
     defaultConfig {
         applicationId = "com.fridgewizard.app"
         minSdk = 24
         targetSdk = 37
+        // Sürüm politikası: CONTRIBUTING.md § Sürümleme.
+        // versionCode her Play yüklemesinde monoton artar (Play zorunluluğu).
+        // versionName SemVer: MAJOR.MINOR.PATCH (ör. 1.0.0, 1.1.0, 1.1.1).
+        // Artış yalnız release/* dalında, geliştirici tarafından yapılır.
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -53,6 +88,10 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            val releaseSigning = signingConfigs.getByName("release")
+            if (releaseSigning.storeFile != null) {
+                signingConfig = releaseSigning
+            }
             // Üretim adresi Faz 4 backend kararıyla kesinleşecek (yer tutucu).
             buildConfigField("String", "API_BASE_URL", "\"https://api.invalid/\"")
             // Gerçek backend + kimlik doğrulama gelene kadar release deterministik fake kullanır.

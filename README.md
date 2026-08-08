@@ -523,7 +523,7 @@ Release build teknik olarak sertleştirilmiş ve doğrulanmıştır (17 Temmuz 2
 Mağaza dağıtımı için hâlâ **ürün sahibi kararı bekleyenler**:
 
 - API adresi `https://api.invalid/` yer tutucusudur; üretim backend'i ve auth akışı yoktur (release bu yüzden bilinçli olarak fake repository kullanır).
-- Üretim imzalama anahtarları ve Play App Signing prosedürü tanımlanmamıştır.
+- Üretim upload key ve Play App Signing prosedürü tanımlanmıştır: [`docs/release-signing.md`](docs/release-signing.md).
 
 Bu kararlar verilmeden oluşan release çıktıları mağazada dağıtılmamalıdır.
 
@@ -631,7 +631,7 @@ Aşağıdaki kontrol listesi tamamlanmadan proje “production-ready” olarak i
 ### Release ve operasyon
 
 - [ ] Production API URL'si ve ortam yönetimi tamamlandı.
-- [ ] Release signing ve Play App Signing prosedürü hazır.
+- [x] Release signing ve Play App Signing prosedürü hazır (8 Ağustos 2026; docs/release-signing.md).
 - [x] R8, minification ve resource shrinking etkin ve testli (17 Temmuz 2026; cihazda smoke doğrulaması TEST_LOG'da).
 - [ ] İmzalı release AAB smoke testten geçti.
 - [ ] Store listing, ikon, feature graphic ve ekran görüntüleri hazır.
