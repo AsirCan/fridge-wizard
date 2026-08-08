@@ -30,8 +30,34 @@
 
 ## Son Durum
 
-| Kontrol | Durum | Sonuç / Not |
+### 8 Ağustos 2026 — LICENSE dosyası ve açık kaynak lisans bildirimleri ekranı (Issue #19)
+
+**Kapsam**
+
+- `LICENSE` — MIT Lisansı belgesi projeye eklendi.
+- `README.md` — Lisans ve katkıda bulunma bölümleri güncellendi.
+- `libs.versions.toml` — `com.mikepenz:aboutlibraries` 11.2.3 sürümü ve compose M3 UI bağımlılığı eklendi.
+- `build.gradle.kts` & `app/build.gradle.kts` — AboutLibraries plugin'i ve bağımlılığı bağlandı.
+- `OssLicensesScreen.kt` — Açık kaynak lisansları listeleme ekranı oluşturuldu.
+- `SettingsScreen.kt` & `FridgeWizardNavHost.kt` — Ayarlar menüsüne lisans seçeneği eklendi, type-safe `OssLicensesRoute` navigasyonu kuruldu.
+- TR/EN string kaynakları eklendi.
+
+**Doğrulama**
+
+| Komut | Sonuç | Not |
 |---|---|---|
+| `.\gradlew.bat testDebugUnitTest` | ✅ Başarılı | 267/267 unit test geçti. |
+| `.\gradlew.bat lintDebug` | ✅ Başarılı | 0 hata. |
+| `.\gradlew.bat assembleRelease` | ✅ Başarılı | R8 kural uyumluluğu ve release APK üretimi başarıyla doğrulandı (`BUILD SUCCESSFUL in 3m 2s`). |
+
+**Koşulmayan Testler**
+
+| Test | Neden |
+|---|---|
+| `connectedDebugAndroidTest` / `ciPixel8DebugAndroidTest` | Yalnız UI görünümü ve lisans listesi eklendi; cihaz testi gerektiren altyapısal bir değişiklik yapılmadı. Nightly CI koşusunda doğrulanacak. |
+
+---
+
 ### 8 Ağustos 2026 — [Faz 7] Release signing ve Play App Signing prosedürü (Issue #6)
 
 **Kapsam**

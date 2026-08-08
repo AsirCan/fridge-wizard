@@ -177,6 +177,8 @@
     <string name="settings_language_turkish">Türkçe</string>
     <string name="settings_language_english">English</string>
     <string name="settings_language_note">The app and generated recipes use the selected language. Device language is used by default.</string>
+    <string name="settings_oss_licenses_title">Open Source Licenses</string>
+    <string name="settings_oss_licenses_button">Open Source Licenses</string>
 
     <!-- Cuisine preference (issue #23) -->
     <string name="settings_cuisine_header">Cuisine</string>

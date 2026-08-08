@@ -79,6 +79,9 @@ data object PantryRoute
 @Serializable
 data object SettingsRoute
 
+@Serializable
+data object OssLicensesRoute
+
 /**
  * Tanıtım (issue #22). İlk açılışta başlangıç hedefidir; Ayarlar'dan da
  * elle açılabilir. Alt gezinmede sekmesi yoktur, çubuk gizlenir.
@@ -288,6 +291,12 @@ private fun FridgeWizardNavHostContent(
             composable<SettingsRoute> {
                 SettingsScreen(
                     onNavigateToOnboarding = { navController.navigate(OnboardingRoute) },
+                    onNavigateToOssLicenses = { navController.navigate(OssLicensesRoute) },
+                )
+            }
+            composable<OssLicensesRoute> {
+                com.fridgewizard.app.presentation.settings.OssLicensesScreen(
+                    onNavigateBack = { navController.popBackStack() }
                 )
             }
         }

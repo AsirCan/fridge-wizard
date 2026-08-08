@@ -748,8 +748,8 @@ Branch politikası, commit biçimi, PR süreci ve code review sahipliği tanıml
 > [!NOTE]
 > Proje geliştirme aşamasındadır; **harici** katkı henüz alınmamaktadır. Davranış kuralları (Code of Conduct) ve güvenlik açığı bildirim süreci ([issue #20](https://github.com/AsirCan/fridge-wizard/issues/20)) repo herkese açılmadan önce tanımlanacaktır.
 
-> [!CAUTION]
-> Repository için henüz bir lisans dosyası tanımlanmamıştır. Açık kaynak kullanım, dağıtım veya türev eser hakları varsayılmamalıdır. Proje herkese açılmadan önce uygun lisans seçilip bu bölüm güncellenmelidir.
+> [!NOTE]
+> Proje kodları **MIT Lisansı** ile sunulmaktadır. İzin verilen kullanım şartları için projedeki [`LICENSE`](LICENSE) dosyasına bakabilirsiniz. Kullanılan üçüncü parti açık kaynaklı kütüphaneler ve lisanslarına uygulama içindeki **Ayarlar → Açık Kaynak Lisansları** menüsünden ulaşabilirsiniz.
 
 ---
 

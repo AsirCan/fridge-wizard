@@ -68,6 +68,7 @@ import com.fridgewizard.shared.contract.RecipeRequestLimits
 @Composable
 fun SettingsScreen(
     onNavigateToOnboarding: () -> Unit,
+    onNavigateToOssLicenses: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -338,6 +339,19 @@ fun SettingsScreen(
                     modifier = Modifier.testTag("show_onboarding_button"),
                 ) {
                     Text(text = stringResource(R.string.settings_onboarding_button))
+                }
+
+                // Açık Kaynak Lisansları
+                Text(
+                    text = stringResource(R.string.settings_oss_licenses_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                FilledTonalButton(
+                    onClick = onNavigateToOssLicenses,
+                    modifier = Modifier.testTag("show_oss_licenses_button"),
+                ) {
+                    Text(text = stringResource(R.string.settings_oss_licenses_button))
                 }
 
                 // Verileri yönet (issue #18): saklananın özeti + tek işlemle
