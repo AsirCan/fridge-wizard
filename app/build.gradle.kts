@@ -1,3 +1,4 @@
+import com.mikepenz.aboutlibraries.plugin.StrictMode
 import java.io.FileInputStream
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -10,7 +11,9 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
-    alias(libs.plugins.aboutlibraries)
+    // Android plugin'inden **sonra** uygulanmalı: otomatik task kaydı
+    // variant API'sine bağlanır (AboutLibraries v12 migration notu).
+    alias(libs.plugins.aboutlibraries.android)
 }
 
 val projectJavaVersion = JavaVersion.toVersion(libs.versions.jdk.get())
@@ -147,6 +150,31 @@ android {
 ksp {
     // Room şemaları migration testleri için sürüm kontrolünde tutulur (ROADMAP 13.7.1).
     arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+// Uygulama içi OSS lisans bildirimleri + copyleft denetimi (issue #19).
+// Bu blok yalnız ekranı beslemekle kalmaz, aynı zamanda "GPL/LGPL bağımlılık
+// var mı" taramasını kalıcı bir build guard'ına çevirir: allowedLicenses
+// dışında bir lisans görülürse derleme kırılır. Denetim sonucu ve gerekçesi
+// docs/licenses.md'de.
+aboutLibraries {
+    collect {
+        // Uzaktan lisans çekme kapalı: CI ile yerel derleme aynı sonucu
+        // vermeli ve ağ erişimi olmayan koşuda build sessizce zayıflamamalı.
+        fetchRemoteLicense = false
+    }
+    library {
+        // Lisans bilgisi olmayan bağımlılık sessizce geçmesin — denetimin
+        // anlamı kalmazdı.
+        requireLicense = true
+    }
+    license {
+        // 8 Ağu 2026 denetiminde release varyantında görülen lisansların
+        // tamamı. Yeni bir bağımlılık başka bir lisans (özellikle GPL/LGPL/
+        // AGPL) getirirse build burada durur ve karar bilinçli verilir.
+        allowedLicenses.addAll("Apache-2.0", "MIT", "BSD-3-Clause")
+        strictMode = StrictMode.FAIL
+    }
 }
 
 dependencies {

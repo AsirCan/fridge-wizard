@@ -36,6 +36,7 @@ import com.fridgewizard.app.presentation.recipes.RecipesScreen
 import com.fridgewizard.app.presentation.saved.HistoryRecipeDetailScreen
 import com.fridgewizard.app.presentation.saved.SavedRecipeDetailScreen
 import com.fridgewizard.app.presentation.saved.SavedRecipesScreen
+import com.fridgewizard.app.presentation.settings.OssLicensesScreen
 import com.fridgewizard.app.presentation.settings.SettingsScreen
 import com.fridgewizard.app.presentation.shopping.ShoppingListScreen
 import kotlinx.serialization.Serializable
@@ -295,8 +296,8 @@ private fun FridgeWizardNavHostContent(
                 )
             }
             composable<OssLicensesRoute> {
-                com.fridgewizard.app.presentation.settings.OssLicensesScreen(
-                    onNavigateBack = { navController.popBackStack() }
+                OssLicensesScreen(
+                    onNavigateBack = { navController.popBackStack() },
                 )
             }
         }

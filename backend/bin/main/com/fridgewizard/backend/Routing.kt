@@ -1,0 +1,231 @@
+package com.fridgewizard.backend
+
+import com.fridgewizard.backend.contract.ApiErrorCode
+import com.fridgewizard.backend.contract.ApiException
+import com.fridgewizard.backend.contract.GenerateRecipeRequest
+import com.fridgewizard.backend.contract.HealthResponse
+import com.fridgewizard.backend.contract.IngredientCandidate
+import com.fridgewizard.backend.contract.RecognizeRequest
+import com.fridgewizard.backend.contract.RecognizeResponse
+import com.fridgewizard.backend.recipe.DeterministicRecipeGenerator
+import com.fridgewizard.backend.recipe.RecipeGenerator
+import com.fridgewizard.backend.security.ClientAuthenticator
+import com.fridgewizard.backend.security.ClientIdentity
+import com.fridgewizard.backend.security.RateLimiter
+import com.fridgewizard.backend.validation.RecipeRequestValidator
+import com.fridgewizard.shared.contract.ValidationCode
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.plugins.origin
+import io.ktor.server.request.contentLength
+import io.ktor.server.request.contentType
+import io.ktor.server.request.receiveStream
+import io.ktor.server.response.respond
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.routing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.time.Instant
+
+private const val MAX_JSON_BODY_BYTES = 100 * 1024
+private const val MAX_IMAGE_BYTES = 4 * 1024 * 1024
+private const val RECOGNITION_SCHEMA_VERSION = "recognition-v1"
+
+/** Gövde okuma parça boyutu. */
+private const val READ_CHUNK_BYTES = 8 * 1024
+
+/**
+ * Sınırı aşan gövdede boşa okunacak en fazla bayt. Boşaltma istemcinin 413'ü
+ * okuyabilmesi içindir; sınırsız olması sınırın kendisini anlamsız kılar.
+ */
+private const val MAX_DRAIN_BYTES = 1024 * 1024
+
+/** Düşük güven eşiği; istemcinin kuralıyla aynı (ROADMAP §9.3.4). */
+private const val LOW_CONFIDENCE_THRESHOLD = 0.6
+
+private val bodyJson = Json { ignoreUnknownKeys = true }
+
+fun Application.configureRouting(
+    authenticator: ClientAuthenticator,
+    rateLimiter: RateLimiter,
+    recipeGenerator: RecipeGenerator,
+) {
+    routing {
+        get("/health") {
+            call.respond(
+                HealthResponse(
+                    status = "ok",
+                    service = "fridge-wizard-bff",
+                    schemaVersion = DeterministicRecipeGenerator.SCHEMA_VERSION,
+                ),
+            )
+        }
+
+        post("/api/v1/recipes/generate") {
+            call.guard(authenticator, rateLimiter)
+            val body = call.receiveJson<GenerateRecipeRequest>(MAX_JSON_BODY_BYTES)
+            val validated = RecipeRequestValidator.validate(body)
+            // 400'ler 422'den önce: hata kodu önceliği kontratın parçası.
+            RecipeRequestValidator.assertContentAllowed(validated)
+            call.respond(recipeGenerator.generate(validated))
+        }
+
+        post("/api/v1/ingredients/recognize") {
+            call.guard(authenticator, rateLimiter)
+            // Base64 genişlemesi (~%37) nedeniyle ham gövde sınırı daha yüksek.
+            val body = call.receiveJson<RecognizeRequest>((MAX_IMAGE_BYTES * 1.4).toInt())
+            val image = body.imageBase64
+            if (image.isNullOrEmpty()) {
+                throw ApiException(
+                    ValidationCode.MISSING_IMAGE.name,
+                    HttpStatusCode.BadRequest,
+                    "imageBase64 is required.",
+                )
+            }
+            if (!BASE64_PATTERN.matches(image)) {
+                throw ApiException(
+                    ValidationCode.INVALID_BASE64.name,
+                    HttpStatusCode.BadRequest,
+                    "imageBase64 must be valid base64 data.",
+                )
+            }
+            if ((image.length * 0.75).toInt() > MAX_IMAGE_BYTES) {
+                throw ApiException(ApiErrorCode.PAYLOAD_TOO_LARGE, "Decoded image exceeds the 4 MB limit.")
+            }
+            val language = if (body.language == "tr") "tr" else "en"
+            call.respond(recognitionResponse(language))
+        }
+    }
+}
+
+private val BASE64_PATTERN = Regex("""[A-Za-z0-9+/=\r\n]+""")
+
+/**
+ * Kota + kimlik doğrulama; her korumalı rotanın ilk adımı.
+ *
+ * Kota **kimlik doğrulamadan önce** çağıran adresi için uygulanır: aksi halde
+ * geçersiz anahtarla gelen istekler hiç sayılmaz ve paylaşılan anahtar
+ * sınırsız deneme-yanılma ile aranabilir (kimliksiz istek seli de aynı şekilde
+ * ücretsiz kalır). Anahtar geçerliyse çağıran kotası ayrıca uygulanır.
+ */
+private fun ApplicationCall.guard(
+    authenticator: ClientAuthenticator,
+    rateLimiter: RateLimiter,
+): ClientIdentity {
+    rateLimiter.enforce("ip:${request.origin.remoteAddress}")
+    val identity = authenticator.authenticate(request.headers["X-API-Key"])
+    rateLimiter.enforce(identity.id)
+    return identity
+}
+
+private fun RateLimiter.enforce(clientId: String) {
+    checkRetryAfterSeconds(clientId)?.let { retryAfter ->
+        throw ApiException(
+            ApiErrorCode.RATE_LIMITED,
+            "Rate limit exceeded. Retry after $retryAfter seconds.",
+            retryAfterSeconds = retryAfter,
+        )
+    }
+}
+
+/**
+ * Gövdeyi okur ve çözümler.
+ *
+ * Gövde parça parça ve sınırla okunur: tüm gövdeyi belleğe alıp sonra boyuta
+ * bakmak, sunucunun istemcinin gönderdiği kadar bellek ayırması demektir
+ * (sınırsız gövdeyle bellek tükenmesi). Sınır aşımı bağlantı koparmadan 413 ile
+ * yanıtlanır (QA koşusu №2 bulgusu — koparılan bağlantı istemcide "connection
+ * aborted" üretiyordu).
+ */
+private suspend inline fun <reified T> ApplicationCall.receiveJson(limitBytes: Int): T {
+    val contentType = request.contentType().withoutParameters()
+    if (contentType != ContentType.Application.Json) {
+        throw ApiException(ApiErrorCode.UNSUPPORTED_MEDIA_TYPE, "Content-Type must be application/json.")
+    }
+    val raw = receiveTextWithinLimit(limitBytes)
+    return try {
+        bodyJson.decodeFromString<T>(raw)
+    } catch (_: SerializationException) {
+        throw ApiException(ApiErrorCode.INVALID_JSON, "Request body must be valid JSON.")
+    } catch (_: IllegalArgumentException) {
+        throw ApiException(ApiErrorCode.INVALID_JSON, "Request body must be a JSON object.")
+    }
+}
+
+/**
+ * Gövdeyi en fazla [limitBytes] bayt tamponlayarak okur; sınır aşılırsa kalan
+ * gövde (sınırlı miktarda) boşaltılır ve 413 fırlatılır.
+ */
+private suspend fun ApplicationCall.receiveTextWithinLimit(limitBytes: Int): String {
+    // Bildirilen boyut zaten sınırın üstündeyse gövde hiç okunmaz.
+    val declaredLength = request.contentLength()
+    if (declaredLength != null && declaredLength > limitBytes) {
+        throw ApiException(ApiErrorCode.PAYLOAD_TOO_LARGE, "Request body exceeds the allowed size.")
+    }
+    val stream = receiveStream()
+    return withContext(Dispatchers.IO) {
+        val buffer = ByteArrayOutputStream()
+        val chunk = ByteArray(READ_CHUNK_BYTES)
+        while (true) {
+            val read = stream.read(chunk)
+            if (read < 0) break
+            if (buffer.size() + read > limitBytes) {
+                stream.drain()
+                throw ApiException(ApiErrorCode.PAYLOAD_TOO_LARGE, "Request body exceeds the allowed size.")
+            }
+            buffer.write(chunk, 0, read)
+        }
+        buffer.toString(Charsets.UTF_8.name())
+    }
+}
+
+/** Kalan gövdeyi sınırlı miktarda okuyup atar. */
+private fun InputStream.drain() {
+    val chunk = ByteArray(READ_CHUNK_BYTES)
+    var drained = 0
+    while (drained < MAX_DRAIN_BYTES) {
+        val read = read(chunk)
+        if (read < 0) break
+        drained += read
+    }
+}
+
+/**
+ * Deterministik tanıma yanıtı. Gerçek ML Kit + Gemini multimodal görev paylaşımı
+ * issue #3'ün kapsamıdır; buradaki sabit aday listesi kontratın (güven skoru,
+ * düşük güven işareti, saklama politikası) doğrulanabilmesi içindir.
+ */
+private fun recognitionResponse(language: String): RecognizeResponse {
+    val candidates = listOf(
+        Triple("ing-tomato", "domates" to "tomato", "vegetable") to 0.94,
+        Triple("ing-egg", "yumurta" to "egg", "dairy-eggs") to 0.88,
+        Triple("ing-milk", "süt" to "milk", "dairy-eggs") to 0.71,
+        Triple("ing-parsley", "maydanoz" to "parsley", "herb") to 0.42,
+    ).map { (info, confidence) ->
+        val (id, names, category) = info
+        IngredientCandidate(
+            ingredientId = id,
+            displayName = if (language == "tr") names.first else names.second,
+            rawName = names.second,
+            category = category,
+            confidence = confidence,
+            lowConfidence = confidence < LOW_CONFIDENCE_THRESHOLD,
+            source = "image",
+            userVerified = false,
+        )
+    }
+    return RecognizeResponse(
+        candidates = candidates,
+        // Görsel sunucuda saklanmaz; gizlilik beyanının tel üzerindeki karşılığı.
+        imageRetention = "not-stored",
+        schemaVersion = RECOGNITION_SCHEMA_VERSION,
+        generatedAt = Instant.now().toString(),
+    )
+}
