@@ -168,6 +168,8 @@
     <string name="settings_language_turkish">Türkçe</string>
     <string name="settings_language_english">English</string>
     <string name="settings_language_note">Uygulama ve tarifler seçilen dili kullanır. Varsayılan olarak cihaz dili kullanılır.</string>
+    <string name="settings_oss_licenses_title">Açık Kaynak Lisansları</string>
+    <string name="settings_oss_licenses_button">Açık Kaynak Lisansları</string>
 
     <!-- Mutfak tercihi (issue #23) -->
     <string name="settings_cuisine_header">Mutfak</string>
