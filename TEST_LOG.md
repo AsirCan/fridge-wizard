@@ -76,6 +76,99 @@ Pencere tablo büyüklüğünden bağımsızdır; ölçüm `SavedRecipeMemorySca
 
 ---
 
+### 8 Ağustos 2026 — OSS lisans ekranı boş açılıyordu + eksik lisans denetimleri (Issue #19 takibi)
+
+**Sorun**
+
+Issue #19 ile eklenen lisans ekranı **boş liste** gösteriyordu. Kök neden: Android
+uygulamasında `com.mikepenz.aboutlibraries.plugin.android` marker'ı uygulanmalıyken
+base `...aboutlibraries.plugin` uygulanmıştı. Base plugin yalnız elle çağrılan
+task'ları kaydeder, veriyi build'e bağlamaz — üstelik kullanılan 11.2.3 sürümü
+AGP 9'un variant API'sini hiç desteklemiyordu (destek v14'te geldi).
+`app/build/generated/aboutLibraries` klasörü tamamen boştu ve release APK'da
+lisans verisi yoktu. Unit test, lint ve `assembleRelease` üçü de yeşil kaldığı
+için fark edilmemişti.
+
+Ayrıca issue'nun 5 kapsam maddesinden 2'si (copyleft taraması, varlık lisans
+denetimi) yapılmamış ve TEST_LOG'a da işlenmemişti.
+
+**Kapsam**
+
+- `libs.versions.toml`, `build.gradle.kts`, `app/build.gradle.kts` — AboutLibraries 11.2.3 → **15.0.4**, plugin `...plugin.android` marker'ına çevrildi ve Android plugin'inden sonra uygulandı.
+- `app/build.gradle.kts` — `aboutLibraries { }` bloğu: `fetchRemoteLicense = false` (CI/yerel determinizm), `requireLicense = true`, `allowedLicenses = [Apache-2.0, MIT, BSD-3-Clause]` + `strictMode = FAIL`. Copyleft taraması tek seferlik belge değil, **kalıcı build guard'ı**.
+- `OssLicensesScreen.kt` — v15 API'sine taşındı (`produceLibraries`, IO'da okuma). Üç durum ayrıldı: yükleniyor (`ListSkeleton`), boş liste (görünür hata durumu), liste. Boş liste artık sessizce geçilmiyor.
+- `OssLicensesScreenTest.kt` — **yeni**, 4 cihaz testi.
+- `docs/licenses.md` — **yeni**: `:app` ve `:backend` bağımlılık lisans denetimi + varlık (ikon/görsel/font) denetimi.
+- `SettingsScreen.kt`, `strings.xml` (TR/EN) — mükerrer başlık/buton metni giderildi (`_header`/`_note`/`_button` deponun diğer bölümleriyle aynı kalıba oturtuldu), `_unavailable` eklendi.
+- `FridgeWizardNavHost.kt` — tam nitelikli çağrı import'a çevrildi.
+- `README.md` — lisans bölümü denetim belgesine bağlandı.
+
+**Denetim sonucu**
+
+| Kapsam | Sonuç |
+|---|---|
+| `:app` release varyantı — 170 kütüphane | 167 Apache-2.0, 1 MIT, 1 BSD-3-Clause, 1 çift (Apache-2.0+BSD-3-Clause). **Copyleft yok**, lisansı belirlenemeyen yok. |
+| `:backend` (APK'ya girmez) | `logback-classic/core` 1.6.1 **EPL-2.0 VEYA LGPL-2.1-only** — tek copyleft kalem. EPL-2.0 seçildi; ikili dağıtılmadığı ve logback değiştirilmediği için yükümlülük doğmuyor. Gerekçe ve koşul değişirse yapılacaklar `docs/licenses.md`'de. |
+| Varlıklar (ikon/görsel/font) | Üçüncü taraf varlık yok. Launcher ikonu projeye özel çizilmiş (şablon ikonu değil), fontlar sistem varsayılanı, uygulama içi ikonlar Material Symbols (Apache-2.0). |
+
+**Doğrulama**
+
+| Komut | Sonuç | Not |
+|---|---|---|
+| `.\gradlew.bat :shared:test :backend:test :app:testDebugUnitTest lintDebug assembleRelease --rerun-tasks` | ✅ Başarılı | `BUILD SUCCESSFUL in 5m 21s`, 105 görev önbelleksiz koştu; lint 0 hata. |
+| `.\gradlew.bat :app:ciPixel8DebugAndroidTest --tests OssLicensesScreenTest` | ✅ Başarılı | **4/4** cihaz testi geçti (GMD Pixel 8 / API 34). |
+| `res/raw/aboutlibraries.json` üretimi | ✅ Doğrulandı | 115.329 bayt, 170 kütüphane. Değişiklikten önce klasör **boştu**. |
+| Copyleft guard'ı — allowlist'ten MIT geçici çıkarıldı | ✅ Kırdı | `prepareLibraryDefinitionsRelease` "Detected usage of not allowed licenses! -> MIT, used by: org.checkerframework:checker-qual" ile durdu. Guard'ın gerçekten koruduğu kanıtlandı; allowlist geri alındı. |
+
+**Not — düzeltilen test hatası**
+
+İlk yazılan `screenShowsAtLeastOneKnownLibrary` testi cihazda düştü: LazyColumn
+yalnız görünen pencereyi compose ettiği için listedeki bir adı (`okhttp`) aramak
+sıraya ve satır yüksekliğine bağımlıydı; `performScrollToNode` da bulamadı.
+Test, satır sayısına bakan `screenRendersMultipleLibraryRows` ile değiştirildi —
+asıl regresyon ("liste tamamen boş") bununla doğrudan yakalanıyor ve bağımlılık
+grafiği değiştikçe kırılmıyor.
+
+---
+
+### 8 Ağustos 2026 — Release imza guardrail'leri: imzasız sürüm yayımlanması engellendi (Issue #6 takibi)
+
+**Sorun**
+
+Issue #6 ile kurulan release pipeline'ında imza doğrulaması fiilen çalışmıyordu.
+`jarsigner -verify` imzasız arşivde `jar is unsigned.` yazıp **exit 0** döndüğü için
+`|| exit 1` dalı hiç tetiklenmiyordu. Buna `app/build.gradle.kts`'in keystore
+çözülemediğinde sessizce imzasız çıktı üretmesi eklenince, yanlış/eksik bir secret
+imzasız AAB'nin GitHub Release'e yayımlanmasıyla sonuçlanabiliyordu.
+
+**Kapsam**
+
+- `app/build.gradle.kts` — `-PrequireReleaseSigning=true` bayrağı: imzalama girdisi eksikse yapılandırma aşamasında `GradleException`. Bayraksız çağrılarda (yerel R8 doğrulaması) imzasız derlemeye izin sürüyor. Keystore bulunup parolası eksikse artık boş stringe düşmek yerine eksik girdinin adını söyleyen hata veriliyor.
+- `.github/workflows/release.yml` — tag ↔ `versionName` tutarlılık kontrolü (derlemeden önce); `bundleRelease` + `assembleRelease` tek Gradle koşusunda ve bayrakla; AAB doğrulaması çıkış kodu yerine çıktıda `jar verified` arıyor; APK `apksigner verify` ile doğrulanıyor; `mapping.txt` public release asset olmaktan çıkıp 90 günlük private workflow artefaktına taşındı; `softprops/action-gh-release` commit SHA'sına sabitlendi; keystore `/tmp` yerine `$RUNNER_TEMP`'e açılıyor.
+- `docs/release-signing.md`, `docs/ci-cd.md`, `docs/adr/0007-*.md` — yanıltıcı `jarsigner -verify` örnekleri düzeltildi, gerekçeler belgelendi.
+
+**Doğrulama**
+
+| Komut | Sonuç | Not |
+|---|---|---|
+| `.\gradlew.bat :app:help` | ✅ Başarılı | Bayraksız yapılandırma geçiyor — yerel imzasız derleme yolu korundu. |
+| `.\gradlew.bat :app:help -PrequireReleaseSigning=true` | ✅ Beklenen hata | Keystore yokken `BUILD FAILED`, mesaj eksik girdinin adını veriyor. |
+| `.\gradlew.bat :shared:test :backend:test :app:testDebugUnitTest lintDebug assembleRelease` | ✅ Başarılı | `BUILD SUCCESSFUL in 2m 26s`; 267/267 unit test, lint 0 hata, R8 regresyonsuz. |
+| `.\gradlew.bat bundleRelease assembleRelease -PrequireReleaseSigning=true` (geçici test keystore) | ✅ Başarılı | `BUILD SUCCESSFUL in 3m 2s`; imzalı AAB (7,3 MB) + APK (3,4 MB) üretildi, keystore koşu sonrası silindi. |
+| Workflow AAB guard'ı imzalı AAB üzerinde | ✅ Geçti | `jar verified.` bulundu. |
+| Workflow AAB guard'ı imzasız arşiv üzerinde | ✅ Reddetti | `jarsigner -verify` exit **0** dönüyor ama çıktı `jar is unsigned.`; guard yakaladı. |
+| `apksigner verify --verbose` imzalı APK üzerinde | ✅ Geçti | `v1 scheme: false`, **`v2 scheme: true`** — `minSdk 24` ile v1 kapalı olduğu için APK'yı jarsigner "imzasız" sanıyor; apksigner'a geçiş bu yüzden zorunluydu. |
+| Tag ↔ versionName kontrolü | ✅ Doğrulandı | `versionName = 1.0.0` için `v1.0.0` geçiyor, `v1.2.0` reddediliyor. |
+
+**Koşulmayan Testler**
+
+| Test | Neden |
+|---|---|
+| `connectedDebugAndroidTest` / `ciPixel8DebugAndroidTest` | Değişiklik yalnız build yapılandırması, CI workflow'u ve belgelerde; uygulama kodu ve kaynakları değişmedi, cihaz davranışına dokunulmadı. |
+| Release workflow'unun gerçek koşusu | `v*` tag push'u gerektirir ve gerçek `RELEASE_KEYSTORE_BASE64` secret'ı tanımlı değil. Bunun yerine workflow'un imza doğrulama ve tag kontrol mantığı yerelde birebir aynı komutlarla (yukarıda) koşuldu. İlk gerçek sürüm tag'inde uçtan uca doğrulanacak. |
+
+---
+
 ### 8 Ağustos 2026 — LICENSE dosyası ve açık kaynak lisans bildirimleri ekranı (Issue #19)
 
 **Kapsam**

@@ -178,7 +178,10 @@
     <string name="settings_language_english">English</string>
     <string name="settings_language_note">The app and generated recipes use the selected language. Device language is used by default.</string>
     <string name="settings_oss_licenses_title">Open Source Licenses</string>
-    <string name="settings_oss_licenses_button">Open Source Licenses</string>
+    <string name="settings_oss_licenses_header">Licenses</string>
+    <string name="settings_oss_licenses_note">Open source libraries used in the app and their license texts.</string>
+    <string name="settings_oss_licenses_button">Show open source licenses</string>
+    <string name="settings_oss_licenses_unavailable">The license list could not be loaded. This is a build error; please report it.</string>
 
     <!-- Cuisine preference (issue #23) -->
     <string name="settings_cuisine_header">Cuisine</string>
