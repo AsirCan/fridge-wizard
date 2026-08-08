@@ -341,11 +341,17 @@ fun SettingsScreen(
                     Text(text = stringResource(R.string.settings_onboarding_button))
                 }
 
-                // Açık Kaynak Lisansları
+                // Açık kaynak lisans bildirimleri (issue #19): liste derleme
+                // sırasında bağımlılıklardan üretilir, elle güncellenmez.
                 Text(
-                    text = stringResource(R.string.settings_oss_licenses_title),
+                    text = stringResource(R.string.settings_oss_licenses_header),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(top = 12.dp),
+                )
+                Text(
+                    text = stringResource(R.string.settings_oss_licenses_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 FilledTonalButton(
                     onClick = onNavigateToOssLicenses,

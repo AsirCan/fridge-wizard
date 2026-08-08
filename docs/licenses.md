@@ -1,0 +1,117 @@
+# Lisans Denetimi
+
+> Denetim tarihi: 8 Ağustos 2026 (issue #19).
+> Proje lisansı: **MIT** ([`LICENSE`](../LICENSE)).
+
+Bu belge issue #19'un iki denetim maddesini karşılar: bağımlılıklarda copyleft
+(GPL/LGPL/AGPL) taraması ve ikon/görsel/font varlıklarının lisans uygunluğu.
+
+## 1. Bağımlılık lisansları — `:app` (kullanıcıya dağıtılan APK/AAB)
+
+Envanter derleme sırasında AboutLibraries plugin'i tarafından bağımlılık
+grafiğinden üretilir; elle tutulan bir liste değildir. Yeniden üretmek için:
+
+```bash
+./gradlew :app:exportLibrariesRelease
+```
+
+**8 Ağustos 2026 sonucu — 170 kütüphane:**
+
+| Lisans | Kütüphane | Tür |
+|---|---:|---|
+| Apache-2.0 | 167 | İzin verici |
+| Apache-2.0 + BSD-3-Clause (çift) | 1 | İzin verici |
+| BSD-3-Clause | 1 | İzin verici |
+| MIT | 1 | İzin verici |
+
+- **Copyleft bağımlılık yok.** GPL / LGPL / AGPL / MPL / EPL / CDDL / SSPL / CC-BY-SA
+  taramasında eşleşme çıkmadı.
+- **Lisansı belirlenemeyen bağımlılık yok** (`ARTIFACTS WITHOUT LICENSE` ve
+  `UNKNOWN LICENSES` bölümleri boş).
+- Çift lisanslı tek kayıt `androidx.camera:camera-core` (Apache-2.0 + BSD-3-Clause);
+  ikisi de izin verici, MIT ile uyumlu.
+- Uygulama içindeki ikonlar `androidx.compose.material.icons` (Material Symbols,
+  Apache-2.0) üzerinden gelir; ayrı bir varlık dosyası taşınmaz.
+
+### Bu denetim tek seferlik değil
+
+`app/build.gradle.kts` içindeki `aboutLibraries { license { … } }` bloğu
+denetimi kalıcı bir build guard'ına çevirir:
+
+```kotlin
+allowedLicenses.addAll("Apache-2.0", "MIT", "BSD-3-Clause")
+strictMode = StrictMode.FAIL
+```
+
+Listede olmayan bir lisans (ör. yeni bir bağımlılığın getirdiği LGPL) görülürse
+**derleme kırılır**. `library { requireLicense = true }` ile lisans bilgisi
+olmayan bağımlılık da sessizce geçemez. Yeni bir lisans bilinçli olarak kabul
+edilecekse listeye eklenir ve bu belgeye gerekçesi yazılır.
+
+## 2. Bağımlılık lisansları — `:backend` (sunucu tarafı, dağıtılmıyor)
+
+`:backend` Ktor tabanlı BFF'tir (ADR-0006) ve **APK'ya girmez**; yukarıdaki
+envanterde görünmemesinin sebebi budur. Kendi bağımlılıklarında bir copyleft
+kalemi vardır:
+
+| Bağımlılık | Lisans | Değerlendirme |
+|---|---|---|
+| `io.ktor:*` 3.5.1 | Apache-2.0 | İzin verici |
+| `com.typesafe:config` 1.4.9 | Apache-2.0 | İzin verici |
+| `org.jetbrains.kotlin*`, `org.jetbrains.kotlinx:*` | Apache-2.0 | İzin verici |
+| `org.slf4j:slf4j-api` | MIT | İzin verici |
+| **`ch.qos.logback:logback-classic` / `-core` 1.6.1** | **EPL-2.0 VEYA LGPL-2.1-only** | Zayıf copyleft — aşağıya bakınız |
+
+**Logback değerlendirmesi.** Çift lisanslıdır; iki lisanstan istediğimizi
+seçebiliriz ve **EPL-2.0** seçilmiştir.
+
+- İki lisansta da yükümlülük **ikilinin dağıtımıyla** doğar. Backend kendi
+  altyapımızda servis olarak koşar, kullanıcıya ikili dağıtılmaz — bu haliyle
+  kaynak açma yükümlülüğü doğmaz. (Logback **AGPL değildir**; ağ üzerinden
+  kullanım tetikleyici değildir.)
+- Logback değiştirilmeden, kütüphane olarak kullanılır. EPL-2.0 dosya düzeyinde
+  copyleft olduğundan, logback dosyalarına dokunmadığımız sürece kendi
+  kodumuza bulaşmaz.
+- Uygulamanın MIT lisansı etkilenmez: logback APK'da yoktur.
+
+**Koşul değişirse ne yapılır:** backend ikili olarak (Docker imajı, on-prem
+kurulum, müşteriye teslim) dağıtılmaya başlanırsa iki seçenek vardır —
+(a) logback'i değiştirmeden kullanmayı sürdürüp EPL-2.0 bildirimini dağıtıma
+eklemek, ya da (b) `slf4j-simple` (MIT) gibi izin verici bir uygulamaya geçmek.
+Karar o gün ADR olarak kaydedilir.
+
+> [!NOTE]
+> `:backend` için otomatik guard yoktur; AboutLibraries plugin'i yalnız `:app`'e
+> uygulanmıştır (ekranı besleyen odur). Backend bağımlılığı eklenirken lisans
+> elle kontrol edilir ve bu tablo güncellenir.
+
+## 3. Varlık lisansları (ikon, görsel, font)
+
+| Varlık | Kaynak | Lisans |
+|---|---|---|
+| `ic_launcher_foreground.xml`, `ic_launcher_background.xml` | Proje için özel çizildi (buzdolabı silueti + kıvılcım, Faz 5b) | Projenin MIT lisansı |
+| `mipmap-*/ic_launcher*.webp` | Yukarıdaki vektörlerden üretildi | Projenin MIT lisansı |
+| Uygulama içi ikonlar | `androidx.compose.material.icons` (Material Symbols) | Apache-2.0 |
+| Fontlar | Yok — sistem/Compose varsayılan tipografisi kullanılır | — |
+| Fotoğraf / stok görsel | Yok | — |
+
+- Depoda üçüncü taraf kaynaklı **hiçbir** görsel, font veya ses varlığı yoktur.
+- Launcher ikonu Android Studio şablon ikonu **değildir**; şablon ikonuyla
+  yayımlamak hem Play listeleme kalitesi hem de Android robot markası açısından
+  sorun olurdu.
+- İleride stok görsel veya font eklenirse bu tabloya kaynak ve lisans satırı
+  eklenir; atıf gerektiren lisanslar (ör. CC-BY, OFL) uygulama içi bildirim
+  ekranına da yansıtılır.
+
+## 4. Uygulama içi bildirim ekranı
+
+Ayarlar → **Açık kaynak lisanslarını göster** ekranı listeyi
+`res/raw/aboutlibraries.json`'dan okur; dosya derleme sırasında bağımlılık
+grafiğinden üretilir, elle güncellenmez.
+
+> [!IMPORTANT]
+> Ekranın veri ürettiğini **cihaz testi** doğrular (`OssLicensesScreenTest`).
+> İlk kurulumda (PR #74) Android'e özgü plugin marker'ı yerine base plugin
+> uygulandığı için üretim hiç çalışmamış ve ekran boş açılıyordu; unit test,
+> lint ve `assembleRelease` üçü de yeşil kaldığından fark edilmemişti. Ekran
+> ayrıca boş listeyi sessizce geçmez, görünür bir hata durumu çizer.

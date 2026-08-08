@@ -749,7 +749,9 @@ Branch politikası, commit biçimi, PR süreci ve code review sahipliği tanıml
 > Proje geliştirme aşamasındadır; **harici** katkı henüz alınmamaktadır. Davranış kuralları (Code of Conduct) ve güvenlik açığı bildirim süreci ([issue #20](https://github.com/AsirCan/fridge-wizard/issues/20)) repo herkese açılmadan önce tanımlanacaktır.
 
 > [!NOTE]
-> Proje kodları **MIT Lisansı** ile sunulmaktadır. İzin verilen kullanım şartları için projedeki [`LICENSE`](LICENSE) dosyasına bakabilirsiniz. Kullanılan üçüncü parti açık kaynaklı kütüphaneler ve lisanslarına uygulama içindeki **Ayarlar → Açık Kaynak Lisansları** menüsünden ulaşabilirsiniz.
+> Proje kodları **MIT Lisansı** ile sunulmaktadır. İzin verilen kullanım şartları için projedeki [`LICENSE`](LICENSE) dosyasına bakabilirsiniz. Kullanılan üçüncü parti açık kaynaklı kütüphaneler ve lisanslarına uygulama içindeki **Ayarlar → Açık kaynak lisanslarını göster** menüsünden ulaşabilirsiniz.
+
+Bağımlılık ve varlık lisanslarının denetimi [`docs/licenses.md`](docs/licenses.md) belgesindedir: APK'ya giren 170 kütüphanenin tamamı izin verici lisanslıdır (Apache-2.0 / MIT / BSD-3-Clause), copyleft bağımlılık yoktur. Denetim tek seferlik değildir — izin verilen lisans listesi dışında bir bağımlılık eklenirse derleme kırılır.
 
 ---
 
