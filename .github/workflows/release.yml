@@ -2,14 +2,15 @@
 #
 # Tetikleyici: `v*` kalıbında git tag push'u (ör. v1.0.0).
 # Yaptıkları:
-#   1. Unit test + lint (güvenlik ağı)
-#   2. assembleRelease → imzalı release APK (smoke test için)
-#   3. bundleRelease → imzalı release AAB (Play Store yükleme için)
-#   4. mapping.txt arşivleme (crash raporlarını deobfuscate etmek için)
-#   5. GitHub Release oluşturma ve artefakt yükleme
+#   1. Tag ↔ versionName tutarlılığı (yanlış etiketli sürüm üretilmesin)
+#   2. Unit test + lint (güvenlik ağı)
+#   3. bundleRelease + assembleRelease → imzalı AAB ve APK
+#   4. İmza doğrulaması (AAB: jarsigner, APK: apksigner)
+#   5. mapping.txt'i **private** workflow artefaktı olarak arşivleme
+#   6. GitHub Release oluşturma ve AAB/APK yükleme
 #
 # Gerekli GitHub Actions secrets:
-#   RELEASE_KEYSTORE_BASE64  — upload-keystore.p12'nin base64 kodlanmış hali
+#   RELEASE_KEYSTORE_BASE64   — upload-keystore.p12'nin base64 kodlanmış hali
 #   RELEASE_KEYSTORE_PASSWORD — keystore parolası
 #   RELEASE_KEY_ALIAS         — anahtar alias'ı (ör. "upload")
 #   RELEASE_KEY_PASSWORD      — anahtar parolası
@@ -21,17 +22,47 @@ on:
     tags:
       - "v*"
 
+concurrency:
+  group: release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   release-build:
     name: release-build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    permissions:
+      # GitHub Release oluşturmak için gerekir; workflow geneli salt okunur.
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      # Pahalı adımlardan önce: tag `v{versionName}` kalıbına uymuyorsa
+      # yanlış etiketli artefakt üretmeden dur (CONTRIBUTING.md § Sürümleme).
+      - name: Tag ↔ versionName tutarlılığı
+        id: version
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF#refs/tags/}"
+          VERSION_NAME=$(sed -n 's/^[[:space:]]*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -1)
+
+          if [ -z "$VERSION_NAME" ]; then
+            echo "HATA: app/build.gradle.kts içinde versionName okunamadı."
+            exit 1
+          fi
+          if [ "$TAG" != "v$VERSION_NAME" ]; then
+            echo "HATA: tag ile versionName uyuşmuyor."
+            echo "  tag         : $TAG"
+            echo "  versionName : $VERSION_NAME (beklenen tag: v$VERSION_NAME)"
+            echo "Sürüm artış prosedürü: docs/release-signing.md § Sürüm Artış Prosedürü"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Tag ve versionName tutarlı: $TAG"
 
       - name: JDK 17 kur
         uses: actions/setup-java@v5
@@ -55,73 +86,114 @@ jobs:
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
-          if [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
+          set -euo pipefail
+          if [ -z "${RELEASE_KEYSTORE_BASE64:-}" ]; then
             echo "HATA: RELEASE_KEYSTORE_BASE64 secret tanımlı değil!"
             exit 1
           fi
-          echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > /tmp/upload-keystore.p12
-          echo "Keystore decoded: $(wc -c < /tmp/upload-keystore.p12) bytes"
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload-keystore.p12"
+          echo "Keystore decoded: $(wc -c < "$RUNNER_TEMP/upload-keystore.p12") bytes"
 
-      - name: İmzalı release AAB üret
+      # AAB ve APK tek Gradle koşusunda üretilir: R8 çıktısı iki paketleme
+      # görevi arasında paylaşılır. `requireReleaseSigning=true` olmadan
+      # imzalama girdisi eksikse AGP sessizce imzasız çıktı üretirdi —
+      # bu bayrak yapılandırma aşamasında build'i kırar.
+      - name: İmzalı release AAB + APK üret
         env:
-          RELEASE_KEYSTORE_FILE: /tmp/upload-keystore.p12
+          RELEASE_KEYSTORE_FILE: ${{ runner.temp }}/upload-keystore.p12
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: ./gradlew bundleRelease
-
-      - name: İmzalı release APK üret (smoke test artefaktı)
-        env:
-          RELEASE_KEYSTORE_FILE: /tmp/upload-keystore.p12
-          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
-          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease
+        run: ./gradlew bundleRelease assembleRelease -PrequireReleaseSigning=true
 
       - name: Keystore'u temizle
         if: always()
-        run: rm -f /tmp/upload-keystore.p12
+        run: rm -f "$RUNNER_TEMP/upload-keystore.p12"
 
-      - name: İmzayı doğrula (AAB)
+      # `jarsigner -verify` imzasız arşivde "jar is unsigned." yazıp **exit 0**
+      # döner; çıkış kodu güvenilir değildir. `-strict` ise self-signed upload
+      # key'i (bizim durumumuz) chainNotValidated diye exit 4 ile reddeder.
+      # Tek deterministik ölçüt: çıktıda "jar verified" olup olmadığı.
+      - name: AAB imzasını doğrula
         run: |
+          set -euo pipefail
           AAB_PATH=$(find app/build/outputs/bundle/release -name '*.aab' | head -1)
+          if [ -z "$AAB_PATH" ]; then
+            echo "HATA: release AAB üretilmemiş."
+            exit 1
+          fi
           echo "AAB: $AAB_PATH ($(wc -c < "$AAB_PATH") bytes)"
-          jarsigner -verify "$AAB_PATH" || {
-            echo "HATA: AAB imzalanamadı!"; exit 1; }
+
+          VERIFY_OUTPUT=$(jarsigner -verify "$AAB_PATH" 2>&1 || true)
+          echo "$VERIFY_OUTPUT"
+          if ! printf '%s' "$VERIFY_OUTPUT" | grep -q 'jar verified'; then
+            echo "HATA: AAB imzalı değil — çıktı 'jar verified' içermiyor."
+            exit 1
+          fi
           echo "AAB imzası doğrulandı."
 
-      - name: Artefaktları hazırla
-        id: artifacts
+      # minSdk 24 olduğu için AGP release APK'da v1 (JAR) imzasını kapatır;
+      # APK jarsigner ile "imzasız" görünür. Doğru araç apksigner'dır.
+      - name: APK imzasını doğrula
         run: |
-          TAG="${GITHUB_REF#refs/tags/}"
+          set -euo pipefail
+          APK_PATH=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
+          if [ -z "$APK_PATH" ]; then
+            echo "HATA: release APK üretilmemiş."
+            exit 1
+          fi
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "HATA: apksigner bulunamadı (ANDROID_HOME=$ANDROID_HOME)."
+            exit 1
+          fi
+          echo "APK: $APK_PATH ($(wc -c < "$APK_PATH") bytes)"
+          "$APKSIGNER" verify --verbose --print-certs "$APK_PATH"
+          echo "APK imzası doğrulandı."
+
+      # mapping.txt R8 deobfuscation tablosudur ve **public release asset
+      # olarak yayımlanmaz** (depo herkese açıldığında sızardı — issue #19/#20).
+      # Crash deobfuscation için Play Console'a yüklenir; burada yalnız
+      # depo erişimi olanların indirebileceği workflow artefaktı olarak durur.
+      - name: mapping.txt'i private artefakt olarak yükle
+        uses: actions/upload-artifact@v7
+        with:
+          name: r8-mapping-${{ steps.version.outputs.tag }}
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Release artefaktlarını hazırla
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.version.outputs.tag }}"
           AAB_PATH=$(find app/build/outputs/bundle/release -name '*.aab' | head -1)
           APK_PATH=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
-          MAPPING_PATH="app/build/outputs/mapping/release/mapping.txt"
-
           cp "$AAB_PATH" "fridgewizard-${TAG}.aab"
           cp "$APK_PATH" "fridgewizard-${TAG}.apk"
-          if [ -f "$MAPPING_PATH" ]; then
-            cp "$MAPPING_PATH" "mapping-${TAG}.txt"
-          fi
-
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: GitHub Release oluştur
-        uses: softprops/action-gh-release@v2
+        # Depodaki tek üçüncü taraf action ve `contents: write` ile koşuyor;
+        # GitHub'ın kendi sertleştirme rehberi gereği tam commit SHA'sına
+        # sabitlendi (diğer action'lar GitHub/Gradle resmî — bkz. docs/ci-cd.md).
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
-          name: "Release ${{ steps.artifacts.outputs.tag }}"
+          name: "Release ${{ steps.version.outputs.tag }}"
           body: |
-            ## Buzdolabı Sihirbazı ${{ steps.artifacts.outputs.tag }}
+            ## Buzdolabı Sihirbazı ${{ steps.version.outputs.tag }}
 
             **Artefaktlar:**
-            - `fridgewizard-${{ steps.artifacts.outputs.tag }}.aab` — Play Store upload dosyası
-            - `fridgewizard-${{ steps.artifacts.outputs.tag }}.apk` — Doğrudan kurulum (smoke test)
-            - `mapping-${{ steps.artifacts.outputs.tag }}.txt` — R8 obfuscation eşleme tablosu
+            - `fridgewizard-${{ steps.version.outputs.tag }}.aab` — Play Store upload dosyası
+            - `fridgewizard-${{ steps.version.outputs.tag }}.apk` — Doğrudan kurulum (smoke test)
 
             **Play Store'a yükleme:** AAB dosyasını Play Console → Release → Production/Testing kanalına yükleyin.
+
+            **R8 mapping:** Bu sürümün `mapping.txt` dosyası bilinçli olarak release'e eklenmez.
+            Workflow çalışmasının `r8-mapping-${{ steps.version.outputs.tag }}` artefaktından indirilir
+            ve Play Console'a yüklenir (bkz. `docs/release-signing.md`).
           files: |
-            fridgewizard-${{ steps.artifacts.outputs.tag }}.aab
-            fridgewizard-${{ steps.artifacts.outputs.tag }}.apk
-            mapping-${{ steps.artifacts.outputs.tag }}.txt
+            fridgewizard-${{ steps.version.outputs.tag }}.aab
+            fridgewizard-${{ steps.version.outputs.tag }}.apk
+          fail_on_unmatched_files: true
           draft: false
           prerelease: false

@@ -24,31 +24,58 @@ android {
         version = release(37)
     }
 
+    // Release imzalama girdileri: yerelde `local.properties` (gitignore'da),
+    // CI'da ortam değişkenleri (GitHub Actions secrets).
+    //
+    // `-PrequireReleaseSigning=true` verildiğinde girdiler eksikse yapılandırma
+    // aşamasında kırılır. Bayrak olmadan imzasız çıktıya izin verilir; bu bilinçli:
+    // R8/shrinker doğrulaması için koşulan `assembleRelease` (CLAUDE.md § toolchain)
+    // keystore olmadan da çalışabilmeli. Release pipeline'ı bayrağı hep verir —
+    // aksi halde yanlış secret'la imzasız AAB üretilip yayımlanabilirdi.
+    val requireReleaseSigning = providers.gradleProperty("requireReleaseSigning")
+        .map(String::toBoolean)
+        .getOrElse(false)
+
+    val releaseProps = Properties().apply {
+        val file = rootProject.file("local.properties")
+        if (file.exists()) {
+            FileInputStream(file).use { load(it) }
+        }
+    }
+
+    fun signingInput(envName: String, propertyName: String): String? =
+        (System.getenv(envName) ?: releaseProps.getProperty(propertyName))?.takeIf { it.isNotBlank() }
+
     signingConfigs {
         create("release") {
-            // Yerel: local.properties'ten okunur (gitignore'da, repo'ya girmez).
-            // CI: ortam değişkenlerinden okunur (GitHub Actions secrets).
-            // Hiçbiri tanımlı değilse storeFile null kalır — AGP imzasız
-            // çıktı üretir ama build kırılmaz (R8 doğrulaması etkilenmez).
-            val releaseProps = Properties().apply {
-                val file = rootProject.file("local.properties")
-                if (file.exists()) {
-                    FileInputStream(file).use { load(it) }
-                }
-            }
-
-            val ksPath = System.getenv("RELEASE_KEYSTORE_FILE")
-                ?: releaseProps.getProperty("release.storeFile")
+            val ksPath = signingInput("RELEASE_KEYSTORE_FILE", "release.storeFile")
             val ksFile = ksPath?.let { file(it) }
 
-            if (ksFile != null && ksFile.exists()) {
-                storeFile = ksFile
-                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
-                    ?: releaseProps.getProperty("release.storePassword") ?: ""
-                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
-                    ?: releaseProps.getProperty("release.keyAlias") ?: "upload"
-                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
-                    ?: releaseProps.getProperty("release.keyPassword") ?: ""
+            when {
+                ksFile != null && ksFile.exists() -> {
+                    storeFile = ksFile
+                    // Keystore varken parolayı boş stringe düşürmek, AGP'de
+                    // anlaşılmaz bir "keystore password was incorrect" hatasına
+                    // dönüşürdü; eksik girdiyi burada adıyla söylüyoruz.
+                    storePassword = signingInput("RELEASE_KEYSTORE_PASSWORD", "release.storePassword")
+                        ?: throw GradleException(
+                            "Release keystore bulundu ($ksPath) ama parolası yok: " +
+                                "RELEASE_KEYSTORE_PASSWORD ya da local.properties'te release.storePassword tanımlayın.",
+                        )
+                    keyAlias = signingInput("RELEASE_KEY_ALIAS", "release.keyAlias") ?: "upload"
+                    keyPassword = signingInput("RELEASE_KEY_PASSWORD", "release.keyPassword")
+                        ?: throw GradleException(
+                            "Release keystore bulundu ($ksPath) ama anahtar parolası yok: " +
+                                "RELEASE_KEY_PASSWORD ya da local.properties'te release.keyPassword tanımlayın.",
+                        )
+                }
+
+                requireReleaseSigning -> throw GradleException(
+                    "requireReleaseSigning=true ama upload keystore çözülemedi " +
+                        "(RELEASE_KEYSTORE_FILE / release.storeFile" +
+                        (ksPath?.let { " → '$it' dosyası yok" } ?: " tanımlı değil") +
+                        "). İmzasız release çıktısı üretilmeyecek — bkz. docs/release-signing.md.",
+                )
             }
         }
     }
@@ -92,6 +119,10 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // storeFile yalnız imzalama girdileri çözülebildiğinde doludur.
+            // Boş kalması ancak `requireReleaseSigning` kapalıyken mümkündür
+            // (yerel R8 doğrulaması); release pipeline'ında bayrak açık olduğu
+            // için buraya imzasız bir yapılandırmayla gelinemez.
             val releaseSigning = signingConfigs.getByName("release")
             if (releaseSigning.storeFile != null) {
                 signingConfig = releaseSigning
