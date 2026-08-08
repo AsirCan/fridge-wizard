@@ -107,7 +107,7 @@ Proje tek `:app` modülü içinde Clean Architecture paket sınırlarını kulla
 | DataStore dil tercihi | ✅ Hazır | Ayarlar ekranı ve tarif dil önceliği (tercih → cihaz dili) aktif. |
 | Diyet/alerjen tercihleri | ✅ Hazır | Kalıcı tercihler her isteğe yansır; tarifte rozet ve uyarı olarak görünür (Faz 6b F1). |
 | Tarif geçmişi | ✅ Hazır | Son 20 üretim Room v3'te; Kayıtlı/Geçmiş segmenti ve geçmişten kaydetme (Faz 6b F2). |
-| Kayıtlılarda arama + favori | ✅ Hazır | Aksan/İ-ı duyarsız arama, favori işaretleme ve filtre (Room v4, Faz 6b F3). |
+| Kayıtlılarda arama + favori | ✅ Hazır | Aksan/İ-ı duyarsız arama, favori işaretleme ve filtre. Arama ve filtre SQL'de koşar, liste Paging 3 ile pencerelenir (Room v6, Faz 6b F3 + issue #34). |
 | Porsiyon ölçekleme | ✅ Hazır | Detayda −/+ ile miktarlar birim güvenli oransal ölçeklenir; süreler sabit (Faz 6b F4). |
 | Tarif paylaşma | ✅ Hazır | Üç ekrandan sistem paylaşım sayfasıyla yerelleştirilmiş metin dışa aktarımı (Faz 6b F5). |
 | Alışveriş listesi | ✅ Hazır | Çevrimdışı, birim boyutuna göre güvenli birleştirme, tarif kaynağı takibi. |
@@ -295,6 +295,8 @@ Geçmiş bir kolaylıktır: kalıcılık hatası tarif akışını asla bozmaz; 
 #### 9. Aramada Türkçe katlama
 
 Kayıtlı tarif araması `SearchText.fold` ile normalize edilir: küçük harfe çevir (ROOT), NFD ayrıştır, birleşik aksan işaretlerini at, `ı → i`. Böylece `süt≈sut`, `İncir≈incir`, `Izgara≈ızgara` eşleşir. Katlama bilinçli olarak kayıplıdır; kullanıcılar aksansız yazabilir.
+
+Katlanmış başlık, yazım anında `saved_recipes.searchableText` kolonuna denormalize edilir (Room v6, issue #34) ve arama `LIKE ... ESCAPE '\'` ile **SQL'de** koşar — liste hiçbir zaman tümüyle belleğe alınmaz. Katlama NFD ayrıştırma gerektirdiği için SQLite ifadesiyle üretilemez; v5→v6 migration'ı mevcut satırları okuyup aynı Kotlin fonksiyonunu uygulayarak doldurur, böylece davranış paritesi tek kaynaktan korunur. Kullanıcının yazdığı `%` ve `_` kaçırılır, aksi halde arama sessizce tüm listeyi döndürürdü.
 
 #### 10. Porsiyon ölçekleme
 

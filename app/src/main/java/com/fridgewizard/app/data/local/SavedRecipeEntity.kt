@@ -29,4 +29,12 @@ data class SavedRecipeEntity(
     val savedAtEpochMillis: Long,
     // v4'te ALTER TABLE ... DEFAULT 0 ile eklendi; şema doğrulaması için default açık.
     @ColumnInfo(defaultValue = "0") val isFavorite: Boolean = false,
+    /**
+     * [com.fridgewizard.app.core.common.SearchText.fold] uygulanmış başlık
+     * (issue #34). Arama SQL'de çalışsın diye yazım anında denormalize edilir;
+     * katlama NFD ayrıştırma + kombine işaret temizliği gerektirdiğinden
+     * SQLite ifadesiyle üretilemez. v6'da ALTER TABLE ile eklendi, mevcut
+     * satırlar migration içinde Kotlin tarafında dolduruldu.
+     */
+    @ColumnInfo(defaultValue = "") val searchableText: String = "",
 )

@@ -47,6 +47,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
 import com.fridgewizard.app.R
 import com.fridgewizard.app.domain.model.RecipeHistoryEntry
 import com.fridgewizard.app.domain.model.SavedRecipe
@@ -68,6 +72,7 @@ fun SavedRecipesScreen(
     viewModel: SavedRecipesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val recipes = viewModel.pagedRecipes.collectAsLazyPagingItems()
     val snackbarHostState = remember { SnackbarHostState() }
     val deleteFailedMessage = stringResource(R.string.saved_delete_failed_snackbar)
     val clearHistoryFailedMessage = stringResource(R.string.history_clear_failed_snackbar)
@@ -124,11 +129,14 @@ fun SavedRecipesScreen(
                 state.isLoading -> LoadingContent(isVisible = rememberSkeletonVisible(true))
                 state.section == SavedSection.SAVED -> SavedContent(
                     state = state,
+                    recipes = recipes,
                     onOpenRecipe = onOpenRecipe,
                     onDelete = { viewModel.onAction(SavedRecipesAction.Delete(it)) },
                     onSearchQueryChange = { viewModel.onAction(SavedRecipesAction.UpdateSearchQuery(it)) },
                     onToggleFavoritesOnly = { viewModel.onAction(SavedRecipesAction.ToggleFavoritesOnly) },
-                    onToggleFavorite = { viewModel.onAction(SavedRecipesAction.ToggleFavorite(it)) },
+                    onToggleFavorite = { id, isFavorite ->
+                        viewModel.onAction(SavedRecipesAction.ToggleFavorite(id, isFavorite))
+                    },
                 )
                 else -> HistoryContent(
                     history = state.history,
@@ -181,13 +189,17 @@ private fun EmptyState(emoji: String, message: String, testTag: String) {
 @Composable
 private fun SavedContent(
     state: SavedRecipesUiState,
+    recipes: LazyPagingItems<SavedRecipe>,
     onOpenRecipe: (String) -> Unit,
     onDelete: (String) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onToggleFavoritesOnly: () -> Unit,
-    onToggleFavorite: (String) -> Unit,
+    onToggleFavorite: (String, Boolean) -> Unit,
 ) {
-    if (state.recipes.isEmpty()) {
+    // "Hiç kayıt yok" ile "aramaya sonuç yok" ayrımı toplam sayaçtan yapılır:
+    // liste pencerelendiği için `itemCount` yalnız filtrelenmiş sonucu bilir
+    // (issue #34).
+    if (state.savedCount == 0) {
         EmptyState(
             emoji = stringResource(R.string.saved_header_emoji),
             message = stringResource(R.string.saved_empty),
@@ -234,27 +246,50 @@ private fun SavedContent(
                 .padding(start = 20.dp, top = 4.dp)
                 .testTag("saved_favorites_filter"),
         )
-        val visible = state.visibleRecipes
-        if (visible.isEmpty()) {
-            EmptyState(
-                emoji = stringResource(R.string.saved_header_emoji),
-                message = stringResource(R.string.saved_no_results),
-                testTag = "saved_no_results",
-            )
+        val isRefreshing = recipes.loadState.refresh is LoadState.Loading
+        if (recipes.itemCount == 0) {
+            // İlk sayfa henüz gelmediyse "sonuç yok" demek erken olur.
+            if (isRefreshing) {
+                LoadingContent(isVisible = rememberSkeletonVisible(true))
+            } else {
+                EmptyState(
+                    emoji = stringResource(R.string.saved_header_emoji),
+                    message = stringResource(R.string.saved_no_results),
+                    testTag = "saved_no_results",
+                )
+            }
             return
         }
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("saved_recipes_list"),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(visible, key = { it.recipe.id }) { saved ->
+            items(
+                count = recipes.itemCount,
+                key = recipes.itemKey { it.recipe.id },
+            ) { index ->
+                // Yer tutucu kapalı olduğu için null yalnız kısa bir yeniden
+                // kullanım penceresinde görülebilir; kart o karede atlanır.
+                val saved = recipes[index] ?: return@items
                 SavedRecipeCard(
                     saved = saved,
                     onClick = { onOpenRecipe(saved.recipe.id) },
-                    onToggleFavorite = { onToggleFavorite(saved.recipe.id) },
+                    onToggleFavorite = { onToggleFavorite(saved.recipe.id, saved.isFavorite) },
                     onDelete = { onDelete(saved.recipe.id) },
                 )
+            }
+
+            // Sonraki sayfa yüklenirken listenin altında iskelet satırı.
+            if (recipes.loadState.append is LoadState.Loading) {
+                item(key = "append_loading") {
+                    ListSkeleton(
+                        rowCount = 1,
+                        modifier = Modifier.testTag("saved_append_loading"),
+                    )
+                }
             }
         }
     }

@@ -12,8 +12,10 @@ import com.fridgewizard.app.testing.FakeSavedRecipeRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -81,29 +83,29 @@ class SavedRecipesViewModelTest {
         advanceUntilIdle()
 
         assertFalse(viewModel.state.value.isLoading)
-        assertTrue(viewModel.state.value.recipes.isEmpty())
+        assertEquals(0, viewModel.state.value.savedCount)
     }
 
     @Test
-    fun `saved recipes are exposed in state`() = runTest(testDispatcher) {
+    fun `saved count reflects the repository`() = runTest(testDispatcher) {
         repository.save(sampleRecipe("rcp-1"))
         repository.save(sampleRecipe("rcp-2"))
         val viewModel = createViewModel()
         advanceUntilIdle()
 
-        assertEquals(2, viewModel.state.value.recipes.size)
+        assertEquals(2, viewModel.state.value.savedCount)
     }
 
     @Test
-    fun `repository updates flow into state`() = runTest(testDispatcher) {
+    fun `repository updates flow into the saved count`() = runTest(testDispatcher) {
         val viewModel = createViewModel()
         advanceUntilIdle()
-        assertTrue(viewModel.state.value.recipes.isEmpty())
+        assertEquals(0, viewModel.state.value.savedCount)
 
         repository.save(sampleRecipe("rcp-1"))
         advanceUntilIdle()
 
-        assertEquals(1, viewModel.state.value.recipes.size)
+        assertEquals(1, viewModel.state.value.savedCount)
     }
 
     @Test
@@ -116,7 +118,8 @@ class SavedRecipesViewModelTest {
         viewModel.onAction(SavedRecipesAction.Delete("rcp-1"))
         advanceUntilIdle()
 
-        assertEquals(listOf("rcp-2"), viewModel.state.value.recipes.map { it.recipe.id })
+        assertEquals(listOf("rcp-2"), repository.saved.map { it.recipe.id })
+        assertEquals(1, viewModel.state.value.savedCount)
     }
 
     @Test
@@ -129,7 +132,7 @@ class SavedRecipesViewModelTest {
         viewModel.onAction(SavedRecipesAction.Delete("rcp-1"))
         advanceUntilIdle()
 
-        assertEquals(1, viewModel.state.value.recipes.size)
+        assertEquals(1, viewModel.state.value.savedCount)
         assertEquals(SavedRecipesEffect.DeleteFailed, viewModel.effects.first())
     }
 
@@ -188,64 +191,130 @@ class SavedRecipesViewModelTest {
         assertEquals(SavedRecipesEffect.ClearHistoryFailed, viewModel.effects.first())
     }
 
+    /**
+     * `pagedRecipes` soğuk bir akıştır: `cachedIn` toplayıcı olmadan
+     * upstream'i başlatmaz, dolayısıyla filtre depoya hiç ulaşmaz. Gerçekte
+     * bu toplayıcı ekrandır; testte `backgroundScope` üstlenir ve test
+     * bitiminde otomatik iptal edilir.
+     */
+    private fun TestScope.collectPagedRecipes(viewModel: SavedRecipesViewModel) {
+        backgroundScope.launch(testDispatcher) { viewModel.pagedRecipes.collect { } }
+    }
+
+    // ── Filtre yönlendirmesi ────────────────────────────────────────────
+    //
+    // Bu testler ViewModel'in **kendi** işini doğrular: arama metnini
+    // debounce etmek, favori bayrağıyla birleştirmek ve depoya doğru filtreyi
+    // devretmek. Filtrenin sonucu (katlama paritesi, LIKE kaçışı, sıralama)
+    // SQL'de üretilir ve `SavedRecipePagingDaoTest` içinde gerçek Room
+    // üzerinde koşar; `PagingData` eşlemesi `RoomSavedRecipeRepositoryTest`
+    // içinde `asSnapshot` ile doğrulanır. Burada tekrar edilmez — VM
+    // testinde `cachedIn`'li akışı snapshot'lamak, differ işini test
+    // gövdesiyle aynı dispatcher'a kilitleyip testi asıyor.
+
     @Test
-    fun `search query narrows visible recipes with turkish folding`() = runTest(testDispatcher) {
-        repository.save(sampleRecipe("rcp-1", title = "Sütlaç"))
-        repository.save(sampleRecipe("rcp-2", title = "Izgara Köfte"))
-        repository.save(sampleRecipe("rcp-3", title = "İncir Tatlısı"))
+    fun `search query is forwarded to the repository`() = runTest(testDispatcher) {
         val viewModel = createViewModel()
+        collectPagedRecipes(viewModel)
         advanceUntilIdle()
 
         viewModel.onAction(SavedRecipesAction.UpdateSearchQuery("sutlac"))
-        assertEquals(listOf("rcp-1"), viewModel.state.value.visibleRecipes.map { it.recipe.id })
+        advanceUntilIdle()
 
-        viewModel.onAction(SavedRecipesAction.UpdateSearchQuery("incir"))
-        assertEquals(listOf("rcp-3"), viewModel.state.value.visibleRecipes.map { it.recipe.id })
+        assertEquals(
+            FakeSavedRecipeRepository.PagingRequest(query = "sutlac", favoritesOnly = false),
+            repository.lastPagingRequest,
+        )
+    }
 
-        viewModel.onAction(SavedRecipesAction.UpdateSearchQuery(""))
-        assertEquals(3, viewModel.state.value.visibleRecipes.size)
+    /**
+     * Arama metni debounce edilir: her tuş vuruşunda yeni Pager kurulmaz.
+     * "s", "su", "sut" ardışık yazıldığında depoya yalnız son metin gider.
+     */
+    @Test
+    fun `rapid typing rebuilds the pager only once`() = runTest(testDispatcher) {
+        val viewModel = createViewModel()
+        collectPagedRecipes(viewModel)
+        advanceUntilIdle()
+        val requestsBefore = repository.pagingRequests.size
+
+        viewModel.onAction(SavedRecipesAction.UpdateSearchQuery("s"))
+        viewModel.onAction(SavedRecipesAction.UpdateSearchQuery("su"))
+        viewModel.onAction(SavedRecipesAction.UpdateSearchQuery("sut"))
+        // Metin alanı anında güncellenir; sorgu henüz kurulmaz.
+        assertEquals("sut", viewModel.state.value.searchQuery)
+
+        advanceUntilIdle()
+
+        assertEquals(
+            "debounce penceresi içinde tek Pager kurulmalıydı",
+            1,
+            repository.pagingRequests.size - requestsBefore,
+        )
+        assertEquals("sut", repository.lastPagingRequest?.query)
     }
 
     @Test
-    fun `favorites only filter shows only favorite recipes`() = runTest(testDispatcher) {
-        repository.save(sampleRecipe("rcp-1"))
-        repository.save(sampleRecipe("rcp-2"))
-        repository.setFavorite("rcp-2", true)
+    fun `favorites only filter is forwarded to the repository`() = runTest(testDispatcher) {
         val viewModel = createViewModel()
+        collectPagedRecipes(viewModel)
         advanceUntilIdle()
 
         viewModel.onAction(SavedRecipesAction.ToggleFavoritesOnly)
+        advanceUntilIdle()
 
-        assertEquals(listOf("rcp-2"), viewModel.state.value.visibleRecipes.map { it.recipe.id })
+        assertTrue(viewModel.state.value.favoritesOnly)
+        assertEquals(true, repository.lastPagingRequest?.favoritesOnly)
+
+        viewModel.onAction(SavedRecipesAction.ToggleFavoritesOnly)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.favoritesOnly)
+        assertEquals(false, repository.lastPagingRequest?.favoritesOnly)
     }
 
     @Test
-    fun `search and favorites filters combine`() = runTest(testDispatcher) {
+    fun `search and favorites filters are combined into one request`() = runTest(testDispatcher) {
         repository.save(sampleRecipe("rcp-1", title = "Sütlaç"))
         repository.save(sampleRecipe("rcp-2", title = "Süt Kokteyli"))
         repository.setFavorite("rcp-2", true)
         val viewModel = createViewModel()
+        collectPagedRecipes(viewModel)
         advanceUntilIdle()
 
         viewModel.onAction(SavedRecipesAction.UpdateSearchQuery("süt"))
         viewModel.onAction(SavedRecipesAction.ToggleFavoritesOnly)
+        advanceUntilIdle()
 
-        assertEquals(listOf("rcp-2"), viewModel.state.value.visibleRecipes.map { it.recipe.id })
+        val request = repository.lastPagingRequest
+        assertEquals(
+            FakeSavedRecipeRepository.PagingRequest(query = "süt", favoritesOnly = true),
+            request,
+        )
+        // Bu filtre gerçekten tek kaydı seçiyor mu — fake aynı katlamayı kullanır.
+        assertEquals(
+            listOf("rcp-2"),
+            repository.filtered("süt", favoritesOnly = true).map { it.recipe.id },
+        )
     }
 
+    /**
+     * Favori durumu artık state'te tutulmadığı için action mevcut değeri
+     * taşır; ViewModel onu tersine çevirip depoya yazar.
+     */
     @Test
     fun `toggle favorite persists through the repository`() = runTest(testDispatcher) {
         repository.save(sampleRecipe("rcp-1"))
         val viewModel = createViewModel()
         advanceUntilIdle()
 
-        viewModel.onAction(SavedRecipesAction.ToggleFavorite("rcp-1"))
+        viewModel.onAction(SavedRecipesAction.ToggleFavorite("rcp-1", isFavorite = false))
         advanceUntilIdle()
-        assertTrue(viewModel.state.value.recipes.single().isFavorite)
+        assertTrue(repository.saved.single().isFavorite)
 
-        viewModel.onAction(SavedRecipesAction.ToggleFavorite("rcp-1"))
+        viewModel.onAction(SavedRecipesAction.ToggleFavorite("rcp-1", isFavorite = true))
         advanceUntilIdle()
-        assertFalse(viewModel.state.value.recipes.single().isFavorite)
+        assertFalse(repository.saved.single().isFavorite)
     }
 
     @Test
@@ -255,10 +324,10 @@ class SavedRecipesViewModelTest {
         advanceUntilIdle()
 
         repository.failOnWrite = true
-        viewModel.onAction(SavedRecipesAction.ToggleFavorite("rcp-1"))
+        viewModel.onAction(SavedRecipesAction.ToggleFavorite("rcp-1", isFavorite = false))
         advanceUntilIdle()
 
-        assertFalse(viewModel.state.value.recipes.single().isFavorite)
+        assertFalse(repository.saved.single().isFavorite)
         assertEquals(SavedRecipesEffect.FavoriteFailed, viewModel.effects.first())
     }
 }

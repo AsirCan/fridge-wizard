@@ -4,6 +4,7 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.fridgewizard.app.core.common.SearchText
 
 @Database(
     entities = [
@@ -12,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RecipeHistoryEntity::class,
         PantryItemEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class FridgeWizardDatabase : RoomDatabase() {
@@ -85,6 +86,38 @@ abstract class FridgeWizardDatabase : RoomDatabase() {
                     )
                     """.trimIndent(),
                 )
+            }
+        }
+
+        /**
+         * v6: kayıtlı tariflerde SQL seviyesinde arama için denormalize
+         * başlık (issue #34).
+         *
+         * Mevcut satırlar SQL ile doldurulamaz: [SearchText.fold] NFD
+         * ayrıştırıp kombine işaretleri atıyor ve Türkçe `ı`'yı `i`'ye
+         * çeviriyor. SQLite'ın `lower()`/`replace()` zinciriyle bunu taklit
+         * etmek, aksan tablosunu elle yazmak ve davranış paritesini kaybetmek
+         * demekti. Bunun yerine satırlar okunup katlama aynı fonksiyonla
+         * uygulanıyor — tek kaynak korunuyor.
+         */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `saved_recipes` ADD COLUMN `searchableText` TEXT NOT NULL DEFAULT ''",
+                )
+
+                val titlesById = mutableListOf<Pair<String, String>>()
+                db.query("SELECT `id`, `title` FROM `saved_recipes`").use { cursor ->
+                    while (cursor.moveToNext()) {
+                        titlesById += cursor.getString(0) to cursor.getString(1)
+                    }
+                }
+                titlesById.forEach { (id, title) ->
+                    db.execSQL(
+                        "UPDATE `saved_recipes` SET `searchableText` = ? WHERE `id` = ?",
+                        arrayOf(SearchText.fold(title), id),
+                    )
+                }
             }
         }
     }

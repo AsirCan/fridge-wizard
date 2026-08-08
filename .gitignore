@@ -2,6 +2,8 @@
 .gradle
 /local.properties
 .idea/
+# VS Code / Java eklentisi yerel ayarları — kişiye özel, paylaşılmaz.
+.vscode/
 .DS_Store
 # Her modülün build çıktısı (kök, :app, :shared ve ileride :backend).
 # Yalnız `/build` yazılırsa modül dizinleri kapsam dışı kalır.

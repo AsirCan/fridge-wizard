@@ -56,6 +56,7 @@ object DataModule {
                 FridgeWizardDatabase.MIGRATION_2_3,
                 FridgeWizardDatabase.MIGRATION_3_4,
                 FridgeWizardDatabase.MIGRATION_4_5,
+                FridgeWizardDatabase.MIGRATION_5_6,
             )
             .build()
 

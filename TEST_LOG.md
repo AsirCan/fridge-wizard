@@ -22,6 +22,7 @@
 | Kotlin / Compose Compiler | 2.4.10 |
 | KSP | 2.3.10 — Kotlin 2.4.x destekli (KSP, Kotlin ile lockstep değildir) |
 | Compose BOM | 2026.06.01 |
+| Paging | 3.5.0 — `paging-runtime-ktx`, `paging-compose`, `room-paging`, `paging-testing` (issue #34) |
 | CameraX | 1.6.1 |
 | Compile / target / minimum SDK | 37 / 37 / 24 |
 | Activity Compose | 1.13.0 |
@@ -29,6 +30,51 @@
 | AndroidX Core | 1.19.0 |
 
 ## Son Durum
+
+### 8 Ağustos 2026 — Kayıtlı listede Paging 3 ve SQL seviyesinde arama/filtre (Issue #34)
+
+**Kapsam**
+
+- `SavedRecipeEntity` + `MIGRATION_5_6` — `searchableText` kolonu (Room v5 → **v6**, `app/schemas/6.json`). Mevcut satırlar migration içinde **Kotlin tarafında** dolduruluyor: `SearchText.fold` NFD ayrıştırma + kombine işaret temizliği yaptığı için SQLite ifadesiyle üretilemez, aynı fonksiyonu çağırmak davranış paritesini tek kaynaktan garanti eder.
+- `SavedRecipeDao` — `pagingSource(query, favoritesOnly)`, `observeCount()`, `observeById(id)`. Arama ve favori filtresi SQL'de; `LIKE ... ESCAPE '\'`.
+- `SearchText.escapeLike` — kullanıcının yazdığı `%` ve `_` kaçırılıyor. Issue'nun örnek kodunda bu yoktu; kaçışsız bırakılsaydı `%` yazan kullanıcı tüm listeyi görürdü.
+- `SavedRecipeRepository` / `RoomSavedRecipeRepository` — `observeSavedRecipes()` yerine `pagedSavedRecipes()` + `observeSavedCount()` + `observeSavedRecipe(id)`.
+- `SavedRecipesViewModel` — `combine(debounce(250), favoritesOnly) → flatMapLatest → Pager → cachedIn`.
+- **`SavedRecipeDetailViewModel` (yeni)** — issue'da yazmayan zorunlu değişiklik: detay ekranı `SavedRecipesViewModel`'i paylaşıp tarifi state'teki tam listeden `firstOrNull { }` ile buluyordu. Liste state'ten çıkınca bu yol kırıldı; ekran `WHERE id = :id` tek satır sorgusuna bağlandı.
+- `SavedRecipesAction.ToggleFavorite` — mevcut favori değerini taşır (ViewModel artık listeden okuyamaz, kartı çizen UI zaten biliyor).
+- `SavedRecipesScreen` — `collectAsLazyPagingItems`, `itemKey`, append iskeleti. Boş durum ayrımı (`saved_empty` / `saved_no_results`) toplam sayaçtan yapılıyor: pencerelenmiş liste yalnız filtrelenmiş sonucu bilir.
+
+**Kabul ölçütü — bellek ölçümü (1000 kayıt, GMD Pixel 8 / API 34)**
+
+| Okuma yolu | Satır | Yığın deltası |
+|---|---:|---:|
+| `observeAll()` — önceki davranış, tüm tablo | 1000 | **1793 KB** |
+| `pagingSource(...)` — yeni davranış, tek pencere | 30 | **72 KB** |
+
+Pencere tablo büyüklüğünden bağımsızdır; ölçüm `SavedRecipeMemoryScalingTest` içinde logcat'e yazılır. Yığın deltası GC zamanlamasına bağlı olduğu için **iddia edilmez**, deterministik iddia pencere boyutudur. Tam macrobenchmark/PSS ölçümü issue #13'ün kapsamında kalıyor.
+
+**Doğrulama**
+
+| Komut | Sonuç | Not |
+|---|---|---|
+| `.\gradlew.bat :shared:test :backend:test :app:testDebugUnitTest lintDebug assembleRelease` | ✅ Başarılı | `BUILD SUCCESSFUL in 3m 13s`; lint 0 hata, R8 regresyonsuz. |
+| `.\gradlew.bat :app:ciPixel8DebugAndroidTest` | ✅ Başarılı | **43/43** cihaz testi (önceki 28 + 15 yeni). |
+| `SavedRecipePagingDaoTest` (gerçek Room) | ✅ 11 test | Aksan ve İ/ı katlamasının SQL karşılığı, `%`/`_` kaçışı, favori filtresi, sıralama, pencere boyutu. |
+| `FridgeWizardMigrationTest.migrate5To6_*` | ✅ 2 test | Mevcut satırların doldurulması (aksan + İ/ı) ve kayıtsız veritabanından yükseltme. |
+| `app/schemas/6.json` | ✅ Üretildi | `searchableText TEXT NOT NULL DEFAULT ''`. |
+
+**Kapsam dışı bırakılan**
+
+| Konu | Neden |
+|---|---|
+| Geçmiş (History) sekmesi | `RecipeHistoryRepository.MAX_ENTRIES` = 20 ile sınırlı; pencerelemenin kazancı yok. Issue metnindeki karar notu doğrulandı. |
+| `PagingData`'nın domain arayüzünde görünmesi | Kabul edildi: `paging-common` saf Kotlin, Android bağımlılığı taşımaz; issue'nun referans verdiği Tivi ve Now in Android da aynı sınırı çizer. |
+
+**Not — ViewModel testlerinde `asSnapshot` kullanılmadı**
+
+`pagedRecipes` akışı `cachedIn(viewModelScope)` taşıdığı için ViewModel testinde `asSnapshot` çağrısı, differ işini test gövdesiyle aynı dispatcher'a kilitleyip testi asıyordu (`UncompletedCoroutinesError`, 1 dk). Katman ayrımı şöyle çözüldü: `PagingData` eşlemesi `RoomSavedRecipeRepositoryTest` içinde `asSnapshot` ile, SQL filtresinin gerçek davranışı `SavedRecipePagingDaoTest` içinde gerçek Room ile doğrulanıyor; ViewModel testi kendi sorumluluğunu (debounce, birleştirme, doğru filtreyi devretme) depoya giden isteklerden doğruluyor. Hızlı yazımda tek Pager kurulduğu ayrıca test ediliyor.
+
+---
 
 ### 8 Ağustos 2026 — OSS lisans ekranı boş açılıyordu + eksik lisans denetimleri (Issue #19 takibi)
 

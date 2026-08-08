@@ -1,5 +1,6 @@
 package com.fridgewizard.app.data.local
 
+import com.fridgewizard.app.core.common.SearchText
 import com.fridgewizard.app.data.remote.dto.RecipeIngredientDto
 import com.fridgewizard.app.data.remote.dto.RecipeStepDto
 import com.fridgewizard.shared.measurement.MeasurementUnit
@@ -37,6 +38,8 @@ class SavedRecipeMapper(
         allergenWarningsJson = json.encodeToString(stringListSerializer, recipe.allergenWarnings),
         safetyNotesJson = json.encodeToString(stringListSerializer, recipe.safetyNotes),
         savedAtEpochMillis = savedAtEpochMillis,
+        // Arama SQL'de çalıştığı için katlama yazım anında yapılır (issue #34).
+        searchableText = SearchText.fold(recipe.title),
     )
 
     fun toDomain(entity: SavedRecipeEntity): SavedRecipe = SavedRecipe(
