@@ -3,6 +3,7 @@ package com.fridgewizard.app.data.local
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.fridgewizard.app.core.common.SearchText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -197,6 +198,92 @@ class FridgeWizardMigrationTest {
             assertEquals("p-1", cursor.getString(0))
             assertEquals("tuz", cursor.getString(1))
             assertTrue("expiry is optional", cursor.isNull(2))
+        }
+    }
+
+    /**
+     * v6: SQL seviyesinde arama için denormalize başlık (issue #34).
+     *
+     * Kritik nokta mevcut satırların doldurulmasıdır: kolon boş kalsaydı
+     * yükseltmeden önce kaydedilmiş tarifler aramada **hiç** görünmezdi.
+     * Katlama SQL ile üretilemediği için migration satırları okuyup
+     * `SearchText.fold`'u uyguluyor; bu test o paritenin korunduğunu
+     * doğrular (aksan ve İ/ı vakaları dahil).
+     */
+    @Test
+    fun migrate5To6_backfillsSearchableTextForExistingRows() {
+        helper.createDatabase(TEST_DB, 5).apply {
+            listOf(
+                "rcp-1" to "Sütlaç",
+                "rcp-2" to "İncir Tatlısı",
+                "rcp-3" to "Izgara Köfte",
+            ).forEach { (id, title) ->
+                execSQL(
+                    """
+                    INSERT INTO saved_recipes (
+                        id, title, description, languageCode, servings,
+                        prepTimeMinutes, cookTimeMinutes, difficulty, cuisine,
+                        usedIngredientsJson, missingIngredientsJson, stepsJson,
+                        dietTagsJson, allergenWarningsJson, safetyNotesJson,
+                        savedAtEpochMillis, isFavorite
+                    ) VALUES (
+                        '$id', '$title', 'Açıklama', 'tr', 2,
+                        10, 15, 'easy', 'Türk mutfağı',
+                        '[]', '[]', '[]',
+                        '[]', '[]', '[]', 1000, 0
+                    )
+                    """.trimIndent(),
+                )
+            }
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB,
+            6,
+            true,
+            FridgeWizardDatabase.MIGRATION_5_6,
+        )
+
+        val backfilled = mutableMapOf<String, String>()
+        db.query("SELECT id, title, searchableText FROM saved_recipes").use { cursor ->
+            while (cursor.moveToNext()) {
+                backfilled[cursor.getString(0)] = cursor.getString(2)
+                // Başlık olduğu gibi korunmalı; yalnız yeni kolon eklendi.
+                assertTrue("başlık kaybolmamalı", cursor.getString(1).isNotEmpty())
+            }
+        }
+
+        assertEquals(3, backfilled.size)
+        assertEquals("sutlac", backfilled["rcp-1"])
+        assertEquals(SearchText.fold("İncir Tatlısı"), backfilled["rcp-2"])
+        assertEquals(SearchText.fold("Izgara Köfte"), backfilled["rcp-3"])
+
+        // Doldurulan değer aramada gerçekten eşleşmeli: aksansız yazım tutmalı.
+        db.query(
+            "SELECT id FROM saved_recipes WHERE searchableText LIKE '%' || ? || '%' ESCAPE '\\'",
+            arrayOf(SearchText.fold("sutlac")),
+        ).use { cursor ->
+            assertTrue("aksansız arama migration sonrası eşleşmeli", cursor.moveToFirst())
+            assertEquals("rcp-1", cursor.getString(0))
+        }
+    }
+
+    /** Kayıt yokken de migration çalışmalı (temiz kurulumdan yükseltme). */
+    @Test
+    fun migrate5To6_worksWithNoExistingRows() {
+        helper.createDatabase(TEST_DB, 5).apply { close() }
+
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB,
+            6,
+            true,
+            FridgeWizardDatabase.MIGRATION_5_6,
+        )
+
+        db.query("SELECT COUNT(*) FROM saved_recipes").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(0, cursor.getInt(0))
         }
     }
 

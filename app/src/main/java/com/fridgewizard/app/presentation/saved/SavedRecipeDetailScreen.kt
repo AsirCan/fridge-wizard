@@ -64,12 +64,14 @@ import com.fridgewizard.shared.contract.RecipeRequestLimits
 fun SavedRecipeDetailScreen(
     recipeId: String,
     onNavigateBack: () -> Unit,
-    viewModel: SavedRecipesViewModel = hiltViewModel(),
+    viewModel: SavedRecipeDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    val recipe = state.recipes.firstOrNull { it.recipe.id == recipeId }?.recipe
+    // Tarif kimliğiyle tek satır okunur; liste pencerelendiği için (issue #34)
+    // eskisi gibi tam listeden seçilemez.
+    val recipe = state.recipe?.recipe
     // -1 = "orijinal porsiyon"; süreç yeniden doğduğunda seçim korunur.
     var targetServings by rememberSaveable(recipeId) { mutableIntStateOf(-1) }
     val displayRecipe = recipe?.let { original ->

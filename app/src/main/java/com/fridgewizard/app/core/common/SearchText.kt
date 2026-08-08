@@ -24,4 +24,20 @@ object SearchText {
 
     fun matches(haystack: String, query: String): Boolean =
         fold(haystack).contains(fold(query))
+
+    /**
+     * SQL `LIKE` deseninde joker anlamı taşıyan karakterleri kaçırır
+     * (issue #34). Kaçışsız bırakılsaydı kullanıcının yazdığı `%` tüm listeyi,
+     * `_` ise herhangi bir karakteri eşleştirirdi — arama sessizce yanlış
+     * sonuç verirdi. Sorgu tarafında `ESCAPE '\'` ile birlikte kullanılır.
+     */
+    fun escapeLike(text: String): String = buildString(text.length) {
+        text.forEach { char ->
+            if (char == LIKE_ESCAPE || char == '%' || char == '_') append(LIKE_ESCAPE)
+            append(char)
+        }
+    }
+
+    /** [escapeLike] ile üretilen desenlerde kullanılan kaçış karakteri. */
+    const val LIKE_ESCAPE = '\\'
 }

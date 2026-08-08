@@ -1,8 +1,6 @@
 package com.fridgewizard.app.presentation.saved
 
-import com.fridgewizard.app.core.common.SearchText
 import com.fridgewizard.app.domain.model.RecipeHistoryEntry
-import com.fridgewizard.app.domain.model.SavedRecipe
 import com.fridgewizard.app.presentation.mvi.UiAction
 import com.fridgewizard.app.presentation.mvi.UiEffect
 import com.fridgewizard.app.presentation.mvi.UiState
@@ -12,25 +10,25 @@ enum class SavedSection { SAVED, HISTORY }
 
 /**
  * Kaydedilmiş tarifler + tarif geçmişi ekranının MVI sözleşmesi.
- * Arama ve favori filtresi yalnız görünümü daraltır; [recipes] her zaman
- * depodaki tam listedir (Faz 6b F3).
+ *
+ * Kayıtlı liste state'te **tutulmaz** (issue #34): pencerelenmiş
+ * `PagingData` akışı ayrı bir alandan gelir, arama ve favori filtresi SQL'de
+ * uygulanır. State yalnız filtre girdilerini ve listeden bağımsız bilgileri
+ * taşır. Geçmiş 20 kayıtla sınırlı olduğu için (RecipeHistoryRepository)
+ * pencereleme dışında bırakıldı.
  */
 data class SavedRecipesUiState(
     val isLoading: Boolean = true,
-    val recipes: List<SavedRecipe> = emptyList(),
+    /**
+     * Toplam kayıt sayısı. Liste pencerelendiğinden "hiç kayıt yok" ile
+     * "aramaya sonuç yok" ayrımı tam listeden yapılamaz; bu sayaç kullanılır.
+     */
+    val savedCount: Int = 0,
     val searchQuery: String = "",
     val favoritesOnly: Boolean = false,
     val section: SavedSection = SavedSection.SAVED,
     val history: List<RecipeHistoryEntry> = emptyList(),
-) : UiState {
-
-    /** Aksan/İ-ı duyarsız arama + favori filtresi uygulanmış görünür liste. */
-    val visibleRecipes: List<SavedRecipe>
-        get() = recipes.filter { saved ->
-            (!favoritesOnly || saved.isFavorite) &&
-                (searchQuery.isBlank() || SearchText.matches(saved.recipe.title, searchQuery))
-        }
-}
+) : UiState
 
 sealed interface SavedRecipesAction : UiAction {
     data class Delete(val recipeId: String) : SavedRecipesAction
@@ -38,7 +36,13 @@ sealed interface SavedRecipesAction : UiAction {
     data object ClearHistory : SavedRecipesAction
     data class UpdateSearchQuery(val query: String) : SavedRecipesAction
     data object ToggleFavoritesOnly : SavedRecipesAction
-    data class ToggleFavorite(val recipeId: String) : SavedRecipesAction
+
+    /**
+     * Favori işaretini ters çevirir. Mevcut değer [isFavorite] ile taşınır:
+     * liste artık state'te olmadığı için ViewModel onu kendi başına okuyamaz,
+     * ama kartı çizen UI değeri zaten elinde tutar.
+     */
+    data class ToggleFavorite(val recipeId: String, val isFavorite: Boolean) : SavedRecipesAction
 }
 
 sealed interface SavedRecipesEffect : UiEffect {
