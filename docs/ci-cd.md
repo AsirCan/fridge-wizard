@@ -9,7 +9,7 @@
 | PR Validation | `.github/workflows/pr-validation.yml` | PR (develop/main) + push (develop/main) | `testDebugUnitTest` → `createDebugUnitTestCoverageReport` → `lintDebug` → `assembleDebug`; JDK 17 + Gradle cache; coverage raporu artefakt |
 | Security Scan | `.github/workflows/security-scan.yml` | PR + push + haftalık cron (Pzt 06:17 UTC) + elle | gitleaks ile tam git geçmişi sır taraması |
 | Device Tests | `.github/workflows/device-tests.yml` | Nightly cron (02:43 UTC) + elle | Gradle Managed Devices (`ciPixel8`, Pixel 8 / API 34 / aosp-atd) ile instrumented testler |
-| Release | `.github/workflows/release.yml` | Tag push (`v*`) | Unit test + lint → `bundleRelease` (imzalı AAB) + `assembleRelease` (imzalı APK) → `mapping.txt` → GitHub Release |
+| Release | `.github/workflows/release.yml` | Tag push (`v*`) | Tag ↔ versionName kontrolü → unit test + lint → `bundleRelease` + `assembleRelease` (imzalı, `requireReleaseSigning`) → imza doğrulama (AAB: jarsigner, APK: apksigner) → `mapping.txt` private artefakt → GitHub Release |
 
 ## Merge engeli (branch protection)
 
@@ -45,7 +45,23 @@ Bu yüzden `adb reverse` yalnız `installDebug`'a bağlıdır (elle çalıştır
 
 ## Release workflow'u
 
-`release.yml`: `v*` kalıbında git tag push'u tetikler (issue #6). Keystore, GitHub Actions secrets'tan base64 decode ile alınır; imzalı AAB + APK + `mapping.txt` GitHub Release'e yüklenir. Detaylı prosedür: [`docs/release-signing.md`](release-signing.md).
+`release.yml`: `v*` kalıbında git tag push'u tetikler (issue #6). Keystore, GitHub Actions secrets'tan base64 decode ile alınır; imzalı AAB + APK GitHub Release'e yüklenir. Detaylı prosedür: [`docs/release-signing.md`](release-signing.md).
+
+### İmzasız sürüm yayımlanmasına karşı üç kilit
+
+İlk kurulumda (issue #6) imza doğrulaması fiilen çalışmıyordu; üç nokta ayrı ayrı düzeltildi:
+
+1. **`-PrequireReleaseSigning=true`** — `app/build.gradle.kts` imzalama girdisi eksikse *yapılandırma aşamasında* kırılır. Bayraksız çağrılarda (yerel `assembleRelease` ile R8 doğrulaması) imzasız çıktıya hâlâ izin verilir; bayrağı yalnız release pipeline'ı verir.
+2. **AAB doğrulaması çıktı metnine bakar, çıkış koduna değil.** `jarsigner -verify` imzasız arşivde `jar is unsigned.` yazıp **exit 0** döner — eski `|| exit 1` kalıbı hiç tetiklenmiyordu. `-strict` de çözüm değil: self-signed upload key'i `chainNotValidated` sayıp exit 4 verir, yani doğru imzalanmış AAB'yi reddederdi. Tek deterministik ölçüt çıktıda `jar verified` aramaktır.
+3. **APK için `apksigner`.** `minSdk = 24` olduğundan AGP release APK'da v1 (JAR) imzasını kapatır; APK jarsigner'a "imzasız" görünür. v2/v3 imzasını yalnız `apksigner verify` doğru okur.
+
+### mapping.txt neden release'e eklenmiyor
+
+`mapping.txt` R8 deobfuscation tablosudur. Release asset'leri deponun görünürlüğünü takip eder; depo herkese açıldığında (issue #19/#20 hazırlığı) geçmiş sürümlerin mapping dosyaları da public olurdu. Bu yüzden `actions/upload-artifact` ile **depo erişimi olanlara açık** workflow artefaktı olarak saklanır (90 gün) ve crash deobfuscation için Play Console'a yüklenir.
+
+### Üçüncü taraf action sabitleme
+
+`softprops/action-gh-release` deponun tek üçüncü taraf action'ı ve `contents: write` izniyle koşuyor; tam commit SHA'sına sabitlendi (`# v2.6.2` yorumu Dependabot'un güncellemesi için durur). Diğer action'lar GitHub veya Gradle resmî olduğundan sürüm etiketiyle kullanılmaya devam eder.
 
 ### Gerekli GitHub Actions secrets
 
