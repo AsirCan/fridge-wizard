@@ -6,6 +6,10 @@
 # Her modülün build çıktısı (kök, :app, :shared ve ileride :backend).
 # Yalnız `/build` yazılırsa modül dizinleri kapsam dışı kalır.
 build/
+# Eclipse/Buildship derleyici çıktısı. JVM modüllerinde (:shared, :backend)
+# oluşur ve kaynak dosyaların birebir kopyasını taşır; `build/` bunu
+# kapsamadığı için PR #76'da 33 dosya sürüm kontrolüne sızdı.
+bin/
 /captures
 .externalNativeBuild
 .cxx
