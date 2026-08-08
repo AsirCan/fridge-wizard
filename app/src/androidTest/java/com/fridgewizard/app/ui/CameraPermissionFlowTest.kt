@@ -38,8 +38,8 @@ class CameraPermissionFlowTest {
     fun photoPickerButtonIsAlwaysDisplayedInRecognitionScreen() {
         // RecognitionScreen'e gitmek için (örneğin tanıma akışı veya tanıma butonu)
         // Not: Malzemeler ekranından tanıma ekranına geçiş
-        if (isDisplayed("recognize_ingredients_button")) {
-            composeRule.onNodeWithTag("recognize_ingredients_button").performClick()
+        if (isDisplayed("scan_button")) {
+            composeRule.onNodeWithTag("scan_button").performClick()
         }
 
         // Photo Picker butonu her zaman mevcut olmalıdır

@@ -32,7 +32,26 @@
 
 | Kontrol | Durum | Sonuç / Not |
 |---|---|---|
+### 8 Ağustos 2026 — CameraPermissionFlowTest yanlış testTag düzeltmesi
+
+**Kapsam**
+
+- `CameraPermissionFlowTest.photoPickerButtonIsAlwaysDisplayedInRecognitionScreen`: Test, IngredientsScreen'den RecognitionScreen'e geçmek için `recognize_ingredients_button` tag'ini arıyordu; bu tag kodda hiç tanımlı değildi. Gerçek tag `scan_button` (`IngredientsScreen.kt:285`). Test RecognitionScreen'e hiç ulaşamıyor, `pick_photo_button` 5 sn timeout'la `ComposeTimeoutException` veriyordu. 4 Ağustos'tan beri nightly koşularda 5 ardışık fail.
+
+**Doğrulama**
+
+| Komut | Sonuç | Not |
+|---|---|---|
+| `testDebugUnitTest` | ✅ Başarılı | Mevcut unit testler regresyonsuz geçti. |
+
+**Koşulmayan Testler**
+
+| Test | Neden |
+|---|---|
+| `ciPixel8DebugAndroidTest` | Yerelde GMD emülatörü yok; düzeltme nightly koşuyla doğrulanacak. |
+
 ### 3 Ağustos 2026 — ViewModel'lerde tekrar eden coroutine hata kalıbının paylaşımlı yardımcıya taşınması (refactor)
+
 
 **Kapsam**
 
