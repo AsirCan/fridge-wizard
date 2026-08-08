@@ -1,0 +1,127 @@
+# Release AAB/APK üretim pipeline'ı (issue #6)
+#
+# Tetikleyici: `v*` kalıbında git tag push'u (ör. v1.0.0).
+# Yaptıkları:
+#   1. Unit test + lint (güvenlik ağı)
+#   2. assembleRelease → imzalı release APK (smoke test için)
+#   3. bundleRelease → imzalı release AAB (Play Store yükleme için)
+#   4. mapping.txt arşivleme (crash raporlarını deobfuscate etmek için)
+#   5. GitHub Release oluşturma ve artefakt yükleme
+#
+# Gerekli GitHub Actions secrets:
+#   RELEASE_KEYSTORE_BASE64  — upload-keystore.p12'nin base64 kodlanmış hali
+#   RELEASE_KEYSTORE_PASSWORD — keystore parolası
+#   RELEASE_KEY_ALIAS         — anahtar alias'ı (ör. "upload")
+#   RELEASE_KEY_PASSWORD      — anahtar parolası
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release-build:
+    name: release-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: JDK 17 kur
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Gradle kur (cache ile)
+        uses: gradle/actions/setup-gradle@v6.2.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+
+      - name: Unit testler (güvenlik ağı)
+        run: ./gradlew :shared:test :backend:test :app:testDebugUnitTest
+
+      - name: Lint (0 hata politikası)
+        run: ./gradlew lintDebug
+
+      - name: Keystore'u decode et
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "HATA: RELEASE_KEYSTORE_BASE64 secret tanımlı değil!"
+            exit 1
+          fi
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > /tmp/upload-keystore.p12
+          echo "Keystore decoded: $(wc -c < /tmp/upload-keystore.p12) bytes"
+
+      - name: İmzalı release AAB üret
+        env:
+          RELEASE_KEYSTORE_FILE: /tmp/upload-keystore.p12
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: ./gradlew bundleRelease
+
+      - name: İmzalı release APK üret (smoke test artefaktı)
+        env:
+          RELEASE_KEYSTORE_FILE: /tmp/upload-keystore.p12
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease
+
+      - name: Keystore'u temizle
+        if: always()
+        run: rm -f /tmp/upload-keystore.p12
+
+      - name: İmzayı doğrula (AAB)
+        run: |
+          AAB_PATH=$(find app/build/outputs/bundle/release -name '*.aab' | head -1)
+          echo "AAB: $AAB_PATH ($(wc -c < "$AAB_PATH") bytes)"
+          jarsigner -verify "$AAB_PATH" || {
+            echo "HATA: AAB imzalanamadı!"; exit 1; }
+          echo "AAB imzası doğrulandı."
+
+      - name: Artefaktları hazırla
+        id: artifacts
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          AAB_PATH=$(find app/build/outputs/bundle/release -name '*.aab' | head -1)
+          APK_PATH=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
+          MAPPING_PATH="app/build/outputs/mapping/release/mapping.txt"
+
+          cp "$AAB_PATH" "fridgewizard-${TAG}.aab"
+          cp "$APK_PATH" "fridgewizard-${TAG}.apk"
+          if [ -f "$MAPPING_PATH" ]; then
+            cp "$MAPPING_PATH" "mapping-${TAG}.txt"
+          fi
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: GitHub Release oluştur
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Release ${{ steps.artifacts.outputs.tag }}"
+          body: |
+            ## Buzdolabı Sihirbazı ${{ steps.artifacts.outputs.tag }}
+
+            **Artefaktlar:**
+            - `fridgewizard-${{ steps.artifacts.outputs.tag }}.aab` — Play Store upload dosyası
+            - `fridgewizard-${{ steps.artifacts.outputs.tag }}.apk` — Doğrudan kurulum (smoke test)
+            - `mapping-${{ steps.artifacts.outputs.tag }}.txt` — R8 obfuscation eşleme tablosu
+
+            **Play Store'a yükleme:** AAB dosyasını Play Console → Release → Production/Testing kanalına yükleyin.
+          files: |
+            fridgewizard-${{ steps.artifacts.outputs.tag }}.aab
+            fridgewizard-${{ steps.artifacts.outputs.tag }}.apk
+            mapping-${{ steps.artifacts.outputs.tag }}.txt
+          draft: false
+          prerelease: false

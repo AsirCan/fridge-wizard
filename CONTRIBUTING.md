@@ -68,7 +68,11 @@ uzun ve ortama duyarlı olduğu için required check değildir.
 
 ## Sürümleme
 
-`versionCode`/`versionName` yalnız `release/*` dalında artar; politika release signing prosedürüyle birlikte kesinleşecek (issue #6).
+- **versionCode**: Her Play Store yüklemesinde monoton artar (Play zorunluluğu). `release/*` dalında geliştirici elle artırır.
+- **versionName**: SemVer (`MAJOR.MINOR.PATCH`). Hata düzeltmesi PATCH, yeni özellik MINOR, kırıcı değişiklik MAJOR artırır (ör. `1.0.0`).
+- **Git etiketi**: `v{versionName}` kalıbında (ör. `v1.0.0`). Tag push'u CI release workflow'unu tetikler.
+- Release signing prosedürü: [`docs/release-signing.md`](docs/release-signing.md).
+
 
 ## Yerel geliştirme
 

@@ -9,6 +9,7 @@
 | PR Validation | `.github/workflows/pr-validation.yml` | PR (develop/main) + push (develop/main) | `testDebugUnitTest` → `createDebugUnitTestCoverageReport` → `lintDebug` → `assembleDebug`; JDK 17 + Gradle cache; coverage raporu artefakt |
 | Security Scan | `.github/workflows/security-scan.yml` | PR + push + haftalık cron (Pzt 06:17 UTC) + elle | gitleaks ile tam git geçmişi sır taraması |
 | Device Tests | `.github/workflows/device-tests.yml` | Nightly cron (02:43 UTC) + elle | Gradle Managed Devices (`ciPixel8`, Pixel 8 / API 34 / aosp-atd) ile instrumented testler |
+| Release | `.github/workflows/release.yml` | Tag push (`v*`) | Unit test + lint → `bundleRelease` (imzalı AAB) + `assembleRelease` (imzalı APK) → `mapping.txt` → GitHub Release |
 
 ## Merge engeli (branch protection)
 
@@ -42,11 +43,23 @@ Ağ gerektiren instrumented testler (issue #48): tarif backend'i **cihazın içi
 
 Bu yüzden `adb reverse` yalnız `installDebug`'a bağlıdır (elle çalıştırma kolaylığı); `connectedDebugAndroidTest`'e bilerek bağlanmaz, çünkü cihaz tarafında 8090'ı tutup MockWebServer'ı engellerdi.
 
-## Release workflow'u — bilinçli olarak ertelendi
+## Release workflow'u
 
-Tag'den imzalı AAB üreten workflow, keystore/parolaların GitHub Actions secrets'a taşınması ve `mapping.txt` arşivi **release signing prosedürüne bağlıdır** (issue #6). Signing kararı verilmeden CI'ya imzalama eklemek yarım/yanıltıcı olurdu; issue #6 kapanırken bu pipeline'a `release.yml` eklenecek.
+`release.yml`: `v*` kalıbında git tag push'u tetikler (issue #6). Keystore, GitHub Actions secrets'tan base64 decode ile alınır; imzalı AAB + APK + `mapping.txt` GitHub Release'e yüklenir. Detaylı prosedür: [`docs/release-signing.md`](release-signing.md).
+
+### Gerekli GitHub Actions secrets
+
+| Secret | İçerik |
+|---|---|
+| `RELEASE_KEYSTORE_BASE64` | Upload keystore'un base64 kodlanmış hali |
+| `RELEASE_KEYSTORE_PASSWORD` | Keystore parolası |
+| `RELEASE_KEY_ALIAS` | Anahtar alias'ı (ör. `upload`) |
+| `RELEASE_KEY_PASSWORD` | Anahtar parolası |
 
 ## Sırlar
 
-- Workflow'lar yalnız `GITHUB_TOKEN` kullanır; başka secret tanımlı değildir.
-- Keystore, API anahtarı veya kişisel veri hiçbir workflow dosyasına, loga veya artefakta girmez (gitleaks bunu sürekli denetler).
+- **PR Validation / Device Tests / Security Scan:** Yalnız `GITHUB_TOKEN`; başka secret tanımlı değildir.
+- **Release:** `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` — yalnız tag push'unda kullanılır.
+- Keystore base64'ü CI'da geçici dosyaya decode edilir ve iş bitince silinir (`rm -f`). Log'a parola veya keystore içeriği yansımaz.
+- Gitleaks sürekli tarar; yanlışlıkla commit'lenen sır yakalanır.
+
