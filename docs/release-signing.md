@@ -40,11 +40,31 @@
 
 ```powershell
 # 1. local.properties'te signing bilgileri tanımlı olmalı
-# 2. İmzalı AAB üret
-.\gradlew.bat bundleRelease
+# 2. İmzalı AAB üret — bayrak, girdi eksikse build'i kırar
+.\gradlew.bat bundleRelease -PrequireReleaseSigning=true
 
-# 3. İmzayı doğrula
+# 3. İmzayı doğrula (aşağıdaki uyarıyı mutlaka oku)
 jarsigner -verify app\build\outputs\bundle\release\app-release.aab
+```
+
+> [!CAUTION]
+> **`jarsigner -verify`'ın çıkış koduna güvenme.** İmzasız bir arşivde
+> `jar is unsigned.` yazar ve yine de **0** döner. Tek geçerli ölçüt çıktının
+> `jar verified.` içermesidir; gördüğün başka her şey (özellikle
+> `jar is unsigned.`) başarısızlıktır.
+>
+> `-strict` de çözüm değildir: upload key self-signed olduğu için
+> `chainNotValidated` sayılır ve **doğru imzalanmış** AAB'yi exit 4 ile
+> reddeder. Çıktıdaki "self-signed" ve "certificate chain is invalid"
+> uyarıları Play App Signing modelinde **beklenen** durumdur.
+
+APK'yı aynı komutla doğrulama: `minSdk = 24` olduğu için AGP release APK'da
+v1 (JAR) imzasını kapatır, APK jarsigner'a imzasız görünür. APK için doğru
+araç `apksigner`'dır:
+
+```powershell
+& "$env:ANDROID_HOME\build-tools\37.0.0\apksigner.bat" verify --verbose `
+  app\build\outputs\apk\release\app-release.apk
 ```
 
 ## CI Release Build
@@ -53,11 +73,20 @@ Git tag'i push edildiğinde `.github/workflows/release.yml` otomatik çalışır
 
 ```powershell
 # Sürüm artır (build.gradle.kts'te versionCode ve versionName)
-# Commit ve tag oluştur
+# Commit ve tag oluştur — tag, versionName ile birebir eşleşmeli: v{versionName}
 git tag v1.0.0
 git push origin v1.0.0
-# → CI tetiklenir → GitHub Release + imzalı AAB/APK + mapping.txt
+# → CI tetiklenir → GitHub Release + imzalı AAB/APK
 ```
+
+Workflow ilk adımda tag'i `app/build.gradle.kts`'teki `versionName` ile
+karşılaştırır ve uyuşmazsa **derlemeden önce** durur; böylece `v1.2.0` etiketli
+ama içinde `versionName = "1.0.0"` yazan artefakt üretilemez.
+
+`mapping.txt` bilinçli olarak GitHub Release'e eklenmez: release asset'leri depo
+görünürlüğünü takip eder ve depo herkese açıldığında R8 deobfuscation tablosu da
+public olurdu. Dosya workflow çalışmasının `r8-mapping-<tag>` artefaktından
+indirilir (90 gün) ve Play Console → App bundle explorer üzerinden yüklenir.
 
 ## Sürüm Artış Prosedürü
 
@@ -118,11 +147,13 @@ keytool -exportcert `
 ### Adım 5 — Doğrulama
 
 ```powershell
-.\gradlew.bat bundleRelease
+.\gradlew.bat bundleRelease -PrequireReleaseSigning=true
 jarsigner -verify app\build\outputs\bundle\release\app-release.aab
 ```
 
-Yeni key ile imzalı AAB'yi Play Console'a test yüklemesiyle doğrula.
+Çıktıda **`jar verified.`** görmelisin (yukarıdaki CAUTION kutusu: çıkış kodu
+imzasız arşivde de 0'dır). Yeni key ile imzalı AAB'yi Play Console'a test
+yüklemesiyle doğrula.
 
 ## Erişim Matrisi
 

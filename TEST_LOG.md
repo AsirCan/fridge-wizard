@@ -30,6 +30,44 @@
 
 ## Son Durum
 
+### 8 Ağustos 2026 — Release imza guardrail'leri: imzasız sürüm yayımlanması engellendi (Issue #6 takibi)
+
+**Sorun**
+
+Issue #6 ile kurulan release pipeline'ında imza doğrulaması fiilen çalışmıyordu.
+`jarsigner -verify` imzasız arşivde `jar is unsigned.` yazıp **exit 0** döndüğü için
+`|| exit 1` dalı hiç tetiklenmiyordu. Buna `app/build.gradle.kts`'in keystore
+çözülemediğinde sessizce imzasız çıktı üretmesi eklenince, yanlış/eksik bir secret
+imzasız AAB'nin GitHub Release'e yayımlanmasıyla sonuçlanabiliyordu.
+
+**Kapsam**
+
+- `app/build.gradle.kts` — `-PrequireReleaseSigning=true` bayrağı: imzalama girdisi eksikse yapılandırma aşamasında `GradleException`. Bayraksız çağrılarda (yerel R8 doğrulaması) imzasız derlemeye izin sürüyor. Keystore bulunup parolası eksikse artık boş stringe düşmek yerine eksik girdinin adını söyleyen hata veriliyor.
+- `.github/workflows/release.yml` — tag ↔ `versionName` tutarlılık kontrolü (derlemeden önce); `bundleRelease` + `assembleRelease` tek Gradle koşusunda ve bayrakla; AAB doğrulaması çıkış kodu yerine çıktıda `jar verified` arıyor; APK `apksigner verify` ile doğrulanıyor; `mapping.txt` public release asset olmaktan çıkıp 90 günlük private workflow artefaktına taşındı; `softprops/action-gh-release` commit SHA'sına sabitlendi; keystore `/tmp` yerine `$RUNNER_TEMP`'e açılıyor.
+- `docs/release-signing.md`, `docs/ci-cd.md`, `docs/adr/0007-*.md` — yanıltıcı `jarsigner -verify` örnekleri düzeltildi, gerekçeler belgelendi.
+
+**Doğrulama**
+
+| Komut | Sonuç | Not |
+|---|---|---|
+| `.\gradlew.bat :app:help` | ✅ Başarılı | Bayraksız yapılandırma geçiyor — yerel imzasız derleme yolu korundu. |
+| `.\gradlew.bat :app:help -PrequireReleaseSigning=true` | ✅ Beklenen hata | Keystore yokken `BUILD FAILED`, mesaj eksik girdinin adını veriyor. |
+| `.\gradlew.bat :shared:test :backend:test :app:testDebugUnitTest lintDebug assembleRelease` | ✅ Başarılı | `BUILD SUCCESSFUL in 2m 26s`; 267/267 unit test, lint 0 hata, R8 regresyonsuz. |
+| `.\gradlew.bat bundleRelease assembleRelease -PrequireReleaseSigning=true` (geçici test keystore) | ✅ Başarılı | `BUILD SUCCESSFUL in 3m 2s`; imzalı AAB (7,3 MB) + APK (3,4 MB) üretildi, keystore koşu sonrası silindi. |
+| Workflow AAB guard'ı imzalı AAB üzerinde | ✅ Geçti | `jar verified.` bulundu. |
+| Workflow AAB guard'ı imzasız arşiv üzerinde | ✅ Reddetti | `jarsigner -verify` exit **0** dönüyor ama çıktı `jar is unsigned.`; guard yakaladı. |
+| `apksigner verify --verbose` imzalı APK üzerinde | ✅ Geçti | `v1 scheme: false`, **`v2 scheme: true`** — `minSdk 24` ile v1 kapalı olduğu için APK'yı jarsigner "imzasız" sanıyor; apksigner'a geçiş bu yüzden zorunluydu. |
+| Tag ↔ versionName kontrolü | ✅ Doğrulandı | `versionName = 1.0.0` için `v1.0.0` geçiyor, `v1.2.0` reddediliyor. |
+
+**Koşulmayan Testler**
+
+| Test | Neden |
+|---|---|
+| `connectedDebugAndroidTest` / `ciPixel8DebugAndroidTest` | Değişiklik yalnız build yapılandırması, CI workflow'u ve belgelerde; uygulama kodu ve kaynakları değişmedi, cihaz davranışına dokunulmadı. |
+| Release workflow'unun gerçek koşusu | `v*` tag push'u gerektirir ve gerçek `RELEASE_KEYSTORE_BASE64` secret'ı tanımlı değil. Bunun yerine workflow'un imza doğrulama ve tag kontrol mantığı yerelde birebir aynı komutlarla (yukarıda) koşuldu. İlk gerçek sürüm tag'inde uçtan uca doğrulanacak. |
+
+---
+
 ### 8 Ağustos 2026 — LICENSE dosyası ve açık kaynak lisans bildirimleri ekranı (Issue #19)
 
 **Kapsam**
