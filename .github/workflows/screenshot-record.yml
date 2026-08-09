@@ -18,6 +18,11 @@ on:
         description: "Altınların yenileneceği dal"
         required: true
         type: string
+  # GEÇİCİ (yalnız issue #14 PR'ı için, merge'den önce kaldırılacak):
+  # `workflow_dispatch` yalnız varsayılan dalda bulunan workflow'lar için
+  # tetiklenebiliyor. İlk altın kümesi bu yüzden push ile üretiliyor.
+  push:
+    branches: [feature/14-screenshot-test-altyapisi]
 
 permissions:
   contents: write
@@ -31,7 +36,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.branch }}
+          ref: ${{ inputs.branch || github.ref_name }}
 
       - name: JDK 17 kur
         uses: actions/setup-java@v5
@@ -58,7 +63,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add app/src/test/screenshots
           git commit -m "chore(test): altin ekran goruntulerini yenile (Refs #14)"
-          git push origin HEAD:${{ inputs.branch }}
+          git push origin HEAD:${{ inputs.branch || github.ref_name }}
 
       - name: Yenilenen görüntüleri artefakt olarak yükle
         # Commit'e ek olarak artefakt: PR diff'i 100+ ikili dosyada yorucu
