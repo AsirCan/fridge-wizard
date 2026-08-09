@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.Density
 import com.fridgewizard.app.ui.theme.FridgeWizardTheme
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
 import com.github.takahirom.roborazzi.captureRoboImage
+import java.util.Locale
 import org.robolectric.RuntimeEnvironment
 
 /**
@@ -29,18 +30,27 @@ internal object ScreenshotMatrix {
     const val GOLDEN_DIR = "src/test/screenshots"
 
     /**
-     * Çizim yüzeyi: gerçek bir telefon genişliği (411dp), ama **bilerek uzun**
-     * bir yükseklik.
+     * Çizim yüzeyi: gerçek bir telefon (Pixel 5 sınıfı, 411×891dp, xhdpi).
      *
-     * Gerçek bir telefon yüksekliği (≈891dp) verilseydi altın görüntüler
-     * ekranların yalnız üst kısmını kapsardı; katlamanın altında bozulan bir
-     * yerleşim kapıdan sessizce geçerdi. Uzun yüzey gerçekçi değildir ama
-     * *regresyon kapısının* işi gerçekçi görünmek değil, değişikliği görmek.
+     * Bu görüntüler iki işe birden yarıyor ve ikisi farklı şeyler istiyor:
+     * regresyon kapısı **her şeyi** görmek ister, proje sahibi ise Faz 5b
+     * çıkış kapısında tasarımı bunlara bakarak onaylar ve **telefonda ne
+     * göreceğini** görmek ister.
      *
-     * Yoğunluk mdpi'de tutuluyor: xhdpi dört kat piksel demek, 112 görüntüde
-     * bu depoya onlarca megabayt olarak yansırdı.
+     * Önce birincisi için 1400dp'lik uzun bir tuval seçilmişti; sonuç, kimsenin
+     * telefonla ilişkilendiremediği, altı boş, uzatılmış görüntülerdi. Onay
+     * için bakılamayan bir görüntü kümesi, kapı ne kadar kapsamlı olursa olsun
+     * işe yaramıyor — bu yüzden gerçekçi orana dönüldü.
+     *
+     * Bedeli açık: katlamanın altında kalan içerik (uzun tarif ekranının alt
+     * yarısı gibi) kapının görüş alanı dışında. Tasarım kararlarının ezici
+     * çoğunluğu katlamanın üstünde yaşadığı için kabul edildi; kaydırmalı
+     * içeriğin tamamını kapsamak ayrı bir iş (issue #28).
+     *
+     * xhdpi: mdpi'de metin telefondakine göre kaba görünüyordu. Dört kat piksel
+     * depoya yansıyor ama görüntülerin bakılabilir olması buna değer.
      */
-    const val DEVICE_QUALIFIERS = "w411dp-h1400dp-mdpi"
+    const val DEVICE_QUALIFIERS = "w411dp-h891dp-xhdpi"
 
     /**
      * Erişilebilirlik ayarlarındaki en büyük kademe. %200, Android'in
@@ -58,9 +68,13 @@ internal object ScreenshotMatrix {
 }
 
 /** Kaynak niteleyicisi ile dosya adı eki birlikte tutulur. */
-internal enum class ScreenshotLanguage(val qualifier: String, val tag: String) {
-    TURKISH("tr-rTR", "tr"),
-    ENGLISH("en-rUS", "en"),
+internal enum class ScreenshotLanguage(
+    val qualifier: String,
+    val tag: String,
+    val locale: Locale,
+) {
+    TURKISH("tr-rTR", "tr", Locale.forLanguageTag("tr-TR")),
+    ENGLISH("en-rUS", "en", Locale.US),
 }
 
 internal data class ScreenshotVariant(
@@ -91,29 +105,44 @@ internal fun captureScreenshotMatrix(
     name: String,
     content: @Composable () -> Unit,
 ) {
-    ScreenshotMatrix.ALL.forEach { variant ->
-        // Ekran boyutu ve dil birlikte verilir: `+` öneki yalnız belirtilen
-        // eksenleri değiştirir, geri kalan yapılandırma korunur.
-        //
-        // Sıra Android'in niteleyici sırasıdır ve zorunludur: dil, ölçüler,
-        // yoğunluk. Karıştırılırsa Robolectric ayrıştıramaz.
-        RuntimeEnvironment.setQualifiers(
-            "+${variant.language.qualifier}-${ScreenshotMatrix.DEVICE_QUALIFIERS}",
-        )
+    // Test JVM'inin varsayılan yereli `en-US`'e sabitli (ADR-0012 Karar 7).
+    // Kaynak niteleyicisi dizeleri Türkçeye çevirse de `DateUtils` gibi
+    // platform biçimlendiricileri **varsayılan yereli** okur; sabitleme
+    // olmasaydı Türkçe altınlarda tarihler İngilizce çıkardı ve kapı orada
+    // zayıf kalırdı. Varsayılan burada varyantla eşitlenir, sonunda geri alınır.
+    //
+    // Conscrypt açısından güvenli: o, Robolectric başlarken bir kez yükleniyor,
+    // buradaki değişiklik ondan sonra gerçekleşiyor.
+    val originalLocale = Locale.getDefault()
+    try {
+        ScreenshotMatrix.ALL.forEach { variant ->
+            Locale.setDefault(variant.language.locale)
 
-        captureRoboImage("${ScreenshotMatrix.GOLDEN_DIR}/${name}_${variant.suffix}.png") {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, variant.fontScale),
-            ) {
-                FridgeWizardTheme(darkTheme = variant.darkTheme) {
-                    // Tema `LocalReduceMotion`'ı sistemden okuyup sağladığı
-                    // için geçersiz kılma **içeride** yapılmalı.
-                    CompositionLocalProvider(LocalReduceMotion provides true) {
-                        content()
+            // Ekran boyutu ve dil birlikte verilir: `+` öneki yalnız belirtilen
+            // eksenleri değiştirir, geri kalan yapılandırma korunur.
+            //
+            // Sıra Android'in niteleyici sırasıdır ve zorunludur: dil, ölçüler,
+            // yoğunluk. Karıştırılırsa Robolectric ayrıştıramaz.
+            RuntimeEnvironment.setQualifiers(
+                "+${variant.language.qualifier}-${ScreenshotMatrix.DEVICE_QUALIFIERS}",
+            )
+
+            captureRoboImage("${ScreenshotMatrix.GOLDEN_DIR}/${name}_${variant.suffix}.png") {
+                val density = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density.density, variant.fontScale),
+                ) {
+                    FridgeWizardTheme(darkTheme = variant.darkTheme) {
+                        // Tema `LocalReduceMotion`'ı sistemden okuyup sağladığı
+                        // için geçersiz kılma **içeride** yapılmalı.
+                        CompositionLocalProvider(LocalReduceMotion provides true) {
+                            content()
+                        }
                     }
                 }
             }
         }
+    } finally {
+        Locale.setDefault(originalLocale)
     }
 }

@@ -3,6 +3,8 @@ package com.fridgewizard.app.presentation.shopping
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -51,6 +53,7 @@ import com.fridgewizard.app.ui.theme.motionTween
 
 /** Alışveriş listesi sekmesi: işaretleme, silme ve toplu temizlik (Faz 5b). */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 fun ShoppingListScreen(
     viewModel: ShoppingListViewModel = hiltViewModel(),
 ) {
@@ -78,6 +81,7 @@ fun ShoppingListScreen(
  * boş ve dolu hâlleri Hilt kurmadan doğrudan çizer.
  */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 internal fun ShoppingListContent(
     state: ShoppingListUiState,
     onAction: (ShoppingListAction) -> Unit,
@@ -92,20 +96,27 @@ internal fun ShoppingListContent(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            Row(
+            // `Row` değil `FlowRow`: %200 yazı ölçeğinde başlık ile düğme tek
+            // satıra sığmıyor. `Row`'da ağırlıksız düğme başlıktan önce ölçülüp
+            // satırı yutuyor, başlık harf harf sarılıyordu; ağırlığı paylaştırmak
+            // da yetmedi, bu kez ikisi de kelime ortasından bölündü. Sığmayan
+            // düğmeyi alt satıra indirmek tek doğru davranış — ve karar yazı
+            // ölçeği eşiğinden değil, ölçünün kendisinden çıkıyor: dar ekranda
+            // ve tablette de doğru çalışır (issue #14 kapısının bulgusu).
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 TabHeader(
                     emoji = stringResource(R.string.shopping_header_emoji),
                     title = stringResource(R.string.title_shopping_list),
-                    modifier = Modifier.weight(1f),
                 )
                 if (state.hasCheckedItems) {
                     FilledTonalButton(
                         onClick = { onAction(ShoppingListAction.ClearChecked) },
                         modifier = Modifier
-                            .padding(end = 20.dp, top = 8.dp)
+                            .padding(start = 20.dp, end = 20.dp, bottom = 8.dp)
                             .testTag("clear_checked_button"),
                     ) {
                         Text(text = stringResource(R.string.shopping_clear_checked))

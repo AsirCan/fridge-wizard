@@ -59,16 +59,32 @@ Her ekran/durum sekiz kombinasyonda çizilir: TR/EN × açık/koyu × %100/%200.
 - Sonuç: Matris büyüdüğünde (yeni dil, yeni tema) bu karar yeniden ölçülerek
   gözden geçirilir.
 
-## Karar 4 — Çizim yüzeyi gerçek telefondan uzun tutulur
+## Karar 4 — Çizim yüzeyi gerçek bir telefondur (411×891dp, xhdpi)
 
-Yüzey 411dp genişlik × **1400dp** yükseklik, mdpi.
+> Bu karar bir kez değiştirildi. İlk hâli 411×**1400**dp mdpi idi; gerekçesi ve
+> neden terk edildiği aşağıda, çünkü hatanın kendisi öğretici.
 
-- Gerekçe: Gerçek telefon yüksekliği (≈891dp) verilseydi altın görüntüler
-  ekranların yalnız üst kısmını kapsardı ve katlamanın altında bozulan bir
-  yerleşim kapıdan sessizce geçerdi. Regresyon kapısının işi gerçekçi görünmek
-  değil, değişikliği görmek.
-- mdpi seçimi boyut içindir: xhdpi dört kat piksel demek ve 112 görüntüde
-  depoya onlarca megabayt olarak yansırdı.
+- **İlk karar ve gerekçesi:** Yüzey bilerek gerçek telefondan uzun tutulmuştu.
+  Gerçek yükseklik verilirse altın görüntüler ekranların yalnız üst kısmını
+  kapsar, katlamanın altında bozulan bir yerleşim kapıdan sessizce geçerdi.
+  Regresyon kapısı açısından doğru bir tercihti.
+- **Neden terk edildi:** Bu görüntüler **iki işe** birden yarıyor ve ikincisi
+  gözden kaçmıştı. Faz 5b'nin çıkış kapısı proje sahibinin tasarımı *ekran
+  görüntüleri üzerinden* onaylamasını şart koşuyor. 1:3,4 en-boy oranındaki,
+  altı boş, mdpi'de kaba görünen görüntüler telefonda ne görüleceğini
+  anlatmıyordu; proje sahibinin ilk tepkisi "bunlar neden telefondaki gibi
+  değil" oldu. Onay için bakılamayan bir görüntü kümesi, kapı ne kadar kapsamlı
+  olursa olsun işe yaramaz.
+- **Şimdiki karar:** Pixel 5 sınıfı gerçek bir telefon — 411×891dp, xhdpi.
+  Oran ve netlik telefondakiyle eşleşiyor.
+- **Kabul edilen bedel:** Katlamanın altında kalan içerik (uzun tarif ekranının
+  alt yarısı gibi) kapının görüş alanı dışında. Tasarım kararlarının ezici
+  çoğunluğu katlamanın üstünde yaşıyor; kaydırmalı içeriğin tamamını kapsamak
+  ayrı bir iş (issue #28).
+- **Boyut:** 112 görüntü 5,2 MB yerine 9,0 MB. Görüntülerin bakılabilir olması
+  buna değer.
+- **Ders:** Bir artefakt hem makineye hem insana hizmet ediyorsa, yalnız
+  makineye göre optimize etmek insanın işini sessizce bozar.
 
 ## Karar 5 — Ekran görüntüleri azaltılmış hareket modunda alınır
 

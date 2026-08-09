@@ -24,9 +24,12 @@ fun TabHeader(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
 ) {
+    // Genişlik bilinçli olarak çağırana bırakıldı: başlık bir `FlowRow` içinde
+    // bir eylem düğmesiyle yan yana durduğunda kendi doğal genişliğinde kalmalı
+    // ki düğme sığdığı sürece aynı satırda kalabilsin. `fillMaxWidth` içeride
+    // olsaydı düğme her zaman alt satıra düşerdi (issue #14).
     Column(
         modifier = modifier
-            .fillMaxWidth()
             .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
