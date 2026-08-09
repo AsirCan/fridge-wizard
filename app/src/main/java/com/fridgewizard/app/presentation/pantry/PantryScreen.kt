@@ -81,6 +81,23 @@ fun PantryScreen(
         }
     }
 
+    PantryContent(
+        state = state,
+        onAction = viewModel::onAction,
+        onNavigateBack = onNavigateBack,
+        snackbarHostState = snackbarHostState,
+    )
+}
+
+/** Ekranın durumsuz gövdesi (issue #14): yükleme, boş ve dolu hâller. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PantryContent(
+    state: PantryUiState,
+    onAction: (PantryAction) -> Unit,
+    onNavigateBack: () -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -107,7 +124,7 @@ fun PantryScreen(
         ) {
             PantryInputSection(
                 state = state,
-                onAction = viewModel::onAction,
+                onAction = onAction,
             )
 
             when {
@@ -134,8 +151,8 @@ fun PantryScreen(
                         PantryItemCard(
                             item = item,
                             expiryStatus = state.expiryStatusOf(item),
-                            onEdit = { viewModel.onAction(PantryAction.StartEditing(item.id)) },
-                            onDelete = { viewModel.onAction(PantryAction.Delete(item.id)) },
+                            onEdit = { onAction(PantryAction.StartEditing(item.id)) },
+                            onDelete = { onAction(PantryAction.Delete(item.id)) },
                             modifier = listItemMotion(),
                         )
                     }

@@ -77,6 +77,33 @@ fun RecognitionScreen(
         }
     }
 
+    RecognitionContent(
+        state = state,
+        onAction = viewModel::onAction,
+        onNavigateBack = onNavigateBack,
+        onPickPhoto = {
+            photoPicker.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+            )
+        },
+    )
+}
+
+/**
+ * Ekranın durumsuz gövdesi (issue #14).
+ *
+ * Foto seçici de dışarıda kaldı: `rememberLauncherForActivityResult` bir
+ * Activity sonuç kaydına bağlanır, ekran görüntüsü testinde böyle bir sahip
+ * yok. Buradan yalnız "seç" niyeti dışarı verilir.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun RecognitionContent(
+    state: RecognitionUiState,
+    onAction: (RecognitionAction) -> Unit,
+    onNavigateBack: () -> Unit,
+    onPickPhoto: () -> Unit,
+) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -123,7 +150,7 @@ fun RecognitionScreen(
 
             if (state.isCameraAvailable) {
                 OutlinedButton(
-                    onClick = { viewModel.onAction(RecognitionAction.TakePhotoClicked) },
+                    onClick = { onAction(RecognitionAction.TakePhotoClicked) },
                     enabled = !state.isProcessing,
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
@@ -141,11 +168,7 @@ fun RecognitionScreen(
             }
 
             Button(
-                onClick = {
-                    photoPicker.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                    )
-                },
+                onClick = onPickPhoto,
                 enabled = !state.isProcessing,
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
@@ -205,13 +228,13 @@ fun RecognitionScreen(
                 CandidateCard(
                     candidate = candidate,
                     selected = candidate.id in state.selectedIds,
-                    onToggle = { viewModel.onAction(RecognitionAction.ToggleCandidate(candidate.id)) },
+                    onToggle = { onAction(RecognitionAction.ToggleCandidate(candidate.id)) },
                 )
             }
 
             if (state.hasResult) {
                 Button(
-                    onClick = { viewModel.onAction(RecognitionAction.ConfirmSelection) },
+                    onClick = { onAction(RecognitionAction.ConfirmSelection) },
                     enabled = state.canConfirm,
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier

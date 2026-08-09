@@ -46,6 +46,7 @@ Conventional Commits: `feat|fix|test|docs|chore|refactor(scope): kısa özet`
 
 - [ ] `gradlew.bat testDebugUnitTest` yeşil; cihaz davranışı değiştiyse `connectedDebugAndroidTest` de koşuldu
 - [ ] `gradlew.bat lintDebug` 0 hata
+- [ ] Görsel kapı yeşil; tasarım bilerek değiştiyse altın görüntüler yenilendi (aşağıya bakın)
 - [ ] TR/EN kaynaklar eksiksiz; kullanıcıya görünen hard-coded metin yok
 - [ ] Loading / error / empty / offline durumları ve erişilebilirlik (TalkBack, 48dp) ele alındı
 - [ ] `TEST_LOG.md` güncellendi; gerekiyorsa README / ROADMAP / ADR de
@@ -55,6 +56,48 @@ Bu liste [PR şablonunda](.github/pull_request_template.md) genişletilmiş
 biçimde otomatik gelir — iki belge birlikte güncellenir.
 
 Ayrıntılı Definition of Ready / Definition of Done: [README — Kalite yaklaşımı](README.md#kalite-yaklaşımı). Süreç ilkeleri: [ROADMAP §18](ROADMAP.md).
+
+## Görsel regresyon: altın görüntüler (issue #14, ADR-0012)
+
+Tasarım dili `app/src/test/screenshots/` altındaki **altın görüntülerle**
+korunur: 14 ekran/durum × TR/EN × açık/koyu × normal/%200 yazı ölçeği.
+Emülatör gerekmez, tam matris ~19 saniyede JVM'de koşar.
+
+```bash
+./gradlew :app:verifyRoborazziDebug --tests "com.fridgewizard.app.screenshot.*"
+```
+
+Kapı kırmızıysa iki ihtimal var ve **hangisi olduğuna karar vermek sizin
+işiniz**:
+
+| Durum | Ne yapılır |
+|---|---|
+| Değişiklik **istenmeyen** bir regresyon | Kodu düzeltin. Farkı `app/build/outputs/roborazzi/*_compare.png` dosyasında yan yana görürsünüz; CI'da aynı dosyalar `screenshot-diffs` artefaktındadır. |
+| Değişiklik **bilinçli** bir tasarım kararı | Altınları yenileyin ve **diff'i PR'da gözden geçirin** — yenilenen her görüntü bir tasarım kararıdır, gözden kaçan bir kırpılma da öyle görünür. |
+
+### Altınlar nasıl yenilenir — **kendi makinenizde değil**
+
+Altın görüntüler **yalnız Linux'ta**, GitHub Actions üzerinde üretilir:
+Actions → **Screenshot Record** → `Run workflow` → dal adını girin. Workflow
+altınları yeniler ve dalınıza commit'ler.
+
+Nedeni platform farkı: aynı Compose kodu Windows ve Linux'ta aynı yerleşimi
+üretir ama metni farklı rasterize eder. Windows'ta kaydedilen altınların
+tamamı Ubuntu'daki kapıda düşer — ölçüldü (ADR-0012 Karar 8). Tolerans
+tanımlamak çözüm değil: gürültüyü yutacak bir eşik, bir kelimelik gerçek metin
+değişikliğini de yutar.
+
+Yerelde `recordRoborazziDebug` koşabilirsiniz ama ürettiği altınlar **CI'da
+kabul edilmez**; yerel `verifyRoborazziDebug` de platform farkı yüzünden
+yanıltıcı biçimde kırmızı görünebilir. Yerel koşunun anlamı "test hiç koşuyor
+mu" kontrolüdür, gerçek yargı CI'dadır.
+
+### Bilinmesi gereken tuzak
+
+Roborazzi bayrakları olmadan `captureRoboImage` **hiçbir şey yapmaz**. Yani
+ekran görüntüsü testleri düz `testDebugUnitTest` koşusunda yeşil görünür ama
+hiçbir şeyi doğrulamaz — karşılaştırmayı yalnız `verifyRoborazziDebug` yapar
+ve CI'da bu ayrı bir adımdır.
 
 ## Merge kuralları
 

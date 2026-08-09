@@ -59,6 +59,13 @@ jobs:
       - name: Unit test coverage raporu
         run: ./gradlew createDebugUnitTestCoverageReport
 
+      - name: Görsel regresyon kapısı (issue #14)
+        # Ayrı adım, bilinçli: yukarıdaki `testDebugUnitTest` koşusunda
+        # Roborazzi bayrakları kapalıdır ve `captureRoboImage` **hiçbir şey
+        # yapmaz** — ekran görüntüsü testleri orada yeşil görünür ama hiçbir
+        # şeyi doğrulamaz. Karşılaştırmayı yalnız bu görev yapar.
+        run: ./gradlew :app:verifyRoborazziDebug --tests "com.fridgewizard.app.screenshot.*"
+
       - name: Lint (0 hata politikası)
         run: ./gradlew lintDebug
 
@@ -83,6 +90,17 @@ jobs:
             app/build/reports/tests/
             app/build/reports/lint-results-debug.html
           if-no-files-found: warn
+          retention-days: 14
+
+      - name: Görsel farkları yükle
+        # `*_compare.png` beklenen ile gerçekleşeni yan yana koyar; görsel bir
+        # hatayı log satırından anlamak mümkün değil, artefakta bakmak gerekir.
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshot-diffs
+          path: app/build/outputs/roborazzi/
+          if-no-files-found: ignore
           retention-days: 14
 
   # QA mock backend kontrat/regresyon testleri (issue #10): prompt injection

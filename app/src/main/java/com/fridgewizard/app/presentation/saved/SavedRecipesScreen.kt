@@ -89,6 +89,32 @@ fun SavedRecipesScreen(
         }
     }
 
+    SavedRecipesContent(
+        state = state,
+        recipes = recipes,
+        onAction = viewModel::onAction,
+        onOpenRecipe = onOpenRecipe,
+        onOpenHistoryRecipe = onOpenHistoryRecipe,
+        snackbarHostState = snackbarHostState,
+    )
+}
+
+/**
+ * Ekranın durumsuz gövdesi (issue #14).
+ *
+ * Sayfalanan liste dışarıdan verilir; ekran görüntüsü testleri
+ * `PagingData.from(...)` ile sabit bir sayfa geçirerek Room'suz çizer.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SavedRecipesContent(
+    state: SavedRecipesUiState,
+    recipes: LazyPagingItems<SavedRecipe>,
+    onAction: (SavedRecipesAction) -> Unit,
+    onOpenRecipe: (String) -> Unit,
+    onOpenHistoryRecipe: (String) -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+) {
     Scaffold(
         contentWindowInsets = WindowInsets.statusBars,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -110,7 +136,7 @@ fun SavedRecipesScreen(
             ) {
                 SegmentedButton(
                     selected = state.section == SavedSection.SAVED,
-                    onClick = { viewModel.onAction(SavedRecipesAction.SelectSection(SavedSection.SAVED)) },
+                    onClick = { onAction(SavedRecipesAction.SelectSection(SavedSection.SAVED)) },
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                     modifier = Modifier.testTag("saved_section_saved"),
                 ) {
@@ -118,7 +144,7 @@ fun SavedRecipesScreen(
                 }
                 SegmentedButton(
                     selected = state.section == SavedSection.HISTORY,
-                    onClick = { viewModel.onAction(SavedRecipesAction.SelectSection(SavedSection.HISTORY)) },
+                    onClick = { onAction(SavedRecipesAction.SelectSection(SavedSection.HISTORY)) },
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                     modifier = Modifier.testTag("saved_section_history"),
                 ) {
@@ -132,17 +158,17 @@ fun SavedRecipesScreen(
                     state = state,
                     recipes = recipes,
                     onOpenRecipe = onOpenRecipe,
-                    onDelete = { viewModel.onAction(SavedRecipesAction.Delete(it)) },
-                    onSearchQueryChange = { viewModel.onAction(SavedRecipesAction.UpdateSearchQuery(it)) },
-                    onToggleFavoritesOnly = { viewModel.onAction(SavedRecipesAction.ToggleFavoritesOnly) },
+                    onDelete = { onAction(SavedRecipesAction.Delete(it)) },
+                    onSearchQueryChange = { onAction(SavedRecipesAction.UpdateSearchQuery(it)) },
+                    onToggleFavoritesOnly = { onAction(SavedRecipesAction.ToggleFavoritesOnly) },
                     onToggleFavorite = { id, isFavorite ->
-                        viewModel.onAction(SavedRecipesAction.ToggleFavorite(id, isFavorite))
+                        onAction(SavedRecipesAction.ToggleFavorite(id, isFavorite))
                     },
                 )
                 else -> HistoryContent(
                     history = state.history,
                     onOpenHistoryRecipe = onOpenHistoryRecipe,
-                    onClearHistory = { viewModel.onAction(SavedRecipesAction.ClearHistory) },
+                    onClearHistory = { onAction(SavedRecipesAction.ClearHistory) },
                 )
             }
         }

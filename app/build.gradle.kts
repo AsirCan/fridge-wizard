@@ -14,6 +14,9 @@ plugins {
     // Android plugin'inden **sonra** uygulanmalı: otomatik task kaydı
     // variant API'sine bağlanır (AboutLibraries v12 migration notu).
     alias(libs.plugins.aboutlibraries.android)
+    // Görsel regresyon kapısı (issue #14): recordRoborazziDebug /
+    // verifyRoborazziDebug / compareRoborazziDebug görevlerini kaydeder.
+    alias(libs.plugins.roborazzi)
 }
 
 val projectJavaVersion = JavaVersion.toVersion(libs.versions.jdk.get())
@@ -247,6 +250,12 @@ android {
     }
 
     testOptions {
+        unitTests {
+            // Robolectric (dolayısıyla Roborazzi) gerçek kaynakları okur:
+            // renk, dize ve boyutlar derlenmiş `resources.ap_`'tan gelir.
+            // Kapalıyken ekran görüntüleri kaynaksız çizilir (issue #14).
+            isIncludeAndroidResources = true
+        }
         managedDevices {
             // CI cihaz testleri (issue #5): nightly device-tests workflow'u
             // `ciPixel8DebugAndroidTest` koşar. ATD imajı test için budanmış,
@@ -264,6 +273,28 @@ android {
             }
         }
     }
+}
+
+/**
+ * Unit test JVM'inin varsayılan yerel ayarı sabitlenir (issue #14).
+ *
+ * İki nedeni var:
+ *
+ * 1. **Belirlilik.** Bugüne kadar testler geliştiricinin makine yereliyle
+ *    koşuyordu: Windows'ta `tr-TR`, CI'da (Ubuntu) `en`. Aynı testin iki yerde
+ *    farklı yerel ayarla koşması sessiz bir tutarsızlıktı.
+ * 2. **Conscrypt.** Robolectric başlangıçta Conscrypt sağlayıcısını kuruyor;
+ *    Conscrypt `os.name`'i yerel ayar vermeden küçültüyor. Türkçe yerelde
+ *    `"Windows"` → `"wındows"` (noktasız ı) olup native kütüphane
+ *    bulunamıyor ve ekran görüntüsü testleri hiç başlayamıyor. Bu yalnız
+ *    Windows'ta patlar (Linux'ta `"linux"`te büyük I yok), yani CI bunu
+ *    hiç göstermezdi.
+ *
+ * Türkçeye duyarlı kod bu yüzden yerel ayardan bağımsız olmalı: `SearchText`
+ * gibi yerler `Locale.ROOT` veriyor ve testleri açık yerel ayarla yazılıyor.
+ */
+tasks.withType<Test>().configureEach {
+    jvmArgs("-Duser.language=en", "-Duser.country=US")
 }
 
 ksp {
@@ -358,6 +389,14 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     testImplementation(libs.junit)
+    // Görsel regresyon (issue #14, ADR-0012): ekran görüntüleri JVM'de üretilir,
+    // emülatör gerekmez — bu sayede kapı `build-test-lint` içinde koşabiliyor.
+    testImplementation(libs.androidx.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.roborazzi.junit.rule)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.androidx.datastore.preferences.core)
