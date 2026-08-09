@@ -18,6 +18,7 @@ import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
+import io.ktor.server.application.install
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import kotlinx.serialization.json.Json
@@ -217,8 +218,9 @@ fun Application.bffModule(
     recipeGenerator: RecipeGenerator,
     tokenIssuer: TokenIssuer? = null,
 ) {
+    // İstek kimliği, gecikme ve erişim satırı bu eklentide (bkz. Plugins.kt).
+    install(RequestContext)
     configureSerialization()
-    configureCallLogging()
     configureStatusPages()
     configureRouting(authenticator, rateLimiter, recipeGenerator, tokenIssuer)
 }

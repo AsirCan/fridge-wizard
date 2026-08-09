@@ -3,6 +3,7 @@ package com.fridgewizard.backend.recipe
 import com.fridgewizard.backend.contract.ApiErrorCode
 import com.fridgewizard.backend.contract.ApiException
 import com.fridgewizard.backend.contract.RecipeResponse
+import com.fridgewizard.backend.llm.LlmCostReporter
 import com.fridgewizard.backend.llm.LlmGenerateRequest
 import com.fridgewizard.backend.llm.LlmGenerateResponse
 import com.fridgewizard.backend.llm.LlmGenerationConfig
@@ -30,6 +31,11 @@ class LlmRecipeGenerator(
     private val modelName: String = DEFAULT_MODEL,
     private val client: HttpClient,
     private val clock: () -> Instant = Instant::now,
+    /**
+     * Token kullanımını ve tahmini maliyeti yapılandırılmış log'a yazar
+     * (issue #1 — istek başı maliyet kabul ölçütü).
+     */
+    private val costReporter: LlmCostReporter = LlmCostReporter.fromEnvironment(modelName),
 ) : RecipeGenerator {
 
     private val logger = LoggerFactory.getLogger(LlmRecipeGenerator::class.java)
@@ -59,7 +65,9 @@ class LlmRecipeGenerator(
                 setBody(llmRequest)
             }
             val body = httpResponse.body<LlmGenerateResponse>()
-            body.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
+            val text = body.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
+            costReporter.report(body.usageMetadata, attempt = 1, succeeded = !text.isNullOrBlank())
+            text
         } catch (e: Exception) {
             logger.error("LLM API isteği başarısız oldu", e)
             throw ApiException(ApiErrorCode.AI_GENERATION_FAILED, "LLM API isteği başarısız oldu: ${e.message}")
@@ -90,7 +98,11 @@ class LlmRecipeGenerator(
                         setBody(repairRequest)
                     }
                     val body = httpResponse.body<LlmGenerateResponse>()
-                    body.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
+                    val text = body.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
+                    // Onarım denemesi maliyeti ikiye katlar; ayrı raporlanır ki
+                    // onarım oranı tek başına izlenebilsin.
+                    costReporter.report(body.usageMetadata, attempt = 2, succeeded = !text.isNullOrBlank())
+                    text
                 } catch (e: Exception) {
                     logger.error("LLM Repair isteği başarısız oldu", e)
                     throw ApiException(ApiErrorCode.AI_GENERATION_FAILED, "LLM Repair isteği başarısız oldu: ${e.message}")

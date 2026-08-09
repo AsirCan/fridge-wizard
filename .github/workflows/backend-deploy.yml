@@ -1,0 +1,204 @@
+# Backend (BFF) dağıtım pipeline'ı (issue #1, ADR-0009).
+#
+# Tetikleyici:
+#   - `develop`'a push + `backend/**` veya `shared/**` değiştiyse → staging
+#   - elle (`workflow_dispatch`) → staging veya production seçilebilir
+#
+# Production'a otomatik dağıtım **bilinçli olarak yok**: para harcayan ve
+# kullanıcıya dokunan bir adım, insan onayı olmadan tetiklenmemeli.
+#
+# Gerekli secrets (docs/backend-secrets.md):
+#   GCP_PROJECT_ID, GCP_REGION
+#   GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_DEPLOY_SERVICE_ACCOUNT
+#   AUTH_TOKEN_SECRET_STAGING / AUTH_TOKEN_SECRET_PROD
+#   LLM_API_KEY_STAGING / LLM_API_KEY_PROD
+#   GOOGLE_SERVICE_ACCOUNT_EMAIL, GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY
+
+name: Backend Deploy
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - "backend/**"
+      - "shared/**"
+      - ".github/workflows/backend-deploy.yml"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Dağıtım ortamı
+        required: true
+        type: choice
+        options: [staging, production]
+        default: staging
+
+concurrency:
+  group: backend-deploy-${{ github.event.inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: backend-verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: JDK 17 kur
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Gradle kur (cache ile)
+        uses: gradle/actions/setup-gradle@v6.2.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+
+      # Sözleşme paritesi ve güvenlik testleri dağıtımdan önce koşar:
+      # kırık bir BFF, istemciyi sessizce bozar (ADR-0006 Karar 1).
+      - name: Backend + shared testleri
+        run: ./gradlew :shared:test :backend:test
+
+  deploy:
+    name: backend-deploy
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ github.event.inputs.environment || 'staging' }}
+    permissions:
+      contents: read
+      # Workload Identity Federation: uzun ömürlü servis hesabı anahtarı
+      # secret olarak tutulmaz (docs/backend-secrets.md § sızıntı yüzeyi).
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Ortamı belirle
+        id: env
+        run: |
+          set -euo pipefail
+          ENVIRONMENT="${{ github.event.inputs.environment || 'staging' }}"
+          if [ "$ENVIRONMENT" = "production" ]; then
+            echo "service=fridge-wizard-bff" >> "$GITHUB_OUTPUT"
+            echo "min_instances=1" >> "$GITHUB_OUTPUT"
+            echo "max_instances=10" >> "$GITHUB_OUTPUT"
+          else
+            echo "service=fridge-wizard-bff-staging" >> "$GITHUB_OUTPUT"
+            echo "min_instances=0" >> "$GITHUB_OUTPUT"
+            echo "max_instances=2" >> "$GITHUB_OUTPUT"
+          fi
+          echo "environment=$ENVIRONMENT" >> "$GITHUB_OUTPUT"
+          echo "Dağıtım ortamı: $ENVIRONMENT"
+
+      - name: Google Cloud kimlik doğrulama
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: gcloud kur
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Artifact Registry'ye giriş
+        run: gcloud auth configure-docker ${{ secrets.GCP_REGION }}-docker.pkg.dev --quiet
+
+      - name: İmajı derle ve gönder
+        id: image
+        run: |
+          set -euo pipefail
+          IMAGE="${{ secrets.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/fridge-wizard/bff:${GITHUB_SHA}"
+          docker build -f backend/Dockerfile -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "uri=$IMAGE" >> "$GITHUB_OUTPUT"
+
+      - name: Cloud Run'a dağıt
+        id: deploy
+        env:
+          AUTH_TOKEN_SECRET: >-
+            ${{ steps.env.outputs.environment == 'production'
+                && secrets.AUTH_TOKEN_SECRET_PROD
+                || secrets.AUTH_TOKEN_SECRET_STAGING }}
+          LLM_API_KEY: >-
+            ${{ steps.env.outputs.environment == 'production'
+                && secrets.LLM_API_KEY_PROD
+                || secrets.LLM_API_KEY_STAGING }}
+        run: |
+          set -euo pipefail
+          # Sırlar --set-env-vars ile komut satırına yazılmaz (süreç listesinde
+          # görünürdü); dosyadan okunur ve dosya sonra silinir.
+          cat > /tmp/env.yaml <<EOF
+          AUTH_MODE: "integrity-token"
+          AUTH_TOKEN_SECRET: "${AUTH_TOKEN_SECRET}"
+          AUTH_TOKEN_TTL_SECONDS: "900"
+          ANDROID_PACKAGE_NAME: "com.fridgewizard.app"
+          GOOGLE_SERVICE_ACCOUNT_EMAIL: "${{ secrets.GOOGLE_SERVICE_ACCOUNT_EMAIL }}"
+          GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: "${{ secrets.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY }}"
+          LLM_API_KEY: "${LLM_API_KEY}"
+          RATE_LIMIT_REQUESTS: "30"
+          RATE_LIMIT_WINDOW_SECONDS: "60"
+          EOF
+
+          gcloud run deploy "${{ steps.env.outputs.service }}" \
+            --image "${{ steps.image.outputs.uri }}" \
+            --region "${{ secrets.GCP_REGION }}" \
+            --platform managed \
+            --env-vars-file /tmp/env.yaml \
+            --min-instances "${{ steps.env.outputs.min_instances }}" \
+            --max-instances "${{ steps.env.outputs.max_instances }}" \
+            --cpu 1 --memory 512Mi \
+            --timeout 60s \
+            --allow-unauthenticated \
+            --quiet
+
+          rm -f /tmp/env.yaml
+
+          URL=$(gcloud run services describe "${{ steps.env.outputs.service }}" \
+            --region "${{ secrets.GCP_REGION }}" --format 'value(status.url)')
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+
+      - name: Sırları temizle
+        if: always()
+        run: rm -f /tmp/env.yaml
+
+      # Dağıtımın "başarılı" sayılması için servisin gerçekten yanıt vermesi
+      # gerekir. `gcloud run deploy`'un dönmesi bunu garanti etmez.
+      - name: Smoke test — /health
+        run: |
+          set -euo pipefail
+          URL="${{ steps.deploy.outputs.url }}"
+          for attempt in 1 2 3 4 5; do
+            BODY=$(curl -sS --max-time 20 "$URL/health" || true)
+            if printf '%s' "$BODY" | grep -q '"status":"ok"'; then
+              echo "Sağlık kontrolü geçti: $BODY"
+              exit 0
+            fi
+            echo "Deneme $attempt başarısız, tekrar denenecek..."
+            sleep 10
+          done
+          echo "HATA: /health 5 denemede sağlıklı yanıt vermedi."
+          exit 1
+
+      # Üretim modunda paylaşılan anahtarın kabul edilmediğini doğrular
+      # (ADR-0008 Karar 1). Yanlış AUTH_MODE ile dağıtım burada yakalanır.
+      - name: Smoke test — korumasız istek reddediliyor
+        run: |
+          set -euo pipefail
+          URL="${{ steps.deploy.outputs.url }}"
+          STATUS=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 \
+            -X POST "$URL/api/v1/recipes/generate" \
+            -H 'Content-Type: application/json' \
+            -H 'X-API-Key: gecersiz' \
+            -d '{"ingredients":[{"name":"yumurta"}]}' || true)
+          if [ "$STATUS" != "401" ] && [ "$STATUS" != "403" ]; then
+            echo "HATA: korumasız istek $STATUS döndü; 401/403 bekleniyordu."
+            echo "AUTH_MODE yanlış yapılandırılmış olabilir."
+            exit 1
+          fi
+          echo "Kimlik doğrulama zorunlu ($STATUS)."

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Yerel geliştirme için okunabilir log çıktısı.
+
+      ./gradlew :backend:run -Dlogback.configurationFile=logback-dev.xml
+
+  Üretimde `logback.xml` (JSON) kullanılır; alan seti ikisinde de aynıdır.
+-->
+<configuration>
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{HH:mm:ss.SSS} %-5level [%X{requestId:--}] %logger{20} - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+
+    <logger name="io.netty" level="WARN"/>
+    <logger name="io.ktor.server.engine" level="WARN"/>
+</configuration>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Üretim log yapılandırması (issue #1 — yapılandırılmış loglama).
+
+  JSON çıktı bilinçli varsayılandır: log toplayıcılar (Cloud Logging, Loki,
+  Datadog) alanları ayrıştırmak yerine doğrudan okur ve `durationMs` üzerinden
+  p95 hesaplanabilir. Yerelde okunabilir çıktı için:
+
+      ./gradlew :backend:run -Dlogback.configurationFile=logback-dev.xml
+
+  JsonEncoder logback 1.5+ ile birlikte gelir; ek bağımlılık yoktur.
+
+  **Loglanmayanlar** (ROADMAP §8.2.5, issue #1 kabul ölçütü): istek gövdesi,
+  görsel, malzeme adları, sorgu dizesi ve ham prompt. Bu alanlar kişisel veri
+  içerebilir; log'a düşerse KVKK/Data Safety yüzeyi genişler.
+-->
+<configuration>
+    <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="ch.qos.logback.classic.encoder.JsonEncoder">
+            <withMessage>true</withMessage>
+            <withLevel>true</withLevel>
+            <withLoggerName>true</withLoggerName>
+            <withMDC>true</withMDC>
+            <withThreadName>false</withThreadName>
+            <withContext>false</withContext>
+            <withSequenceNumber>false</withSequenceNumber>
+            <withFormattedMessage>true</withFormattedMessage>
+            <withThrowable>true</withThrowable>
+        </encoder>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="JSON"/>
+    </root>
+
+    <!-- Netty ve Ktor iç logları INFO'da gürültü yapar; uyarı ve üstü yeter. -->
+    <logger name="io.netty" level="WARN"/>
+    <logger name="io.ktor.server.engine" level="WARN"/>
+</configuration>

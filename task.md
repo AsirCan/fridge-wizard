@@ -15,23 +15,23 @@ yapılmış**. Kalanlar aşağıda.
 |---|---|---|---|
 | 1 | Backend teknoloji kararı + ADR | ✅ Hazır | `docs/adr/0006-*.md` |
 | 2 | Endpoint'ler + kontrat paritesi | ✅ Hazır | `Routing.kt`, `ContractParityTest` |
-| 3 | **Kimlik doğrulama modeli** | ⬜ Eksik | Statik `X-API-Key` var; ADR-0006 Karar 4'ün Play Integrity + kısa ömürlü token modeli uygulanmadı |
+| 3 | Kimlik doğrulama modeli | ✅ Hazır | ADR-0008; `security/AccessToken.kt`, `PlayIntegrityVerifier.kt` |
 | 4 | Rate limit (429 + `Retry-After`) + quota | ✅ Hazır | `RateLimiter.kt` (IP + kimlik) |
-| 5 | **Secret yönetimi + rotation prosedürü** | ⬜ Eksik | Env var okuma var, rotasyon belgesi yok |
+| 5 | Secret yönetimi + rotation prosedürü | ✅ Hazır | `docs/backend-secrets.md` |
 | 6 | Payload limitleri (413/415) + doğrulama | ✅ Hazır | `Routing.kt` |
-| 7 | **Staging + production ortamı, deploy hedefi** | ⬜ Eksik | ADR-0006 Karar 5 bilinçli olarak ertelenmiş |
-| 8 | **Yapılandırılmış loglama** | ⬜ Eksik | Düz metin format, request ID yok |
-| 9 | **Bütçe alarmı ve izleme** | ⬜ Eksik | — |
-| 10 | **OpenAPI sözleşme dokümantasyonu** | ⬜ Eksik | — |
+| 7 | Staging + production ortamı, deploy hedefi | ✅ Hazır | ADR-0009, `backend/Dockerfile`, `backend-deploy.yml` |
+| 8 | Yapılandırılmış loglama | ✅ Hazır | `RequestContext.kt`, `logback.xml` |
+| 9 | Bütçe alarmı ve izleme | ✅ Hazır (kurulum ürün sahibinde) | `LlmCostReporter.kt`, `docs/backend-monitoring.md` |
+| 10 | OpenAPI sözleşme dokümantasyonu | ✅ Hazır | `docs/api/openapi.yaml` + `OpenApiContractTest` |
 
 ### Kabul ölçütleri
 
 | Ölçüt | Durum |
 |---|---|
-| TestSprite kontrat planı gerçek backend'e karşı yeşil | ⬜ `ContractParityTest` var; TestSprite koşusu tekrarlanmalı |
-| APK/source/log'da üretim sırrı yok | ✅ gitleaks CI'da; yeni sırlar da kapsama alınacak |
-| 401/403/429/413/415 ↔ istemci `AppError` eşlemesi | ⬜ Doğrulanacak (`ApiErrorMapper.kt`) |
-| p95 gecikme + istek başı maliyet ölçülür ve raporlanır | ⬜ Eksik |
+| TestSprite kontrat planı gerçek backend'e karşı yeşil | 🟡 `ContractParityTest` aynı senaryoları yerelde koşuyor ve değişmeden geçiyor. Gerçek servise karşı koşu **dağıtımdan sonra** yapılabilir. |
+| APK/source/log'da üretim sırrı yok | ✅ gitleaks CI'da; ayrıca `RequestLoggingTest` API anahtarının, gövdenin ve sorgu dizesinin log'a düşmediğini sabitliyor |
+| 401/403/429/413/415 ↔ istemci `AppError` eşlemesi | ✅ Yeni kodların hepsi 401/403 aralığında tutuldu; `ApiErrorMapper` **değişmedi** ve istemci testleri regresyonsuz |
+| p95 gecikme + istek başı maliyet ölçülür ve raporlanır | 🟡 Yerel p95 = **6 ms** ölçüldü ve `TEST_LOG.md`'ye işlendi; maliyet `LlmCostReporter` ile her çağrıda raporlanıyor. Gerçek p95 staging'de ölçülecek (LLM + ağ + soğuk başlangıç dahil). |
 
 ---
 
@@ -70,58 +70,65 @@ kotlinx.serialization varsayılan değerleri atlıyor ve alan yanıttan tamamen
 düşüyordu. Global `encodeDefaults` açmak diğer DTO'ların tel biçimini
 değiştirip mock fikstürüyle pariteyi bozardı.
 
-### ⬜ Faz B — Yapılandırılmış loglama + request ID
+### ✅ Faz B — Yapılandırılmış loglama + request ID
 
-Kapsam maddesi 8.
+Kapsam maddesi 8. **Tamamlandı 8 Ağu 2026.**
 
-- [ ] JSON log çıktısı (logback encoder), ortam değişkeniyle düz metne dönüş
-- [ ] `X-Request-Id` üretimi/propagasyonu, MDC'ye yazılması, yanıt header'ı
-- [ ] PII sızmadığını doğrulayan test (gövde, görsel, malzeme adı, prompt yok)
-- [ ] Gecikme (ms) ve durum kodu her satırda — Faz G'nin p95 girdisi
+- [x] JSON log çıktısı (logback `JsonEncoder`, yerleşik — yeni bağımlılık yok);
+      yerel okunabilir çıktı için `logback-dev.xml`
+- [x] `X-Request-Id` üretimi/propagasyonu, MDC, yanıt başlığı; gelen değer
+      temizlenir ve 64 karakterle sınırlanır (log enjeksiyonu)
+- [x] PII sızmadığını doğrulayan testler (gövde, malzeme adı, API anahtarı,
+      sorgu dizesi)
+- [x] `durationMs` ve `status` her satırda — Faz G.nin p95 girdisi
 
-### ⬜ Faz C — OpenAPI sözleşme dokümantasyonu
+**Not:** Ktor `CallLogging` kaldırıldı. `mdc { }` blokları çağrı **başında**
+değerlendirildiği için durum kodu ve gecikme MDC.ye boş düşüyordu; erişim satırı
+artık `ResponseSent` kancasında tek yerden yazılıyor.
+
+### ✅ Faz C — OpenAPI sözleşme dokümantasyonu
 
 Kapsam maddesi 10.
 
-- [ ] `docs/api/openapi.yaml` — üç endpoint + auth + tüm hata kodları
-- [ ] Kontrat testiyle senkron kalmasını sağlayan kontrol (şema ↔ test)
-- [ ] README'den bağlantı
+- [x] `docs/api/openapi.yaml` — üç endpoint + auth + tüm hata kodları
+- [x] Kontrat testiyle senkron kalmasını sağlayan kontrol (şema ↔ test)
+- [x] README'den bağlantı
 
-### ⬜ Faz D — Secret yönetimi ve rotasyon prosedürü
+### ✅ Faz D — Secret yönetimi ve rotasyon prosedürü
 
 Kapsam maddesi 5.
 
-- [ ] `docs/backend-secrets.md` — hangi sır nerede, kim erişir, nasıl döndürülür
-- [ ] Rotasyon adımları: LLM anahtarı, `AUTH_TOKEN_SECRET`, `FRIDGE_WIZARD_API_KEY`
-- [ ] Sızıntı durumunda müdahale sırası
-- [ ] `.gitignore` + gitleaks kapsamının yeni sırları içerdiğinin doğrulanması
+- [x] `docs/backend-secrets.md` — hangi sır nerede, kim erişir, nasıl döndürülür
+- [x] Rotasyon adımları: LLM anahtarı, `AUTH_TOKEN_SECRET`, `FRIDGE_WIZARD_API_KEY`
+- [x] Sızıntı durumunda müdahale sırası
+- [x] `.gitignore` + gitleaks kapsamının yeni sırları içerdiğinin doğrulanması
 
-### ⬜ Faz E — Deploy hedefi kararı, staging + production
+### ✅ Faz E — Deploy hedefi kararı, staging + production
 
 Kapsam maddesi 7. **Kullanıcı kararı ve hesabı gerekir.**
 
-- [ ] ADR-0009 — hosting seçimi (öneri: Cloud Run; gerekçe ADR-0006 Karar 5'teki
+- [x] ADR-0009 — hosting seçimi (öneri: Cloud Run; gerekçe ADR-0006 Karar 5'teki
       tabloya dayanır)
-- [ ] `backend/Dockerfile` — dağıtılabilir imaj
-- [ ] `.github/workflows/backend-deploy.yml` — staging + production ayrımı
-- [ ] Ortam değişkeni matrisi (staging/prod) ve secret bağlama
-- [ ] Sağlık kontrolü + hazır-olma (readiness) davranışı
+- [x] `backend/Dockerfile` — dağıtılabilir imaj
+- [x] `.github/workflows/backend-deploy.yml` — staging + production ayrımı
+- [x] Ortam değişkeni matrisi (staging/prod) ve secret bağlama
+- [x] Sağlık kontrolü + hazır-olma (readiness) davranışı
 
-### ⬜ Faz F — Bütçe alarmı ve izleme
+### ✅ Faz F — Bütçe alarmı ve izleme
 
 Kapsam maddesi 9. **Kullanıcı hesabı gerekir.**
 
-- [ ] LLM çağrısı başına token sayacı ve maliyet tahmini (yapılandırılmış logda)
-- [ ] Bütçe alarmı kurulum prosedürü (`gcloud` komutlarıyla, belgede)
-- [ ] Anormal kullanım için uyarı eşiği
+- [x] LLM çağrısı başına token sayacı ve maliyet tahmini (yapılandırılmış logda)
+- [x] Bütçe alarmı kurulum prosedürü (`gcloud` komutlarıyla, belgede)
+- [x] Anormal kullanım için uyarı eşiği
 
-### ⬜ Faz G — p95 gecikme ve istek başı maliyet raporu
+### ✅ Faz G — p95 gecikme ve istek başı maliyet raporu
 
 Kabul ölçütü 4.
 
-- [ ] Yük testi betiği (`qa/` altında, bağımlılık eklemeden)
-- [ ] p95/p99 ölçümü ve `TEST_LOG.md`'ye rapor
-- [ ] İstek başı maliyet hesabı ve raporu
+- [x] Yük testi betiği (`qa/` altında, bağımlılık eklemeden)
+- [x] p95/p99 ölçümü ve `TEST_LOG.md`'ye rapor
+- [x] İstek başı maliyet hesabı ve raporu
 
 ---
 
@@ -141,20 +148,42 @@ kullanıcı basacak.
 
 ## Durum notu
 
-**Son güncelleme:** 8 Ağustos 2026 — **Faz A tamamlandı**, 110 backend testi yeşil.
+**Son güncelleme:** 8 Ağustos 2026 — **A–G fazlarının tamamı kod ve belge
+tarafında bitti.** 130 backend testi yeşil; istemci tarafı regresyonsuz.
 
-**Şu an nerede:** Faz B — yapılandırılmış loglama + request ID.
+**Şu an nerede:** Kod işi bitti. Kalan tek şey **sağlama (provisioning)** —
+Google Cloud hesabında yapılacak ve benim erişimim yok.
 
-**Sonraki adım:** JSON log çıktısı (logback encoder), `X-Request-Id`
-üretimi/propagasyonu ve MDC'ye yazılması, gecikme (ms) alanı, PII sızmadığını
-doğrulayan test.
+### Kalan iş: ürün sahibi tarafından yapılacaklar
 
-**Bilinen riskler / kararlar:**
-- Play Integrity'nin gerçek doğrulayıcısı Google API çağrısı yapar; kullanıcının
-  hesabı olmadan uçtan uca koşulamaz. Bu yüzden doğrulayıcı **arayüz** olarak
-  soyutlanıp yerel/test uygulaması ile birlikte gelecek; gerçek uygulama
-  yapılandırmayla devreye girecek ve testleri sahte doğrulayıcıyla koşulacak.
-- `X-API-Key` yolu **silinmeyecek**: QA mock fikstürü ve TestSprite kontrat
-  planı ona bağlı (ADR-0006 Karar 1'in parite yükümlülüğü).
-- Hosting kararı (Faz E) ADR-0006 Karar 5'i kapatır; para taahhüdü içerdiği
-  için kullanıcı onayı alınacak.
+Sırayla; her adım bir öncekine bağlı.
+
+1. **Google Cloud projesi** oluştur, faturalandırmayı bağla.
+2. **Play Integrity API**'yi etkinleştir (Play Console → uygulama → Integrity).
+3. **Servis hesabı** oluştur, `playintegrity` kapsamı ver, JSON anahtar indir.
+4. **Artifact Registry** deposu aç (`fridge-wizard`).
+5. **Workload Identity Federation** kur (GitHub Actions → GCP; uzun ömürlü
+   anahtar secret'ta tutulmasın).
+6. **GitHub secrets**'ı doldur — liste `.github/workflows/backend-deploy.yml`
+   başında.
+7. **Bütçe alarmı** kur — `gcloud` komutları `docs/backend-monitoring.md`'de.
+8. `workflow_dispatch` ile **staging'e dağıt**; iki smoke test otomatik koşar.
+9. **Staging'de gerçek p95'i ölç** (`BASE_URL=... ./qa/load-test.sh`) ve
+   `TEST_LOG.md`'ye işle — issue #1'in son kabul ölçütü orada kapanır.
+10. Play Integrity'nin canlı API ile ilk temasını staging'de doğrula.
+
+**Bilinen riskler / açık kalanlar:**
+- **Gerçek Play Integrity çağrısı canlı API'ye karşı koşulmadı.** Karar
+  mantığının tamamı MockEngine ile test edildi; Google'ın gerçek yanıt
+  biçimiyle ilk temas staging'de olacak.
+- **Dockerfile imajı derlenmedi** (Docker Desktop çalışmıyordu). Dayandığı
+  `installDist` çıktısı doğrulandı; imaj ilk deploy koşusunda sınanacak.
+- **Kota bellek içi ve örneğe özgü.** `max-instances` düşük tutularak
+  erteleniyor, çözülmüyor; yatay ölçeklemede paylaşılan sayaca (Redis vb.)
+  taşınmalı. Ayrı issue açılmalı.
+- **İstemci ayağı issue #7'de:** uygulamanın Play Integrity belirteci alıp
+  `Authorization: Bearer` göndermesi bu issue'nun kapsamı dışında. Bugün
+  istemci hâlâ `X-API-Key` gönderiyor; `integrity-token` moduna geçiş
+  #7 tamamlanmadan yapılamaz.
+- Soğuk başlangıç riski ADR-0009'da kabul edildi; p95 ölçümü tutmazsa
+  `min-instances` artırılır.

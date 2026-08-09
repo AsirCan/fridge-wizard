@@ -10,6 +10,12 @@
 | Security Scan | `.github/workflows/security-scan.yml` | PR + push + haftalık cron (Pzt 06:17 UTC) + elle | gitleaks ile tam git geçmişi sır taraması |
 | Device Tests | `.github/workflows/device-tests.yml` | Nightly cron (02:43 UTC) + elle | Gradle Managed Devices (`ciPixel8`, Pixel 8 / API 34 / aosp-atd) ile instrumented testler |
 | Release | `.github/workflows/release.yml` | Tag push (`v*`) | Tag ↔ versionName kontrolü → unit test + lint → `bundleRelease` + `assembleRelease` (imzalı, `requireReleaseSigning`) → imza doğrulama (AAB: jarsigner, APK: apksigner) → `mapping.txt` private artefakt → GitHub Release |
+| Backend Deploy | `.github/workflows/backend-deploy.yml` | `develop` push (`backend/**`, `shared/**`) → staging; elle → staging veya production | `:shared:test` + `:backend:test` → konteyner imajı → Cloud Run (ADR-0009) → iki smoke test (`/health` ve "korumasız istek 401/403 alıyor mu") |
+
+> [!NOTE]
+> Production'a **otomatik dağıtım yoktur**: para harcayan ve kullanıcıya
+> dokunan bir adım insan onayı olmadan tetiklenmemeli. `workflow_dispatch` ile
+> ortam seçilerek koşulur.
 
 ## Merge engeli (branch protection)
 

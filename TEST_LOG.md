@@ -31,6 +31,69 @@
 
 ## Son Durum
 
+### 8 Ağustos 2026 — Güvenli üretim backend'i: kimlik doğrulama, izleme, sözleşme ve dağıtım (Issue #1)
+
+**Tespit**
+
+Issue #1 kapsamının yaklaşık yarısı ADR-0006 ve issue #2 ile zaten
+karşılanmıştı (backend kararı, endpoint'ler, rate limit, payload sınırları).
+Eksik olan altı madde bu çalışmada tamamlandı; çalışma planı ve devam noktası
+`task.md` dosyasında.
+
+**Kapsam**
+
+| Faz | İş |
+|---|---|
+| A | Kimlik doğrulama: `AUTH_MODE` iki modu, `POST /api/v1/auth/token`, HMAC-SHA256 kısa ömürlü belirteç, Play Integrity doğrulayıcısı (ADR-0008) |
+| B | Yapılandırılmış loglama: JSON çıktı, `X-Request-Id`, `durationMs` |
+| C | `docs/api/openapi.yaml` + belgeyi kodla senkron tutan test |
+| D | `docs/backend-secrets.md` — sır envanteri, rotasyon, sızıntı müdahalesi |
+| E | ADR-0009 (Cloud Run), `backend/Dockerfile`, `backend-deploy.yml` |
+| F | `LlmCostReporter` — token ve tahmini maliyet; `docs/backend-monitoring.md` |
+| G | `qa/load-test.sh` + p95 ölçümü |
+
+**Doğrulama**
+
+| Komut / kontrol | Sonuç | Not |
+|---|---|---|
+| `.\gradlew.bat :backend:test` | ✅ Başarılı | **130 test** (öncesinde 102). |
+| `.\gradlew.bat :shared:test :app:testDebugUnitTest lintDebug assembleRelease` | ✅ Başarılı | İstemci tarafı regresyonsuz; `ApiErrorMapper` değişmedi. |
+| `ContractParityTest` | ✅ Değişmeden geçti | `shared-key` modu korundu; QA fikstürü ve TestSprite planı kırılmadı. |
+| JSON log çıktısı (yerel koşu) | ✅ Doğrulandı | `{"level":"INFO","loggerName":"...access","mdc":{"path":"/health","method":"GET","durationMs":"58","requestId":"3745d41a-...","status":"200"}}` |
+| `.\gradlew.bat :backend:installDist` | ✅ Başarılı | `backend/bin/backend` üretildi — Dockerfile `ENTRYPOINT`'i bu dosyaya işaret ediyor. |
+| `OpenApiContractTest` | ✅ Guard çalıştı | İlk koşuda belgelenmemiş üç kodu (`NOT_FOUND`, `METHOD_NOT_ALLOWED`, `INTERNAL_ERROR`) yakaladı; belge tamamlandı. |
+
+**p95 gecikme ölçümü (yerel, deterministik üretici)**
+
+`./qa/load-test.sh 500 20` — 500 istek, 20 eşzamanlı, 20 istek ısınma sonrası:
+
+| Ölçüt | Değer |
+|---|---:|
+| Başarılı | 500 / 500 |
+| min | 2 ms |
+| p50 | 4 ms |
+| **p95** | **6 ms** |
+| p99 | 16 ms |
+| max | 26 ms |
+
+> Bu ölçüm **uygulama kodunun kendi payıdır**: LLM çağrısı, ağ ve soğuk
+> başlangıç içermez (deterministik üretici kullanıldı). Gerçek p95 model
+> çağrısının süresine hâkim olacaktır ve staging'de Cloud Run üzerinde
+> ölçülmelidir — issue #1 kabul ölçütü orada kapanır. Yerel sayı regresyon
+> yakalamak için taban çizgisidir.
+
+**Koşulmayan / doğrulanmayanlar**
+
+| Konu | Neden |
+|---|---|
+| Gerçek Play Integrity API çağrısı | Google Cloud servis hesabı yok. Karar mantığının tamamı (paket uyuşmazlığı, yeniden oynatma penceresi, başarısız kararlar, ağ hatası) `PlayIntegrityVerifierTest` içinde MockEngine ile koşuldu; canlı API ile ilk temas staging'de olacak. |
+| `backend/Dockerfile` imaj derlemesi | Docker Desktop bu makinede çalışmıyordu. Dockerfile'ın dayandığı `:backend:installDist` çıktısı doğrulandı (`bin/backend` + `lib/` üretiliyor); imaj derlemesi ilk deploy koşusunda doğrulanacak. |
+| `backend-deploy.yml` gerçek koşusu | Cloud projesi, Artifact Registry ve Workload Identity sağlanmadı. Workflow iki smoke test içeriyor: `/health` ve "korumasız istek 401/403 alıyor mu" — yanlış `AUTH_MODE` ile dağıtım orada yakalanır. |
+| Bütçe alarmı kurulumu | Cloud Billing hesabı gerekiyor; `gcloud` komutları `docs/backend-monitoring.md`'de hazır. |
+| TestSprite planının gerçek servise karşı koşusu | Servis henüz dağıtılmadı; `ContractParityTest` aynı senaryoları yerelde koşuyor. |
+
+---
+
 ### 8 Ağustos 2026 — Kayıtlı listede Paging 3 ve SQL seviyesinde arama/filtre (Issue #34)
 
 **Kapsam**
