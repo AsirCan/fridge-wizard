@@ -524,8 +524,14 @@ Release build teknik olarak sertleştirilmiş ve doğrulanmıştır (17 Temmuz 2
 
 Mağaza dağıtımı için hâlâ **ürün sahibi kararı bekleyenler**:
 
-- API adresi `https://api.invalid/` yer tutucusudur; üretim backend'i ve auth akışı yoktur (release bu yüzden bilinçli olarak fake repository kullanır).
+- API adresi `https://api.invalid/` yer tutucusudur. **Üretim BFF'i kod tarafında hazırdır** (issue #1): kimlik doğrulama, kota, payload sınırları, yapılandırılmış loglama, maliyet raporlama ve dağıtım pipeline'ı yazıldı ve test edildi. Eksik olan yalnız **sağlama**: Cloud projesi, Play Integrity servis hesabı ve bütçe alarmı ürün sahibinin hesabında oluşturulacak (adımlar [`task.md`](task.md)). Servis dağıtılana ve istemci ayağı (issue #7) tamamlanana kadar release bilinçli olarak fake repository kullanır.
 - Üretim upload key ve Play App Signing prosedürü tanımlanmıştır: [`docs/release-signing.md`](docs/release-signing.md).
+
+Backend belgeleri: [ADR-0008 (kimlik doğrulama)](docs/adr/0008-kimlik-dogrulama-modu-ve-kisa-omurlu-belirtec.md) ·
+[ADR-0009 (dağıtım hedefi)](docs/adr/0009-backend-dagitim-hedefi.md) ·
+[API sözleşmesi](docs/api/openapi.yaml) ·
+[sırlar ve rotasyon](docs/backend-secrets.md) ·
+[izleme ve bütçe](docs/backend-monitoring.md)
 
 Bu kararlar verilmeden oluşan release çıktıları mağazada dağıtılmamalıdır.
 

@@ -2,6 +2,8 @@ package com.fridgewizard.backend
 
 import com.fridgewizard.backend.contract.ApiErrorCode
 import com.fridgewizard.backend.contract.ApiException
+import com.fridgewizard.backend.contract.AuthTokenRequest
+import com.fridgewizard.backend.contract.AuthTokenResponse
 import com.fridgewizard.backend.contract.GenerateRecipeRequest
 import com.fridgewizard.backend.contract.HealthResponse
 import com.fridgewizard.backend.contract.IngredientCandidate
@@ -9,9 +11,11 @@ import com.fridgewizard.backend.contract.RecognizeRequest
 import com.fridgewizard.backend.contract.RecognizeResponse
 import com.fridgewizard.backend.recipe.DeterministicRecipeGenerator
 import com.fridgewizard.backend.recipe.RecipeGenerator
+import com.fridgewizard.backend.security.AuthCredentials
 import com.fridgewizard.backend.security.ClientAuthenticator
 import com.fridgewizard.backend.security.ClientIdentity
 import com.fridgewizard.backend.security.RateLimiter
+import com.fridgewizard.backend.security.TokenIssuer
 import com.fridgewizard.backend.validation.RecipeRequestValidator
 import com.fridgewizard.shared.contract.ValidationCode
 import io.ktor.http.ContentType
@@ -56,6 +60,12 @@ fun Application.configureRouting(
     authenticator: ClientAuthenticator,
     rateLimiter: RateLimiter,
     recipeGenerator: RecipeGenerator,
+    /**
+     * Kısa ömürlü belirteç akışı (issue #1). `null` verildiğinde yalnız
+     * paylaşılan anahtar modu çalışır ve `/auth/token` yayımlanmaz — QA
+     * fikstürü ve mevcut kontrat testleri bu yolla kırılmadan koşar.
+     */
+    tokenIssuer: TokenIssuer? = null,
 ) {
     routing {
         get("/health") {
@@ -66,6 +76,34 @@ fun Application.configureRouting(
                     schemaVersion = DeterministicRecipeGenerator.SCHEMA_VERSION,
                 ),
             )
+        }
+
+        if (tokenIssuer != null) {
+            /**
+             * Bütünlük belirtecini kısa ömürlü erişim belirteciyle takas eder.
+             *
+             * Kota **kimlik doğrulamadan önce** adres bazında uygulanır: aksi
+             * halde bu uç nokta, bütünlük doğrulamasını (ve dolayısıyla Play
+             * Integrity kotasını) sınırsız zorlamak için kullanılabilirdi.
+             */
+            post("/api/v1/auth/token") {
+                rateLimiter.enforce("ip:${call.request.origin.remoteAddress}")
+                val body = call.receiveJson<AuthTokenRequest>(MAX_JSON_BODY_BYTES)
+                val integrityToken = body.integrityToken
+                if (integrityToken.isNullOrBlank()) {
+                    throw ApiException(
+                        ApiErrorCode.INTEGRITY_VERIFICATION_FAILED,
+                        "integrityToken is required.",
+                    )
+                }
+                val issued = tokenIssuer.issue(integrityToken)
+                call.respond(
+                    AuthTokenResponse(
+                        accessToken = issued.token,
+                        expiresInSeconds = issued.expiresInSeconds,
+                    ),
+                )
+            }
         }
 
         post("/api/v1/recipes/generate") {
@@ -120,12 +158,20 @@ private fun ApplicationCall.guard(
     rateLimiter: RateLimiter,
 ): ClientIdentity {
     rateLimiter.enforce("ip:${request.origin.remoteAddress}")
-    val identity = authenticator.authenticate(request.headers["X-API-Key"])
+    val identity = authenticator.authenticate(
+        AuthCredentials(
+            apiKey = request.headers["X-API-Key"],
+            bearerToken = request.headers["Authorization"]?.removePrefixIgnoreCase("Bearer "),
+        ),
+    )
     rateLimiter.enforce(identity.id)
     return identity
 }
 
-private fun RateLimiter.enforce(clientId: String) {
+private fun String.removePrefixIgnoreCase(prefix: String): String? =
+    if (startsWith(prefix, ignoreCase = true)) substring(prefix.length).trim() else null
+
+internal fun RateLimiter.enforce(clientId: String) {
     checkRetryAfterSeconds(clientId)?.let { retryAfter ->
         throw ApiException(
             ApiErrorCode.RATE_LIMITED,

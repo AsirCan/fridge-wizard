@@ -3,19 +3,45 @@ package com.fridgewizard.backend
 import com.fridgewizard.backend.recipe.DeterministicRecipeGenerator
 import com.fridgewizard.backend.recipe.LlmRecipeGenerator
 import com.fridgewizard.backend.recipe.RecipeGenerator
+import com.fridgewizard.backend.security.AccessTokenAuthenticator
+import com.fridgewizard.backend.security.AccessTokenService
 import com.fridgewizard.backend.security.ClientAuthenticator
+import com.fridgewizard.backend.security.IntegrityVerifier
+import com.fridgewizard.backend.security.PermissiveIntegrityVerifier
+import com.fridgewizard.backend.security.PlayIntegrityVerifier
 import com.fridgewizard.backend.security.RateLimiter
+import com.fridgewizard.backend.security.ServiceAccountTokenProvider
 import com.fridgewizard.backend.security.SharedKeyAuthenticator
+import com.fridgewizard.backend.security.TokenIssuer
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
+import io.ktor.server.application.install
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
 import java.time.Duration
+
+/** Kimlik doğrulama modu (ADR-0008). */
+enum class AuthMode {
+    /** `X-API-Key` — yerel geliştirme, QA fikstürü ve kontrat testleri. */
+    SHARED_KEY,
+
+    /** `Authorization: Bearer` + Play Integrity — üretim modu. */
+    INTEGRITY_TOKEN,
+    ;
+
+    companion object {
+        fun parse(raw: String?): AuthMode = when (raw?.lowercase()?.replace('_', '-')) {
+            null, "", "shared-key" -> SHARED_KEY
+            "integrity-token" -> INTEGRITY_TOKEN
+            else -> error("AUTH_MODE geçersiz: '$raw' (beklenen: shared-key | integrity-token)")
+        }
+    }
+}
 
 /**
  * Servis yapılandırması.
@@ -26,49 +52,108 @@ import java.time.Duration
  */
 data class ServerConfig(
     val port: Int,
-    val apiKey: String,
+    val authMode: AuthMode,
+    /** Yalnız [AuthMode.SHARED_KEY] modunda kullanılır. */
+    val apiKey: String?,
+    /** Yalnız [AuthMode.INTEGRITY_TOKEN] modunda kullanılır. */
+    val authTokenSecret: String?,
+    val authTokenTtl: Duration,
+    val androidPackageName: String?,
+    val serviceAccountEmail: String?,
+    val serviceAccountPrivateKey: String?,
     val rateLimitRequests: Int,
     val rateLimitWindow: Duration,
 ) {
     companion object {
-        fun fromEnvironment(env: Map<String, String> = System.getenv()): ServerConfig = ServerConfig(
-            port = env["PORT"]?.toIntOrNull() ?: DEFAULT_PORT,
-            // Sır kaynak kodda tutulmaz; yokluğunda servis bilinçli olarak açılmaz.
-            apiKey = env["FRIDGE_WIZARD_API_KEY"]
-                ?: error("FRIDGE_WIZARD_API_KEY ortam değişkeni zorunludur (ADR-0006 Karar 4)."),
-            rateLimitRequests = env["RATE_LIMIT_REQUESTS"]?.toIntOrNull() ?: DEFAULT_RATE_LIMIT_REQUESTS,
-            rateLimitWindow = Duration.ofSeconds(
-                env["RATE_LIMIT_WINDOW_SECONDS"]?.toLongOrNull() ?: DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
-            ),
-        )
+        fun fromEnvironment(env: Map<String, String> = System.getenv()): ServerConfig {
+            val authMode = AuthMode.parse(env["AUTH_MODE"])
+
+            val apiKey = env["FRIDGE_WIZARD_API_KEY"]?.takeIf { it.isNotBlank() }
+            val authTokenSecret = env["AUTH_TOKEN_SECRET"]?.takeIf { it.isNotBlank() }
+
+            // Sır kaynak kodda tutulmaz; modun gerektirdiği sır yoksa servis
+            // bilinçli olarak açılmaz. Yanlış yapılandırmayla ayağa kalkıp
+            // sessizce korumasız çalışmak, çökmekten daha kötüdür.
+            when (authMode) {
+                AuthMode.SHARED_KEY -> checkNotNull(apiKey) {
+                    "AUTH_MODE=shared-key için FRIDGE_WIZARD_API_KEY zorunludur (ADR-0006 Karar 4)."
+                }
+                AuthMode.INTEGRITY_TOKEN -> {
+                    checkNotNull(authTokenSecret) {
+                        "AUTH_MODE=integrity-token için AUTH_TOKEN_SECRET zorunludur (ADR-0008)."
+                    }
+                    checkNotNull(env["ANDROID_PACKAGE_NAME"]?.takeIf { it.isNotBlank() }) {
+                        "AUTH_MODE=integrity-token için ANDROID_PACKAGE_NAME zorunludur."
+                    }
+                }
+            }
+
+            return ServerConfig(
+                port = env["PORT"]?.toIntOrNull() ?: DEFAULT_PORT,
+                authMode = authMode,
+                apiKey = apiKey,
+                authTokenSecret = authTokenSecret,
+                authTokenTtl = Duration.ofSeconds(
+                    env["AUTH_TOKEN_TTL_SECONDS"]?.toLongOrNull() ?: DEFAULT_AUTH_TOKEN_TTL_SECONDS,
+                ),
+                androidPackageName = env["ANDROID_PACKAGE_NAME"]?.takeIf { it.isNotBlank() },
+                serviceAccountEmail = env["GOOGLE_SERVICE_ACCOUNT_EMAIL"]?.takeIf { it.isNotBlank() },
+                serviceAccountPrivateKey = env["GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY"]?.takeIf { it.isNotBlank() },
+                rateLimitRequests = env["RATE_LIMIT_REQUESTS"]?.toIntOrNull() ?: DEFAULT_RATE_LIMIT_REQUESTS,
+                rateLimitWindow = Duration.ofSeconds(
+                    env["RATE_LIMIT_WINDOW_SECONDS"]?.toLongOrNull() ?: DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
+                ),
+            )
+        }
 
         const val DEFAULT_PORT = 8080
         const val DEFAULT_RATE_LIMIT_REQUESTS = 30
         const val DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60L
+
+        /** Kısa ömür, çalınan belirtecin işe yarama penceresini daraltır. */
+        const val DEFAULT_AUTH_TOKEN_TTL_SECONDS = 900L
     }
 }
 
 fun main() {
     val logger = LoggerFactory.getLogger("ApplicationMain")
     val config = ServerConfig.fromEnvironment()
-    val authenticator = SharedKeyAuthenticator(config.apiKey)
     val rateLimiter = RateLimiter(config.rateLimitRequests, config.rateLimitWindow)
+
+    val httpClient = HttpClient(CIO) {
+        install(ContentNegotiation) {
+            json(Json { ignoreUnknownKeys = true })
+        }
+    }
+
+    val authenticator: ClientAuthenticator
+    val tokenIssuer: TokenIssuer?
+
+    when (config.authMode) {
+        AuthMode.SHARED_KEY -> {
+            logger.warn(
+                "AUTH_MODE=shared-key ile başlatılıyor. Bu mod yerel geliştirme ve " +
+                    "kontrat testleri içindir; üretimde integrity-token kullanılmalıdır (ADR-0008).",
+            )
+            authenticator = SharedKeyAuthenticator(config.apiKey!!)
+            tokenIssuer = null
+        }
+
+        AuthMode.INTEGRITY_TOKEN -> {
+            val accessTokenService = AccessTokenService(config.authTokenSecret!!, config.authTokenTtl)
+            val verifier = buildIntegrityVerifier(config, httpClient, logger)
+            authenticator = AccessTokenAuthenticator(accessTokenService)
+            tokenIssuer = TokenIssuer(verifier, accessTokenService)
+            logger.info("AUTH_MODE=integrity-token; belirteç ömrü {} sn.", config.authTokenTtl.seconds)
+        }
+    }
 
     val llmApiKey = System.getenv("LLM_API_KEY") ?: System.getenv("GEMINI_API_KEY")
     val llmModel = System.getenv("LLM_MODEL") ?: System.getenv("GEMINI_MODEL") ?: LlmRecipeGenerator.DEFAULT_MODEL
 
     val recipeGenerator: RecipeGenerator = if (!llmApiKey.isNullOrBlank()) {
         logger.info("LLM API Key algılandı. Canlı LlmRecipeGenerator ($llmModel) başlatılıyor...")
-        val ktorClient = HttpClient(CIO) {
-            install(ContentNegotiation) {
-                json(Json { ignoreUnknownKeys = true })
-            }
-        }
-        LlmRecipeGenerator(
-            apiKey = llmApiKey,
-            modelName = llmModel,
-            client = ktorClient,
-        )
+        LlmRecipeGenerator(apiKey = llmApiKey, modelName = llmModel, client = httpClient)
     } else {
         logger.info("LLM API Key bulunamadı. Çevrimdışı/Test için DeterministicRecipeGenerator kullanılıyor.")
         DeterministicRecipeGenerator()
@@ -79,8 +164,48 @@ fun main() {
             authenticator = authenticator,
             rateLimiter = rateLimiter,
             recipeGenerator = recipeGenerator,
+            tokenIssuer = tokenIssuer,
         )
     }.start(wait = true)
+}
+
+/**
+ * Servis hesabı tanımlıysa gerçek Play Integrity doğrulayıcısı kurulur.
+ *
+ * Tanımlı değilse izin veren doğrulayıcıya **düşülür ve bu yüksek sesle
+ * loglanır**: sessizce düşmek, üretimde bütünlük doğrulaması olmadığını
+ * gizlerdi. Yapılandırmanın eksik olduğu ortamlarda (ör. staging'e ilk
+ * kurulum) servisin ayakta kalması bilinçli bir tercihtir; hangi modda
+ * olduğu logdan okunabilir.
+ */
+private fun buildIntegrityVerifier(
+    config: ServerConfig,
+    httpClient: HttpClient,
+    logger: org.slf4j.Logger,
+): IntegrityVerifier {
+    val email = config.serviceAccountEmail
+    val privateKey = config.serviceAccountPrivateKey
+    val packageName = config.androidPackageName
+
+    if (email == null || privateKey == null || packageName == null) {
+        logger.error(
+            "UYARI: Play Integrity servis hesabı yapılandırılmadı " +
+                "(GOOGLE_SERVICE_ACCOUNT_EMAIL / GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY). " +
+                "Bütünlük DOĞRULANMIYOR; bu yapılandırma üretim için uygun değildir.",
+        )
+        return PermissiveIntegrityVerifier()
+    }
+
+    return PlayIntegrityVerifier(
+        packageName = packageName,
+        accessTokenProvider = ServiceAccountTokenProvider(
+            clientEmail = email,
+            privateKeyPem = privateKey,
+            scope = ServiceAccountTokenProvider.PLAY_INTEGRITY_SCOPE,
+            client = httpClient,
+        ),
+        client = httpClient,
+    )
 }
 
 /**
@@ -91,9 +216,11 @@ fun Application.bffModule(
     authenticator: ClientAuthenticator,
     rateLimiter: RateLimiter,
     recipeGenerator: RecipeGenerator,
+    tokenIssuer: TokenIssuer? = null,
 ) {
+    // İstek kimliği, gecikme ve erişim satırı bu eklentide (bkz. Plugins.kt).
+    install(RequestContext)
     configureSerialization()
-    configureCallLogging()
     configureStatusPages()
-    configureRouting(authenticator, rateLimiter, recipeGenerator)
+    configureRouting(authenticator, rateLimiter, recipeGenerator, tokenIssuer)
 }

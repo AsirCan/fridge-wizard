@@ -1,0 +1,417 @@
+openapi: 3.1.0
+
+# Fridge Wizard BFF sözleşmesi (issue #1, ADR-0006 / ADR-0008).
+#
+# Bu dosya elle tutulur ama başıboş değildir: `OpenApiContractTest` hata
+# kodlarını ve doğrulama kodlarını buradaki listelerle karşılaştırır. Kod
+# tarafına yeni bir hata eklenip buraya eklenmezse test kırılır — belge
+# sessizce eskiyemez.
+
+info:
+  title: Fridge Wizard BFF
+  version: 1.0.0
+  description: |
+    Buzdolabı Sihirbazı uygulamasının backend-for-frontend servisi.
+
+    Gemini üretim anahtarı istemciye gömülemeyeceği için (ROADMAP §4 madde 4)
+    tüm AI çağrıları bu servis üzerinden geçer.
+
+    **Kimlik doğrulama iki moddadır** (ADR-0008); mod `AUTH_MODE` ortam
+    değişkeniyle seçilir ve modlar birbirine sızmaz:
+
+    - `shared-key` — `X-API-Key`. Yerel geliştirme, QA fikstürü ve TestSprite
+      kontrat planı. Üretimde kullanılmaz. Bu modda `/api/v1/auth/token`
+      **yayımlanmaz**.
+    - `integrity-token` — `Authorization: Bearer`. Üretim modu. Belirteç
+      `/api/v1/auth/token` uç noktasından Play Integrity doğrulaması
+      karşılığında alınır.
+
+    **Gizlilik:** İstek gövdesi, görsel, malzeme adları ve ham prompt
+    loglanmaz. Görseller sunucuda saklanmaz (`imageRetention: not-stored`).
+
+    **Her uç nokta için geçerli genel hatalar:** tanımsız yol `404`
+    (`NOT_FOUND`), yanlış HTTP metodu `405` (`METHOD_NOT_ALLOWED`) ve
+    beklenmeyen sunucu hatası `500` (`INTERNAL_ERROR`) döner. `500`
+    yanıtlarında iç detay **sızmaz**; hata ayıklama için `X-Request-Id`
+    başlığındaki kimlik sunucu loguyla eşleştirilir.
+  license:
+    name: MIT
+    url: https://github.com/AsirCan/fridge-wizard/blob/main/LICENSE
+
+servers:
+  - url: http://localhost:8080
+    description: Yerel geliştirme
+  - url: https://staging.example.invalid
+    description: Staging (ADR-0009 ile kesinleşecek)
+  - url: https://api.example.invalid
+    description: Production (ADR-0009 ile kesinleşecek)
+
+tags:
+  - name: health
+  - name: auth
+  - name: recipes
+  - name: ingredients
+
+paths:
+  /health:
+    get:
+      tags: [health]
+      summary: Servis sağlık kontrolü
+      description: Kimlik doğrulama gerektirmez; dağıtım hedefinin readiness probu bunu kullanır.
+      security: []
+      responses:
+        "200":
+          description: Servis ayakta
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "405": { $ref: "#/components/responses/MethodNotAllowed" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/auth/token:
+    post:
+      tags: [auth]
+      summary: Bütünlük belirtecini kısa ömürlü erişim belirteciyle takas eder
+      description: |
+        Yalnız `AUTH_MODE=integrity-token` modunda yayımlanır; `shared-key`
+        modunda bu yol **404** döner.
+
+        Uç nokta kimlik doğrulaması gerektirmez ama **kotaya tabidir**:
+        korumasız olsaydı Play Integrity kotası ve faturası sınırsız
+        zorlanabilirdi.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthTokenRequest"
+      responses:
+        "200":
+          description: Belirteç üretildi
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthTokenResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403":
+          description: Bütünlük doğrulaması başarısız (`INTEGRITY_VERIFICATION_FAILED`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorBody" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "405": { $ref: "#/components/responses/MethodNotAllowed" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "504":
+          description: Play Integrity servisine ulaşılamadı (`UPSTREAM_TIMEOUT`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorBody" }
+
+  /api/v1/recipes/generate:
+    post:
+      tags: [recipes]
+      summary: Malzemelerden yerelleştirilmiş tarif üretir
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateRecipeRequest"
+      responses:
+        "200":
+          description: Tarif üretildi
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecipeResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422":
+          description: İçerik güvenliği reddi (`CONTENT_BLOCKED`, issue #10)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorBody" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "405": { $ref: "#/components/responses/MethodNotAllowed" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502":
+          description: Model çağrısı başarısız (`AI_GENERATION_FAILED`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorBody" }
+        "504":
+          description: Model zaman aşımı (`UPSTREAM_TIMEOUT`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorBody" }
+
+  /api/v1/ingredients/recognize:
+    post:
+      tags: [ingredients]
+      summary: Görselden malzeme adaylarını çıkarır
+      description: |
+        Görsel **sunucuda saklanmaz**; yanıt `imageRetention: not-stored` ile
+        bunu tel üzerinde beyan eder.
+
+        Çözülmüş görsel 4 MB'ı aşamaz. Base64 genişlemesi (~%37) nedeniyle ham
+        gövde sınırı daha yüksektir.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecognizeRequest"
+      responses:
+        "200":
+          description: Adaylar döndü
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecognizeResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "405": { $ref: "#/components/responses/MethodNotAllowed" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+components:
+  securitySchemes:
+    SharedKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: "`AUTH_MODE=shared-key` modu. Yerel/QA; üretimde kullanılmaz."
+    AccessToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        `AUTH_MODE=integrity-token` modu. Belirteç `/api/v1/auth/token`
+        uç noktasından alınır, varsayılan ömrü 15 dakikadır.
+
+  responses:
+    BadRequest:
+      description: |
+        Doğrulama hatası. `error.code` alanı `ValidationCode` değerlerinden
+        biridir (`:shared` modülünde tanımlı, istemciyle ortak sözleşme) ya da
+        `INVALID_JSON`.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorBody" }
+    Unauthorized:
+      description: |
+        Kimlik bilgisi yok veya süresi dolmuş.
+        Kodlar: `MISSING_API_KEY`, `MISSING_AUTH_TOKEN`, `EXPIRED_AUTH_TOKEN`.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorBody" }
+    Forbidden:
+      description: |
+        Kimlik bilgisi geçersiz.
+        Kodlar: `INVALID_API_KEY`, `INVALID_AUTH_TOKEN`,
+        `INTEGRITY_VERIFICATION_FAILED`.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorBody" }
+    PayloadTooLarge:
+      description: Gövde sınırı aşıldı (`PAYLOAD_TOO_LARGE`)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorBody" }
+    UnsupportedMediaType:
+      description: "`Content-Type` `application/json` olmalı (`UNSUPPORTED_MEDIA_TYPE`)"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorBody" }
+    RateLimited:
+      description: Kota aşıldı (`RATE_LIMITED`)
+      headers:
+        Retry-After:
+          description: Kaç saniye sonra tekrar denenebileceği
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorBody" }
+    NotFound:
+      description: |
+        Tanımsız yol (`NOT_FOUND`). `shared-key` modunda
+        `/api/v1/auth/token` de bu yanıtı verir — uç nokta o modda
+        yayımlanmaz.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorBody" }
+    MethodNotAllowed:
+      description: Yol tanımlı ama HTTP metodu desteklenmiyor (`METHOD_NOT_ALLOWED`)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorBody" }
+    InternalError:
+      description: |
+        Beklenmeyen sunucu hatası (`INTERNAL_ERROR`). İç detay istemciye
+        sızmaz; `X-Request-Id` başlığı sunucu loguyla eşleştirmek içindir.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorBody" }
+
+  schemas:
+    ErrorBody:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: |
+                Makine tarafından okunan hata kodu. İstemci kullanıcıya kendi
+                yerelleştirilmiş metnini gösterir; `message` doğrudan
+                gösterilmez.
+            message: { type: string }
+
+    HealthResponse:
+      type: object
+      required: [status, service, schemaVersion]
+      properties:
+        status: { type: string, examples: ["ok"] }
+        service: { type: string, examples: ["fridge-wizard-bff"] }
+        schemaVersion: { type: string }
+
+    AuthTokenRequest:
+      type: object
+      required: [integrityToken]
+      properties:
+        integrityToken:
+          type: string
+          description: Play Integrity API'den alınan bütünlük belirteci.
+
+    AuthTokenResponse:
+      type: object
+      required: [accessToken, expiresInSeconds, tokenType]
+      properties:
+        accessToken: { type: string }
+        expiresInSeconds:
+          type: integer
+          description: İstemcinin yenilemeyi zamanlaması için kalan ömür.
+        tokenType: { type: string, const: "Bearer" }
+
+    RecipeIngredientInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        quantity: { type: number, nullable: true }
+        unit:
+          type: string
+          nullable: true
+          description: "`:shared` modülündeki `MeasurementUnit` tablosuna göre normalize edilir."
+
+    GenerateRecipeRequest:
+      type: object
+      required: [ingredients]
+      properties:
+        ingredients:
+          type: array
+          items: { $ref: "#/components/schemas/RecipeIngredientInput" }
+        servings: { type: integer }
+        language: { type: string, enum: [tr, en] }
+        dietTags:
+          type: array
+          items: { type: string }
+        allergens:
+          type: array
+          items: { type: string }
+        cuisine: { type: string, nullable: true }
+
+    RecipeResponse:
+      type: object
+      description: |
+        Tarif gövdesi. Alan seti QA mock fikstürüyle birebir aynıdır
+        (ADR-0006 Karar 1 parite yükümlülüğü); ayrıntı `ContractParityTest`
+        içinde sabitlenmiştir.
+      required: [id, title, schemaVersion]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        description: { type: string }
+        language: { type: string }
+        servings: { type: integer }
+        prepTimeMinutes: { type: integer }
+        cookTimeMinutes: { type: integer }
+        difficulty: { type: string }
+        cuisine: { type: string }
+        usedIngredients:
+          type: array
+          items: { $ref: "#/components/schemas/RecipeIngredientInput" }
+        missingIngredients:
+          type: array
+          items: { $ref: "#/components/schemas/RecipeIngredientInput" }
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              order: { type: integer }
+              text: { type: string }
+        dietTags: { type: array, items: { type: string } }
+        allergenWarnings: { type: array, items: { type: string } }
+        safetyNotes: { type: array, items: { type: string } }
+        schemaVersion: { type: string }
+
+    RecognizeRequest:
+      type: object
+      required: [imageBase64]
+      properties:
+        imageBase64:
+          type: string
+          description: Base64 kodlanmış görsel. Çözülmüş boyut 4 MB'ı aşamaz.
+        language: { type: string, enum: [tr, en] }
+
+    IngredientCandidate:
+      type: object
+      required: [ingredientId, displayName, confidence, lowConfidence]
+      properties:
+        ingredientId: { type: string }
+        displayName: { type: string }
+        rawName: { type: string }
+        category: { type: string }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        lowConfidence:
+          type: boolean
+          description: "`confidence < 0.6` olduğunda true (ROADMAP §9.3.4)."
+        source: { type: string }
+        userVerified: { type: boolean }
+
+    RecognizeResponse:
+      type: object
+      required: [candidates, imageRetention, schemaVersion, generatedAt]
+      properties:
+        candidates:
+          type: array
+          items: { $ref: "#/components/schemas/IngredientCandidate" }
+        imageRetention:
+          type: string
+          const: "not-stored"
+          description: Görselin sunucuda saklanmadığının tel üzerindeki beyanı.
+        schemaVersion: { type: string }
+        generatedAt: { type: string, format: date-time }
+
+# Varsayılan güvenlik: iki şemadan biri. Hangisinin geçerli olduğunu
+# `AUTH_MODE` belirler; ikisi aynı anda kabul edilmez (ADR-0008 Karar 1).
+security:
+  - SharedKey: []
+  - AccessToken: []
