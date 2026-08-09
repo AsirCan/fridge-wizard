@@ -95,6 +95,33 @@ CI'da `:app:verifyRoborazziDebug` ayrı bir adım olarak koşar.
   (`*_compare.png`) hata durumunda artefakt olarak yüklenir — görsel bir hatayı
   log satırından anlamak mümkün değildir.
 
+## Karar 8 — Altın görüntüler yalnız Linux'ta (CI'da) üretilir
+
+Altınlar `workflow_dispatch` ile tetiklenen `Screenshot Record` workflow'unda,
+`ubuntu-latest` üzerinde kaydedilir ve dala commit'lenir. Geliştiricinin kendi
+makinesinde kaydettiği altınlar kabul edilmez.
+
+- Gerekçe — **ölçüldü**: Windows'ta kaydedilen 112 altının tamamı Ubuntu
+  runner'daki kapıda düştü. Fark görselleri (`*_compare.png`) incelendiğinde
+  yerleşim, boyut ve renklerin **birebir aynı** olduğu, farkın yalnız metin
+  taban çizgilerindeki birkaç yüz pikselde — glif kenar yumuşatmasının
+  platforma göre farklı rasterize edilmesinde — olduğu görüldü. Yani gerçek bir
+  görsel fark değil, platform gürültüsü.
+- Reddedilen seçenek — **karşılaştırma toleransı (`changeThreshold`)
+  tanımlamak**: Gürültü ~575.000 pikselin birkaç yüzü, yani binde birin altı.
+  Ama bir kelimelik gerçek metin değişikliği de aynı büyüklükte
+  (≈450 piksel). Gürültüyü yutacak bir tolerans, yakalanması gereken metin
+  değişikliğini de yutardı. Varyansı **tolere etmek** yerine **ortadan
+  kaldırmak** doğru olan.
+- Bedeli kabul edildi: Windows/macOS'taki geliştirici altınları yerelde
+  yenileyemiyor, CI'dan bir tur atması gerekiyor. Karşılığında kapı
+  deterministik.
+- Yerelde `verifyRoborazziDebug` koşmak yine de faydalıdır ama **yanıltıcıdır**:
+  platform farkı yüzünden kırmızı görünebilir. Yerel koşunun anlamı "hiç
+  koşmuyor mu" kontrolüdür; gerçek yargı CI'dadır.
+- Not: Runner imajı zamanla değişirse altınlar toplu olarak kayabilir. Bu
+  bilinen bir bakım maliyeti; yenileme workflow'u tam olarak bunun için var.
+
 ## Karar 7 — Unit test JVM'inin varsayılan yereli `en-US`'e sabitlendi
 
 `tasks.withType<Test>` içinde `-Duser.language=en -Duser.country=US`.

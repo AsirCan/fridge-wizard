@@ -1,0 +1,72 @@
+# Altın ekran görüntülerini yenileme (issue #14, ADR-0012 Karar 8).
+#
+# Neden ayrı ve **elle tetiklenen** bir workflow:
+#
+# 1. Altın görüntüler platforma bağlıdır. Aynı Compose kodu Windows ve Linux'ta
+#    aynı yerleşimi üretir ama glif kenar yumuşatmasını farklı rasterize eder;
+#    Windows'ta kaydedilen altınlar Ubuntu'daki kapıda düşer. Bu yüzden altınlar
+#    kapının koştuğu platformda, yani burada üretilir.
+# 2. Otomatik olsaydı kapının anlamı kalmazdı: her görsel değişiklik sessizce
+#    "onaylanır" ve regresyon ile bilinçli tasarım kararı ayırt edilemezdi.
+#    Yenileme her zaman bir insanın kararıdır.
+name: Screenshot Record
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Altınların yenileneceği dal"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  record:
+    name: record-goldens
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.branch }}
+
+      - name: JDK 17 kur
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Gradle kur (cache ile)
+        uses: gradle/actions/setup-gradle@v6.2.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+
+      - name: Altın görüntüleri kaydet
+        run: ./gradlew :app:recordRoborazziDebug --tests "com.fridgewizard.app.screenshot.*"
+
+      - name: Değişiklikleri commit'le
+        run: |
+          if git diff --quiet -- app/src/test/screenshots; then
+            echo "Altın görüntülerde değişiklik yok."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/test/screenshots
+          git commit -m "chore(test): altin ekran goruntulerini yenile (Refs #14)"
+          git push origin HEAD:${{ inputs.branch }}
+
+      - name: Yenilenen görüntüleri artefakt olarak yükle
+        # Commit'e ek olarak artefakt: PR diff'i 100+ ikili dosyada yorucu
+        # oluyor, gözden geçirmek isteyen doğrudan buradan indirebilsin.
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: recorded-screenshots
+          path: app/src/test/screenshots/
+          if-no-files-found: warn
+          retention-days: 14

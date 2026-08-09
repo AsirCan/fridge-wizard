@@ -75,16 +75,29 @@ işiniz**:
 | Değişiklik **istenmeyen** bir regresyon | Kodu düzeltin. Farkı `app/build/outputs/roborazzi/*_compare.png` dosyasında yan yana görürsünüz; CI'da aynı dosyalar `screenshot-diffs` artefaktındadır. |
 | Değişiklik **bilinçli** bir tasarım kararı | Altınları yenileyin ve **diff'i PR'da gözden geçirin** — yenilenen her görüntü bir tasarım kararıdır, gözden kaçan bir kırpılma da öyle görünür. |
 
-Bilinçli değişiklikte yenileme:
+### Altınlar nasıl yenilenir — **kendi makinenizde değil**
 
-```bash
-./gradlew :app:recordRoborazziDebug --tests "com.fridgewizard.app.screenshot.*"
-```
+Altın görüntüler **yalnız Linux'ta**, GitHub Actions üzerinde üretilir:
+Actions → **Screenshot Record** → `Run workflow` → dal adını girin. Workflow
+altınları yeniler ve dalınıza commit'ler.
 
-Bilinmesi gereken tuzak: Roborazzi bayrakları olmadan `captureRoboImage`
-**hiçbir şey yapmaz**. Yani ekran görüntüsü testleri düz `testDebugUnitTest`
-koşusunda yeşil görünür ama hiçbir şeyi doğrulamaz — karşılaştırmayı yalnız
-`verifyRoborazziDebug` yapar ve CI'da bu ayrı bir adımdır.
+Nedeni platform farkı: aynı Compose kodu Windows ve Linux'ta aynı yerleşimi
+üretir ama metni farklı rasterize eder. Windows'ta kaydedilen altınların
+tamamı Ubuntu'daki kapıda düşer — ölçüldü (ADR-0012 Karar 8). Tolerans
+tanımlamak çözüm değil: gürültüyü yutacak bir eşik, bir kelimelik gerçek metin
+değişikliğini de yutar.
+
+Yerelde `recordRoborazziDebug` koşabilirsiniz ama ürettiği altınlar **CI'da
+kabul edilmez**; yerel `verifyRoborazziDebug` de platform farkı yüzünden
+yanıltıcı biçimde kırmızı görünebilir. Yerel koşunun anlamı "test hiç koşuyor
+mu" kontrolüdür, gerçek yargı CI'dadır.
+
+### Bilinmesi gereken tuzak
+
+Roborazzi bayrakları olmadan `captureRoboImage` **hiçbir şey yapmaz**. Yani
+ekran görüntüsü testleri düz `testDebugUnitTest` koşusunda yeşil görünür ama
+hiçbir şeyi doğrulamaz — karşılaştırmayı yalnız `verifyRoborazziDebug` yapar
+ve CI'da bu ayrı bir adımdır.
 
 ## Merge kuralları
 
