@@ -30,18 +30,27 @@ internal object ScreenshotMatrix {
     const val GOLDEN_DIR = "src/test/screenshots"
 
     /**
-     * Çizim yüzeyi: gerçek bir telefon genişliği (411dp), ama **bilerek uzun**
-     * bir yükseklik.
+     * Çizim yüzeyi: gerçek bir telefon (Pixel 5 sınıfı, 411×891dp, xhdpi).
      *
-     * Gerçek bir telefon yüksekliği (≈891dp) verilseydi altın görüntüler
-     * ekranların yalnız üst kısmını kapsardı; katlamanın altında bozulan bir
-     * yerleşim kapıdan sessizce geçerdi. Uzun yüzey gerçekçi değildir ama
-     * *regresyon kapısının* işi gerçekçi görünmek değil, değişikliği görmek.
+     * Bu görüntüler iki işe birden yarıyor ve ikisi farklı şeyler istiyor:
+     * regresyon kapısı **her şeyi** görmek ister, proje sahibi ise Faz 5b
+     * çıkış kapısında tasarımı bunlara bakarak onaylar ve **telefonda ne
+     * göreceğini** görmek ister.
      *
-     * Yoğunluk mdpi'de tutuluyor: xhdpi dört kat piksel demek, 112 görüntüde
-     * bu depoya onlarca megabayt olarak yansırdı.
+     * Önce birincisi için 1400dp'lik uzun bir tuval seçilmişti; sonuç, kimsenin
+     * telefonla ilişkilendiremediği, altı boş, uzatılmış görüntülerdi. Onay
+     * için bakılamayan bir görüntü kümesi, kapı ne kadar kapsamlı olursa olsun
+     * işe yaramıyor — bu yüzden gerçekçi orana dönüldü.
+     *
+     * Bedeli açık: katlamanın altında kalan içerik (uzun tarif ekranının alt
+     * yarısı gibi) kapının görüş alanı dışında. Tasarım kararlarının ezici
+     * çoğunluğu katlamanın üstünde yaşadığı için kabul edildi; kaydırmalı
+     * içeriğin tamamını kapsamak ayrı bir iş (issue #28).
+     *
+     * xhdpi: mdpi'de metin telefondakine göre kaba görünüyordu. Dört kat piksel
+     * depoya yansıyor ama görüntülerin bakılabilir olması buna değer.
      */
-    const val DEVICE_QUALIFIERS = "w411dp-h1400dp-mdpi"
+    const val DEVICE_QUALIFIERS = "w411dp-h891dp-xhdpi"
 
     /**
      * Erişilebilirlik ayarlarındaki en büyük kademe. %200, Android'in
