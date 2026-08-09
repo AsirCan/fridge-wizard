@@ -1,7 +1,7 @@
 # Buzdolabı Sihirbazı — Test Günlüğü
 
 > Bu belge; her kod, kütüphane entegrasyonu ve özellik değişikliğiyle birlikte güncellenir.  
-> Son güncelleme: 3 Ağustos 2026
+> Son güncelleme: 9 Ağustos 2026
 
 ## Test Politikası
 
@@ -30,6 +30,74 @@
 | AndroidX Core | 1.19.0 |
 
 ## Son Durum
+
+### 9 Ağustos 2026 — Hareket katmanı: geçiş, liste ve mikro etkileşim animasyonları (Issue #25)
+
+Faz 5b D3 (ROADMAP §11a). İş kuralları ve ViewModel katmanına dokunulmadı;
+yalnız Compose UI katmanına hareket eklendi.
+
+**Kapsam**
+
+| Alan | İş |
+|---|---|
+| Hareket sözlüğü | `ui/theme/Motion.kt` — süre/easing token'ları + `LocalReduceMotion`. Tercih `ContentObserver` ile canlı izlenir; kullanıcının uygulamayı yeniden başlatması gerekmez. Shimmer (issue #36) kendi `Settings.Global` okumasını bırakıp aynı kaynağa bağlandı. |
+| Ekran geçişleri | Sekme ↔ sekme fade-through, akış/detay ekranlarında paralaks itme, geri tersine. Alt gezinme çubuğu yüksekliğiyle birlikte kayarak iniyor — eskiden anında yok oluyor ve içerik 80dp zıplıyordu. |
+| Liste animasyonları | `animateItem` (alışveriş, kayıtlı, geçmiş, kiler); malzeme listesi ve tanıma adayları `LazyColumn` olmadığı için çıkışı bekleten `AnimatedItemColumn`. |
+| Durum geçişleri | Tarif ekranının iskelet/hata/tarif halleri tek `AnimatedContent`; kaydet ve listeye ekle etiketleri; favori kalbinde yay animasyonu; işaretleme ve seçim vurgusunda renk geçişi; ortak `EmptyState` girişi. |
+| Karar | **Pull-to-refresh eklenmedi** (ADR-0011 Karar 4): tüm liste ekranları Room `Flow`'larıyla besleniyor, yenilenecek uzak durum yok. |
+
+**Doğrulama**
+
+| Komut / kontrol | Sonuç | Not |
+|---|---|---|
+| `:app:testDebugUnitTest` | ✅ **346 test**, 0 hata | Öncesinde 326; +20 (hareket token'ları, liste sırası, rota sınıflandırma). |
+| `:app:lintDebug` | ✅ 0 hata | Yeni uyarı yok. |
+| `:app:assembleRelease` | ✅ Başarılı | R8 + kaynak küçültme açık; animasyon sınıflarında shrinker kırılması yok. |
+| `:app:assembleStaging` | ✅ Başarılı | |
+| `:app:connectedDebugAndroidTest` | ✅ **53/53** | Pixel_8 emülatörü (API 34), temiz veriyle. Öncesinde 47; +6 (`AnimatedItemColumnTest`, `NavigationTransitionTest`). Dışlanan/`@Ignore`'lanan test yok. |
+
+**Azaltılmış hareket**
+
+Kural saf `MotionTokens.durationMillis(base, reduceMotion)` fonksiyonunda ve
+unit testle sabitlendi — cihaz koşusuna bırakılmadı. Compose zaten sistem
+animasyon ölçeğini uyguluyor ama bu yalnız **sonlu** animasyonlar için geçerli;
+sonsuz döngüler (shimmer) ve "animasyon varsa göster" türü ürün kararları
+kapsam dışı kalıyor. `AnimatedItemColumnTest.reducedMotionRemovesTheItemImmediately`
+bunu cihazda da doğruluyor: `LocalReduceMotion` sağlanarak sistem ayarını
+değiştirmeye (`WRITE_SECURE_SETTINGS`) gerek kalmıyor.
+
+**Jank ölçümü (Pixel_8 emülatörü, `dumpsys gfxinfo`)**
+
+Aynı senaryo iki derlemede de üçer kez koşuldu: 12 sekme geçişi + 3 kez kiler
+ekranını aç/geri. Her koşudan önce uygulama yeniden başlatıldı, yani ölçüm
+penceresi açılış maliyetini de içeriyor.
+
+| Derleme | Janky kare oranı (3 koşu) | Medyan | p50 kare süresi |
+|---|---|---:|---:|
+| `develop` (hareket katmanı yok) | %4,99 · %7,07 · %15,92 | %7,07 | 18–21 ms |
+| Bu dal (hareket katmanı açık) | %5,74 · %6,29 · %6,82 | %6,29 | 17–21 ms |
+
+Uygulama yeniden başlatılmadan, oturmuş durumda ölçülen iki koşuda oran
+%3,36 ve %3,47'ye düşüyor — açılış maliyeti çıkarıldığında gerçek rakam bu.
+
+> **Bu sayı ne söyler, ne söylemez.** Ölçüm emülatörde yapıldı ve gürültüsü
+> yüksek: taban çizgisinin kendi üç koşusu %5 ile %16 arasında salınıyor, yani
+> iki derleme arasındaki fark gürültünün altında kalıyor. Söyleyebileceğimiz
+> şey **regresyon görünmediği**; "animasyonlar %13 iyileştirdi" demek yanlış
+> olur. Gerçek kapı fiziksel cihazda Macrobenchmark'tır (issue #13) ve hâlâ
+> açık. Tasarım tarafındaki güvence ölçümden değil kuraldan geliyor:
+> animasyonlu değerler yalnız `graphicsLayer` ve yerleşim aşamasında okunuyor,
+> kare başına yeniden bileşim tetiklenmiyor (ADR-0011 Karar 5).
+
+**Koşulmayanlar**
+
+| Test | Neden |
+|---|---|
+| Ekran görüntüsü / görsel regresyon | Altyapı henüz yok (issue #14, Faz 5b D4). Animasyonların *görünüşü* bu PR'da gözle ve ekran görüntüsüyle doğrulandı; otomatik kapı D4'te kurulacak. |
+| Fiziksel cihazda jank ölçümü | Elde fiziksel cihaz yok; emülatör sayısı yukarıdaki çekinceyle kaydedildi. Macrobenchmark issue #13'te. |
+| TalkBack ile hareket doğrulaması | Erişilebilirlik denetimi issue #15'in kapsamında; bu PR yalnız azaltılmış hareket tercihini karşıladı. |
+
+---
 
 ### 8 Ağustos 2026 — İstemci üretim ortam yapılandırması ve kimlik akışı (Issue #7)
 
