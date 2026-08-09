@@ -9,8 +9,11 @@
 name: Security Scan
 
 on:
+  # `branches` filtresi bilinçli olarak yok — bkz. pr-validation.yml'deki
+  # gerekçe. Sır taraması için etkisi daha ağır: bir feature dalını hedefleyen
+  # PR taranmadan merge edilirse, sızan sır ancak haftalık zamanlanmış koşuda
+  # ya da develop'a ulaştığında görülür.
   pull_request:
-    branches: [develop, main]
   push:
     branches: [develop, main]
   schedule:
