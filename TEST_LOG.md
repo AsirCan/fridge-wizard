@@ -31,6 +31,59 @@
 
 ## Son Durum
 
+### 9 Ağustos 2026 — Büyük yazı ölçeğinde ezilen eylem satırları ve ekran görüntüsü boyutu (Issue #14 takibi)
+
+Görsel kapının ilk gerçek kullanımında çıkan iki iş.
+
+**1. Eylem satırları**
+
+Üç yerde aynı desen: ağırlıksız düğme, ağırlıklı metnin yanında. `Row` önce
+ağırlıksız çocuğu ölçtüğü için %200 yazı ölçeğinde düğme satırı yutuyor,
+metne sıfıra yakın alan kalıyordu.
+
+| Yer | Öncesi | Sonrası |
+|---|---|---|
+| Alışveriş başlığı | "Alışveriş Listesi" harf harf sarılıyordu | Tek satır, düğme altında (`FlowRow`) |
+| Malzemeler eylem satırı | "Fotoğraftan tanı" kelime ortasından bölünüyordu | Tam kelime, alt satırda (`FlowRow`) |
+| Geçmiş notu | Not eziliyordu | `weight(fill = false)` ile okunur |
+
+İlk deneme yetersizdi ve kaydı önemli: düğmeye `weight(1f, fill = false)`
+verilip alan yarı yarıya paylaştırıldı. Harf harf sarılma bitti ama bu kez
+ikisi birden kelime ortasından bölündü — %200'de 411dp'nin yarısı bu
+kelimelerin tekine bile yetmiyor. **Alanı adil paylaştırmak, alan yetmediğinde
+işe yaramıyor.** Doğru çözüm sığmayanı alt satıra indirmek; karar yazı ölçeği
+eşiğinden değil ölçünün kendisinden çıkıyor, dolayısıyla dar ekran ve tablette
+de doğru çalışıyor.
+
+**2. Ekran görüntüsü boyutu**
+
+Yüzey 411×1400dp mdpi → 411×891dp xhdpi (ADR-0012 Karar 4, değiştirildi).
+Uzun tuval regresyon kapısını optimize ediyordu ama aynı görüntüler Faz 5b
+çıkış kapısında tasarım onayı için de kullanılıyor; 1:3,4 oranındaki, altı boş
+görüntüler telefonda ne görüleceğini anlatmıyordu. Bedel: katlama altındaki
+içerik kapının görüş alanı dışında. Depo 5,2 MB → 9,0 MB.
+
+**3. Altın görüntülerde yerel ayar**
+
+Kaynak niteleyicisi dizeleri Türkçeye çeviriyordu ama `DateUtils` varsayılan
+yereli okuyor; Türkçe altınlarda tarihler İngilizce çıkıyordu. Artık varyantla
+eşitleniyor — Türkçe görüntüler gerçekten Türkçe test ediyor.
+
+**Doğrulama**
+
+| Komut / kontrol | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | ✅ 360 test, 0 hata |
+| `:app:lintDebug` | ✅ 0 hata |
+| `:app:ciPixel8DebugAndroidTest` | ✅ **53/53** — yerleşim değişikliği davranışı bozmadı |
+| Altın yenileme (Linux) | ✅ 112 görüntü |
+
+**Not:** Alışveriş başlığında %100 yazı ölçeğinde de düğme artık altta.
+Eskiden yan yanaydılar ama başlık iki satıra sarılıyordu; şimdi başlık tek
+satırda. Görünür bir tasarım sapması, proje sahibi onayına sunuldu.
+
+---
+
 ### 9 Ağustos 2026 — Görsel regresyon kapısı: screenshot test altyapısı (Issue #14)
 
 Faz 5b D4 (ROADMAP §11a) — fazın son maddesi. Araç kararı ve gerekçeleri
