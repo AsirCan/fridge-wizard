@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -300,7 +301,14 @@ private fun CandidateCard(
                 .padding(start = 4.dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Checkbox(checked = selected, onCheckedChange = null)
+            // `minimumInteractiveComponentSize`: `onCheckedChange = null` ile kutu
+            // tıklanabilir sayılmaz ve 48dp'lik payını yitirir; boşluk açıkça
+            // isteniyor ki yerleşim değişmesin (bkz. ShoppingListScreen).
+            Checkbox(
+                checked = selected,
+                onCheckedChange = null,
+                modifier = Modifier.minimumInteractiveComponentSize(),
+            )
             Column(
                 modifier = Modifier
                     .weight(1f)

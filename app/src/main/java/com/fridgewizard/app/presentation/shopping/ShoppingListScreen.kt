@@ -18,6 +18,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -224,6 +225,12 @@ private fun ShoppingListCard(
                 // Eylem satırda: kutu yalnız durumu gösterir, kendi başına
                 // odaklanılabilir bir hedef değildir.
                 onCheckedChange = null,
+                // `onCheckedChange = null` verildiğinde M3 kutuyu tıklanabilir
+                // saymaz ve `minimumInteractiveComponentSize`'ı uygulamaz: kutu
+                // 48dp'lik payını kaybedip 20dp'ye iner, metin dibine yapışır.
+                // Boşluk artık açıkça isteniyor — dokunma hedefi satırda olsa da
+                // **yerleşim** aynı kalmalı (görsel kapının yakaladığı regresyon).
+                modifier = Modifier.minimumInteractiveComponentSize(),
             )
             Column(modifier = Modifier.weight(1f)) {
                 val quantityPart = item.quantity?.let { quantity ->
