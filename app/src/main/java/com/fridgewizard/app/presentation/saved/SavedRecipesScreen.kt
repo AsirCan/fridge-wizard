@@ -42,9 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
@@ -55,8 +53,11 @@ import com.fridgewizard.app.R
 import com.fridgewizard.app.domain.model.RecipeHistoryEntry
 import com.fridgewizard.app.domain.model.SavedRecipe
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
+import com.fridgewizard.app.presentation.common.EmptyState
+import com.fridgewizard.app.presentation.common.FavoriteToggleButton
 import com.fridgewizard.app.presentation.common.ListSkeleton
 import com.fridgewizard.app.presentation.common.TabHeader
+import com.fridgewizard.app.presentation.common.listItemMotion
 import com.fridgewizard.app.presentation.common.rememberSkeletonVisible
 
 /**
@@ -165,28 +166,6 @@ private fun LoadingContent(isVisible: Boolean) {
 }
 
 @Composable
-private fun EmptyState(emoji: String, message: String, testTag: String) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(text = emoji, fontSize = 44.sp)
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .padding(top = 8.dp)
-                .testTag(testTag),
-        )
-    }
-}
-
-@Composable
 private fun SavedContent(
     state: SavedRecipesUiState,
     recipes: LazyPagingItems<SavedRecipe>,
@@ -203,7 +182,7 @@ private fun SavedContent(
         EmptyState(
             emoji = stringResource(R.string.saved_header_emoji),
             message = stringResource(R.string.saved_empty),
-            testTag = "saved_empty",
+            messageTestTag = "saved_empty",
         )
         return
     }
@@ -255,7 +234,7 @@ private fun SavedContent(
                 EmptyState(
                     emoji = stringResource(R.string.saved_header_emoji),
                     message = stringResource(R.string.saved_no_results),
-                    testTag = "saved_no_results",
+                    messageTestTag = "saved_no_results",
                 )
             }
             return
@@ -279,6 +258,7 @@ private fun SavedContent(
                     onClick = { onOpenRecipe(saved.recipe.id) },
                     onToggleFavorite = { onToggleFavorite(saved.recipe.id, saved.isFavorite) },
                     onDelete = { onDelete(saved.recipe.id) },
+                    modifier = listItemMotion(),
                 )
             }
 
@@ -305,7 +285,7 @@ private fun HistoryContent(
         EmptyState(
             emoji = stringResource(R.string.history_empty_emoji),
             message = stringResource(R.string.history_empty),
-            testTag = "history_empty",
+            messageTestTag = "history_empty",
         )
         return
     }
@@ -335,7 +315,11 @@ private fun HistoryContent(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(history, key = { it.recipe.id }) { entry ->
-                HistoryCard(entry = entry, onClick = { onOpenHistoryRecipe(entry.recipe.id) })
+                HistoryCard(
+                    entry = entry,
+                    onClick = { onOpenHistoryRecipe(entry.recipe.id) },
+                    modifier = listItemMotion(),
+                )
             }
         }
     }
@@ -347,13 +331,14 @@ private fun SavedRecipeCard(
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val recipe = saved.recipe
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 1.dp,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
     ) {
@@ -381,27 +366,12 @@ private fun SavedRecipeCard(
                     )
                 }
             }
-            IconButton(
-                onClick = onToggleFavorite,
+            FavoriteToggleButton(
+                isFavorite = saved.isFavorite,
+                recipeTitle = recipe.title,
+                onToggle = onToggleFavorite,
                 modifier = Modifier.testTag("favorite_toggle_${recipe.id}"),
-            ) {
-                Icon(
-                    imageVector = if (saved.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    contentDescription = stringResource(
-                        if (saved.isFavorite) {
-                            R.string.saved_favorite_remove_desc
-                        } else {
-                            R.string.saved_favorite_add_desc
-                        },
-                        recipe.title,
-                    ),
-                    tint = if (saved.isFavorite) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
+            )
             IconButton(onClick = onDelete) {
                 Icon(
                     imageVector = Icons.Filled.Delete,
@@ -420,6 +390,7 @@ private fun SavedRecipeCard(
 private fun HistoryCard(
     entry: RecipeHistoryEntry,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val relativeTime = remember(entry.generatedAtEpochMillis) {
         DateUtils.getRelativeTimeSpanString(entry.generatedAtEpochMillis).toString()
@@ -428,7 +399,7 @@ private fun HistoryCard(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 1.dp,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(
                 onClickLabel = stringResource(R.string.history_open_content_desc, entry.recipe.title),

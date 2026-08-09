@@ -1,5 +1,10 @@
 package com.fridgewizard.app.presentation.navigation
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -39,6 +44,9 @@ import com.fridgewizard.app.presentation.saved.SavedRecipesScreen
 import com.fridgewizard.app.presentation.settings.OssLicensesScreen
 import com.fridgewizard.app.presentation.settings.SettingsScreen
 import com.fridgewizard.app.presentation.shopping.ShoppingListScreen
+import com.fridgewizard.app.ui.theme.LocalReduceMotion
+import com.fridgewizard.app.ui.theme.MotionTokens
+import com.fridgewizard.app.ui.theme.motionTween
 import kotlinx.serialization.Serializable
 
 /**
@@ -133,6 +141,14 @@ private val topLevelDestinations = listOf(
     ),
 )
 
+/**
+ * Sekme rotalarının Navigation'ın gördüğü ad karşılığı. Geçiş animasyonu
+ * seçimi buna bakar (issue #25): iki uç da sekmeyse yanal hareket, değilse
+ * yığın hareketi. Aynı dosyada türetilir ki liste ile ayrışamasın.
+ */
+internal val topLevelRouteNames: Set<String> =
+    topLevelDestinations.mapNotNullTo(mutableSetOf()) { it.route::class.qualifiedName }
+
 @Composable
 fun FridgeWizardNavHost(
     navController: NavHostController = rememberNavController(),
@@ -160,13 +176,32 @@ private fun FridgeWizardNavHostContent(
     val selectedTopLevel = topLevelDestinations.firstOrNull { destination ->
         currentDestination?.route == destination.route::class.qualifiedName
     }
+    // Geçiş lambda'ları `@Composable` değil; tercih burada okunup yakalanır.
+    // Kullanıcı ayarı değiştirince bu blok yeniden çalışır ve lambda'lar tazelenir.
+    val reduceMotion = LocalReduceMotion.current
 
     Scaffold(
         // Kenar dolgularını içerideki ekran Scaffold'ları yönetir; burada yalnız
         // alt çubuk yüksekliği hesaba katılır (çift dolguyu önler).
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (selectedTopLevel != null) {
+            // Çubuk akış ekranlarında görünmez. Eskiden anında yok oluyordu ve
+            // altındaki içerik 80dp zıplıyordu; şimdi yüksekliğiyle birlikte
+            // kayarak iniyor — Scaffold dolguyu her karede yeniden hesaplar,
+            // içerik de onunla akar (issue #25).
+            AnimatedVisibility(
+                visible = selectedTopLevel != null,
+                enter = expandVertically(animationSpec = motionTween(MotionTokens.DURATION_SCREEN_MILLIS)) +
+                    slideInVertically(
+                        animationSpec = motionTween(MotionTokens.DURATION_SCREEN_MILLIS),
+                        initialOffsetY = { height -> height },
+                    ),
+                exit = shrinkVertically(animationSpec = motionTween(MotionTokens.DURATION_SCREEN_MILLIS)) +
+                    slideOutVertically(
+                        animationSpec = motionTween(MotionTokens.DURATION_SCREEN_MILLIS),
+                        targetOffsetY = { height -> height },
+                    ),
+            ) {
                 NavigationBar {
                     topLevelDestinations.forEach { destination ->
                         val contentDesc = stringResource(destination.contentDescRes)
@@ -199,6 +234,10 @@ private fun FridgeWizardNavHostContent(
             navController = navController,
             startDestination = startDestination,
             modifier = Modifier.padding(padding),
+            enterTransition = { appEnterTransition(topLevelRouteNames, reduceMotion) },
+            exitTransition = { appExitTransition(topLevelRouteNames, reduceMotion) },
+            popEnterTransition = { appEnterTransition(topLevelRouteNames, reduceMotion, pop = true) },
+            popExitTransition = { appExitTransition(topLevelRouteNames, reduceMotion, pop = true) },
         ) {
             composable<OnboardingRoute> {
                 OnboardingScreen(

@@ -1,5 +1,6 @@
 package com.fridgewizard.app.presentation.pantry
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -37,16 +38,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
 import com.fridgewizard.app.domain.model.PantryExpiryStatus
 import com.fridgewizard.app.domain.model.PantryItem
+import com.fridgewizard.app.presentation.common.EmptyState
 import com.fridgewizard.app.presentation.common.formatQuantity
+import com.fridgewizard.app.presentation.common.listItemMotion
 import com.fridgewizard.app.presentation.common.toLabelRes
+import com.fridgewizard.app.ui.theme.MotionTokens
+import com.fridgewizard.app.ui.theme.motionTween
 
 /**
  * Kiler ekranı (issue #21): kalıcı "evde hep var" listesi.
@@ -116,24 +119,11 @@ fun PantryScreen(
                     CircularProgressIndicator(modifier = Modifier.testTag("loading_indicator"))
                 }
 
-                state.isEmpty -> Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(text = stringResource(R.string.pantry_header_emoji), fontSize = 44.sp)
-                    Text(
-                        text = stringResource(R.string.pantry_empty),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .padding(top = 8.dp)
-                            .testTag("pantry_empty"),
-                    )
-                }
+                state.isEmpty -> EmptyState(
+                    emoji = stringResource(R.string.pantry_header_emoji),
+                    message = stringResource(R.string.pantry_empty),
+                    messageTestTag = "pantry_empty",
+                )
 
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -146,6 +136,7 @@ fun PantryScreen(
                             expiryStatus = state.expiryStatusOf(item),
                             onEdit = { viewModel.onAction(PantryAction.StartEditing(item.id)) },
                             onDelete = { viewModel.onAction(PantryAction.Delete(item.id)) },
+                            modifier = listItemMotion(),
                         )
                     }
                 }
@@ -240,17 +231,24 @@ private fun PantryItemCard(
     expiryStatus: PantryExpiryStatus,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = when (expiryStatus) {
+    // Kalem düzenlendiğinde tazelik durumu değişebilir; renk sıçramaz, geçer.
+    val containerColor by animateColorAsState(
+        targetValue = when (expiryStatus) {
             // Süresi geçmiş kalem hata rengiyle değil, uyarı tonuyla gösterilir:
             // veri kaybı yok, kullanıcı yalnız bilgilendiriliyor.
             PantryExpiryStatus.EXPIRED -> MaterialTheme.colorScheme.errorContainer
             PantryExpiryStatus.SOON -> MaterialTheme.colorScheme.tertiaryContainer
             else -> MaterialTheme.colorScheme.surfaceContainer
         },
-        modifier = Modifier.fillMaxWidth(),
+        animationSpec = motionTween(MotionTokens.DURATION_SHORT_MILLIS),
+        label = "pantryExpiryContainer",
+    )
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = containerColor,
+        modifier = modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),

@@ -1,5 +1,6 @@
 package com.fridgewizard.app.presentation.shopping
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,21 +30,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
 import com.fridgewizard.app.domain.model.ShoppingListItem
+import com.fridgewizard.app.presentation.common.EmptyState
 import com.fridgewizard.app.presentation.common.ListSkeleton
 import com.fridgewizard.app.presentation.common.TabHeader
 import com.fridgewizard.app.presentation.common.formatQuantity
+import com.fridgewizard.app.presentation.common.listItemMotion
 import com.fridgewizard.app.presentation.common.rememberSkeletonVisible
 import com.fridgewizard.app.presentation.common.toLabelRes
+import com.fridgewizard.app.ui.theme.MotionTokens
+import com.fridgewizard.app.ui.theme.motionTween
 
 /** Alışveriş listesi sekmesi: işaretleme, silme ve toplu temizlik (Faz 5b). */
 @Composable
@@ -106,26 +110,11 @@ fun ShoppingListScreen(
                     }
                 }
 
-                state.items.isEmpty() -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(text = stringResource(R.string.shopping_header_emoji), fontSize = 44.sp)
-                        Text(
-                            text = stringResource(R.string.shopping_empty),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .padding(top = 8.dp)
-                                .testTag("shopping_empty"),
-                        )
-                    }
-                }
+                state.items.isEmpty() -> EmptyState(
+                    emoji = stringResource(R.string.shopping_header_emoji),
+                    message = stringResource(R.string.shopping_empty),
+                    messageTestTag = "shopping_empty",
+                )
 
                 else -> {
                     LazyColumn(
@@ -140,6 +129,7 @@ fun ShoppingListScreen(
                                     viewModel.onAction(ShoppingListAction.SetChecked(item.id, checked))
                                 },
                                 onDelete = { viewModel.onAction(ShoppingListAction.Delete(item.id)) },
+                                modifier = listItemMotion(),
                             )
                         }
                     }
@@ -154,15 +144,34 @@ private fun ShoppingListCard(
     item: ShoppingListItem,
     onCheckedChange: (Boolean) -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = if (item.isChecked) {
+    // İşaretleme anında sıçramaz, kart sönümlenir: kullanıcı hangi kalemi
+    // işaretlediğini gözüyle takip edebilir (issue #25).
+    val colorSpec = motionTween<Color>(MotionTokens.DURATION_SHORT_MILLIS)
+    val containerColor by animateColorAsState(
+        targetValue = if (item.isChecked) {
             MaterialTheme.colorScheme.surfaceContainerLow
         } else {
             MaterialTheme.colorScheme.surfaceContainer
         },
-        modifier = Modifier.fillMaxWidth(),
+        animationSpec = colorSpec,
+        label = "shoppingItemContainer",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (item.isChecked) {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = colorSpec,
+        label = "shoppingItemContent",
+    )
+
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = containerColor,
+        modifier = modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
@@ -180,12 +189,10 @@ private fun ShoppingListCard(
                 Text(
                     text = "${item.name}$quantityPart",
                     style = MaterialTheme.typography.bodyLarge,
+                    // Üstü çizili biçimlendirme animasyonlanamaz (metin
+                    // dekorasyonu ara değer almaz); geçişi renk taşıyor.
                     textDecoration = if (item.isChecked) TextDecoration.LineThrough else null,
-                    color = if (item.isChecked) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
+                    color = contentColor,
                 )
                 item.sourceRecipeTitle?.let { source ->
                     Text(

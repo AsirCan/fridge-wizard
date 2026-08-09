@@ -3,6 +3,7 @@ package com.fridgewizard.app.presentation.recognition
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -37,9 +39,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
 import com.fridgewizard.app.domain.model.Ingredient
+import com.fridgewizard.app.presentation.common.AnimatedItemColumn
 import com.fridgewizard.app.presentation.common.ListSkeleton
 import com.fridgewizard.app.presentation.common.rememberSkeletonVisible
 import com.fridgewizard.app.presentation.common.toMessageRes
+import com.fridgewizard.app.ui.theme.MotionTokens
+import com.fridgewizard.app.ui.theme.motionTween
 import kotlin.math.roundToInt
 
 import androidx.compose.material3.OutlinedButton
@@ -190,7 +195,13 @@ fun RecognitionScreen(
                 }
             }
 
-            state.candidates.forEach { candidate ->
+            // Adaylar tanıma bitince topluca gelir; tek tek belirmeleri sonucun
+            // "yazıldığı" hissini verir (issue #25).
+            AnimatedItemColumn(
+                items = state.candidates,
+                keyOf = { it.id },
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) { candidate ->
                 CandidateCard(
                     candidate = candidate,
                     selected = candidate.id in state.selectedIds,
@@ -225,13 +236,30 @@ private fun CandidateCard(
     selected: Boolean,
     onToggle: () -> Unit,
 ) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = if (selected) {
+    // Seçim vurgusu geçişle gelir: birden çok aday hızlıca işaretlenirken
+    // hangisine dokunulduğu göz tarafından takip edilebilir.
+    val colorSpec = motionTween<Color>(MotionTokens.DURATION_SHORT_MILLIS)
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceContainerLow
         },
+        animationSpec = colorSpec,
+        label = "candidateContainer",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = colorSpec,
+        label = "candidateContent",
+    )
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = containerColor,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -247,11 +275,7 @@ private fun CandidateCard(
                 Text(
                     text = candidate.name,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
+                    color = contentColor,
                 )
                 candidate.confidence?.let { confidence ->
                     Text(

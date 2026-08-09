@@ -8,6 +8,8 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -102,10 +104,16 @@ fun FridgeWizardTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
-        typography = BrandTypography,
-        shapes = BrandShapes,
-        content = content,
-    )
+    // Hareket tercihi tema seviyesinde bir kez okunur (issue #25): her animasyonlu
+    // bileşen sistem ayarını ayrı ayrı sorgulamaz, tek kaynak buradan dağıtılır.
+    val reduceMotion by rememberSystemReduceMotion()
+
+    CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {
+        MaterialTheme(
+            colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
+            typography = BrandTypography,
+            shapes = BrandShapes,
+            content = content,
+        )
+    }
 }

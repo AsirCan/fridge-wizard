@@ -1,6 +1,5 @@
 package com.fridgewizard.app.ui.theme
 
-import android.provider.Settings
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -10,7 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -18,7 +16,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 /**
@@ -39,7 +36,10 @@ fun Modifier.shimmerPlaceholder(
     baseColor: Color = ShimmerDefaults.baseColor(),
     highlightColor: Color = ShimmerDefaults.highlightColor(),
 ): Modifier {
-    if (rememberReduceMotionEnabled()) {
+    // Sonsuz tekrarlayan animasyonlar sistem animasyon ölçeğinden **etkilenmez**
+    // (bitiş noktası yoktur, ölçeklenecek süre de yoktur); bu yüzden kapatma
+    // kararı burada elle verilir. Tek kaynak: LocalReduceMotion (issue #25).
+    if (LocalReduceMotion.current) {
         return clip(shape).background(baseColor)
     }
 
@@ -68,8 +68,9 @@ fun Modifier.shimmerPlaceholder(
 }
 
 /**
- * Shimmer görünüm ve süre sabitleri. Süre/easing token'ları hareket sözlüğünün
- * ilk girdisidir; #25 (geçiş ve liste animasyonları) buraya bağlanacak.
+ * Shimmer görünüm ve süre sabitleri. Hareket sözlüğünün ilk girdisiydi; genel
+ * süre/easing token'ları artık [MotionTokens]'da (issue #25). Shimmer süresi
+ * orada değil: bu bir geçiş değil, döngüsel bir bekleme ritmi.
  */
 object ShimmerDefaults {
     const val DURATION_MILLIS = 1_200
@@ -81,20 +82,4 @@ object ShimmerDefaults {
 
     @Composable
     fun highlightColor(): Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-}
-
-/**
- * Sistem animasyon ölçeği 0 ise kullanıcı animasyonları kapatmıştır
- * (Ayarlar → Erişilebilirlik → Animasyonları kaldır).
- */
-@Composable
-fun rememberReduceMotionEnabled(): Boolean {
-    val context = LocalContext.current
-    return remember(context) {
-        Settings.Global.getFloat(
-            context.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f,
-        ) == 0f
-    }
 }
