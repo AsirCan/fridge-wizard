@@ -127,6 +127,7 @@ internal fun SavedRecipesContent(
             TabHeader(
                 emoji = stringResource(R.string.saved_header_emoji),
                 title = stringResource(R.string.title_saved_recipes),
+                modifier = Modifier.fillMaxWidth(),
             )
 
             SingleChoiceSegmentedButtonRow(
@@ -330,7 +331,12 @@ private fun HistoryContent(
             )
             TextButton(
                 onClick = onClearHistory,
-                modifier = Modifier.testTag("history_clear_button"),
+                // Ağırlıksız kalırsa nottan önce ölçülür ve büyük yazı
+                // ölçeğinde satırı yutar (bkz. ShoppingListContent'teki aynı
+                // hata). `fill = false`: normal ölçekte payından dar kalabilir.
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .testTag("history_clear_button"),
             ) {
                 Text(text = stringResource(R.string.history_clear_button))
             }

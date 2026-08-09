@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.Density
 import com.fridgewizard.app.ui.theme.FridgeWizardTheme
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
 import com.github.takahirom.roborazzi.captureRoboImage
+import java.util.Locale
 import org.robolectric.RuntimeEnvironment
 
 /**
@@ -58,9 +59,13 @@ internal object ScreenshotMatrix {
 }
 
 /** Kaynak niteleyicisi ile dosya adı eki birlikte tutulur. */
-internal enum class ScreenshotLanguage(val qualifier: String, val tag: String) {
-    TURKISH("tr-rTR", "tr"),
-    ENGLISH("en-rUS", "en"),
+internal enum class ScreenshotLanguage(
+    val qualifier: String,
+    val tag: String,
+    val locale: Locale,
+) {
+    TURKISH("tr-rTR", "tr", Locale.forLanguageTag("tr-TR")),
+    ENGLISH("en-rUS", "en", Locale.US),
 }
 
 internal data class ScreenshotVariant(
@@ -91,29 +96,44 @@ internal fun captureScreenshotMatrix(
     name: String,
     content: @Composable () -> Unit,
 ) {
-    ScreenshotMatrix.ALL.forEach { variant ->
-        // Ekran boyutu ve dil birlikte verilir: `+` öneki yalnız belirtilen
-        // eksenleri değiştirir, geri kalan yapılandırma korunur.
-        //
-        // Sıra Android'in niteleyici sırasıdır ve zorunludur: dil, ölçüler,
-        // yoğunluk. Karıştırılırsa Robolectric ayrıştıramaz.
-        RuntimeEnvironment.setQualifiers(
-            "+${variant.language.qualifier}-${ScreenshotMatrix.DEVICE_QUALIFIERS}",
-        )
+    // Test JVM'inin varsayılan yereli `en-US`'e sabitli (ADR-0012 Karar 7).
+    // Kaynak niteleyicisi dizeleri Türkçeye çevirse de `DateUtils` gibi
+    // platform biçimlendiricileri **varsayılan yereli** okur; sabitleme
+    // olmasaydı Türkçe altınlarda tarihler İngilizce çıkardı ve kapı orada
+    // zayıf kalırdı. Varsayılan burada varyantla eşitlenir, sonunda geri alınır.
+    //
+    // Conscrypt açısından güvenli: o, Robolectric başlarken bir kez yükleniyor,
+    // buradaki değişiklik ondan sonra gerçekleşiyor.
+    val originalLocale = Locale.getDefault()
+    try {
+        ScreenshotMatrix.ALL.forEach { variant ->
+            Locale.setDefault(variant.language.locale)
 
-        captureRoboImage("${ScreenshotMatrix.GOLDEN_DIR}/${name}_${variant.suffix}.png") {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, variant.fontScale),
-            ) {
-                FridgeWizardTheme(darkTheme = variant.darkTheme) {
-                    // Tema `LocalReduceMotion`'ı sistemden okuyup sağladığı
-                    // için geçersiz kılma **içeride** yapılmalı.
-                    CompositionLocalProvider(LocalReduceMotion provides true) {
-                        content()
+            // Ekran boyutu ve dil birlikte verilir: `+` öneki yalnız belirtilen
+            // eksenleri değiştirir, geri kalan yapılandırma korunur.
+            //
+            // Sıra Android'in niteleyici sırasıdır ve zorunludur: dil, ölçüler,
+            // yoğunluk. Karıştırılırsa Robolectric ayrıştıramaz.
+            RuntimeEnvironment.setQualifiers(
+                "+${variant.language.qualifier}-${ScreenshotMatrix.DEVICE_QUALIFIERS}",
+            )
+
+            captureRoboImage("${ScreenshotMatrix.GOLDEN_DIR}/${name}_${variant.suffix}.png") {
+                val density = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density.density, variant.fontScale),
+                ) {
+                    FridgeWizardTheme(darkTheme = variant.darkTheme) {
+                        // Tema `LocalReduceMotion`'ı sistemden okuyup sağladığı
+                        // için geçersiz kılma **içeride** yapılmalı.
+                        CompositionLocalProvider(LocalReduceMotion provides true) {
+                            content()
+                        }
                     }
                 }
             }
         }
+    } finally {
+        Locale.setDefault(originalLocale)
     }
 }

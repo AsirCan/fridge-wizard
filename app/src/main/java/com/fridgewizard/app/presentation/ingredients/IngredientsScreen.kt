@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -264,6 +266,7 @@ private fun HeroHeader() {
 
 /** Malzeme giriş formu: tek kart içinde ad + miktar/birim + eylemler. */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun DraftCard(
     state: IngredientsUiState,
     onAction: (IngredientsAction) -> Unit,
@@ -312,13 +315,20 @@ private fun DraftCard(
                         .testTag("ingredient_unit_input"),
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Yarı yarıya bölünmüş bir `Row` değil: %200 yazı ölçeğinde
+            // "Fotoğraftan tanı" yarım genişliğe tek kelime olarak bile
+            // sığmıyor ve kelime ortasından bölünüyordu. `FlowRow` sığmayan
+            // düğmeyi alt satıra indirir; eşik ya da yazı ölçeği kontrolü
+            // gerekmez, karar ölçüden çıkar (issue #14 kapısının bulgusu).
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                maxItemsInEachRow = 2,
+            ) {
                 FilledTonalButton(
                     onClick = { onAction(IngredientsAction.SubmitDraft) },
                     shape = MaterialTheme.shapes.small,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("add_ingredient_button"),
+                    modifier = Modifier.testTag("add_ingredient_button"),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Add,
@@ -333,9 +343,7 @@ private fun DraftCard(
                 OutlinedButton(
                     onClick = onNavigateToRecognition,
                     shape = MaterialTheme.shapes.small,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("scan_button"),
+                    modifier = Modifier.testTag("scan_button"),
                 ) {
                     Text(text = stringResource(R.string.ingredients_scan_button))
                 }

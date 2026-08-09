@@ -164,6 +164,7 @@ internal fun SettingsContent(
             TabHeader(
                 emoji = stringResource(R.string.settings_header_emoji),
                 title = stringResource(R.string.title_settings),
+                modifier = Modifier.fillMaxWidth(),
             )
 
             Column(
