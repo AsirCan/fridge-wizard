@@ -48,7 +48,7 @@ Conventional Commits: `feat|fix|test|docs|chore|refactor(scope): kısa özet`
 - [ ] `gradlew.bat lintDebug` 0 hata
 - [ ] Görsel kapı yeşil; tasarım bilerek değiştiyse altın görüntüler yenilendi (aşağıya bakın)
 - [ ] TR/EN kaynaklar eksiksiz; kullanıcıya görünen hard-coded metin yok
-- [ ] Loading / error / empty / offline durumları ve erişilebilirlik (TalkBack, 48dp) ele alındı
+- [ ] Loading / error / empty / offline durumları ele alındı; erişilebilirlik kapısı yeşil (aşağıya bakın)
 - [ ] `TEST_LOG.md` güncellendi; gerekiyorsa README / ROADMAP / ADR de
 - [ ] Gizli bilgi (anahtar, token, kişisel veri) commit'lenmedi
 
@@ -98,6 +98,37 @@ Roborazzi bayrakları olmadan `captureRoboImage` **hiçbir şey yapmaz**. Yani
 ekran görüntüsü testleri düz `testDebugUnitTest` koşusunda yeşil görünür ama
 hiçbir şeyi doğrulamaz — karşılaştırmayı yalnız `verifyRoborazziDebug` yapar
 ve CI'da bu ayrı bir adımdır.
+
+## Erişilebilirlik kapısı (issue #15, ADR-0013)
+
+Görsel kapının kardeşi: aynı ekranları aynı fikstürlerle çizer ama piksellere
+değil **birleştirilmiş semantik ağaca** bakar — yani TalkBack'in gördüğü şeye.
+Emülatör gerektirmez, `build-test-lint` içinde koşar.
+
+```bash
+./gradlew :app:testDebugUnitTest --tests "com.fridgewizard.app.accessibility.*"
+```
+
+Üç kural uygulanır, her ekran %100 ve %200 yazı ölçeğinde denetlenir:
+
+| Kural | Ne arar |
+|---|---|
+| Etiket | Etkileşimli her düğümün boş olmayan erişilebilir adı var mı |
+| Dokunma hedefi | Dokunma sınırı ≥ 48dp mi (görsel boyut değil — bkz. ADR-0013 Karar 3) |
+| Durum | Açılır/seçilir düğüm rolünü taşıyor mu |
+
+Kapı kırmızıysa **varsayılan davranış kodu düzeltmektir**. Hata mesajı ihlallerin
+tamamını tek seferde, düğüm adı ve ölçülen boyutla listeler. Gerçekten bir
+istisna gerekiyorsa kural kümesini daraltmayın — istisnayı tek tek ve
+gerekçesiyle ekleyin; daraltılmış bir kapı sessizce hiçbir şey korumaz.
+
+Yeni ekran eklerken `ScreenA11yTest`'e de bir test ekleyin. İki kapının ekran
+listesi aynı kalmalı: ayrışırsa biri diğerinin görmediği bir durumu denetler
+hâle gelir ve hangisinin eksik olduğu belli olmaz.
+
+**Kapının ölçmediği şey:** anlam. "Düğme 7" geçerli bir addır ve hiçbir işe
+yaramaz. Odak sırasının mantıklı olup olmadığını da bilemez. TalkBack ile elle
+yürüme ve Accessibility Scanner bu yüzden hâlâ gerekli (issue #15).
 
 ## Merge kuralları
 

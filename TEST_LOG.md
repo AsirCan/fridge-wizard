@@ -31,6 +31,68 @@
 
 ## Son Durum
 
+### 9 Ağustos 2026 — Erişilebilirlik kapısı, onay kutusu etiketleri ve palet kontrastı (Issue #15)
+
+Erişilebilirlik "temel gereksinim" olarak tanımlıydı ama ölçülmüyordu; PR
+kontrol listesindeki "TalkBack, 48dp ele alındı" maddesi kimsenin
+doğrulamadığı bir sözdü. Denetimin otomatikleştirilebilir kısmı kalıcı bir
+kapıya dönüştürüldü (ADR-0013), kapının bulduğu kusurlar düzeltildi.
+
+**1. Kapı — semantik ağaç denetimi**
+
+Görsel kapının fikstürlerini yeniden kullanır; her ekranı JVM'de çizip
+**birleştirilmiş** semantik ağacı yürür (TalkBack'in gördüğü ağaç budur). Üç
+kural: etiket, dokunma hedefi ≥48dp, açılır/seçilir düğümün durum bildirmesi.
+İki yazı ölçeğinde de koşar (%100 / %200).
+
+**2. Kapının bulguları**
+
+| Bulgu | Sonuç |
+|---|---|
+| Alışveriş ve tanıma satırlarındaki onay kutuları etiketsiz — TalkBack ürün adını okumuyordu (10 ihlal) | Düzeltildi: eylem satıra taşındı (`toggleable`, `Role.Checkbox`) |
+| Porsiyon −/+ düğmeleri kodda `.size(44.dp)` | **Kusur değil.** M3'ün `minimumInteractiveComponentSize`'ı dokunma sınırını 48dp'ye genişletiyor; kapı ölçtü ve geçti. Kaynak koda bakıp "düzeltmek" gereksiz bir görsel değişiklik olurdu |
+| `contentDescription = null` görülen dört yer | **Doğru kullanım** — metin etiketinin yanındaki dekoratif ikonlar |
+
+**3. Palet kontrastı**
+
+`ThemeColorSchemeTest` artık gerçek WCAG oranı ölçüyor (eskiden yalnız
+luminance sıralamasına bakıyordu). Ölçüm, marka yeşilinin yazı rengi olarak
+yüzey tonu koyulaştıkça AA'nın altına düştüğünü gösterdi:
+
+| Zemin | `#2E7D32` (önce) | `#2A6E2E` (sonra) |
+|---|---:|---:|
+| `surface` | 4,90 | 5,96 |
+| `surfaceContainer` | **4,41** | 5,36 |
+| `surfaceContainerHighest` | **3,98** | 4,84 |
+
+Ton koyultuldu; koyu tema değişmedi (orada zaten 11,15). Görünür bir marka
+değişikliği olduğu için proje sahibinin kararıyla yapıldı; 112 altın görüntü
+yenilendi. `outlineVariant` ↔ `surface` (1,62 / 2,00) **belgelenmiş istisna**:
+M3'te ayraç rengidir, bir kontrolü tanımlamaz, WCAG 1.4.11 kapsamına girmez.
+
+**Koşulan testler**
+
+| Kontrol | Komut | Sonuç |
+|---|---|---|
+| Unit test (tam) | `gradlew.bat :app:testDebugUnitTest` | ✅ **377 test, 0 hata, 0 atlanan** (360 → 377: 14 erişilebilirlik + 3 kontrast) |
+| Erişilebilirlik kapısı | `--tests "com.fridgewizard.app.accessibility.*"` | ✅ 14/14 — düzeltme öncesi 2 test / 10 ihlalle kırmızıydı |
+| Kontrast | `--tests "*ThemeColorSchemeTest"` | ✅ 6/6 |
+| Lint | `gradlew.bat :app:lintDebug` | ✅ 0 hata |
+| Cihaz testi | `gradlew.bat :app:ciPixel8DebugAndroidTest` | ✅ **53/53**, 0 atlanan — `toggleable` satır davranışı mevcut testleri bozmadı |
+| Görsel kapı | CI `verifyRoborazziDebug` | ⏳ altınlar yenilenecek (palet değişikliği) |
+
+**Koşul(a)mayan testler — başarılı sayılmaz**
+
+| Denetim | Neden koşulmadı | Takip |
+|---|---|---|
+| TalkBack ile uçtan uca yürüyüş (malzeme ekle → tarif iste → kaydet → alışveriş → ayarlar) | Gerçek cihaz + insan gerektirir; ekran okuyucu davranışı otomatikleştirilemez | Issue #15 açık |
+| Accessibility Scanner taraması | Aynı; cihazda elle koşar, sürüm kontrolüne girmez | Issue #15 açık |
+| Odak sırasının mantık denetimi | Kapı ağaçtaki sırayı görür, "mantıklı mı" sorusunu yanıtlayamaz | Issue #15 açık |
+
+Kapının ölçemediği şey bilinçli olarak kayıtlıdır: **anlam**. "Düğme 7" geçerli
+bir addır ve hiçbir işe yaramaz — kapı adın var olduğunu görür, yerinde
+olduğunu değil (ADR-0013 Karar 4).
+
 ### 9 Ağustos 2026 — Büyük yazı ölçeğinde ezilen eylem satırları ve ekran görüntüsü boyutu (Issue #14 takibi)
 
 Görsel kapının ilk gerçek kullanımında çıkan iki iş.
