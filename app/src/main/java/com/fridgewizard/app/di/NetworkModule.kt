@@ -1,13 +1,21 @@
 package com.fridgewizard.app.di
 
+import android.content.Context
 import com.fridgewizard.app.BuildConfig
 import com.fridgewizard.app.data.remote.ApiErrorMapper
 import com.fridgewizard.app.data.remote.RecipeApiService
+import com.fridgewizard.app.data.remote.auth.AccessTokenAuthenticator
+import com.fridgewizard.app.data.remote.auth.AccessTokenManager
+import com.fridgewizard.app.data.remote.auth.AuthApi
+import com.fridgewizard.app.data.remote.auth.AuthHeaderInterceptor
+import com.fridgewizard.app.data.remote.auth.IntegrityTokenProvider
+import com.fridgewizard.app.data.remote.auth.PlayIntegrityTokenProvider
 import com.fridgewizard.app.data.repository.RemoteIngredientRecognitionRepository
 import com.fridgewizard.app.domain.repository.IngredientRecognitionRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
@@ -18,34 +26,100 @@ import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 
 /**
- * Ağ katmanı (ROADMAP 8.2.4). Debug'da QA mock backend'e (10.0.2.2:8090),
- * üretimde Faz 4 backend'ine yönlenir. API anahtarı istemcide tutulmaz;
- * kimlik doğrulama Faz 4 güvenli backend tasarımıyla eklenecektir.
+ * Ağ katmanı (ROADMAP 8.2.4, issue #7 / ADR-0010).
+ *
+ * Kimlik doğrulama modu derleme zamanında sabitlenir (`BuildConfig.AUTH_MODE`):
+ *
+ * - `shared-key` — debug. QA mock fikstürünün `X-API-Key` sözleşmesi.
+ * - `integrity-token` — staging ve release. Play Integrity belirteci BFF'in
+ *   kısa ömürlü erişim belirteciyle takas edilir (ADR-0008).
+ *
+ * İki mod aynı anda **etkin olamaz**: `when` üzerinden tek yol kurulur.
+ * Üretim APK'sında paylaşılan anahtar kodu hiç çalışmaz ve `QA_MOCK_API_KEY`
+ * boş olduğu için R8 o dalı zaten eler.
  */
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
 
+    /** Kimlik doğrulama modu sabitleri; `BuildConfig.AUTH_MODE` ile eşleşir. */
+    private const val AUTH_MODE_SHARED_KEY = "shared-key"
+
+    /**
+     * Tarif üretimi LLM çağrısı içerir ve saniyeler sürer (issue #1 ölçümü:
+     * uygulama kodu ~6 ms, süreye model hâkim). Okuma zaman aşımı bu yüzden
+     * cömert; bağlanma zaman aşımı ise dar tutuldu — ulaşılamayan sunucuda
+     * kullanıcıyı 60 saniye bekletmenin faydası yok.
+     */
+    private const val CONNECT_TIMEOUT_SECONDS = 15L
+    private const val READ_TIMEOUT_SECONDS = 60L
+    private const val WRITE_TIMEOUT_SECONDS = 30L
+
     @Provides
     @Singleton
-    fun provideOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
-        .apply {
-            // Yalnız QA mock fikstürü için debug anahtarı; release'te boş olduğundan
-            // hiçbir başlık eklenmez. Üretim kimlik doğrulaması Faz 4'te tasarlanacak.
-            if (BuildConfig.QA_MOCK_API_KEY.isNotEmpty()) {
-                addInterceptor { chain ->
-                    chain.proceed(
-                        chain.request().newBuilder()
-                            .header("X-API-Key", BuildConfig.QA_MOCK_API_KEY)
-                            .build(),
-                    )
+    fun provideIntegrityTokenProvider(
+        @ApplicationContext context: Context,
+    ): IntegrityTokenProvider = PlayIntegrityTokenProvider(context)
+
+    /**
+     * Belirteç takas istemcisi.
+     *
+     * Ayrı `OkHttpClient`: takas çağrısı `AuthHeaderInterceptor`'dan geçmemeli,
+     * yoksa belirteç almak için belirteç gerekirdi. Interceptor yolu ayrıca
+     * atlıyor ama iki istemci bunu yapısal hale getiriyor.
+     */
+    @Provides
+    @Singleton
+    fun provideAuthApi(json: Json): AuthApi {
+        val client = OkHttpClient.Builder()
+            .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .build()
+        val service = Retrofit.Builder()
+            .baseUrl(BuildConfig.API_BASE_URL)
+            .client(client)
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
+            .create(AuthTokenService::class.java)
+        return AuthApi { request -> service.exchange(request) }
+    }
+
+    @Provides
+    @Singleton
+    fun provideAccessTokenManager(
+        integrityTokenProvider: IntegrityTokenProvider,
+        authApi: AuthApi,
+    ): AccessTokenManager = AccessTokenManager(integrityTokenProvider, authApi)
+
+    @Provides
+    @Singleton
+    fun provideOkHttpClient(tokenManager: AccessTokenManager): OkHttpClient =
+        OkHttpClient.Builder()
+            .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .writeTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .apply {
+                if (BuildConfig.AUTH_MODE == AUTH_MODE_SHARED_KEY) {
+                    // Yalnız QA mock fikstürü için; release/staging'te bu dala
+                    // hiç girilmez ve anahtar zaten boştur.
+                    val key = BuildConfig.QA_MOCK_API_KEY
+                    if (key.isNotEmpty()) {
+                        addInterceptor { chain ->
+                            chain.proceed(
+                                chain.request().newBuilder()
+                                    .header("X-API-Key", key)
+                                    .build(),
+                            )
+                        }
+                    }
+                } else {
+                    addInterceptor(AuthHeaderInterceptor(tokenManager))
+                    // 401'de bir kez yenile ve tekrarla: 15 dakikalık belirteç
+                    // ömründe süre dolması normal akışın parçası.
+                    authenticator(AccessTokenAuthenticator(tokenManager))
                 }
             }
-        }
-        .build()
+            .build()
 
     @Provides
     @Singleton

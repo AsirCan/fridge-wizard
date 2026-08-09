@@ -18,6 +18,64 @@ plugins {
 
 val projectJavaVersion = JavaVersion.toVersion(libs.versions.jdk.get())
 
+/**
+ * Adres tanımlı değilken kullanılan yer tutucu (issue #7, ADR-0010).
+ *
+ * Geçersiz bir TLD bilinçli seçildi: yanlışlıkla ağa çıkan bir build çözünürlük
+ * aşamasında düşer, gerçek bir adrese sessizce bağlanmaz.
+ */
+val PLACEHOLDER_API_URL = "https://api.invalid/"
+
+// Play Integrity zinciriyle gelen, Google tescilli lisanslı bağımlılıklar
+// (issue #7). Liste bilinçli olarak dar: yeni bir bağımlılık aynı lisansla
+// gelirse build kırılır ve ayrıca değerlendirilir (docs/licenses.md).
+val ANDROID_SDK_LICENSED_LIBRARIES = listOf(
+    "com.google.android.gms:play-services-basement",
+    "com.google.android.gms:play-services-tasks",
+)
+val PLAY_CORE_LICENSED_LIBRARIES = listOf("com.google.android.play:core-common")
+val PLAY_INTEGRITY_LIBRARIES = listOf("com.google.android.play:integrity")
+
+/**
+ * Ortam adresini `local.properties` → ortam değişkeni sırasıyla okur.
+ *
+ * Adresler kaynak kodda **tutulmaz**: staging adresi APK'ya gömülüp depoya
+ * girerse, üretim altyapısı hakkında bilgi sürüm kontrolüne sızar (issue #7
+ * kabul ölçütü: "Release APK/AAB içinde mock anahtarı, staging URL'si veya sır
+ * bulunmaz"). CI bunları secret olarak enjekte eder.
+ *
+ * Anahtarlar: `api.url.staging` / `API_URL_STAGING`,
+ * `api.url.production` / `API_URL_PRODUCTION`.
+ */
+fun environmentUrl(environment: String): String {
+    val propertyKey = "api.url.$environment"
+    val envKey = "API_URL_${environment.uppercase()}"
+
+    val localProperties = Properties().apply {
+        val file = rootProject.file("local.properties")
+        if (file.exists()) {
+            FileInputStream(file).use { load(it) }
+        }
+    }
+
+    val raw = (localProperties.getProperty(propertyKey) ?: System.getenv(envKey))
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
+        ?: return PLACEHOLDER_API_URL
+
+    // Retrofit sondaki eğik çizgiyi şart koşar; unutulması çalışma zamanında
+    // anlaşılmaz bir IllegalArgumentException'a dönüşür.
+    val normalized = if (raw.endsWith("/")) raw else "$raw/"
+
+    // Cleartext release'te kapalı (ROADMAP 13.7.3); http:// bir adres
+    // yapılandırılırsa build kırılmalı, çalışma zamanında sessizce
+    // başarısız olmamalı.
+    require(normalized.startsWith("https://")) {
+        "$environment adresi https:// ile başlamalı (cleartext release'te kapalıdır): $normalized"
+    }
+    return normalized
+}
+
 android {
     namespace = "com.fridgewizard.app"
     compileSdk {
@@ -108,7 +166,30 @@ android {
             buildConfigField("boolean", "USE_REMOTE_RECIPES", "true")
             // Yalnız QA mock fikstürünün anahtarı; bilerek açık, üretimde geçersiz (README).
             buildConfigField("String", "QA_MOCK_API_KEY", "\"dev-mock-key\"")
+            buildConfigField("String", "AUTH_MODE", "\"shared-key\"")
         }
+
+        /**
+         * Staging (issue #7, ADR-0010).
+         *
+         * `initWith(release)` bilinçli: R8, kaynak küçültme ve cleartext
+         * kapalılığı staging'de de geçerli olmalı ki üretimde ilk kez
+         * karşılaşılan bir R8 kırılması olmasın. Farkı yalnız adres, kimlik
+         * doğrulama modu ve ayrı `applicationId` son ekidir — aynı cihazda
+         * production sürümüyle yan yana kurulabilir.
+         */
+        create("staging") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".staging"
+            versionNameSuffix = "-staging"
+            matchingFallbacks += listOf("release")
+
+            buildConfigField("String", "API_BASE_URL", "\"${environmentUrl("staging")}\"")
+            buildConfigField("boolean", "USE_REMOTE_RECIPES", "true")
+            buildConfigField("String", "QA_MOCK_API_KEY", "\"\"")
+            buildConfigField("String", "AUTH_MODE", "\"integrity-token\"")
+        }
+
         release {
             // R8: kod + kaynak küçültme ve karartma (ROADMAP 13.7.3).
             // Not: AGP 9'un `optimization.enable` DSL'i deneysel bayrak istiyor
@@ -127,11 +208,18 @@ android {
             if (releaseSigning.storeFile != null) {
                 signingConfig = releaseSigning
             }
-            // Üretim adresi Faz 4 backend kararıyla kesinleşecek (yer tutucu).
-            buildConfigField("String", "API_BASE_URL", "\"https://api.invalid/\"")
-            // Gerçek backend + kimlik doğrulama gelene kadar release deterministik fake kullanır.
-            buildConfigField("boolean", "USE_REMOTE_RECIPES", "false")
+            // Üretim adresi kaynak kodda **sabit değildir** (issue #7, ADR-0010):
+            // `local.properties` ya da ortam değişkeninden gelir. Tanımlı
+            // değilse `https://api.invalid/` yer tutucusu kalır ve aşağıdaki
+            // `USE_REMOTE_RECIPES` false olur — yani yanlışlıkla geçersiz
+            // adrese bağlanan bir release üretilemez.
+            val productionUrl = environmentUrl("production")
+            buildConfigField("String", "API_BASE_URL", "\"$productionUrl\"")
+            // Gerçek adres yapılandırılmadıkça release deterministik fake kullanır.
+            // Bu bayrak artık elle çevrilmiyor; adresin varlığından türüyor.
+            buildConfigField("boolean", "USE_REMOTE_RECIPES", "${productionUrl != PLACEHOLDER_API_URL}")
             buildConfigField("String", "QA_MOCK_API_KEY", "\"\"")
+            buildConfigField("String", "AUTH_MODE", "\"integrity-token\"")
         }
     }
 
@@ -204,6 +292,19 @@ aboutLibraries {
         // tamamı. Yeni bir bağımlılık başka bir lisans (özellikle GPL/LGPL/
         // AGPL) getirirse build burada durur ve karar bilinçli verilir.
         allowedLicenses.addAll("Apache-2.0", "MIT", "BSD-3-Clause")
+
+        // Google'ın tescilli SDK lisansları (issue #7). Bunlar açık kaynak
+        // **değildir** ama copyleft de değildir: kullanımı Play ekosistemiyle
+        // sınırlar, bizim kodumuza bulaşmaz ve MIT lisansımızı etkilemez.
+        // Play Integrity'nin alternatifi yok — cihaz bütünlüğü sinyali yalnız
+        // Google tarafından üretilebiliyor. Gerekçe docs/licenses.md'de.
+        //
+        // Kütüphane bazında izin veriliyor, lisans bazında değil: aynı lisansla
+        // gelen başka bir bağımlılık yine build'i kırar ve ayrıca değerlendirilir.
+        allowedLicensesMap.put("ASDKL", ANDROID_SDK_LICENSED_LIBRARIES)
+        allowedLicensesMap.put("PCSDKToS", PLAY_CORE_LICENSED_LIBRARIES)
+        allowedLicensesMap.put("Play Integrity API Terms of Service", PLAY_INTEGRITY_LIBRARIES)
+
         strictMode = StrictMode.FAIL
     }
 }
@@ -247,6 +348,9 @@ dependencies {
     implementation(libs.retrofit)
     implementation(libs.retrofit.converter.kotlinx.serialization)
     implementation(libs.okhttp)
+    // İstemci bütünlük kanıtı (issue #7): Play Integrity belirteci alınıp
+    // BFF'in kısa ömürlü erişim belirteciyle takas edilir (ADR-0008).
+    implementation(libs.play.integrity)
     implementation(libs.aboutlibraries.compose)
 
     debugImplementation(libs.androidx.compose.ui.tooling)

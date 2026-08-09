@@ -33,6 +33,33 @@ grafiğinden üretilir; elle tutulan bir liste değildir. Yeniden üretmek için
 - Uygulama içindeki ikonlar `androidx.compose.material.icons` (Material Symbols,
   Apache-2.0) üzerinden gelir; ayrı bir varlık dosyası taşınmaz.
 
+### Google tescilli SDK lisansları (8 Ağu 2026 eklendi — issue #7)
+
+Play Integrity entegrasyonu (issue #7) izin verici olmayan üç lisans getirdi.
+Denetim guard'ı bunları **yakaladı ve build'i kırdı**; aşağıdaki değerlendirme
+sonrası bilinçli olarak kabul edildiler.
+
+| Bağımlılık | Lisans | Değerlendirme |
+|---|---|---|
+| `com.google.android.play:integrity` | Play Integrity API Terms of Service | Tescilli, copyleft değil |
+| `com.google.android.gms:play-services-basement`, `:play-services-tasks` | Android SDK License (ASDKL) | Tescilli, copyleft değil |
+| `com.google.android.play:core-common` | Play Core SDK Terms of Service (PCSDKToS) | Tescilli, copyleft değil |
+
+**Neden kabul edildi:**
+
+- Üçü de **copyleft değil**; kendi kodumuza bulaşmaz ve projenin MIT
+  lisansını etkilemez. Kısıtladıkları şey kullanımın Play ekosistemine bağlı
+  kalması — zaten Play Store'a yayımlanan bir uygulamada bu bir kayıp değil.
+- **Alternatifi yok.** Cihaz bütünlüğü sinyali (ADR-0006 Karar 4'ün dayandığı
+  şey) yalnız Google tarafından üretilebiliyor. Reddetmek, kimlik doğrulama
+  modelini terk etmek anlamına gelirdi.
+- Yalnız `:app`'te; `:backend` etkilenmiyor.
+
+**Nasıl izin verildi:** `allowedLicenses` ile lisans bazında **değil**,
+`allowedLicensesMap` ile **kütüphane bazında**. Aynı lisansla gelen başka bir
+bağımlılık yine build'i kırar ve ayrıca değerlendirilir — izin, açılan bir
+kapı değil, adı konmuş bir istisna.
+
 ### Bu denetim tek seferlik değil
 
 `app/build.gradle.kts` içindeki `aboutLibraries { license { … } }` bloğu
