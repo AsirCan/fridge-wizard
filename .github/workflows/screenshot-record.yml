@@ -18,11 +18,6 @@ on:
         description: "Altınların yenileneceği dal"
         required: true
         type: string
-  # GEÇİCİ (yalnız issue #14 PR'ı için, merge'den önce kaldırılacak):
-  # `workflow_dispatch` yalnız varsayılan dalda bulunan workflow'lar için
-  # tetiklenebiliyor. İlk altın kümesi bu yüzden push ile üretiliyor.
-  push:
-    branches: [feature/14-screenshot-test-altyapisi]
 
 permissions:
   contents: write
