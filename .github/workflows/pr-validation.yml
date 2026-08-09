@@ -9,8 +9,16 @@
 name: PR Validation
 
 on:
+  # `branches` filtresi **bilinçli olarak yok**: bu filtre PR'ın *base*
+  # dalına bakar, dolayısıyla `[develop, main]` yazıldığında bir feature
+  # dalını hedefleyen PR hiç doğrulanmıyordu.
+  #
+  # 9 Ağu 2026'da bu somut bir kazaya yol açtı: PR #80 base olarak
+  # `feature/1-bff-kimlik-dogrulama`'yı hedefliyordu (stacked PR) ve tek bir
+  # check koşmadan merge edilebilir göründü. Doğrulanmayan bir PR, sessizce
+  # doğrulanmış gibi durur — filtrenin tasarruf ettiği CI dakikası bu riski
+  # karşılamıyor.
   pull_request:
-    branches: [develop, main]
   push:
     branches: [develop, main]
 

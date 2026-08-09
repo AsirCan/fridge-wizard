@@ -23,6 +23,17 @@
 - **`develop`**: required check'ler `build-test-lint`, `gitleaks` — kırmızı pipeline PR merge'ini engeller. Admin bypass açık (solo geliştirme akışını kilitlememek için) fakat uyarı gösterilir.
 - Required check adları workflow **job adlarıdır**. Job adını değiştirirsen branch protection ayarını da güncelle; aksi halde PR'lar süresiz "beklemede" kalır.
 
+> [!WARNING]
+> **`pull_request` tetikleyicisine `branches` filtresi eklemeyin.** O filtre
+> PR'ın *base* dalına bakar; `[develop, main]` yazıldığında bir feature dalını
+> hedefleyen PR (stacked PR) **hiç doğrulanmaz** ve tek bir check koşmadan
+> merge edilebilir görünür.
+>
+> 9 Ağu 2026'da bu somut bir kazaya yol açtı: PR #80 base olarak
+> `feature/1-bff-kimlik-dogrulama`'yı hedefliyordu; ne `build-test-lint` ne
+> `gitleaks` koştu. Filtre `pr-validation.yml` ve `security-scan.yml`'den
+> kaldırıldı — doğrulanmayan bir PR, doğrulanmış gibi durur.
+
 Kurulum API ile yapıldı (tekrar gerekirse):
 
 ```bash
