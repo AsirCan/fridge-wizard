@@ -31,6 +31,42 @@
 
 ## Son Durum
 
+### 8 Ağustos 2026 — İstemci üretim ortam yapılandırması ve kimlik akışı (Issue #7)
+
+Issue #1'in istemci ayağı. İkisi birlikte anlam kazanıyor; dal `feature/1`
+üzerine kuruldu.
+
+**Kapsam**
+
+- `app/build.gradle.kts` — **`staging` build type** (`initWith(release)`, `.staging` son eki). R8 ve cleartext kapalılığı staging'de de geçerli; üretimde ilk kez karşılaşılan bir R8 kırılması olmasın.
+- Ortam adresleri **kaynak koddan çıkarıldı**: `local.properties` (`api.url.*`) ya da ortam değişkeni (`API_URL_*`). Tanımlı değilse yer tutucu kalır ve `USE_REMOTE_RECIPES` otomatik `false` olur — bayrak artık elle çevrilmiyor, adresin varlığından türüyor. `http://` adres verilirse **build kırılır**.
+- `BuildConfig.AUTH_MODE` — debug `shared-key`, staging/release `integrity-token`. `NetworkModule` tek `when` ile tek yol kuruyor.
+- `PlayIntegrityTokenProvider`, `AccessTokenManager`, `AuthHeaderInterceptor`, `AccessTokenAuthenticator` — belirteç edinme, önbellekleme, 401'de tek yenileme.
+- Okuma zaman aşımı 30 sn → **60 sn** (tarif üretimi LLM çağrısı içeriyor).
+- ADR-0010 — ortam modeli, kimlik akışı ve **certificate pinning kararı** (bilinçli erteleme, issue #37'ye).
+
+**Doğrulama**
+
+| Komut / kontrol | Sonuç | Not |
+|---|---|---|
+| `:shared:test :backend:test :app:testDebugUnitTest lintDebug assembleRelease assembleStaging` | ✅ Başarılı | `BUILD SUCCESSFUL in 9m 31s`, 159 görev. |
+| `app` unit testleri | ✅ **326** | Öncesinde 305; +21 (token yönetimi, interceptor, manifest guard). |
+| `AuthInterceptorsTest` | ✅ 7 test | Gerçek HTTP (MockWebServer): başlık ekleme, 401→yenile→tekrarla, sonsuz döngü koruması, 403'te yenileme yok. |
+| Release APK — mock anahtarı | ✅ **Temiz** | `dev-mock-key` APK içinde bulunamadı. |
+| Release APK — staging izi | ✅ **Temiz** | Staging adresi/işareti yok. |
+| Release manifest — cleartext | ✅ `false` | `aapt2 dump xmltree` ile doğrulandı. |
+| Lisans guard'ı — Play Integrity | ✅ **Kırdı ve yakaladı** | Üç Google tescilli lisansı tespit edip build'i durdurdu; kütüphane bazında izin verilip `docs/licenses.md`'ye gerekçe yazıldı. |
+
+**Koşulmayanlar**
+
+| Test | Neden |
+|---|---|
+| Staging'e karşı uçtan uca duman testi | BFF henüz dağıtılmadı (ADR-0009 sağlama adımları `task.md`'de). Issue #7'nin son kabul ölçütü orada kapanacak. |
+| Play Integrity gerçek cihazda | Emülatörde ve Play dışı kurulumda bütünlük kanıtı alınamaz; **beklenen davranış** ve akış başlıksız istek → 401 yoluna düşüyor (testle sabitlendi). |
+| `ciPixel8DebugAndroidTest` | Değişiklik ağ katmanı ve build yapılandırmasında; UI ve cihaz davranışına dokunulmadı. Nightly koşuda doğrulanacak. |
+
+---
+
 ### 8 Ağustos 2026 — Güvenli üretim backend'i: kimlik doğrulama, izleme, sözleşme ve dağıtım (Issue #1)
 
 **Tespit**

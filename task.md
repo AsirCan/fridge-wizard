@@ -1,3 +1,35 @@
+# Issue #1 + #7 — Güvenli üretim backend'i ve istemci ortam yapılandırması
+
+> **İki issue birlikte anlam kazanıyor.** #1 sunucu ayağı, #7 istemci ayağı.
+> Dallar üst üste: `feature/7-...` → `feature/1-...` → `develop`.
+
+## Issue #7 — İstemci ortam yapılandırması (tamamlandı 8 Ağu 2026)
+
+| Kapsam maddesi | Durum | Nerede |
+|---|---|---|
+| Ortam modeli kararı + ADR | ✅ | ADR-0010; `staging` build type (`initWith(release)`) |
+| Üretim URL + `USE_REMOTE_RECIPES` geçişi | ✅ | Adres `local.properties`/env'den; bayrak adresin varlığından türüyor |
+| İstemci kimlik akışı (token, `Authorization`, 401) | ✅ | `AccessTokenManager`, `AuthHeaderInterceptor`, `AccessTokenAuthenticator` |
+| Certificate pinning değerlendirmesi ve **karar** | ✅ | ADR-0010 Karar 4 — bilinçli ertelendi, issue #37'ye |
+| Timeout/retry bütçeleri | ✅ | read 30 sn → 60 sn (LLM çağrısı); retry bütçesi korundu |
+| Cleartext release'te kapalı regresyonu | ✅ | `ManifestSecurityTest` + release APK'da ampirik doğrulandı |
+| Staging'e karşı uçtan uca duman testi | ⬜ **Bloke** | BFF dağıtılmadı; staging ayağa kalkınca `assembleStaging` ile koşulacak |
+
+**Kabul ölçütleri:**
+
+| Ölçüt | Durum |
+|---|---|
+| Debug/staging/release tek yerden yönetilir | ✅ ADR-0010 |
+| Release APK'da mock anahtarı / staging URL'si / sır yok | ✅ **Ampirik doğrulandı** — APK içinde `dev-mock-key` ve staging izi yok, `usesCleartextTraffic=false` |
+| Gerçek backend'e karşı uçtan uca akış | ⬜ Bloke (dağıtım bekliyor) |
+
+**Not — lisans guard'ı devreye girdi:** Play Integrity üç Google tescilli
+lisans getirdi ve issue #19'da kurulan guard build'i kırdı. Değerlendirilip
+**kütüphane bazında** (lisans bazında değil) izin verildi; gerekçe
+`docs/licenses.md`'de. Aynı lisansla gelen yeni bir bağımlılık yine kıracak.
+
+---
+
 # Issue #1 — Güvenli üretim backend'i (BFF) — çalışma planı
 
 > Bu dosya oturumlar arası **devam noktası**dır. Her faz bitince kutusu
