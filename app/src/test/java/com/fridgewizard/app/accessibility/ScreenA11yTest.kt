@@ -1,0 +1,210 @@
+package com.fridgewizard.app.accessibility
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.fridgewizard.app.core.common.AppError
+import com.fridgewizard.app.presentation.ingredients.IngredientInputError
+import com.fridgewizard.app.presentation.ingredients.IngredientsContent
+import com.fridgewizard.app.presentation.ingredients.IngredientsUiState
+import com.fridgewizard.app.presentation.pantry.PantryContent
+import com.fridgewizard.app.presentation.pantry.PantryUiState
+import com.fridgewizard.app.presentation.recipes.RecipesContent
+import com.fridgewizard.app.presentation.recipes.RecipesUiState
+import com.fridgewizard.app.presentation.recognition.RecognitionContent
+import com.fridgewizard.app.presentation.recognition.RecognitionUiState
+import com.fridgewizard.app.presentation.saved.SavedRecipesContent
+import com.fridgewizard.app.presentation.saved.SavedRecipesUiState
+import com.fridgewizard.app.presentation.saved.SavedSection
+import com.fridgewizard.app.presentation.settings.SettingsContent
+import com.fridgewizard.app.presentation.settings.SettingsUiState
+import com.fridgewizard.app.presentation.shopping.ShoppingListContent
+import com.fridgewizard.app.presentation.shopping.ShoppingListUiState
+import com.fridgewizard.app.screenshot.ScreenshotFixtures
+import com.fridgewizard.app.screenshot.pagingItemsOf
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/**
+ * Erişilebilirlik kapısı — ekran başına denetim (issue #15, ADR-0013).
+ *
+ * Kapsanan ekranlar görsel kapıyla (`ScreenScreenshotTest`) **aynı** listedir ve
+ * aynı fikstürleri kullanır: iki kapı ayrışırsa biri diğerinin görmediği bir
+ * durumu denetler hâle gelir ve hangisinin eksik olduğu belli olmaz.
+ *
+ * Fikstür metinleri bilinçli olarak uzun ve Türkçe: kısa "test" dizeleriyle
+ * %200 yazı ölçeğinde hiçbir hedef sıkışmazdı.
+ *
+ * `qualifiers`: gerçek bir telefon yüzeyi (411×891dp, xhdpi) — görsel kapıyla
+ * aynı cihaz. `sdk = [34]` Robolectric'in çizim yaptığı sürümü sabitler.
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [34], qualifiers = "tr-rTR-w411dp-h891dp-xhdpi")
+class ScreenA11yTest {
+
+    // ── Malzemeler ──────────────────────────────────────────────────────────
+
+    @Test
+    fun ingredientsEmpty() = auditScreen {
+        IngredientsContent(
+            state = IngredientsUiState(),
+            onAction = {},
+            onNavigateToRecognition = {},
+            onNavigateToPantry = {},
+        )
+    }.assertNoViolations("Malzemeler — boş")
+
+    @Test
+    fun ingredientsFilled() = auditScreen {
+        IngredientsContent(
+            state = IngredientsUiState(
+                ingredients = ScreenshotFixtures.ingredients,
+                servings = 4,
+                maxTimeText = "45",
+            ),
+            onAction = {},
+            onNavigateToRecognition = {},
+            onNavigateToPantry = {},
+        )
+    }.assertNoViolations("Malzemeler — dolu")
+
+    @Test
+    fun ingredientsInputError() = auditScreen {
+        IngredientsContent(
+            state = IngredientsUiState(
+                draftName = "  ",
+                inputError = IngredientInputError.NAME_REQUIRED,
+            ),
+            onAction = {},
+            onNavigateToRecognition = {},
+            onNavigateToPantry = {},
+        )
+    }.assertNoViolations("Malzemeler — giriş hatası")
+
+    // ── Tarif ───────────────────────────────────────────────────────────────
+
+    @Test
+    fun recipeReady() = auditScreen {
+        RecipesContent(
+            state = RecipesUiState(recipe = ScreenshotFixtures.recipe),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Tarif — hazır")
+
+    @Test
+    fun recipeSaved() = auditScreen {
+        RecipesContent(
+            state = RecipesUiState(recipe = ScreenshotFixtures.recipe, isSaved = true),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Tarif — kaydedilmiş")
+
+    @Test
+    fun recipeError() = auditScreen {
+        RecipesContent(
+            state = RecipesUiState(error = AppError.Network),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Tarif — hata")
+
+    // ── Kayıtlı ─────────────────────────────────────────────────────────────
+
+    @Test
+    fun savedList() = auditScreen {
+        SavedRecipesContent(
+            state = SavedRecipesUiState(isLoading = false, savedCount = 2),
+            recipes = pagingItemsOf(ScreenshotFixtures.savedRecipes),
+            onAction = {},
+            onOpenRecipe = {},
+            onOpenHistoryRecipe = {},
+        )
+    }.assertNoViolations("Kayıtlı — liste")
+
+    @Test
+    fun savedEmpty() = auditScreen {
+        SavedRecipesContent(
+            state = SavedRecipesUiState(isLoading = false, savedCount = 0),
+            recipes = pagingItemsOf(emptyList()),
+            onAction = {},
+            onOpenRecipe = {},
+            onOpenHistoryRecipe = {},
+        )
+    }.assertNoViolations("Kayıtlı — boş")
+
+    @Test
+    fun savedHistory() = auditScreen {
+        SavedRecipesContent(
+            state = SavedRecipesUiState(
+                isLoading = false,
+                section = SavedSection.HISTORY,
+                history = ScreenshotFixtures.history,
+            ),
+            recipes = pagingItemsOf(emptyList()),
+            onAction = {},
+            onOpenRecipe = {},
+            onOpenHistoryRecipe = {},
+        )
+    }.assertNoViolations("Kayıtlı — geçmiş")
+
+    // ── Alışveriş ───────────────────────────────────────────────────────────
+
+    @Test
+    fun shoppingList() = auditScreen {
+        ShoppingListContent(
+            state = ShoppingListUiState(isLoading = false, items = ScreenshotFixtures.shoppingItems),
+            onAction = {},
+        )
+    }.assertNoViolations("Alışveriş — liste")
+
+    @Test
+    fun shoppingEmpty() = auditScreen {
+        ShoppingListContent(
+            state = ShoppingListUiState(isLoading = false, items = emptyList()),
+            onAction = {},
+        )
+    }.assertNoViolations("Alışveriş — boş")
+
+    // ── Kiler ───────────────────────────────────────────────────────────────
+
+    @Test
+    fun pantryList() = auditScreen {
+        PantryContent(
+            state = PantryUiState(isLoading = false, items = ScreenshotFixtures.pantryItems),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Kiler — liste")
+
+    // ── Tanıma ──────────────────────────────────────────────────────────────
+
+    @Test
+    fun recognitionCandidates() = auditScreen {
+        RecognitionContent(
+            state = RecognitionUiState(
+                candidates = ScreenshotFixtures.recognitionCandidates,
+                selectedIds = setOf("cand-1", "cand-2"),
+                isCameraAvailable = true,
+            ),
+            onAction = {},
+            onNavigateBack = {},
+            onPickPhoto = {},
+        )
+    }.assertNoViolations("Tanıma — adaylar")
+
+    // ── Ayarlar ─────────────────────────────────────────────────────────────
+
+    @Test
+    fun settings() = auditScreen {
+        SettingsContent(
+            state = SettingsUiState(
+                dietTags = setOf("vegetarian", "gluten_free"),
+                allergens = listOf("fındık"),
+            ),
+            onAction = {},
+            onNavigateToOnboarding = {},
+            onNavigateToOssLicenses = {},
+        )
+    }.assertNoViolations("Ayarlar")
+}

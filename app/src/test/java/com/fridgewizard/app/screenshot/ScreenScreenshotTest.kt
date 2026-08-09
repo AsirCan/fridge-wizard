@@ -1,12 +1,7 @@
 package com.fridgewizard.app.screenshot
 
-import androidx.compose.runtime.Composable
-import androidx.paging.PagingData
-import androidx.paging.compose.LazyPagingItems
-import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fridgewizard.app.core.common.AppError
-import com.fridgewizard.app.domain.model.SavedRecipe
 import com.fridgewizard.app.presentation.ingredients.IngredientInputError
 import com.fridgewizard.app.presentation.ingredients.IngredientsContent
 import com.fridgewizard.app.presentation.ingredients.IngredientsUiState
@@ -23,7 +18,6 @@ import com.fridgewizard.app.presentation.settings.SettingsContent
 import com.fridgewizard.app.presentation.settings.SettingsUiState
 import com.fridgewizard.app.presentation.shopping.ShoppingListContent
 import com.fridgewizard.app.presentation.shopping.ShoppingListUiState
-import kotlinx.coroutines.flow.flowOf
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -213,10 +207,3 @@ class ScreenScreenshotTest {
     }
 }
 
-/**
- * Sabit bir sayfayı `LazyPagingItems`'a çevirir: kayıtlı listesi Paging
- * üzerinden çiziliyor, ekran görüntüsü testi için Room'a gerek yok.
- */
-@Composable
-private fun pagingItemsOf(items: List<SavedRecipe>): LazyPagingItems<SavedRecipe> =
-    flowOf(PagingData.from(items)).collectAsLazyPagingItems()
