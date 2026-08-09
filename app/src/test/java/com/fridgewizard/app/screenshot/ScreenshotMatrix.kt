@@ -1,0 +1,119 @@
+package com.fridgewizard.app.screenshot
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import com.fridgewizard.app.ui.theme.FridgeWizardTheme
+import com.fridgewizard.app.ui.theme.LocalReduceMotion
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.robolectric.RuntimeEnvironment
+
+/**
+ * Görsel regresyon matrisi (issue #14, ADR-0012).
+ *
+ * Tasarım dili üç eksende bozulabiliyor ve üçü de elle bakılamayacak kadar
+ * çok kombinasyon üretiyor:
+ *
+ * | Eksen | Neyi yakalar |
+ * |---|---|
+ * | Dil (TR/EN) | Türkçe dizeler daha uzun; taşma ve kırpılma önce burada çıkar |
+ * | Tema (açık/koyu) | Kontrast ve renk rolü hataları |
+ * | Yazı ölçeği (%100/%200) | Erişilebilirlik ayarında bozulan yerleşimler |
+ *
+ * Altın görüntüler `app/src/test/screenshots/` altında sürüm kontrolünde
+ * tutulur; kayıt ve doğrulama komutları CONTRIBUTING.md'de.
+ */
+internal object ScreenshotMatrix {
+    /** Sürüm kontrolündeki altın görüntülerin kökü (modül dizinine göre). */
+    const val GOLDEN_DIR = "src/test/screenshots"
+
+    /**
+     * Çizim yüzeyi: gerçek bir telefon genişliği (411dp), ama **bilerek uzun**
+     * bir yükseklik.
+     *
+     * Gerçek bir telefon yüksekliği (≈891dp) verilseydi altın görüntüler
+     * ekranların yalnız üst kısmını kapsardı; katlamanın altında bozulan bir
+     * yerleşim kapıdan sessizce geçerdi. Uzun yüzey gerçekçi değildir ama
+     * *regresyon kapısının* işi gerçekçi görünmek değil, değişikliği görmek.
+     *
+     * Yoğunluk mdpi'de tutuluyor: xhdpi dört kat piksel demek, 112 görüntüde
+     * bu depoya onlarca megabayt olarak yansırdı.
+     */
+    const val DEVICE_QUALIFIERS = "w411dp-h1400dp-mdpi"
+
+    /**
+     * Erişilebilirlik ayarlarındaki en büyük kademe. %200, Android'in
+     * sunduğu en uç değer — arada bir yerde bozulan yerleşim burada da bozulur.
+     */
+    const val LARGE_FONT_SCALE = 2f
+
+    val ALL: List<ScreenshotVariant> = ScreenshotLanguage.entries.flatMap { language ->
+        listOf(false, true).flatMap { darkTheme ->
+            listOf(1f, LARGE_FONT_SCALE).map { fontScale ->
+                ScreenshotVariant(language, darkTheme, fontScale)
+            }
+        }
+    }
+}
+
+/** Kaynak niteleyicisi ile dosya adı eki birlikte tutulur. */
+internal enum class ScreenshotLanguage(val qualifier: String, val tag: String) {
+    TURKISH("tr-rTR", "tr"),
+    ENGLISH("en-rUS", "en"),
+}
+
+internal data class ScreenshotVariant(
+    val language: ScreenshotLanguage,
+    val darkTheme: Boolean,
+    val fontScale: Float,
+) {
+    /** Altın dosya adının eki: `..._tr_dark_xl.png`. */
+    val suffix: String = buildString {
+        append(language.tag)
+        append(if (darkTheme) "_dark" else "_light")
+        append(if (fontScale > 1f) "_xl" else "_normal")
+    }
+}
+
+/**
+ * [content]'i matrisin her kombinasyonunda çizip altın görüntüyle karşılaştırır
+ * (ya da `record` modunda yazar).
+ *
+ * **Animasyonlar bilinçli olarak kapatılır** (`LocalReduceMotion = true`).
+ * Hareket katmanı (issue #25) girişte soluklaşan boş durumlar ve liste
+ * kalemleri getirdi; kare rastgele bir anda yakalansaydı altın görüntüler
+ * titrek olurdu. Azaltılmış hareket her animasyonu 0 ms'ye indirdiği için
+ * yakalanan kare **oturmuş son hâldir** — hem deterministik, hem de
+ * erişilebilirlik varyantının kendisi doğrulanmış olur.
+ */
+internal fun captureScreenshotMatrix(
+    name: String,
+    content: @Composable () -> Unit,
+) {
+    ScreenshotMatrix.ALL.forEach { variant ->
+        // Ekran boyutu ve dil birlikte verilir: `+` öneki yalnız belirtilen
+        // eksenleri değiştirir, geri kalan yapılandırma korunur.
+        //
+        // Sıra Android'in niteleyici sırasıdır ve zorunludur: dil, ölçüler,
+        // yoğunluk. Karıştırılırsa Robolectric ayrıştıramaz.
+        RuntimeEnvironment.setQualifiers(
+            "+${variant.language.qualifier}-${ScreenshotMatrix.DEVICE_QUALIFIERS}",
+        )
+
+        captureRoboImage("${ScreenshotMatrix.GOLDEN_DIR}/${name}_${variant.suffix}.png") {
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, variant.fontScale),
+            ) {
+                FridgeWizardTheme(darkTheme = variant.darkTheme) {
+                    // Tema `LocalReduceMotion`'ı sistemden okuyup sağladığı
+                    // için geçersiz kılma **içeride** yapılmalı.
+                    CompositionLocalProvider(LocalReduceMotion provides true) {
+                        content()
+                    }
+                }
+            }
+        }
+    }
+}

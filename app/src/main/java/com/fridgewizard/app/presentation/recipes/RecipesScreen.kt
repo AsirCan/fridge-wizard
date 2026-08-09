@@ -84,6 +84,28 @@ fun RecipesScreen(
         }
     }
 
+    RecipesContent(
+        state = state,
+        onAction = viewModel::onAction,
+        onNavigateBack = onNavigateBack,
+        snackbarHostState = snackbarHostState,
+    )
+}
+
+/**
+ * Ekranın durumsuz gövdesi (issue #14).
+ *
+ * Tarif ekranının üç hâli (iskelet / hata / tarif) görsel regresyonun asıl
+ * hedefi; ViewModel'den ayrıldığı için her biri doğrudan çizilebiliyor.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun RecipesContent(
+    state: RecipesUiState,
+    onAction: (RecipesAction) -> Unit,
+    onNavigateBack: () -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+) {
     val context = LocalContext.current
     val shareText = state.recipe?.let { rememberRecipeShareText(it) }
     val showSkeleton = rememberSkeletonVisible(state.isLoading)
@@ -182,13 +204,13 @@ fun RecipesScreen(
                         RecipeStage.Loading -> LoadingStage()
                         is RecipeStage.Failed -> FailedStage(
                             error = currentStage.error,
-                            onRetry = { viewModel.onAction(RecipesAction.Retry) },
+                            onRetry = { onAction(RecipesAction.Retry) },
                         )
                         is RecipeStage.Ready -> ReadyStage(
                             recipe = currentStage.recipe,
                             state = state,
-                            onSave = { viewModel.onAction(RecipesAction.SaveRecipe) },
-                            onAddMissing = { viewModel.onAction(RecipesAction.AddMissingToShoppingList) },
+                            onSave = { onAction(RecipesAction.SaveRecipe) },
+                            onAddMissing = { onAction(RecipesAction.AddMissingToShoppingList) },
                         )
                     }
                 }

@@ -66,6 +66,23 @@ fun ShoppingListScreen(
         }
     }
 
+    ShoppingListContent(
+        state = state,
+        onAction = viewModel::onAction,
+        snackbarHostState = snackbarHostState,
+    )
+}
+
+/**
+ * Ekranın durumsuz gövdesi (issue #14): ekran görüntüsü testleri yükleme,
+ * boş ve dolu hâlleri Hilt kurmadan doğrudan çizer.
+ */
+@Composable
+internal fun ShoppingListContent(
+    state: ShoppingListUiState,
+    onAction: (ShoppingListAction) -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+) {
     Scaffold(
         contentWindowInsets = WindowInsets.statusBars,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -86,7 +103,7 @@ fun ShoppingListScreen(
                 )
                 if (state.hasCheckedItems) {
                     FilledTonalButton(
-                        onClick = { viewModel.onAction(ShoppingListAction.ClearChecked) },
+                        onClick = { onAction(ShoppingListAction.ClearChecked) },
                         modifier = Modifier
                             .padding(end = 20.dp, top = 8.dp)
                             .testTag("clear_checked_button"),
@@ -126,9 +143,9 @@ fun ShoppingListScreen(
                             ShoppingListCard(
                                 item = item,
                                 onCheckedChange = { checked ->
-                                    viewModel.onAction(ShoppingListAction.SetChecked(item.id, checked))
+                                    onAction(ShoppingListAction.SetChecked(item.id, checked))
                                 },
-                                onDelete = { viewModel.onAction(ShoppingListAction.Delete(item.id)) },
+                                onDelete = { onAction(ShoppingListAction.Delete(item.id)) },
                                 modifier = listItemMotion(),
                             )
                         }

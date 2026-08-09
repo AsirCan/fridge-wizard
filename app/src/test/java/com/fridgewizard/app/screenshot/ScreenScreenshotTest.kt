@@ -1,0 +1,222 @@
+package com.fridgewizard.app.screenshot
+
+import androidx.compose.runtime.Composable
+import androidx.paging.PagingData
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.fridgewizard.app.core.common.AppError
+import com.fridgewizard.app.domain.model.SavedRecipe
+import com.fridgewizard.app.presentation.ingredients.IngredientInputError
+import com.fridgewizard.app.presentation.ingredients.IngredientsContent
+import com.fridgewizard.app.presentation.ingredients.IngredientsUiState
+import com.fridgewizard.app.presentation.pantry.PantryContent
+import com.fridgewizard.app.presentation.pantry.PantryUiState
+import com.fridgewizard.app.presentation.recipes.RecipesContent
+import com.fridgewizard.app.presentation.recipes.RecipesUiState
+import com.fridgewizard.app.presentation.recognition.RecognitionContent
+import com.fridgewizard.app.presentation.recognition.RecognitionUiState
+import com.fridgewizard.app.presentation.saved.SavedRecipesContent
+import com.fridgewizard.app.presentation.saved.SavedRecipesUiState
+import com.fridgewizard.app.presentation.saved.SavedSection
+import com.fridgewizard.app.presentation.settings.SettingsContent
+import com.fridgewizard.app.presentation.settings.SettingsUiState
+import com.fridgewizard.app.presentation.shopping.ShoppingListContent
+import com.fridgewizard.app.presentation.shopping.ShoppingListUiState
+import kotlinx.coroutines.flow.flowOf
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Görsel regresyon kapısı (issue #14, ROADMAP §11a D4).
+ *
+ * Her test bir ekranı/durumu matrisin sekiz kombinasyonunda çizer
+ * (bkz. [ScreenshotMatrix]). Bilinçsiz bir tasarım değişikliği altın
+ * görüntülerle uyuşmaz ve PR kırmızıya döner.
+ *
+ * `@Config(sdk = [34])`: Robolectric'in çizim yaptığı Android sürümü sabitlenir.
+ * `compileSdk` yükseldiğinde altın görüntüler kendiliğinden değişmesin diye
+ * bilinçli olarak sabit — sürüm yükseltmesi ayrı ve görünür bir karar olmalı.
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34])
+class ScreenScreenshotTest {
+
+    // ── Malzemeler ──────────────────────────────────────────────────────────
+
+    @Test
+    fun ingredientsEmpty() = captureScreenshotMatrix("ingredients_empty") {
+        IngredientsContent(
+            state = IngredientsUiState(),
+            onAction = {},
+            onNavigateToRecognition = {},
+            onNavigateToPantry = {},
+        )
+    }
+
+    @Test
+    fun ingredientsFilled() = captureScreenshotMatrix("ingredients_filled") {
+        IngredientsContent(
+            state = IngredientsUiState(
+                ingredients = ScreenshotFixtures.ingredients,
+                servings = 4,
+                maxTimeText = "45",
+            ),
+            onAction = {},
+            onNavigateToRecognition = {},
+            onNavigateToPantry = {},
+        )
+    }
+
+    @Test
+    fun ingredientsInputError() = captureScreenshotMatrix("ingredients_error") {
+        IngredientsContent(
+            state = IngredientsUiState(
+                draftName = "  ",
+                inputError = IngredientInputError.NAME_REQUIRED,
+            ),
+            onAction = {},
+            onNavigateToRecognition = {},
+            onNavigateToPantry = {},
+        )
+    }
+
+    // ── Tarif ───────────────────────────────────────────────────────────────
+
+    @Test
+    fun recipeReady() = captureScreenshotMatrix("recipe_ready") {
+        RecipesContent(
+            state = RecipesUiState(recipe = ScreenshotFixtures.recipe),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }
+
+    @Test
+    fun recipeSaved() = captureScreenshotMatrix("recipe_saved") {
+        RecipesContent(
+            state = RecipesUiState(recipe = ScreenshotFixtures.recipe, isSaved = true),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }
+
+    @Test
+    fun recipeError() = captureScreenshotMatrix("recipe_error") {
+        RecipesContent(
+            state = RecipesUiState(error = AppError.Network),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }
+
+    // ── Kayıtlı ─────────────────────────────────────────────────────────────
+
+    @Test
+    fun savedList() = captureScreenshotMatrix("saved_list") {
+        SavedRecipesContent(
+            state = SavedRecipesUiState(isLoading = false, savedCount = 2),
+            recipes = pagingItemsOf(ScreenshotFixtures.savedRecipes),
+            onAction = {},
+            onOpenRecipe = {},
+            onOpenHistoryRecipe = {},
+        )
+    }
+
+    @Test
+    fun savedEmpty() = captureScreenshotMatrix("saved_empty") {
+        SavedRecipesContent(
+            state = SavedRecipesUiState(isLoading = false, savedCount = 0),
+            recipes = pagingItemsOf(emptyList()),
+            onAction = {},
+            onOpenRecipe = {},
+            onOpenHistoryRecipe = {},
+        )
+    }
+
+    @Test
+    fun savedHistory() = captureScreenshotMatrix("saved_history") {
+        SavedRecipesContent(
+            state = SavedRecipesUiState(
+                isLoading = false,
+                section = SavedSection.HISTORY,
+                history = ScreenshotFixtures.history,
+            ),
+            recipes = pagingItemsOf(emptyList()),
+            onAction = {},
+            onOpenRecipe = {},
+            onOpenHistoryRecipe = {},
+        )
+    }
+
+    // ── Alışveriş ───────────────────────────────────────────────────────────
+
+    @Test
+    fun shoppingList() = captureScreenshotMatrix("shopping_list") {
+        ShoppingListContent(
+            state = ShoppingListUiState(isLoading = false, items = ScreenshotFixtures.shoppingItems),
+            onAction = {},
+        )
+    }
+
+    @Test
+    fun shoppingEmpty() = captureScreenshotMatrix("shopping_empty") {
+        ShoppingListContent(
+            state = ShoppingListUiState(isLoading = false, items = emptyList()),
+            onAction = {},
+        )
+    }
+
+    // ── Kiler ───────────────────────────────────────────────────────────────
+
+    @Test
+    fun pantryList() = captureScreenshotMatrix("pantry_list") {
+        PantryContent(
+            state = PantryUiState(isLoading = false, items = ScreenshotFixtures.pantryItems),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }
+
+    // ── Tanıma ──────────────────────────────────────────────────────────────
+
+    @Test
+    fun recognitionCandidates() = captureScreenshotMatrix("recognition_candidates") {
+        RecognitionContent(
+            state = RecognitionUiState(
+                candidates = ScreenshotFixtures.recognitionCandidates,
+                selectedIds = setOf("cand-1", "cand-2"),
+                isCameraAvailable = true,
+            ),
+            onAction = {},
+            onNavigateBack = {},
+            onPickPhoto = {},
+        )
+    }
+
+    // ── Ayarlar ─────────────────────────────────────────────────────────────
+
+    @Test
+    fun settings() = captureScreenshotMatrix("settings") {
+        SettingsContent(
+            state = SettingsUiState(
+                dietTags = setOf("vegetarian", "gluten_free"),
+                allergens = listOf("fındık"),
+            ),
+            onAction = {},
+            onNavigateToOnboarding = {},
+            onNavigateToOssLicenses = {},
+        )
+    }
+}
+
+/**
+ * Sabit bir sayfayı `LazyPagingItems`'a çevirir: kayıtlı listesi Paging
+ * üzerinden çiziliyor, ekran görüntüsü testi için Room'a gerek yok.
+ */
+@Composable
+private fun pagingItemsOf(items: List<SavedRecipe>): LazyPagingItems<SavedRecipe> =
+    flowOf(PagingData.from(items)).collectAsLazyPagingItems()

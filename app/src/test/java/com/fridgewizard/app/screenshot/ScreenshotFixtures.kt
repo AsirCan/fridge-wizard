@@ -1,0 +1,135 @@
+package com.fridgewizard.app.screenshot
+
+import com.fridgewizard.app.domain.model.Ingredient
+import com.fridgewizard.app.domain.model.PantryItem
+import com.fridgewizard.app.domain.model.Recipe
+import com.fridgewizard.app.domain.model.RecipeHistoryEntry
+import com.fridgewizard.app.domain.model.RecipeIngredient
+import com.fridgewizard.app.domain.model.RecipeLanguage
+import com.fridgewizard.app.domain.model.RecipeStep
+import com.fridgewizard.app.domain.model.SavedRecipe
+import com.fridgewizard.app.domain.model.ShoppingListItem
+import com.fridgewizard.shared.measurement.MeasurementUnit
+
+/**
+ * Ekran görüntüsü verisi (issue #14).
+ *
+ * İki kural var:
+ *
+ * 1. **Sabit.** Hiçbir alan `System.currentTimeMillis()` gibi akan bir
+ *    kaynaktan gelmez; aksi halde altın görüntüler her koşuda değişirdi.
+ *    Zaman damgaları sabit bir ana çakılıdır.
+ * 2. **Zorlayıcı.** Adlar bilinçli olarak uzun ve Türkçe karakterli seçildi:
+ *    taşma ve kırpılma hataları ancak gerçekçi uzunluktaki metinle görünür.
+ *    Kısa "test" dizeleriyle %200 yazı ölçeğinde hiçbir şey bozulmazdı.
+ */
+internal object ScreenshotFixtures {
+
+    /** 1 Mart 2026 12:00 UTC — sabit; göreli tarihler bundan türer. */
+    const val FIXED_NOW_MILLIS = 1_772_366_400_000L
+
+    val ingredients = listOf(
+        Ingredient(id = "ing-1", name = "Domates", quantity = 3.0, unit = MeasurementUnit.PIECE),
+        Ingredient(id = "ing-2", name = "Kaşar peyniri", quantity = 200.0, unit = MeasurementUnit.GRAM),
+        Ingredient(id = "ing-3", name = "Sızma zeytinyağı", quantity = 2.0, unit = MeasurementUnit.TABLESPOON),
+    )
+
+    val recognitionCandidates = listOf(
+        Ingredient(
+            id = "cand-1",
+            name = "Domates",
+            source = com.fridgewizard.app.domain.model.IngredientSource.IMAGE,
+            confidence = 0.94,
+        ),
+        Ingredient(
+            id = "cand-2",
+            name = "Kırmızı biber",
+            source = com.fridgewizard.app.domain.model.IngredientSource.IMAGE,
+            confidence = 0.71,
+        ),
+        // Düşük güven rozetinin göründüğü hâl de matrise girsin.
+        Ingredient(
+            id = "cand-3",
+            name = "Patlıcan",
+            source = com.fridgewizard.app.domain.model.IngredientSource.IMAGE,
+            confidence = 0.28,
+        ),
+    )
+
+    val recipe: Recipe = Recipe(
+        id = "rcp-screenshot",
+        title = "Fırında sebzeli kaşarlı güveç",
+        description = "Elinizdeki sebzelerle hazırlanan, tek kapta pişen doyurucu bir güveç.",
+        language = RecipeLanguage.TURKISH,
+        servings = 4,
+        prepTimeMinutes = 15,
+        cookTimeMinutes = 35,
+        usedIngredients = listOf(
+            RecipeIngredient(id = "ing-1", name = "Domates", quantity = 3.0, unit = MeasurementUnit.PIECE),
+            RecipeIngredient(id = "ing-2", name = "Kaşar peyniri", quantity = 200.0, unit = MeasurementUnit.GRAM),
+        ),
+        missingIngredients = listOf(
+            RecipeIngredient(id = "ing-9", name = "Kekik", quantity = 1.0, unit = MeasurementUnit.TEASPOON),
+        ),
+        steps = listOf(
+            RecipeStep(order = 1, text = "Sebzeleri iri iri doğrayın ve güveç kabına alın."),
+            RecipeStep(order = 2, text = "Zeytinyağı, tuz ve kekiği ekleyip harmanlayın."),
+            RecipeStep(order = 3, text = "Önceden ısıtılmış 200 derece fırında 35 dakika pişirin."),
+        ),
+        difficulty = "easy",
+        cuisine = "Türk mutfağı",
+        dietTags = listOf("vegetarian"),
+        allergenWarnings = listOf("Süt ürünü içerir"),
+        safetyNotes = listOf("Fırından çıkarırken eldiven kullanın."),
+    )
+
+    val savedRecipes = listOf(
+        SavedRecipe(recipe = recipe, isFavorite = true),
+        SavedRecipe(recipe = recipe.copy(id = "rcp-2", title = "Mercimek çorbası"), isFavorite = false),
+    )
+
+    val history = listOf(
+        RecipeHistoryEntry(recipe = recipe, generatedAtEpochMillis = FIXED_NOW_MILLIS - 3_600_000L),
+        RecipeHistoryEntry(
+            recipe = recipe.copy(id = "rcp-3", title = "Zeytinyağlı taze fasulye"),
+            generatedAtEpochMillis = FIXED_NOW_MILLIS - 86_400_000L,
+        ),
+    )
+
+    val shoppingItems = listOf(
+        ShoppingListItem(
+            id = "shp-1",
+            name = "Kekik",
+            quantity = 1.0,
+            unit = MeasurementUnit.TEASPOON,
+            sourceRecipeTitle = "Fırında sebzeli kaşarlı güveç",
+            addedAtEpochMillis = FIXED_NOW_MILLIS,
+        ),
+        // İşaretli kalem: üstü çizili ve sönük varyantı da altına girsin.
+        ShoppingListItem(
+            id = "shp-2",
+            name = "Kaşar peyniri",
+            quantity = 200.0,
+            unit = MeasurementUnit.GRAM,
+            isChecked = true,
+            addedAtEpochMillis = FIXED_NOW_MILLIS,
+        ),
+    )
+
+    val pantryItems = listOf(
+        PantryItem(
+            id = "pnt-1",
+            name = "Zeytinyağı",
+            quantity = 1.0,
+            unit = MeasurementUnit.LITER,
+            addedAtEpochMillis = FIXED_NOW_MILLIS,
+        ),
+        PantryItem(
+            id = "pnt-2",
+            name = "Un",
+            quantity = 2.0,
+            unit = MeasurementUnit.KILOGRAM,
+            addedAtEpochMillis = FIXED_NOW_MILLIS,
+        ),
+    )
+}

@@ -84,6 +84,28 @@ fun IngredientsScreen(
         }
     }
 
+    IngredientsContent(
+        state = state,
+        onAction = viewModel::onAction,
+        onNavigateToRecognition = onNavigateToRecognition,
+        onNavigateToPantry = onNavigateToPantry,
+    )
+}
+
+/**
+ * Ekranın durumsuz gövdesi (issue #14).
+ *
+ * ViewModel'den ayrıldı ki ekran görüntüsü testleri her durumu (boş liste,
+ * dolu liste, giriş hatası) Hilt kurmadan doğrudan çizebilsin. Ayrım aynı
+ * zamanda önizlemeleri ve gelecekteki durum testlerini de mümkün kılıyor.
+ */
+@Composable
+internal fun IngredientsContent(
+    state: IngredientsUiState,
+    onAction: (IngredientsAction) -> Unit,
+    onNavigateToRecognition: () -> Unit,
+    onNavigateToPantry: () -> Unit,
+) {
     // Geçiş süreleri `transitionSpec` içinde okunamaz (composable değil);
     // hareket token'ları burada çözülüp yakalanır.
     val headerFadeIn = motionTween<Float>(MotionTokens.DURATION_MEDIUM_MILLIS)
@@ -112,7 +134,7 @@ fun IngredientsScreen(
                     onClick = onNavigateToPantry,
                 )
 
-                DraftCard(state = state, viewModel = viewModel, onNavigateToRecognition = onNavigateToRecognition)
+                DraftCard(state = state, onAction = onAction, onNavigateToRecognition = onNavigateToRecognition)
 
                 state.inputError?.let { error ->
                     Surface(
@@ -158,15 +180,15 @@ fun IngredientsScreen(
                 ) { ingredient ->
                     IngredientCard(
                         ingredient = ingredient,
-                        onDelete = { viewModel.onAction(IngredientsAction.RemoveIngredient(ingredient.id)) },
+                        onDelete = { onAction(IngredientsAction.RemoveIngredient(ingredient.id)) },
                     )
                 }
 
-                ServingsCard(state = state, viewModel = viewModel)
+                ServingsCard(state = state, onAction = onAction)
 
                 OutlinedTextField(
                     value = state.maxTimeText,
-                    onValueChange = { viewModel.onAction(IngredientsAction.UpdateMaxTime(it)) },
+                    onValueChange = { onAction(IngredientsAction.UpdateMaxTime(it)) },
                     label = { Text(stringResource(R.string.max_time_label)) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.small,
@@ -177,7 +199,7 @@ fun IngredientsScreen(
                 )
 
                 Button(
-                    onClick = { viewModel.onAction(IngredientsAction.ContinueToRecipes) },
+                    onClick = { onAction(IngredientsAction.ContinueToRecipes) },
                     enabled = state.canContinue,
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
@@ -244,7 +266,7 @@ private fun HeroHeader() {
 @Composable
 private fun DraftCard(
     state: IngredientsUiState,
-    viewModel: IngredientsViewModel,
+    onAction: (IngredientsAction) -> Unit,
     onNavigateToRecognition: () -> Unit,
 ) {
     Surface(
@@ -259,7 +281,7 @@ private fun DraftCard(
         ) {
             OutlinedTextField(
                 value = state.draftName,
-                onValueChange = { viewModel.onAction(IngredientsAction.UpdateDraftName(it)) },
+                onValueChange = { onAction(IngredientsAction.UpdateDraftName(it)) },
                 label = { Text(stringResource(R.string.ingredient_name_label)) },
                 singleLine = true,
                 shape = MaterialTheme.shapes.small,
@@ -270,7 +292,7 @@ private fun DraftCard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = state.draftQuantity,
-                    onValueChange = { viewModel.onAction(IngredientsAction.UpdateDraftQuantity(it)) },
+                    onValueChange = { onAction(IngredientsAction.UpdateDraftQuantity(it)) },
                     label = { Text(stringResource(R.string.ingredient_quantity_label)) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.small,
@@ -281,7 +303,7 @@ private fun DraftCard(
                 )
                 OutlinedTextField(
                     value = state.draftUnit,
-                    onValueChange = { viewModel.onAction(IngredientsAction.UpdateDraftUnit(it)) },
+                    onValueChange = { onAction(IngredientsAction.UpdateDraftUnit(it)) },
                     label = { Text(stringResource(R.string.ingredient_unit_label)) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.small,
@@ -292,7 +314,7 @@ private fun DraftCard(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(
-                    onClick = { viewModel.onAction(IngredientsAction.SubmitDraft) },
+                    onClick = { onAction(IngredientsAction.SubmitDraft) },
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .weight(1f)
@@ -396,7 +418,7 @@ private fun IngredientCard(
 @Composable
 private fun ServingsCard(
     state: IngredientsUiState,
-    viewModel: IngredientsViewModel,
+    onAction: (IngredientsAction) -> Unit,
 ) {
     val decreaseServingsDesc = stringResource(R.string.servings_decrease_content_desc)
     val increaseServingsDesc = stringResource(R.string.servings_increase_content_desc)
@@ -417,7 +439,7 @@ private fun ServingsCard(
                     .testTag("servings_label"),
             )
             OutlinedButton(
-                onClick = { viewModel.onAction(IngredientsAction.DecreaseServings) },
+                onClick = { onAction(IngredientsAction.DecreaseServings) },
                 shape = RoundedCornerShape(12.dp),
                 contentPadding = PaddingValues(0.dp),
                 modifier = Modifier
@@ -428,7 +450,7 @@ private fun ServingsCard(
                 Text(text = stringResource(R.string.symbol_minus), style = MaterialTheme.typography.titleMedium)
             }
             Button(
-                onClick = { viewModel.onAction(IngredientsAction.IncreaseServings) },
+                onClick = { onAction(IngredientsAction.IncreaseServings) },
                 shape = RoundedCornerShape(12.dp),
                 contentPadding = PaddingValues(0.dp),
                 modifier = Modifier

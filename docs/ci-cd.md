@@ -6,7 +6,7 @@
 
 | Workflow | Dosya | Tetikleyici | İçerik |
 |---|---|---|---|
-| PR Validation | `.github/workflows/pr-validation.yml` | PR (develop/main) + push (develop/main) | `testDebugUnitTest` → `createDebugUnitTestCoverageReport` → `lintDebug` → `assembleDebug`; JDK 17 + Gradle cache; coverage raporu artefakt |
+| PR Validation | `.github/workflows/pr-validation.yml` | PR (develop/main) + push (develop/main) | `testDebugUnitTest` → `createDebugUnitTestCoverageReport` → `verifyRoborazziDebug` → `lintDebug` → `assembleDebug`; JDK 17 + Gradle cache; coverage raporu ve görsel farklar artefakt |
 | Security Scan | `.github/workflows/security-scan.yml` | PR + push + haftalık cron (Pzt 06:17 UTC) + elle | gitleaks ile tam git geçmişi sır taraması |
 | Device Tests | `.github/workflows/device-tests.yml` | Nightly cron (02:43 UTC) + elle | Gradle Managed Devices (`ciPixel8`, Pixel 8 / API 34 / aosp-atd) ile instrumented testler |
 | Release | `.github/workflows/release.yml` | Tag push (`v*`) | Tag ↔ versionName kontrolü → unit test + lint → `bundleRelease` + `assembleRelease` (imzalı, `requireReleaseSigning`) → imza doğrulama (AAB: jarsigner, APK: apksigner) → `mapping.txt` private artefakt → GitHub Release |
@@ -51,6 +51,21 @@ gh api -X PUT repos/AsirCan/fridge-wizard/branches/develop/protection \
   - `minor-and-patch` grubu — kalan kütüphanelerin minör/patch'leri tek PR'da toplanır. Toolchain paketleri bu gruptan `exclude-patterns` ile **açıkça dışlanmıştır**: 27 Tem 2026'da yalnız grup sırasına güvenildiği için AGP ve Kotlin bu PR'dan sızmış ve toolchain disiplinini atlatmıştı (PR #42).
   - Major güncellemeler grup dışıdır; ayrı PR'da, changelog okunarak elle değerlendirilir.
 - Her Dependabot PR'ı normal PR doğrulama pipeline'ından geçer; kırmızıysa merge edilmez. Yeşil pipeline tek başına yeterli değildir — pipeline `assembleRelease` ve cihaz testi koşmaz; toolchain PR'larında bu ikisi elle doğrulanır (bkz. [`CLAUDE.md`](../CLAUDE.md)).
+
+## Görsel regresyon kapısı (issue #14, ADR-0012)
+
+`build-test-lint` içinde ayrı bir adım: `:app:verifyRoborazziDebug`. Ekran
+görüntüleri Roborazzi ile JVM'de üretilir, emülatör gerekmez — kapı bu yüzden
+required check'in içinde koşabiliyor ve merge'i bloklayabiliyor (cihaz
+testlerinin aksine, bkz. aşağısı).
+
+**Adımın ayrı olması zorunlu.** Roborazzi bayrakları olmadan `captureRoboImage`
+hiçbir şey yapmaz: ekran görüntüsü testleri düz `testDebugUnitTest` koşusunda
+yeşil görünür ama hiçbir şeyi doğrulamaz. Adım silinirse kapı sessizce ortadan
+kalkar, hiçbir test kırmızıya dönmez. Fark bulunduğunda `*_compare.png`
+dosyaları `screenshot-diffs` artefaktı olarak yüklenir.
+
+Altın görüntüleri güncelleme prosedürü: [CONTRIBUTING.md](../CONTRIBUTING.md#görsel-regresyon-altın-görüntüler-issue-14-adr-0012).
 
 ## Cihaz testleri
 

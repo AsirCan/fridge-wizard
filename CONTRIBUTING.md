@@ -46,6 +46,7 @@ Conventional Commits: `feat|fix|test|docs|chore|refactor(scope): kısa özet`
 
 - [ ] `gradlew.bat testDebugUnitTest` yeşil; cihaz davranışı değiştiyse `connectedDebugAndroidTest` de koşuldu
 - [ ] `gradlew.bat lintDebug` 0 hata
+- [ ] Görsel kapı yeşil; tasarım bilerek değiştiyse altın görüntüler yenilendi (aşağıya bakın)
 - [ ] TR/EN kaynaklar eksiksiz; kullanıcıya görünen hard-coded metin yok
 - [ ] Loading / error / empty / offline durumları ve erişilebilirlik (TalkBack, 48dp) ele alındı
 - [ ] `TEST_LOG.md` güncellendi; gerekiyorsa README / ROADMAP / ADR de
@@ -55,6 +56,35 @@ Bu liste [PR şablonunda](.github/pull_request_template.md) genişletilmiş
 biçimde otomatik gelir — iki belge birlikte güncellenir.
 
 Ayrıntılı Definition of Ready / Definition of Done: [README — Kalite yaklaşımı](README.md#kalite-yaklaşımı). Süreç ilkeleri: [ROADMAP §18](ROADMAP.md).
+
+## Görsel regresyon: altın görüntüler (issue #14, ADR-0012)
+
+Tasarım dili `app/src/test/screenshots/` altındaki **altın görüntülerle**
+korunur: 14 ekran/durum × TR/EN × açık/koyu × normal/%200 yazı ölçeği.
+Emülatör gerekmez, tam matris ~19 saniyede JVM'de koşar.
+
+```bash
+./gradlew :app:verifyRoborazziDebug --tests "com.fridgewizard.app.screenshot.*"
+```
+
+Kapı kırmızıysa iki ihtimal var ve **hangisi olduğuna karar vermek sizin
+işiniz**:
+
+| Durum | Ne yapılır |
+|---|---|
+| Değişiklik **istenmeyen** bir regresyon | Kodu düzeltin. Farkı `app/build/outputs/roborazzi/*_compare.png` dosyasında yan yana görürsünüz; CI'da aynı dosyalar `screenshot-diffs` artefaktındadır. |
+| Değişiklik **bilinçli** bir tasarım kararı | Altınları yenileyin ve **diff'i PR'da gözden geçirin** — yenilenen her görüntü bir tasarım kararıdır, gözden kaçan bir kırpılma da öyle görünür. |
+
+Bilinçli değişiklikte yenileme:
+
+```bash
+./gradlew :app:recordRoborazziDebug --tests "com.fridgewizard.app.screenshot.*"
+```
+
+Bilinmesi gereken tuzak: Roborazzi bayrakları olmadan `captureRoboImage`
+**hiçbir şey yapmaz**. Yani ekran görüntüsü testleri düz `testDebugUnitTest`
+koşusunda yeşil görünür ama hiçbir şeyi doğrulamaz — karşılaştırmayı yalnız
+`verifyRoborazziDebug` yapar ve CI'da bu ayrı bir adımdır.
 
 ## Merge kuralları
 

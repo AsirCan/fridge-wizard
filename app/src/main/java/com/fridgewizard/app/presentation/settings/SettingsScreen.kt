@@ -76,10 +76,6 @@ fun SettingsScreen(
     val dataClearedMessage = stringResource(R.string.settings_data_cleared_confirmation)
     val dataClearFailedMessage = stringResource(R.string.settings_data_clear_failed)
 
-    // Bottom sheet görünürlükleri — saf UI state olduğu için ViewModel'de tutulmaz.
-    var isDietSheetVisible by rememberSaveable { mutableStateOf(false) }
-    var isCuisineSheetVisible by rememberSaveable { mutableStateOf(false) }
-
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
@@ -89,11 +85,34 @@ fun SettingsScreen(
         }
     }
 
+    SettingsContent(
+        state = state,
+        onAction = viewModel::onAction,
+        onNavigateToOnboarding = onNavigateToOnboarding,
+        onNavigateToOssLicenses = onNavigateToOssLicenses,
+        snackbarHostState = snackbarHostState,
+    )
+}
+
+/** Ekranın durumsuz gövdesi (issue #14). */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+internal fun SettingsContent(
+    state: SettingsUiState,
+    onAction: (SettingsAction) -> Unit,
+    onNavigateToOnboarding: () -> Unit,
+    onNavigateToOssLicenses: () -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+) {
+    // Bottom sheet görünürlükleri — saf UI state olduğu için ViewModel'de tutulmaz.
+    var isDietSheetVisible by rememberSaveable { mutableStateOf(false) }
+    var isCuisineSheetVisible by rememberSaveable { mutableStateOf(false) }
+
     if (state.isClearDataDialogVisible) {
         ClearDataConfirmationDialog(
             isClearing = state.isClearingData,
-            onConfirm = { viewModel.onAction(SettingsAction.ConfirmClearAllData) },
-            onDismiss = { viewModel.onAction(SettingsAction.DismissClearDataDialog) },
+            onConfirm = { onAction(SettingsAction.ConfirmClearAllData) },
+            onDismiss = { onAction(SettingsAction.DismissClearDataDialog) },
         )
     }
 
@@ -108,7 +127,7 @@ fun SettingsScreen(
             singleSelect = false,
             labelResolver = { tag -> dietTagLabel(tag) },
             groupLabelResolver = { key -> dietCategoryLabel(key) },
-            onItemToggle = { tag -> viewModel.onAction(SettingsAction.ToggleDietTag(tag)) },
+            onItemToggle = { tag -> onAction(SettingsAction.ToggleDietTag(tag)) },
             onDismiss = { isDietSheetVisible = false },
         )
     }
@@ -126,7 +145,7 @@ fun SettingsScreen(
             groupLabelResolver = { key -> cuisineRegionLabel(key) },
             onItemToggle = { cuisine ->
                 val newValue = if (cuisine == state.preferredCuisine) null else cuisine
-                viewModel.onAction(SettingsAction.SetPreferredCuisine(newValue))
+                onAction(SettingsAction.SetPreferredCuisine(newValue))
             },
             onDismiss = { isCuisineSheetVisible = false },
         )
@@ -172,14 +191,14 @@ fun SettingsScreen(
                         label = stringResource(R.string.settings_language_device),
                         selected = !state.isLoading && state.preferredLanguage == null,
                         testTag = "language_option_device",
-                        onSelect = { viewModel.onAction(SettingsAction.SetPreferredLanguage(null)) },
+                        onSelect = { onAction(SettingsAction.SetPreferredLanguage(null)) },
                     )
                     LanguageOption(
                         label = stringResource(R.string.settings_language_turkish),
                         selected = state.preferredLanguage == RecipeLanguage.TURKISH,
                         testTag = "language_option_turkish",
                         onSelect = {
-                            viewModel.onAction(SettingsAction.SetPreferredLanguage(RecipeLanguage.TURKISH))
+                            onAction(SettingsAction.SetPreferredLanguage(RecipeLanguage.TURKISH))
                         },
                     )
                     LanguageOption(
@@ -187,7 +206,7 @@ fun SettingsScreen(
                         selected = state.preferredLanguage == RecipeLanguage.ENGLISH,
                         testTag = "language_option_english",
                         onSelect = {
-                            viewModel.onAction(SettingsAction.SetPreferredLanguage(RecipeLanguage.ENGLISH))
+                            onAction(SettingsAction.SetPreferredLanguage(RecipeLanguage.ENGLISH))
                         },
                     )
                 }
@@ -207,7 +226,7 @@ fun SettingsScreen(
                     DietTags.POPULAR.forEach { tag ->
                         FilterChip(
                             selected = tag in state.dietTags,
-                            onClick = { viewModel.onAction(SettingsAction.ToggleDietTag(tag)) },
+                            onClick = { onAction(SettingsAction.ToggleDietTag(tag)) },
                             label = { Text(text = dietTagLabel(tag)) },
                             modifier = Modifier.testTag("diet_tag_$tag"),
                         )
@@ -245,7 +264,7 @@ fun SettingsScreen(
                 ) {
                     OutlinedTextField(
                         value = state.allergenDraft,
-                        onValueChange = { viewModel.onAction(SettingsAction.UpdateAllergenDraft(it)) },
+                        onValueChange = { onAction(SettingsAction.UpdateAllergenDraft(it)) },
                         label = { Text(stringResource(R.string.settings_allergen_hint)) },
                         singleLine = true,
                         shape = MaterialTheme.shapes.small,
@@ -254,7 +273,7 @@ fun SettingsScreen(
                             .testTag("allergen_input"),
                     )
                     FilledTonalButton(
-                        onClick = { viewModel.onAction(SettingsAction.AddAllergen) },
+                        onClick = { onAction(SettingsAction.AddAllergen) },
                         modifier = Modifier.testTag("allergen_add_button"),
                     ) {
                         Text(text = stringResource(R.string.ingredient_add_button))
@@ -272,7 +291,7 @@ fun SettingsScreen(
                     state.allergens.forEach { allergen ->
                         InputChip(
                             selected = false,
-                            onClick = { viewModel.onAction(SettingsAction.RemoveAllergen(allergen)) },
+                            onClick = { onAction(SettingsAction.RemoveAllergen(allergen)) },
                             label = { Text(text = allergen) },
                             trailingIcon = {
                                 Icon(
@@ -305,7 +324,7 @@ fun SettingsScreen(
                         FilterChip(
                             selected = selected,
                             onClick = {
-                                viewModel.onAction(
+                                onAction(
                                     SettingsAction.SetPreferredCuisine(if (selected) null else cuisine),
                                 )
                             },
@@ -373,7 +392,7 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Button(
-                    onClick = { viewModel.onAction(SettingsAction.RequestClearAllData) },
+                    onClick = { onAction(SettingsAction.RequestClearAllData) },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                         contentColor = MaterialTheme.colorScheme.onErrorContainer,

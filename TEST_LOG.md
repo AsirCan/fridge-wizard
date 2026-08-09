@@ -31,6 +31,85 @@
 
 ## Son Durum
 
+### 9 Ağustos 2026 — Görsel regresyon kapısı: screenshot test altyapısı (Issue #14)
+
+Faz 5b D4 (ROADMAP §11a) — fazın son maddesi. Araç kararı ve gerekçeleri
+ADR-0012'de.
+
+**Kapsam**
+
+| Alan | İş |
+|---|---|
+| Araç | Roborazzi 1.71.0 + Robolectric 4.16.1, **JVM'de** koşar. Emülatör gerekmediği için kapı `build-test-lint` içine girdi ve merge'i bloklayabiliyor — cihaz testlerinin aksine. |
+| Ekran ayrımı | Yedi ekran `XxxScreen` (ViewModel) + `XxxContent(state, onAction)` biçimine bölündü; durumlar Hilt kurmadan doğrudan çiziliyor. |
+| Matris | 14 ekran/durum × TR/EN × açık/koyu × normal/%200 font = **112 altın görüntü**. |
+| Belirlilik | Yakalama `LocalReduceMotion = true` ile yapılır (ADR-0011'in yan faydası): animasyonlar 0 ms'ye indiği için kare oturmuş son hâldir, altınlar titremez. Fikstürlerde akan zaman kaynağı yok. |
+| CI | `verifyRoborazziDebug` **ayrı adım**; fark bulunursa `screenshot-diffs` artefaktı. |
+
+**Doğrulama**
+
+| Komut / kontrol | Sonuç | Not |
+|---|---|---|
+| `:app:testDebugUnitTest` | ✅ **360 test**, 0 hata, 0 atlanan | Öncesinde 346; +14 ekran görüntüsü testi. |
+| `:app:lintDebug` | ✅ 0 hata | |
+| `:app:assembleRelease` | ✅ Başarılı | R8 açık; Roborazzi yalnız test sınıf yolunda, release'e sızmıyor. |
+| `:app:ciPixel8DebugAndroidTest` | ✅ **53/53** | Ekranların tamamı durumsuz gövdeye ayrıldığı için tam suite koşuldu; davranış regresyonu yok. Dışlanan test yok. |
+| Tam matris koşusu | ✅ 112 görüntü, **~19 sn**, 5.2 MB | Issue'nun "koşu süresi makul" ölçütü. |
+
+**Kapının gerçekten kapı olduğu kanıtlandı**
+
+Altyapı kurmakla kapı kurmak aynı şey değil; üçü de ölçüldü:
+
+| Senaryo | Beklenen | Sonuç |
+|---|---|---|
+| Değişiklik yokken `verifyRoborazziDebug` | Geçer | ✅ BUILD SUCCESSFUL |
+| `BrandLightPrimary` 0xFF2E7D**32** → 0xFF2E7D**40** (tek kanalda 18/255) | Kırılır | ✅ 10+ test FAILED |
+| Fark görselleri | Üretilir | ✅ `*_compare.png` (beklenen/gerçekleşen yan yana) |
+
+**Sessiz tuzak — neden ayrı CI adımı**
+
+Roborazzi bayrakları olmadan `captureRoboImage` **hiçbir şey yapmıyor**. Bu
+ölçüldü: renk bozukken düz `:app:testDebugUnitTest` koşusu 7 saniyede
+**yeşil geçti** ve altın dosyalarına dokunmadı. Yani ekran görüntüsü testleri
+normal unit test koşusunda var gibi görünüp hiçbir şeyi doğrulamıyor.
+Karşılaştırmayı yalnız `verifyRoborazziDebug` yapar; CI adımı silinirse kapı
+sessizce ortadan kalkar ve hiçbir test kırmızıya dönmez. Bu, deponun daha önce
+de yaşadığı "yeşil CI doğrulandı demek değildir" kalıbının aynısı (CLAUDE.md).
+
+**Kapının ilk koşusunda yakaladığı gerçek hata**
+
+%200 yazı ölçeğinde Malzemeler ekranındaki **"Fotoğraftan tanı" düğmesi kelime
+ortasından bölünüyor**: "Fotoğraft / an tanı". Altın görüntülere mevcut hâliyle
+kaydedildi (taban çizgisi), düzeltme ayrı iş olarak ayrıldı — bu PR kapıyı
+kurar, tasarım düzeltmesi proje sahibi onayına bağlı.
+
+**Yol boyunca çıkan iki bulgu**
+
+1. **Türkçe yerel + Windows tuzağı.** İlk spike `UnsatisfiedLinkError: no
+   conscrypt_openjdk_jni-**wındows**-x86_64` ile patladı — noktasız ı.
+   Robolectric'in kurduğu Conscrypt `os.name`'i yerel ayar vermeden
+   küçültüyor. Yalnız Windows + Türkçe birleşiminde patlar; Linux'ta `"linux"`
+   içinde büyük I olmadığı için **CI bunu hiç göstermezdi**. Test JVM'inin
+   yereli `en-US`'e sabitlendi (ADR-0012 Karar 7); yan fayda olarak testlerin
+   yerelde `tr-TR`, CI'da `en` ile koşması gibi sessiz bir tutarsızlık da
+   kapandı.
+2. **Yerel ayara bağlı kimlik üretimi (bu PR'ın kapsamı dışında).** Altı yerde
+   `lowercase()` yerel ayar verilmeden çağrılıyor ve üretilen malzeme
+   kimlikleri Room'a yazılıyor (`IngredientNameKey.kt:15`,
+   `SavedRecipeMapper.kt:75` ve dördü daha). Uygulamada dil değiştirme olduğu
+   için kullanıcı TR↔EN geçtiğinde "Ispanak" gibi malzemelerin tekilleştirme
+   anahtarı değişiyor. Ayrı iş olarak kaydedildi.
+
+**Koşulmayanlar**
+
+| Test | Neden |
+|---|---|
+| Ayarlar bottom sheet'lerinin görsel matrisi | Sheet'ler `rememberSaveable` ile ekran içi durumda; kapalı hâlleri kapsandı, açık hâlleri için ayrı bir sürücü gerekiyor. Takip: issue #28 (Compose test kapsamı). |
+| Onboarding ve kamera ekranları | Onboarding pager, kamera ise CameraX yüzeyi istiyor; ikisi de Robolectric'te anlamlı çizilmiyor. Kapsam dışı bırakıldı, cihaz testleriyle korunuyorlar. |
+| Tarif ekranının iskelet hâli | `rememberSkeletonVisible` 300 ms eşiğini gerçek zamanda bekliyor; yakalama anında iskelet görünmüyor. İskelet bileşenlerinin kendisi D3a'da testli. |
+
+---
+
 ### 9 Ağustos 2026 — Hareket katmanı: geçiş, liste ve mikro etkileşim animasyonları (Issue #25)
 
 Faz 5b D3 (ROADMAP §11a). İş kuralları ve ViewModel katmanına dokunulmadı;
