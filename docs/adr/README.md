@@ -83,6 +83,7 @@ kararlar birbirinden bağımsız olarak numaralanır ve ayrı ayrı okunabilir.
 | [0008](0008-kimlik-dogrulama-modu-ve-kisa-omurlu-belirtec.md) | Kimlik Doğrulama Modu ve Kısa Ömürlü Erişim Belirteci (ADR-0006 Karar 4'ün uygulaması) | Kabul edildi | 8 Ağustos 2026 |
 | [0009](0009-backend-dagitim-hedefi.md) | Backend Dağıtım Hedefi: Google Cloud Run (ADR-0006 Karar 5'i kapatır) | Kabul edildi | 8 Ağustos 2026 |
 | [0010](0010-istemci-ortam-modeli-ve-kimlik-akisi.md) | İstemci Ortam Modeli, Kimlik Akışı ve Certificate Pinning Kararı | Kabul edildi | 8 Ağustos 2026 |
+| [0011](0011-hareket-dili-ve-azaltilmis-hareket.md) | Hareket Dili, Azaltılmış Hareket Politikası ve Pull-to-Refresh Reddi | Kabul edildi | 9 Ağustos 2026 |
 
 İlgili süreç belgeleri: [CONTRIBUTING.md](../../CONTRIBUTING.md) ·
 [docs/ci-cd.md](../ci-cd.md) · [ROADMAP §18](../../ROADMAP.md)

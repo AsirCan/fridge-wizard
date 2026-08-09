@@ -1,5 +1,10 @@
 package com.fridgewizard.app.presentation.recipes
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,11 +39,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
+import com.fridgewizard.app.core.common.AppError
+import com.fridgewizard.app.domain.model.Recipe
+import com.fridgewizard.app.presentation.common.AnimatedButtonLabel
 import com.fridgewizard.app.presentation.common.RecipeContent
 import com.fridgewizard.app.presentation.common.RecipeShareBottomSheet
 import com.fridgewizard.app.presentation.common.RecipeShareHelper
@@ -47,6 +56,8 @@ import com.fridgewizard.app.presentation.common.rememberRecipeShareText
 import com.fridgewizard.app.presentation.common.rememberSkeletonVisible
 import com.fridgewizard.app.presentation.common.shareRecipeText
 import com.fridgewizard.app.presentation.common.toMessageRes
+import com.fridgewizard.app.ui.theme.MotionTokens
+import com.fridgewizard.app.ui.theme.motionTween
 
 /** Tarif önerisi ekranı: loading / content / error durumları ve kaydetme. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,6 +88,20 @@ fun RecipesScreen(
     val shareText = state.recipe?.let { rememberRecipeShareText(it) }
     val showSkeleton = rememberSkeletonVisible(state.isLoading)
     var showShareSheet by remember { mutableStateOf(false) }
+
+    val error = state.error
+    val recipe = state.recipe
+    val stage = when {
+        showSkeleton -> RecipeStage.Loading
+        error != null -> RecipeStage.Failed(error)
+        recipe != null -> RecipeStage.Ready(recipe)
+        // İskelet eşiği dolmadan biten kısa yükleme: hiçbir şey çizilmez.
+        else -> RecipeStage.Idle
+    }
+    // `transitionSpec` composable değil; token'lar burada çözülür.
+    val stageFadeIn = motionTween<Float>(MotionTokens.DURATION_MEDIUM_MILLIS)
+    val stageFadeOut = motionTween<Float>(MotionTokens.DURATION_SHORT_MILLIS)
+    val stageSizeSpec = motionTween<IntSize>(MotionTokens.DURATION_MEDIUM_MILLIS)
 
     if (showShareSheet && state.recipe != null && shareText != null) {
         RecipeShareBottomSheet(
@@ -130,92 +155,157 @@ fun RecipesScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // İskelet, gelecek tarifin biçimini önceden çizer (issue #36):
-            // spinner→içerik yerine biçim→içerik sürekliliği kurulur. Kısa
-            // yüklemelerde hiç görünmez (bkz. SkeletonTiming).
-            if (showSkeleton) {
+            // Ekranın üç hali tek bir geçişle birbirine dönüşür (issue #25):
+            // iskelet → tarif geçişi artık "bir şey kaybolup başka bir şey
+            // belirdi" değil, aynı yüzeyin dolması gibi okunur. Yükseklik de
+            // sürüldüğü için kaydırma konumu sıçramaz.
+            AnimatedContent(
+                targetState = stage,
+                transitionSpec = {
+                    (fadeIn(animationSpec = stageFadeIn) togetherWith fadeOut(animationSpec = stageFadeOut))
+                        .using(SizeTransform(clip = false) { _, _ -> stageSizeSpec })
+                },
+                // Aynı aşamada içerik tazelenirse (ör. kaydedildi bayrağı)
+                // geçiş yeniden başlamasın.
+                contentKey = { it::class },
+                modifier = Modifier.fillMaxWidth(),
+                label = "recipeStage",
+            ) { currentStage ->
                 Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 24.dp)
-                        .testTag("loading_indicator"),
-                ) {
-                    Text(text = stringResource(R.string.cooking_emoji), fontSize = 44.sp)
-                    Text(
-                        text = stringResource(R.string.recipe_loading),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    RecipeSkeleton(modifier = Modifier.padding(top = 8.dp))
-                }
-            }
-
-            state.error?.let { error ->
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Text(
-                        text = stringResource(error.toMessageRes()),
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier
-                            .padding(16.dp)
-                            .testTag("error_text"),
-                    )
-                }
-                Button(
-                    onClick = { viewModel.onAction(RecipesAction.Retry) },
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.testTag("retry_button"),
-                ) {
-                    Text(text = stringResource(R.string.recipe_retry_button))
-                }
-            }
-
-            state.recipe?.let { recipe ->
-                RecipeContent(recipe = recipe)
-                Button(
-                    onClick = { viewModel.onAction(RecipesAction.SaveRecipe) },
-                    enabled = !state.isSaving && !state.isSaved,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("save_button"),
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (state.isSaved) R.string.recipe_saved_label else R.string.recipe_save_button,
-                        ),
-                    )
-                }
-                if (recipe.missingIngredients.isNotEmpty()) {
-                    OutlinedButton(
-                        onClick = { viewModel.onAction(RecipesAction.AddMissingToShoppingList) },
-                        enabled = !state.isAddingToShoppingList && !state.isAddedToShoppingList,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .testTag("add_to_shopping_button"),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                if (state.isAddedToShoppingList) {
-                                    R.string.shopping_added_label
-                                } else {
-                                    R.string.shopping_add_missing_button
-                                },
-                            ),
+                    when (currentStage) {
+                        RecipeStage.Idle -> Unit
+                        RecipeStage.Loading -> LoadingStage()
+                        is RecipeStage.Failed -> FailedStage(
+                            error = currentStage.error,
+                            onRetry = { viewModel.onAction(RecipesAction.Retry) },
+                        )
+                        is RecipeStage.Ready -> ReadyStage(
+                            recipe = currentStage.recipe,
+                            state = state,
+                            onSave = { viewModel.onAction(RecipesAction.SaveRecipe) },
+                            onAddMissing = { viewModel.onAction(RecipesAction.AddMissingToShoppingList) },
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Ekranın gösterilebilir halleri. Değer taşıyan bir tip seçildi ki geçiş
+ * sırasında **giden** hal de kendi verisiyle çizilsin: yalnız bayrağa
+ * bakılsaydı, hata sönerken metni çoktan kaybolmuş olurdu.
+ */
+private sealed interface RecipeStage {
+    data object Idle : RecipeStage
+    data object Loading : RecipeStage
+    data class Failed(val error: AppError) : RecipeStage
+    data class Ready(val recipe: Recipe) : RecipeStage
+}
+
+/**
+ * İskelet, gelecek tarifin biçimini önceden çizer (issue #36):
+ * spinner→içerik yerine biçim→içerik sürekliliği kurulur. Kısa yüklemelerde
+ * hiç görünmez (bkz. SkeletonTiming).
+ */
+@Composable
+private fun LoadingStage() {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 24.dp)
+            .testTag("loading_indicator"),
+    ) {
+        Text(text = stringResource(R.string.cooking_emoji), fontSize = 44.sp)
+        Text(
+            text = stringResource(R.string.recipe_loading),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        RecipeSkeleton(modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+@Composable
+private fun FailedStage(error: AppError, onRetry: () -> Unit) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = stringResource(error.toMessageRes()),
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier
+                .padding(16.dp)
+                .testTag("error_text"),
+        )
+    }
+    Button(
+        onClick = onRetry,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.testTag("retry_button"),
+    ) {
+        Text(text = stringResource(R.string.recipe_retry_button))
+    }
+}
+
+@Composable
+private fun ReadyStage(
+    recipe: Recipe,
+    state: RecipesUiState,
+    onSave: () -> Unit,
+    onAddMissing: () -> Unit,
+) {
+    RecipeContent(recipe = recipe)
+    Button(
+        onClick = onSave,
+        enabled = !state.isSaving && !state.isSaved,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .testTag("save_button"),
+    ) {
+        AnimatedButtonLabel(
+            targetState = state.isSaved,
+            label = "saveButtonLabel",
+        ) { isSaved ->
+            Text(
+                text = stringResource(
+                    if (isSaved) R.string.recipe_saved_label else R.string.recipe_save_button,
+                ),
+            )
+        }
+    }
+    if (recipe.missingIngredients.isNotEmpty()) {
+        OutlinedButton(
+            onClick = onAddMissing,
+            enabled = !state.isAddingToShoppingList && !state.isAddedToShoppingList,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .testTag("add_to_shopping_button"),
+        ) {
+            AnimatedButtonLabel(
+                targetState = state.isAddedToShoppingList,
+                label = "shoppingButtonLabel",
+            ) { isAdded ->
+                Text(
+                    text = stringResource(
+                        if (isAdded) R.string.shopping_added_label else R.string.shopping_add_missing_button,
+                    ),
+                )
             }
         }
     }

@@ -1,5 +1,10 @@
 package com.fridgewizard.app.presentation.ingredients
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,15 +49,19 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
 import com.fridgewizard.app.domain.model.Ingredient
+import com.fridgewizard.app.presentation.common.AnimatedItemColumn
 import com.fridgewizard.app.presentation.common.formatQuantity
 import com.fridgewizard.app.presentation.common.toLabelRes
 import com.fridgewizard.app.presentation.common.toMessageRes
+import com.fridgewizard.app.ui.theme.MotionTokens
+import com.fridgewizard.app.ui.theme.motionTween
 
 /**
  * Ana ekran: kullanıcı elindeki malzemeleri ekler, porsiyon ve süre
@@ -74,6 +83,12 @@ fun IngredientsScreen(
             }
         }
     }
+
+    // Geçiş süreleri `transitionSpec` içinde okunamaz (composable değil);
+    // hareket token'ları burada çözülüp yakalanır.
+    val headerFadeIn = motionTween<Float>(MotionTokens.DURATION_MEDIUM_MILLIS)
+    val headerFadeOut = motionTween<Float>(MotionTokens.DURATION_SHORT_MILLIS)
+    val headerSizeSpec = motionTween<IntSize>(MotionTokens.DURATION_MEDIUM_MILLIS)
 
     // Kenar dolgusunu hero kendisi yönetir: degrade durum çubuğunun altına uzanır.
     Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0)) { padding ->
@@ -116,19 +131,35 @@ fun IngredientsScreen(
                     }
                 }
 
-                if (state.ingredients.isEmpty()) {
-                    EmptyIngredients()
-                } else {
-                    Text(
-                        text = stringResource(R.string.ingredients_list_header, state.ingredients.size),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    state.ingredients.forEach { ingredient ->
-                        IngredientCard(
-                            ingredient = ingredient,
-                            onDelete = { viewModel.onAction(IngredientsAction.RemoveIngredient(ingredient.id)) },
+                // Boş durum ile liste başlığı aynı yeri paylaşır: ilk malzeme
+                // eklendiğinde biri diğerine dönüşür, ikisi bir kare üst üste
+                // binip düzeni zıplatmaz (AnimatedContent yüksekliği de sürer).
+                AnimatedContent(
+                    targetState = state.ingredients.isEmpty(),
+                    transitionSpec = {
+                        (fadeIn(animationSpec = headerFadeIn) togetherWith fadeOut(animationSpec = headerFadeOut))
+                            .using(SizeTransform(clip = false) { _, _ -> headerSizeSpec })
+                    },
+                    label = "ingredientsListHeader",
+                ) { isEmpty ->
+                    if (isEmpty) {
+                        EmptyIngredients()
+                    } else {
+                        Text(
+                            text = stringResource(R.string.ingredients_list_header, state.ingredients.size),
+                            style = MaterialTheme.typography.titleMedium,
                         )
                     }
+                }
+                AnimatedItemColumn(
+                    items = state.ingredients,
+                    keyOf = { it.id },
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) { ingredient ->
+                    IngredientCard(
+                        ingredient = ingredient,
+                        onDelete = { viewModel.onAction(IngredientsAction.RemoveIngredient(ingredient.id)) },
+                    )
                 }
 
                 ServingsCard(state = state, viewModel = viewModel)
