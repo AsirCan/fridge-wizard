@@ -86,6 +86,7 @@ kararlar birbirinden bağımsız olarak numaralanır ve ayrı ayrı okunabilir.
 | [0011](0011-hareket-dili-ve-azaltilmis-hareket.md) | Hareket Dili, Azaltılmış Hareket Politikası ve Pull-to-Refresh Reddi | Kabul edildi | 9 Ağustos 2026 |
 | [0012](0012-gorsel-regresyon-araci-ve-matris.md) | Görsel Regresyon Aracı, Matris ve Durumsuz Ekran Ayrımı | Kabul edildi | 9 Ağustos 2026 |
 | [0013](0013-erisilebilirlik-kapisi.md) | Erişilebilirlik Kapısı: Semantik Ağaç Denetimi | Kabul edildi | 9 Ağustos 2026 |
+| [0014](0014-durum-korunumu-ve-geri-davranisi.md) | Süreç Ölümünde Durum Korunumu ve Geri Davranışı | Kabul edildi | 11 Ağustos 2026 |
 
 İlgili süreç belgeleri: [CONTRIBUTING.md](../../CONTRIBUTING.md) ·
 [docs/ci-cd.md](../ci-cd.md) · [ROADMAP §18](../../ROADMAP.md)

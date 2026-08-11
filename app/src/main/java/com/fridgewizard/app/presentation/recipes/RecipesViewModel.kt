@@ -1,5 +1,6 @@
 package com.fridgewizard.app.presentation.recipes
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.DispatcherProvider
@@ -8,6 +9,7 @@ import com.fridgewizard.app.core.common.IdGenerator
 import com.fridgewizard.shared.contract.ValidationCode
 import com.fridgewizard.app.core.common.onFailure
 import com.fridgewizard.app.core.common.onSuccess
+import com.fridgewizard.app.domain.model.PendingRecipeInput
 import com.fridgewizard.app.domain.model.Recipe
 import com.fridgewizard.app.domain.model.RecipeRequest
 import com.fridgewizard.app.domain.model.ShoppingListItem
@@ -18,6 +20,7 @@ import com.fridgewizard.app.domain.repository.ShoppingListRepository
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.domain.usecase.GenerateRecipeUseCase
 import com.fridgewizard.app.presentation.common.RecipeLanguageProvider
+import com.fridgewizard.app.presentation.common.SavedStateCodec
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -29,6 +32,11 @@ import kotlinx.coroutines.launch
  * Oturumdaki doğrulanmış malzemelerden tarif üretir. Tarif dili
  * önceliği: kullanıcının kayıtlı tercihi → cihaz dili. Kaydetme ve
  * alışveriş listesi, Room destekli çevrimdışı depolara yapılır.
+ *
+ * Süreç ölümünde üretilmiş tarif **yeniden istenmez** (issue #16, ADR-0014):
+ * her başarılı üretim zaten geçmişe yazılıyor, dönüşte oradan kimliğiyle
+ * okunur. Yeniden üretmek hem para hem saniyeler harcar, üstelik AI aynı
+ * girdiye başka bir tarif dönebildiği için kullanıcı okuduğu tarifi kaybederdi.
  */
 @HiltViewModel
 class RecipesViewModel @Inject constructor(
@@ -42,10 +50,33 @@ class RecipesViewModel @Inject constructor(
     private val languageProvider: RecipeLanguageProvider,
     private val idGenerator: IdGenerator,
     private val clock: EpochClock,
+    private val savedState: SavedStateHandle,
 ) : MviViewModel<RecipesUiState, RecipesAction, RecipesEffect>(RecipesUiState()) {
 
+    /**
+     * Kayıtlı bayraklar, **ilk** durum değişiminden önce okunur.
+     *
+     * Bu sıra bir hatayla öğrenildi: geri yükleme "yükleniyor" durumuna geçerek
+     * başlıyordu ve [onStateChanged] o anki (varsayılan) bayrakları handle'ın
+     * üzerine yazıyordu — ekran, kullanıcının kaydettiği tarifi kaydedilmemiş
+     * gösteriyordu. Okuma ile yazmanın arasına hiçbir `setState` girmemeli.
+     */
+    private val restoredIsSaved: Boolean = savedState[KEY_IS_SAVED] ?: false
+    private val restoredIsAddedToShoppingList: Boolean = savedState[KEY_IS_ADDED_TO_SHOPPING_LIST] ?: false
+
     init {
-        generate()
+        val restoredRecipeId = savedState.get<String>(KEY_RECIPE_ID)
+        if (restoredRecipeId == null) {
+            generate()
+        } else {
+            restoreFromHistory(restoredRecipeId)
+        }
+    }
+
+    override fun onStateChanged(state: RecipesUiState) {
+        savedState[KEY_RECIPE_ID] = state.recipe?.id
+        savedState[KEY_IS_SAVED] = state.isSaved
+        savedState[KEY_IS_ADDED_TO_SHOPPING_LIST] = state.isAddedToShoppingList
     }
 
     override fun onAction(action: RecipesAction) {
@@ -56,9 +87,56 @@ class RecipesViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Süreç ölümünden dönüş: tarif geçmişten okunur.
+     *
+     * Geçmiş kaydı en iyi çabadır ([recordHistory] hatayı yutar) ve kullanıcı
+     * arada geçmişi temizlemiş olabilir. Bulunamazsa tek dürüst seçenek yeniden
+     * üretmektir — sessizce boş ekran göstermek değil.
+     */
+    private fun restoreFromHistory(recipeId: String) {
+        setState { copy(isLoading = true) }
+        viewModelScope.launch(dispatchers.io) {
+            val restored = runCatching { historyRepository.observeHistory().first() }
+                .getOrNull()
+                ?.firstOrNull { it.recipe.id == recipeId }
+                ?.recipe
+
+            if (restored == null) {
+                setState { copy(isLoading = false) }
+                generate()
+                return@launch
+            }
+            setState {
+                copy(
+                    isLoading = false,
+                    recipe = restored,
+                    error = null,
+                    isSaved = restoredIsSaved,
+                    isAddedToShoppingList = restoredIsAddedToShoppingList,
+                )
+            }
+        }
+    }
+
+    /**
+     * Üretim girdisi: önce bellek içi oturum, o boşsa süreç ölümünden önce
+     * kaydedilen kopya. Oturum deposu süreç ömürlüdür (tasarım kararı,
+     * ADR-0003); "yeniden dene" düğmesinin ölümden sonra da çalışması için
+     * girdinin bir kopyası ekranın kendi kayıtlı durumunda tutulur.
+     */
+    private fun pendingInput(): PendingRecipeInput? {
+        val fromSession = session.pendingInput.value
+        if (fromSession != null) {
+            savedState[KEY_PENDING_INPUT] = SavedStateCodec.encodePendingInput(fromSession)
+            return fromSession
+        }
+        return SavedStateCodec.decodePendingInput(savedState[KEY_PENDING_INPUT])
+    }
+
     private fun generate() {
         if (state.value.isLoading) return
-        val input = session.pendingInput.value
+        val input = pendingInput()
         if (input == null) {
             // Ekrana geçerli oturum girdisi olmadan gelindi (ör. süreç yeniden doğdu).
             setState { copy(error = AppError.Validation(ValidationCode.EMPTY_INGREDIENTS)) }
@@ -146,3 +224,8 @@ class RecipesViewModel @Inject constructor(
         }
     }
 }
+
+private const val KEY_RECIPE_ID = "recipe_id"
+private const val KEY_PENDING_INPUT = "pending_input"
+private const val KEY_IS_SAVED = "is_saved"
+private const val KEY_IS_ADDED_TO_SHOPPING_LIST = "is_added_to_shopping_list"

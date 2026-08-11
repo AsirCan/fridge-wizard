@@ -49,6 +49,7 @@ Conventional Commits: `feat|fix|test|docs|chore|refactor(scope): kısa özet`
 - [ ] Görsel kapı yeşil; tasarım bilerek değiştiyse altın görüntüler yenilendi (aşağıya bakın)
 - [ ] TR/EN kaynaklar eksiksiz; kullanıcıya görünen hard-coded metin yok
 - [ ] Loading / error / empty / offline durumları ele alındı; erişilebilirlik kapısı yeşil (aşağıya bakın)
+- [ ] Yeni bir ekran/ViewModel eklendiyse: süreç ölümünde hangi alanın korunacağı kararlaştırıldı (ADR-0014) ve `afterProcessDeath()` senaryosu yazıldı
 - [ ] `TEST_LOG.md` güncellendi; gerekiyorsa README / ROADMAP / ADR de
 - [ ] Gizli bilgi (anahtar, token, kişisel veri) commit'lenmedi
 

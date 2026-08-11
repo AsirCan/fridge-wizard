@@ -1,5 +1,6 @@
 package com.fridgewizard.app.presentation.recipes
 
+import androidx.lifecycle.SavedStateHandle
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.common.IdGenerator
@@ -15,6 +16,7 @@ import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
 import com.fridgewizard.app.testing.FakeSavedRecipeRepository
 import com.fridgewizard.app.testing.FakeShoppingListRepository
 import com.fridgewizard.app.testing.FakeUserPreferencesRepository
+import com.fridgewizard.app.testing.afterProcessDeath
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -54,7 +56,10 @@ class RecipesViewModelTest {
     private val userPreferences = FakeUserPreferencesRepository()
     private val history = FakeRecipeHistoryRepository(clock = { 42_000L })
 
-    private fun createViewModel(deviceLanguage: RecipeLanguage = RecipeLanguage.TURKISH) = RecipesViewModel(
+    private fun createViewModel(
+        deviceLanguage: RecipeLanguage = RecipeLanguage.TURKISH,
+        savedState: SavedStateHandle = SavedStateHandle(),
+    ) = RecipesViewModel(
         generateRecipe = GenerateRecipeUseCase(repository),
         session = session,
         savedRecipeRepository = savedRecipes,
@@ -65,6 +70,7 @@ class RecipesViewModelTest {
         languageProvider = { deviceLanguage },
         idGenerator = SequentialIdGenerator(),
         clock = { 42_000L },
+        savedState = savedState,
     )
 
     private fun seedSession(
@@ -367,5 +373,110 @@ class RecipesViewModelTest {
         advanceUntilIdle()
 
         assertEquals(0, shoppingList.addCallCount)
+    }
+
+    // --- Süreç ölümü (issue #16, ADR-0014) ---
+
+    /**
+     * Ekranın en pahalı içeriği üretilmiş tariftir: yeniden istemek hem para
+     * hem saniyeler harcar, üstelik AI aynı girdiye **başka** bir tarif
+     * dönebildiği için kullanıcı okuduğu tarifi kaybederdi. Geçmişe zaten
+     * yazılmış olan tarif kimliğiyle geri okunur; yeni bir üretim yapılmadığı
+     * [FakeRecipeHistoryRepository.recordCallCount] ile sabitlenir.
+     */
+    @Test
+    fun `sürec olumunden sonra tarif gecmisten geri gelir`() = runTest(testDispatcher) {
+        seedSession()
+        val savedState = SavedStateHandle()
+        val viewModel = createViewModel(savedState = savedState)
+        advanceUntilIdle()
+        val original = viewModel.state.value.recipe
+        assertNotNull(original)
+        assertEquals(1, history.recordCallCount)
+
+        // Oturum deposu bellek içidir (ADR-0003): süreçle birlikte o da öldü.
+        session.clear()
+        val restored = createViewModel(savedState = savedState.afterProcessDeath())
+        advanceUntilIdle()
+
+        assertEquals(original, restored.state.value.recipe)
+        assertNull(restored.state.value.error)
+        assertFalse(restored.state.value.isLoading)
+        assertEquals("tarif ikinci kez üretilmiş", 1, history.recordCallCount)
+    }
+
+    /** Kaydedildi/listeye eklendi rozetleri de dönmeli; aksi halde kullanıcı ikinci kez kaydeder. */
+    @Test
+    fun `kaydedildi isareti sürec olumunde korunur`() = runTest(testDispatcher) {
+        seedSession()
+        val savedState = SavedStateHandle()
+        val viewModel = createViewModel(savedState = savedState)
+        advanceUntilIdle()
+        viewModel.onAction(RecipesAction.SaveRecipe)
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.isSaved)
+
+        session.clear()
+        val restored = createViewModel(savedState = savedState.afterProcessDeath())
+        advanceUntilIdle()
+
+        assertTrue(restored.state.value.isSaved)
+    }
+
+    /**
+     * Geçmiş en iyi çabadır: kayıt hiç düşmemiş ya da kullanıcı geçmişi
+     * temizlemiş olabilir. O zaman tek dürüst davranış yeniden üretmektir —
+     * ve bunun için girdi de kayıtlı durumdan gelmeli, çünkü oturum deposu öldü.
+     */
+    @Test
+    fun `gecmiste bulunamayan tarif kayitli girdiyle yeniden uretilir`() = runTest(testDispatcher) {
+        seedSession()
+        val savedState = SavedStateHandle()
+        createViewModel(savedState = savedState)
+        advanceUntilIdle()
+
+        session.clear()
+        history.seed(emptyList())
+        val restored = createViewModel(savedState = savedState.afterProcessDeath())
+        advanceUntilIdle()
+
+        val state = restored.state.value
+        assertNotNull(state.recipe)
+        assertNull(state.error)
+        assertEquals("tarif yeniden üretilmeliydi", 2, history.recordCallCount)
+    }
+
+    /** "Yeniden dene", oturum girdisi ölmüş olsa da çalışmalı. */
+    @Test
+    fun `yeniden dene sürec olumunden sonra da calisir`() = runTest(testDispatcher) {
+        seedSession()
+        val savedState = SavedStateHandle()
+        createViewModel(savedState = savedState)
+        advanceUntilIdle()
+
+        session.clear()
+        val restored = createViewModel(savedState = savedState.afterProcessDeath())
+        advanceUntilIdle()
+        restored.onAction(RecipesAction.Retry)
+        advanceUntilIdle()
+
+        val state = restored.state.value
+        assertNotNull(state.recipe)
+        assertNull(state.error)
+    }
+
+    /**
+     * Hiç üretim yapılmadan gelinen ekran (kayıtlı girdi de yok) eskisi gibi
+     * "malzeme yok" hatası vermeli — süreç ölümü desteği bu yolu değiştirmez.
+     */
+    @Test
+    fun `kayitli girdi de yoksa bos malzeme hatasi korunur`() = runTest(testDispatcher) {
+        val viewModel = createViewModel(savedState = SavedStateHandle())
+        advanceUntilIdle()
+
+        assertEquals(
+            AppError.Validation(ValidationCode.EMPTY_INGREDIENTS),
+            viewModel.state.value.error,
+        )
     }
 }
