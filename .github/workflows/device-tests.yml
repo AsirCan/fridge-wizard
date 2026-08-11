@@ -33,9 +33,9 @@ on:
         # Nightly varsayılanı bilinçli olarak tek cihaz: her ek emülatör
         # runner'da ~7.2 GB userdata ve ~8 dk daha demek, ikisi de kıt
         # (yukarıdaki disk notu). Büyük ekran matrisi (issue #26) elle
-        # tetiklenir:
+        # tetiklenir; boşlukla ayrılan görevler **sırayla** koşar:
         #   ciPixelTabletDebugAndroidTest ciPixelFoldDebugAndroidTest
-        description: "Koşulacak GMD görev(ler)i"
+        description: "Koşulacak GMD görev(ler)i (boşlukla ayrılır, sırayla koşar)"
         required: false
         type: string
         default: "ciPixel8DebugAndroidTest"
@@ -94,7 +94,26 @@ jobs:
         # (issue #48), host'a veya `adb reverse`'e bağımlılık yoktur.
         #
         # Zamanlanmış koşuda girdi boştur; varsayılan tek cihazdır.
-        run: ./gradlew ${{ inputs.gradle_task || 'ciPixel8DebugAndroidTest' }}
+        #
+        # **Her görev ayrı Gradle çağrısında koşar.** Tek çağrıda iki cihaz
+        # verildiğinde Gradle önce iki `Setup` görevini bitiriyor, yani iki
+        # emülatör aynı anda ayakta kalıyor; 11 Ağu 2026'daki ilk büyük ekran
+        # koşusu tam olarak burada öldü (adb "connection Error:EOF", iş
+        # iptal edildi, iki qemu süreci birden orphan olarak temizlendi).
+        # Ayrı çağrılarda emülatör sırayla kalkıp iniyor.
+        #
+        # Girdi kabuğa doğrudan gömülmez (script injection); ortam
+        # değişkeninden okunur.
+        env:
+          GRADLE_TASKS: ${{ inputs.gradle_task || 'ciPixel8DebugAndroidTest' }}
+        run: |
+          status=0
+          for task in $GRADLE_TASKS; do
+            echo "::group::$task"
+            ./gradlew "$task" || status=1
+            echo "::endgroup::"
+          done
+          exit $status
 
       - name: Test raporlarını yükle
         if: always()
