@@ -23,6 +23,16 @@ import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 
 /**
+ * İstemci zaman aşımı eşiği bilinçli olarak **cömert** (issue #94); duvar
+ * saatine bağlı kısa eşik, yüklü makinede kodla ilgisi olmayan kırmızı üretir.
+ *
+ * Kısa tutmanın kazancı da yok: buradaki tek hata yolu testi
+ * (`connection failure maps to Network error`) sunucuyu **kapatıyor** ve
+ * bağlantı reddi anında döner — zaman aşımını hiç beklemez.
+ */
+private const val TEST_TIMEOUT_SECONDS = 30L
+
+/**
  * Fake server ile hata eşleme davranışı (ROADMAP 13.7.1 "Repository test").
  * Yanıt gövdeleri, TestSprite koşusu №1 ile doğrulanan kontrattan alınmıştır.
  */
@@ -37,8 +47,8 @@ class RemoteRecipeRepositoryTest {
         server = MockWebServer()
         server.start()
         val client = OkHttpClient.Builder()
-            .connectTimeout(500, TimeUnit.MILLISECONDS)
-            .readTimeout(500, TimeUnit.MILLISECONDS)
+            .connectTimeout(TEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(TEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .build()
         val api = Retrofit.Builder()
             .baseUrl(server.url("/"))

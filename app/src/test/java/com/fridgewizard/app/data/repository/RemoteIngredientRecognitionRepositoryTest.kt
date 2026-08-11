@@ -24,6 +24,24 @@ import org.junit.Test
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 
+/**
+ * İstemci zaman aşımı eşiği bilinçli olarak **cömert** (issue #94).
+ *
+ * Bu dosyadaki testlerin hiçbiri zaman aşımı senaryosu koşmuyor; hepsi bir
+ * yanıt kuyruğa alıyor. Eşiğin tek işi "yanıt hiç gelmezse test sonsuza kadar
+ * asılmasın" güvenliği — dolayısıyla kısa tutmanın hiçbir kazancı yok.
+ *
+ * Eskiden 500 ms'ti. Hiçbir testi hızlandırmıyordu ama makine yüklüyken
+ * (`assembleRelease` ve cihaz testleriyle eşzamanlı koşu) rastgele kırılma
+ * üretiyordu: 11 Ağu 2026'da düşen bu test, bir toolchain yükseltmesinin
+ * regresyonu sanıldı. Titrek testin asıl maliyeti kendi kırmızısı değil,
+ * gerçek bir kanıtı okunamaz hâle getirmesi.
+ *
+ * Gerçek bir zaman aşımı davranışı test edilecekse kendi kısa eşikli
+ * istemcisiyle, ayrı bir testte kurulmalı — paylaşılan istemciye dönmemeli.
+ */
+private const val TEST_TIMEOUT_SECONDS = 30L
+
 /** Tanıma kontratının hata eşleme ve alan dönüşüm davranışı. */
 class RemoteIngredientRecognitionRepositoryTest {
 
@@ -36,8 +54,8 @@ class RemoteIngredientRecognitionRepositoryTest {
         server = MockWebServer()
         server.start()
         val client = OkHttpClient.Builder()
-            .connectTimeout(500, TimeUnit.MILLISECONDS)
-            .readTimeout(500, TimeUnit.MILLISECONDS)
+            .connectTimeout(TEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(TEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .build()
         val api = Retrofit.Builder()
             .baseUrl(server.url("/"))
