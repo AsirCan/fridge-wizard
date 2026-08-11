@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -202,12 +205,32 @@ private fun ShoppingListCard(
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+            // İşaretleme eylemi satırın tamamına taşınır, kutunun üstünde
+            // bırakılmaz (issue #15). Ayrık hâlde TalkBack iki ayrı düğüm
+            // görüyordu: "işaretli, onay kutusu" ve — bambaşka bir odakta —
+            // "Kekik — 1 çay kaşığı". Kullanıcı neyi işaretlediğini duyamıyordu.
+            // `toggleable` ikisini tek düğümde birleştirir; sil düğmesi kendi
+            // birleştirme kökü olduğu için ayrı odak olarak erişilebilir kalır.
+            modifier = Modifier
+                .toggleable(
+                    value = item.isChecked,
+                    onValueChange = onCheckedChange,
+                    role = Role.Checkbox,
+                )
+                .padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Checkbox(
                 checked = item.isChecked,
-                onCheckedChange = onCheckedChange,
+                // Eylem satırda: kutu yalnız durumu gösterir, kendi başına
+                // odaklanılabilir bir hedef değildir.
+                onCheckedChange = null,
+                // `onCheckedChange = null` verildiğinde M3 kutuyu tıklanabilir
+                // saymaz ve `minimumInteractiveComponentSize`'ı uygulamaz: kutu
+                // 48dp'lik payını kaybedip 20dp'ye iner, metin dibine yapışır.
+                // Boşluk artık açıkça isteniyor — dokunma hedefi satırda olsa da
+                // **yerleşim** aynı kalmalı (görsel kapının yakaladığı regresyon).
+                modifier = Modifier.minimumInteractiveComponentSize(),
             )
             Column(modifier = Modifier.weight(1f)) {
                 val quantityPart = item.quantity?.let { quantity ->

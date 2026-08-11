@@ -9,7 +9,22 @@ import androidx.compose.ui.graphics.Color
  */
 
 // Açık tema
-internal val BrandLightPrimary = Color(0xFF2E7D32)
+/**
+ * Marka yeşili, WCAG AA'ya çekilmiş tonu (issue #15).
+ *
+ * Önceki ton `#2E7D32`, `on*` rolü olarak kusursuzdu (beyaz üstünde 5,13:1) ama
+ * **yazı rengi** olarak kullanıldığında yüzey tonu koyulaştıkça düşüyordu:
+ * `surface` üzerinde 4,90 → `surfaceContainer` 4,41 → `surfaceContainerHighest`
+ * 3,98. Yani aynı renk, hangi kartın içine düştüğüne göre AA'yı geçiyor ya da
+ * geçmiyordu — kod okurken görünmeyen, kart tonu değiştiğinde sessizce kırılan
+ * bir bağımlılık.
+ *
+ * `#2A6E2E` açık temanın **her** yüzey tonunda AA'yı geçer (en kötü hâl
+ * `surfaceContainerHighest` üzerinde 4,84) ve beyaz üstündeki kontrastı da
+ * 6,23'e çıkarır. Ölçümler [com.fridgewizard.app.ThemeColorSchemeTest] içinde
+ * kalıcı kural olarak duruyor.
+ */
+internal val BrandLightPrimary = Color(0xFF2A6E2E)
 internal val BrandLightOnPrimary = Color(0xFFFFFFFF)
 internal val BrandLightPrimaryContainer = Color(0xFFB8F1B3)
 internal val BrandLightOnPrimaryContainer = Color(0xFF072209)

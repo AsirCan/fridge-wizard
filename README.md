@@ -624,7 +624,9 @@ Aşağıdaki kontrol listesi tamamlanmadan proje “production-ready” olarak i
 - [ ] Macrobenchmark ve Baseline Profile eklendi.
 - [ ] Başlangıç, frame time, bellek, ağ ve batarya profillendi.
 - [ ] Düşük/orta segment cihazlarda OOM, ANR ve rotasyon testleri tamamlandı.
-- [ ] TalkBack, 48dp hedefler, büyük font, kontrast ve focus sırası doğrulandı.
+- [x] 48dp hedefler, etiketler ve büyük font: her PR'da otomatik denetleniyor (erişilebilirlik kapısı — ADR-0013, 9 Ağustos 2026).
+- [x] Kontrast: marka paleti WCAG AA'ya karşı testle kilitlendi (9 Ağustos 2026).
+- [ ] TalkBack ile uçtan uca yürüyüş ve focus sırası doğrulandı — **elle**, gerçek cihazda; kapı bunu ölçemez (issue #15).
 
 ### Güvenlik ve gizlilik
 
