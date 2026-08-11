@@ -113,7 +113,17 @@ internal fun AppNavigationScaffold(
     val windowSizeClass = rememberAppWindowSizeClass()
     val useRail = windowSizeClass.usesNavigationRail
     val navigationVisible = selected != null
+    val bottomBarVisible = navigationVisible && !useRail
     val duration = MotionTokens.DURATION_SCREEN_MILLIS
+
+    // Alt kenar dolgusunu çubuk varken **çubuk** yönetir (M3 varsayılanı).
+    // Çubuk yokken — rayda ve akış ekranlarında — kimse yönetmiyordu: içeriğin
+    // son ögesi hareket çubuğunun altında kalıyordu.
+    val contentInsetSides = if (bottomBarVisible) {
+        WindowInsetsSides.Horizontal
+    } else {
+        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+    }
 
     Scaffold(
         // Kenar dolgularını içerideki ekran Scaffold'ları yönetir; burada yalnız
@@ -125,7 +135,7 @@ internal fun AppNavigationScaffold(
             // yüksekliğiyle birlikte kayarak iniyor — Scaffold dolguyu her
             // karede yeniden hesaplar, içerik de onunla akar (issue #25).
             AnimatedVisibility(
-                visible = navigationVisible && !useRail,
+                visible = bottomBarVisible,
                 enter = expandVertically(animationSpec = motionTween(duration)) +
                     slideInVertically(
                         animationSpec = motionTween(duration),
@@ -158,9 +168,13 @@ internal fun AppNavigationScaffold(
                 // Yatay güvenli alan **tek** yerde uygulanır. Ekranlar bugüne
                 // kadar yalnız durum çubuğunu hesaba katıyordu; yatay yönelimde
                 // çentik ve yan duran 3 tuşlu gezinme çubuğu içeriğin üstüne
-                // biniyordu (issue #26 denetim bulgusu). Ray da bu dolgunun
-                // içinde kaldığı için çift dolgu oluşmaz.
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                // biniyordu (issue #26 denetim bulgusu).
+                //
+                // `windowInsetsPadding` uyguladığı kenarı **tüketir**: içerideki
+                // ekran Scaffold'ları (ör. Tanıtım `safeDrawing` istiyor) aynı
+                // kenarı bir daha uygulamaz, yani çift dolgu oluşmaz. Ray da bu
+                // dolgunun içinde kalır.
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(contentInsetSides)),
         ) {
             AnimatedVisibility(
                 visible = navigationVisible && useRail,
@@ -176,10 +190,11 @@ internal fun AppNavigationScaffold(
                     ),
             ) {
                 NavigationRail(
-                    // Yatay dolgu yukarıda verildi; ray kendi başına bir daha
-                    // uygulamamalı. Dikey uçlar rayın kendi işi değil: içerik
-                    // panosu ve ekran Scaffold'ları hallediyor.
-                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    // Yalnız dikey: yatay kenar yukarıda uygulanıp tüketildi.
+                    // Dikeyi rayın kendisi uygulamalı — ekran Scaffold'ları
+                    // içerideki içeriği koruyor ama raya erişemiyor; verilmezse
+                    // ilk hedef durum çubuğunun altında kalırdı.
+                    windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical),
                 ) {
                     // Kaydırılabilir: dört hedef %200 yazı ölçeğinde yatay
                     // telefonda (411dp yükseklik) raya sığmıyor. Sığmayanı

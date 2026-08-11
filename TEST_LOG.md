@@ -44,7 +44,7 @@ kaybolmaz. Kararlar ve reddedilen seçenekler ADR-0015'te.
 | `WindowSizeClass` yapılandırmadan türetiliyor | `calculateWindowSizeClass(activity)` düzen kararını JVM kapılarının erişemediği yere bağlardı — kapı üretimdeki kararı değil taklidini denetlerdi |
 | ≥600dp'de alt çubuk yerine **kaydırılabilir** `NavigationRail` | Yatay telefonda alt çubuk en kıt kaynak olan dikey alandan 80dp yiyordu; ray %200 yazı ölçeğinde 411dp yüksekliğe sığmadığı için kaydırılabilir |
 | İçerik geniş pencerede 840dp ile sınırlanıp ortalanıyor | 1280dp'ye yayılan satır "kesilmemiş" olur ama okunmaz |
-| Yatay güvenli alan dolgusu **tek yerde** | Denetim bulgusu: ekranlar yalnız durum çubuğunu hesaba katıyordu; yatay yönelimde çentik ve yan duran 3 tuşlu gezinme çubuğu içeriğin üstüne biniyordu |
+| Her kenar boşluğunun tek bir sahibi var | Üç denetim bulgusu: (1) yatayda çentik ve yan duran 3 tuşlu gezinme çubuğu içeriğin üstüne biniyordu; (2) alt kenarı yalnız `NavigationBar` yönetiyordu, çubuk yokken içeriğin son ögesi hareket çubuğunun altında kalıyordu; (3) ray ekranların dışında durduğu için kendi dikey dolgusunu uygulamasa ilk hedef durum çubuğunun altında kalırdı |
 
 Gezinme test etiketleri çubukta ve rayda aynı tutuldu; mevcut instrumented
 testler tablette de değişmeden koşuyor.

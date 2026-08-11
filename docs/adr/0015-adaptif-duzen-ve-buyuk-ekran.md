@@ -59,18 +59,26 @@ Kayıtlı tarifler için liste-detay iki panosu **ertelenmiştir**.
 - Bugünkü sonuç Play ölçütünü karşılıyor: ray + ortalanmış tek kolon, kesilme ve
   kayıp etkileşim yok.
 
-## Karar 4 — Yatay güvenli alan dolgusu tek yerde uygulanır
+## Karar 4 — Her kenar boşluğunun tek bir sahibi var
 
 `AppNavigationScaffold` içindeki `Row`, `WindowInsets.safeDrawing`'in **yatay**
-kenarlarını uygular; ray bu dolgunun içinde kalır ve kendi dolgusunu uygulamaz
-(`windowInsets = WindowInsets(0,0,0,0)`).
+kenarlarını (ve alt çubuk yokken **alt** kenarı da) uygular. Ray yalnız
+**dikey** kenarları uygular; ekranlar eskisi gibi kendi üst kenarlarını yönetir.
 
-- Bulgu: Ekranlar bugüne kadar yalnız durum çubuğunu hesaba katıyordu
-  (`contentWindowInsets = WindowInsets.statusBars` ya da `0`). Yatay yönelimde
-  çentik ve yan duran 3 tuşlu gezinme çubuğu içeriğin üstüne biniyordu — kimse
-  yatay yönelimi denetlemediği için görünmemişti.
-- Neden tek yer: iki bileşen aynı kenarı bağımsız uygularsa dolgu çiftlenir ve
-  bunu fark etmek ancak gerçek çentikli bir cihazda mümkün olur.
+- Bulgu 1 — **yatay**: Ekranlar bugüne kadar yalnız durum çubuğunu hesaba
+  katıyordu (`contentWindowInsets = WindowInsets.statusBars` ya da `0`). Yatay
+  yönelimde çentik ve yan duran 3 tuşlu gezinme çubuğu içeriğin üstüne
+  biniyordu — kimse yatay yönelimi denetlemediği için görünmemişti.
+- Bulgu 2 — **alt**: Alt kenarı bugüne kadar `NavigationBar` yönetiyordu. Çubuk
+  yokken (akış ekranları, ve artık ray) kimse yönetmiyor; içeriğin son ögesi
+  hareket çubuğunun altında kalıyordu.
+- Bulgu 3 — **rayın üstü**: Ray ekranların dışında duruyor, dolayısıyla ekran
+  Scaffold'larının durum çubuğu dolgusundan yararlanamaz. Kendi dikey dolgusunu
+  uygulamasaydı ilk gezinme hedefi durum çubuğunun altında kalırdı.
+- Neden tek sahip: `Modifier.windowInsetsPadding` uyguladığı kenarı **tüketir**,
+  yani içerideki `Scaffold`'lar (ör. Tanıtım ekranı `safeDrawing` istiyor) aynı
+  kenarı bir daha uygulamaz. İki bileşen aynı kenarı bağımsız uygularsa dolgu
+  çiftlenir ve bunu fark etmek ancak gerçek çentikli bir cihazda mümkün olur.
 - **Bu karar JVM'de doğrulanamaz**: Robolectric'te kenar boşlukları sıfırdır.
   Cihazda göz kontrolü gerekir ve `TEST_LOG.md`'ye **koşulmadı** olarak,
   nedeniyle kaydedilmiştir.
