@@ -31,6 +31,39 @@
 
 ## Son Durum
 
+### 11 Ağustos 2026 — Titrek MockWebServer eşikleri kaldırıldı (Issue #94)
+
+Aynı gün bir toolchain doğrulamasını okunamaz hâle getiren titrek testin kalıcı
+çözümü. `RemoteIngredientRecognitionRepositoryTest` ve
+`RemoteRecipeRepositoryTest`, MockWebServer istemcisini **500 ms**
+`connectTimeout`/`readTimeout` ile kuruyordu.
+
+**Eşik hiçbir işe yaramıyordu**
+
+| Dosya | Zaman aşımı senaryosu koşan test | Kısa eşiğin kazancı |
+|---|---|---|
+| `RemoteIngredientRecognitionRepositoryTest` | Yok — beş testin beşi de yanıt kuyruğa alıyor | Yok |
+| `RemoteRecipeRepositoryTest` | Yok — `connection failure maps to Network error` sunucuyu **kapatıyor**, bağlantı reddi anında döner | Yok |
+
+Yani eşik hiçbir testi hızlandırmıyor, yalnız bir kırılma yolu açıyordu. 30
+saniyeye çıkarıldı; eşiğin tek işinin "yanıt hiç gelmezse test asılmasın"
+güvenliği olduğu ve kısa tutulmaması gerektiği iki dosyada da yorumla yazıldı.
+`app/src/test` altında duvar saatine bağlı başka eşik kalmadığı tarandı.
+
+**Doğrulama**
+
+| Komut / kontrol | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | ✅ 382/382, 0 atlanan |
+| `:app:lintDebug` | ✅ 0 hata |
+
+**Not:** Titrek testin maliyeti kendi kırmızısı değildi. 11 Ağustos'ta PR #88'in
+(Gradle 9.7.0 + KSP 2.3.11) doğrulaması sırasında düştü ve ilk bakışta toolchain
+regresyonu gibi göründü; ayırt etmek için testi izole koşturmak ve tam süiti
+ikinci kez koşturmak gerekti. Titrek test, gerçek bir kanıtı okunamaz yapar.
+
+---
+
 ### 11 Ağustos 2026 — Bağımlılık yığını temizlendi: 5 Dependabot PR'ı (#87–#91)
 
 Biriken beş PR tek oturumda ele alındı. Başlıklar içerikten büyüktü: #91
