@@ -542,7 +542,11 @@ Nihai kapsam tasarım oturumlarında onaylanmak üzere:
 
 - Navigation Compose ile type-safe rota yaklaşımı.
 - Alt navigasyon veya alternatif ana bilgi mimarisi ürün kararıyla seçilir.
-- Deep link ihtiyacı, geri tuşu, process recreation ve state restoration.
+- Deep link ihtiyacı, geri tuşu, process recreation ve state restoration —
+  **karara bağlandı (11 Ağustos 2026, issue #16, ADR-0014):** korunacak durum
+  ViewModel'lerin `SavedStateHandle`'ında tek bir kancadan yazılır, predictive
+  back açıldı, deep link MVP'de bilinçli olarak dışarıda. Gerçek süreç ölümünün
+  elle taranması issue #16'da açık madde.
 - Tarif detayı gibi ekranlarda yalnızca kimlik taşınır; büyük nesneler route'a eklenmez.
 - Kimlik doğrulama/onboarding/izin gibi yönlendirme kuralları merkezi yönetilir.
 
