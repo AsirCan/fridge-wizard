@@ -1,5 +1,6 @@
 package com.fridgewizard.app.presentation.recognition
 
+import androidx.lifecycle.SavedStateHandle
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.AppResult
 import com.fridgewizard.app.core.common.DispatcherProvider
@@ -10,6 +11,7 @@ import com.fridgewizard.app.domain.model.RecipeLanguage
 import com.fridgewizard.app.domain.repository.ImageEncoder
 import com.fridgewizard.app.domain.repository.IngredientRecognitionRepository
 import com.fridgewizard.app.testing.FakeUserPreferencesRepository
+import com.fridgewizard.app.testing.afterProcessDeath
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -77,6 +79,7 @@ class RecognitionViewModelTest {
     private fun createViewModel(
         deviceLanguage: RecipeLanguage = RecipeLanguage.TURKISH,
         hasCamera: Boolean = true,
+        savedState: SavedStateHandle = SavedStateHandle(),
     ) = RecognitionViewModel(
         imageEncoder = encoder,
         recognitionRepository = recognition,
@@ -84,6 +87,7 @@ class RecognitionViewModelTest {
         userPreferences = userPreferences,
         dispatchers = TestDispatcherProvider(testDispatcher),
         languageProvider = { deviceLanguage },
+        savedState = savedState,
         cameraAvailabilityChecker = { hasCamera },
     )
 
@@ -233,5 +237,73 @@ class RecognitionViewModelTest {
         viewModel.onAction(RecognitionAction.TakePhotoClicked)
 
         assertEquals(RecognitionEffect.NavigateToCamera, viewModel.effects.first())
+    }
+
+    // --- Süreç ölümü (issue #16, ADR-0014) ---
+
+    /**
+     * Tanıma sonucu **ücretli** bir çağrının çıktısıdır. Süreç ölümünde
+     * kaybolursa kullanıcı fotoğrafı yeniden çeker ve aynı çağrı ikinci kez
+     * yapılır; test bunu [FakeRecognitionRepository.callCount] ile sabitliyor.
+     */
+    @Test
+    fun `sürec olumunde adaylar ve secim korunur, tanima tekrar cagrilmaz`() = runTest(testDispatcher) {
+        recognition.result = AppResult.success(
+            listOf(candidate("c-1", "domates", 0.9), candidate("c-2", "biber", 0.4)),
+        )
+        val savedState = SavedStateHandle()
+        val viewModel = createViewModel(savedState = savedState)
+        viewModel.onAction(RecognitionAction.ImagePicked("content://photo/1"))
+        advanceUntilIdle()
+        // Düşük güvenli aday seçili gelmez; kullanıcı onu elle işaretliyor.
+        viewModel.onAction(RecognitionAction.ToggleCandidate("c-2"))
+        advanceUntilIdle()
+
+        val restored = createViewModel(savedState = savedState.afterProcessDeath())
+        advanceUntilIdle()
+
+        val state = restored.state.value
+        assertEquals(listOf("domates", "biber"), state.candidates.map { it.name })
+        assertEquals(setOf("c-1", "c-2"), state.selectedIds)
+        assertTrue(state.hasResult)
+        // Güven değeri de dönmeli: düşük güvenli aday ekranda öyle işaretleniyor.
+        assertTrue(state.candidates[1].isLowConfidence)
+        assertEquals("tanıma isteği süreç ölümünden sonra tekrarlanmış", 1, recognition.callCount)
+    }
+
+    /**
+     * Süreç ölürken uçan bir iş vardı. `isProcessing` geri yüklenseydi ekran,
+     * hiçbir zaman bitmeyecek bir iskeletle açılırdı; kullanıcının bundan
+     * kaçış yolu yok.
+     */
+    @Test
+    fun `sürec olumu isleniyor halini tasimaz`() = runTest(testDispatcher) {
+        val savedState = SavedStateHandle()
+        val viewModel = createViewModel(savedState = savedState)
+        viewModel.onAction(RecognitionAction.ImagePicked("content://photo/1"))
+        // advanceUntilIdle yok: iş bilinçli olarak uçarken bırakılıyor.
+        assertTrue(viewModel.state.value.isProcessing)
+
+        val restored = createViewModel(savedState = savedState.afterProcessDeath())
+
+        assertFalse(restored.state.value.isProcessing)
+    }
+
+    /** Geri yüklenen adaylar yalnız görünmez, kullanılabilir de olmalı. */
+    @Test
+    fun `geri yuklenen secim onaylanip oturuma yayinlanabilir`() = runTest(testDispatcher) {
+        recognition.result = AppResult.success(listOf(candidate("c-1", "domates", 0.9)))
+        val savedState = SavedStateHandle()
+        val viewModel = createViewModel(savedState = savedState)
+        viewModel.onAction(RecognitionAction.ImagePicked("content://photo/1"))
+        advanceUntilIdle()
+
+        val restored = createViewModel(savedState = savedState.afterProcessDeath())
+        restored.onAction(RecognitionAction.ConfirmSelection)
+        advanceUntilIdle()
+
+        val published = session.recognizedIngredients.value
+        assertEquals(listOf("domates"), published.map { it.name })
+        assertTrue(published.single().userVerified)
     }
 }

@@ -1,7 +1,7 @@
 # Buzdolabı Sihirbazı — Test Günlüğü
 
 > Bu belge; her kod, kütüphane entegrasyonu ve özellik değişikliğiyle birlikte güncellenir.  
-> Son güncelleme: 9 Ağustos 2026
+> Son güncelleme: 11 Ağustos 2026
 
 ## Test Politikası
 
@@ -30,6 +30,67 @@
 | AndroidX Core | 1.19.0 |
 
 ## Son Durum
+
+### 11 Ağustos 2026 — Navigation dayanıklılığı: süreç ölümü ve geri davranışı (Issue #16)
+
+Faz 5'in kabul ölçütü "process recreation senaryoları veri kaybetmez" idi ama
+ölçen bir şey yoktu. Denetim tek cümleyle özetlenebilir: **hiçbir ViewModel
+`SavedStateHandle` kullanmıyordu.** Kayıp rotasyonda görünmez (ViewModel
+yapılandırma değişikliğini sağ atlatır); yalnız sistem uygulamayı arka planda
+öldürdüğünde ortaya çıkar. Kararlar ve gerekçeleri ADR-0014'te.
+
+**Bulgular ve karşılıkları**
+
+| Ekran | Süreç ölümünde kaybolan | Karşılığı |
+|---|---|---|
+| Malzemeler | Tüm liste, yarım taslak, porsiyon, süre | Kayıtlı durumdan geri gelir; miktar ve birim dahil |
+| Tanıma | Adaylar ve kullanıcının seçimi | Sonuç geri gelir; **ücretli tanıma çağrısı tekrarlanmaz** |
+| Tarif | Üretilmiş tarif, kaydedildi/listeye eklendi işaretleri | Tarif geçmişten kimliğiyle okunur; yeni üretim yapılmaz |
+| Kayıtlı | Arama metni, favori filtresi, açık bölüm | Geri gelir ve filtre Pager'a da ulaşır |
+
+Ayrıca: predictive back opt-in'i (`enableOnBackInvokedCallback`) açıldı; deep
+link'in MVP'de bilinçli olarak dışarıda kaldığı ADR-0014 Karar 6'da kayıt altına
+alındı ve manifest'e izinsiz `intent-filter` girmesi teste bağlandı.
+
+**Testin kendi kendini kandırmasına karşı önlem**
+
+`afterProcessDeath()` yardımcısı handle'ı kopyalarken her değerin Bundle'a sığan
+bir ilkel olduğunu **doğruluyor**. Bu kontrol olmasa yardımcı handle'a doğrudan
+konmuş bir `List<Ingredient>`'i memnuniyetle taşırdı; gerçek süreç ölümü ise
+taşımazdı — test yeşil, uygulama veri kaybediyor olurdu.
+
+**Kapı gerçekten bir hata yakaladı**
+
+Tarif ekranının geri yükleme yolu "yükleniyor" durumuna geçerek başlıyordu ve bu
+ilk `setState`, kaydetme kancasını tetikleyip **okunmamış** bayrakların üzerine
+varsayılanları yazıyordu: kullanıcının kaydettiği tarif, kaydedilmemiş
+görünüyordu. `kaydedildi isareti sürec olumunde korunur` testi yazıldığı anda
+kırmızıya döndü; okuma artık ilk durum değişiminden önce yapılıyor.
+
+**Doğrulama**
+
+| Komut / kontrol | Sonuç | Not |
+|---|---|---|
+| `:app:testDebugUnitTest` | ✅ **382 test**, 0 hata, 0 atlanan | Öncesinde 360; +22 test (süreç ölümü senaryoları, kodlayıcı, manifest guard'ı). |
+| `:shared:test` | ✅ Başarılı | Kontrat testleri etkilenmedi. |
+| `:app:lintDebug` | ✅ 0 hata | |
+| `:app:assembleRelease` | ✅ Başarılı | R8 açık; yeni `@Serializable` vekil modeller shrinker'dan sağ çıkıyor. |
+| `:app:ciPixel8DebugAndroidTest` | ✅ **56/56** | 53 mevcut + 3 yeni (`NavigationResilienceTest`). Dışlanan test yok. |
+| `:app:verifyRoborazziDebug` | ⚠️ **Yerelde koşulmadı sayılır** | Windows'ta 14/14 kırmızı — altınlar CI'da Linux'ta üretiliyor, yazı tipi/kenar yumuşatma farkı. Aynı kırmızı, **değişiklik uygulanmadan** temiz ağaçta da alındı; ortam farkı, regresyon değil. Gerçek doğrulama PR'ın `build-test-lint` koşusunda. |
+
+**Koşulmayanlar (test politikası gereği açıkça)**
+
+| Kontrol | Neden koşulmadı | Kapsamı |
+|---|---|---|
+| "Don't keep activities" ile elle tarama | Gerçek süreç ölümü cihazda, geliştirici seçenekleriyle ve insan gözüyle yapılır; `ActivityScenario.recreate()` yapılandırma değişikliği düzeyindedir | Issue #16'da açık madde |
+| Arka planda öldürme (`am kill`) senaryosu | Aynı gerekçe | Issue #16'da açık madde |
+| Predictive back önizleme animasyonu | Görsel davranış; Android 13+ gerçek cihazda göz kontrolü ister | Issue #16'da açık madde |
+
+JVM testleri kayıtlı durumun **içeriğini** gerçek bir handle turundan geçirerek
+doğruluyor; yukarıdaki üç madde ise sistemin o turu ne zaman ve nasıl
+tetiklediğini doğrular. İkisi birbirinin yerine geçmez.
+
+---
 
 ### 9 Ağustos 2026 — Büyük yazı ölçeğinde ezilen eylem satırları ve ekran görüntüsü boyutu (Issue #14 takibi)
 

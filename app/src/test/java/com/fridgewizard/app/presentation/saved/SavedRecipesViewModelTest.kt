@@ -1,5 +1,6 @@
 package com.fridgewizard.app.presentation.saved
 
+import androidx.lifecycle.SavedStateHandle
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.domain.model.Recipe
@@ -9,6 +10,7 @@ import com.fridgewizard.app.domain.model.RecipeLanguage
 import com.fridgewizard.app.domain.model.RecipeStep
 import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
 import com.fridgewizard.app.testing.FakeSavedRecipeRepository
+import com.fridgewizard.app.testing.afterProcessDeath
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -39,10 +41,11 @@ class SavedRecipesViewModelTest {
     private val repository = FakeSavedRecipeRepository()
     private val history = FakeRecipeHistoryRepository()
 
-    private fun createViewModel() = SavedRecipesViewModel(
+    private fun createViewModel(savedState: SavedStateHandle = SavedStateHandle()) = SavedRecipesViewModel(
         savedRecipeRepository = repository,
         historyRepository = history,
         dispatchers = TestDispatcherProvider(testDispatcher),
+        savedState = savedState,
     )
 
     private fun sampleRecipe(id: String, title: String = "Tarif $id") = Recipe(
@@ -329,5 +332,48 @@ class SavedRecipesViewModelTest {
 
         assertFalse(repository.saved.single().isFavorite)
         assertEquals(SavedRecipesEffect.FavoriteFailed, viewModel.effects.first())
+    }
+
+    // --- Süreç ölümü (issue #16, ADR-0014) ---
+
+    @Test
+    fun `arama, favori filtresi ve acik bolum sürec olumunde korunur`() = runTest(testDispatcher) {
+        val savedState = SavedStateHandle()
+        val viewModel = createViewModel(savedState)
+        viewModel.onAction(SavedRecipesAction.UpdateSearchQuery("mercimek"))
+        viewModel.onAction(SavedRecipesAction.ToggleFavoritesOnly)
+        viewModel.onAction(SavedRecipesAction.SelectSection(SavedSection.HISTORY))
+        advanceUntilIdle()
+
+        val restored = createViewModel(savedState.afterProcessDeath())
+        advanceUntilIdle()
+
+        val state = restored.state.value
+        assertEquals("mercimek", state.searchQuery)
+        assertTrue(state.favoritesOnly)
+        assertEquals(SavedSection.HISTORY, state.section)
+    }
+
+    /**
+     * Metin alanının dolu görünmesi yetmez: filtre Pager'a da ulaşmalı. Aksi
+     * halde kullanıcı "mercimek" yazan bir kutuyla filtrelenmemiş bir liste
+     * görürdü — sessiz ve inandırıcı bir yanlış.
+     */
+    @Test
+    fun `geri yuklenen filtre Pager'a da ulasir`() = runTest(testDispatcher) {
+        val savedState = SavedStateHandle()
+        val viewModel = createViewModel(savedState)
+        viewModel.onAction(SavedRecipesAction.UpdateSearchQuery("mercimek"))
+        viewModel.onAction(SavedRecipesAction.ToggleFavoritesOnly)
+        advanceUntilIdle()
+
+        val restored = createViewModel(savedState.afterProcessDeath())
+        collectPagedRecipes(restored)
+        advanceUntilIdle()
+
+        assertEquals(
+            FakeSavedRecipeRepository.PagingRequest(query = "mercimek", favoritesOnly = true),
+            repository.lastPagingRequest,
+        )
     }
 }

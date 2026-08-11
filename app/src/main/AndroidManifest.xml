@@ -11,8 +11,14 @@
 
     <!-- Cleartext her API seviyesinde kapalı (minSdk 24'te 24–27 varsayılanı açıktır);
          debug overlay QA mock backend için bilinçli olarak açar (ROADMAP 13.7.3). -->
+    <!-- Predictive back (issue #16, ADR-0014): geri hareketi sırasında sistemin
+         önizleme animasyonunu gösterebilmesi için açık onay gerekir. Uygulamada
+         `onBackPressed()` ezmesi yok; geri davranışının tamamı Navigation Compose
+         ve OnBackPressedDispatcher üzerinden akıyor, dolayısıyla açmak davranış
+         değiştirmez. API 33'ün altında yok sayılır. -->
     <application
         android:name=".FridgeWizardApplication"
+        android:enableOnBackInvokedCallback="true"
         android:usesCleartextTraffic="false"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
