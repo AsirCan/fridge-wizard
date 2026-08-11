@@ -270,6 +270,26 @@ android {
                     // kosamaz. Mevcut davranisi sabitle (AGP uyarisi).
                     testedAbi = "x86_64"
                 }
+
+                // Büyük ekran matrisi (issue #26). Nightly'ye **eklenmedi**:
+                // her emülatör runner'da 7.2 GB userdata istiyor ve nightly
+                // zaten disk açarak koşuyor (device-tests.yml). Elle tetiklenir:
+                // Actions → Device Tests → gradle_task girdisi.
+                create("ciPixelTablet") {
+                    device = "Pixel Tablet"
+                    apiLevel = 34
+                    systemImageSource = "aosp-atd"
+                    testedAbi = "x86_64"
+                }
+                create("ciPixelFold") {
+                    // Açık (iç ekran) hâli. Katlanmış dış ekran GMD ile taklit
+                    // edilemez; o yüzey JVM matrisindeki dar profille denetleniyor
+                    // (AdaptiveMatrix "telefon-dar-mdpi").
+                    device = "Pixel Fold"
+                    apiLevel = 34
+                    systemImageSource = "aosp-atd"
+                    testedAbi = "x86_64"
+                }
             }
         }
     }
@@ -359,6 +379,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.compose.animation)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material3.windowsize)
     implementation(libs.androidx.compose.material.icons.core)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.tooling.preview)
