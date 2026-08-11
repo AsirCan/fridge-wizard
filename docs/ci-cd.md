@@ -8,7 +8,7 @@
 |---|---|---|---|
 | PR Validation | `.github/workflows/pr-validation.yml` | PR (develop/main) + push (develop/main) | `testDebugUnitTest` → `createDebugUnitTestCoverageReport` → `verifyRoborazziDebug` → `lintDebug` → `assembleDebug`; JDK 17 + Gradle cache; coverage raporu ve görsel farklar artefakt |
 | Security Scan | `.github/workflows/security-scan.yml` | PR + push + haftalık cron (Pzt 06:17 UTC) + elle | gitleaks ile tam git geçmişi sır taraması |
-| Device Tests | `.github/workflows/device-tests.yml` | Nightly cron (02:43 UTC) + elle | Gradle Managed Devices (`ciPixel8`, Pixel 8 / API 34 / aosp-atd) ile instrumented testler |
+| Device Tests | `.github/workflows/device-tests.yml` | Nightly cron (02:43 UTC) + elle | Gradle Managed Devices ile instrumented testler; nightly `ciPixel8`, elle tetiklemede `gradle_task` girdisiyle büyük ekran matrisi (`ciPixelTablet`, `ciPixelFold`) |
 | Release | `.github/workflows/release.yml` | Tag push (`v*`) | Tag ↔ versionName kontrolü → unit test + lint → `bundleRelease` + `assembleRelease` (imzalı, `requireReleaseSigning`) → imza doğrulama (AAB: jarsigner, APK: apksigner) → `mapping.txt` private artefakt → GitHub Release |
 | Backend Deploy | `.github/workflows/backend-deploy.yml` | `develop` push (`backend/**`, `shared/**`) → staging; elle → staging veya production | `:shared:test` + `:backend:test` → konteyner imajı → Cloud Run (ADR-0009) → iki smoke test (`/health` ve "korumasız istek 401/403 alıyor mu") |
 
@@ -70,6 +70,8 @@ Altın görüntüleri güncelleme prosedürü: [CONTRIBUTING.md](../CONTRIBUTING
 ## Cihaz testleri
 
 Nightly workflow `ciPixel8DebugAndroidTest` koşar (GMD, KVM etkin ubuntu runner). PR pipeline'ına bilerek bağlanmadı: emülatör koşusu uzun/kırılgan olabilir, merge'i bloklamamalı. Cihaz davranışı değiştiren PR'larda workflow elle tetiklenir (`workflow_dispatch`) veya yerelde `gradlew.bat ciPixel8DebugAndroidTest` koşulur.
+
+**Büyük ekran matrisi (issue #26, ADR-0015 Karar 6):** `ciPixelTablet` ve `ciPixelFold` cihazları tanımlıdır ama nightly'ye **eklenmedi** — her ek emülatör runner'da ~7.2 GB userdata istiyor ve nightly zaten disk açarak koşuyor. Elle tetiklenir: `workflow_dispatch` → `gradle_task` girdisine `ciPixelTabletDebugAndroidTest ciPixelFoldDebugAndroidTest`. Katlanabilirin **kapalı** hâli GMD ile taklit edilemez; o yüzey JVM adaptif kapısındaki dar profille (320dp) denetlenir.
 
 Ağ gerektiren instrumented testler (issue #48): tarif backend'i **cihazın içinde** MockWebServer ile ayağa kaldırılır. Instrumentation testleri uygulamayla aynı süreçte koştuğu için, debug varyantının derlendiği `API_BASE_URL = http://localhost:8090/` adresine bağlanan MockWebServer uygulamanın isteklerini doğrudan karşılar — host'ta sunucuya ve `adb reverse`'e gerek kalmaz. Test yerelde ve GMD'de aynı şekilde koşar.
 

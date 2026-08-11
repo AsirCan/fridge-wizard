@@ -49,6 +49,7 @@ Conventional Commits: `feat|fix|test|docs|chore|refactor(scope): kısa özet`
 - [ ] Görsel kapı yeşil; tasarım bilerek değiştiyse altın görüntüler yenilendi (aşağıya bakın)
 - [ ] TR/EN kaynaklar eksiksiz; kullanıcıya görünen hard-coded metin yok
 - [ ] Loading / error / empty / offline durumları ele alındı; erişilebilirlik kapısı yeşil (aşağıya bakın)
+- [ ] Adaptif düzen kapısı yeşil; yeni ekran eklendiyse `AdaptiveLayoutTest`'e de bir test eklendi
 - [ ] Yeni bir ekran/ViewModel eklendiyse: süreç ölümünde hangi alanın korunacağı kararlaştırıldı (ADR-0014) ve `afterProcessDeath()` senaryosu yazıldı
 - [ ] `TEST_LOG.md` güncellendi; gerekiyorsa README / ROADMAP / ADR de
 - [ ] Gizli bilgi (anahtar, token, kişisel veri) commit'lenmedi
@@ -123,13 +124,64 @@ tamamını tek seferde, düğüm adı ve ölçülen boyutla listeler. Gerçekten
 istisna gerekiyorsa kural kümesini daraltmayın — istisnayı tek tek ve
 gerekçesiyle ekleyin; daraltılmış bir kapı sessizce hiçbir şey korumaz.
 
-Yeni ekran eklerken `ScreenA11yTest`'e de bir test ekleyin. İki kapının ekran
-listesi aynı kalmalı: ayrışırsa biri diğerinin görmediği bir durumu denetler
-hâle gelir ve hangisinin eksik olduğu belli olmaz.
+Yeni ekran eklerken `ScreenA11yTest`'e de bir test ekleyin. Üç kapının
+(görsel, erişilebilirlik, adaptif) ekran listesi aynı kalmalı: ayrışırsa biri
+diğerinin görmediği bir durumu denetler hâle gelir ve hangisinin eksik olduğu
+belli olmaz.
 
 **Kapının ölçmediği şey:** anlam. "Düğme 7" geçerli bir addır ve hiçbir işe
 yaramaz. Odak sırasının mantıklı olup olmadığını da bilemez. TalkBack ile elle
 yürüme ve Accessibility Scanner bu yüzden hâlâ gerekli (issue #15).
+
+## Adaptif düzen kapısı (issue #26, ADR-0015)
+
+Üçüncü kardeş: aynı ekranları aynı fikstürlerle çizer ama tek bir telefonda
+değil, bir **pencere matrisinde** — 320dp'lik dar telefondan 10" tablete kadar
+yedi profil, yatay yönelim ve %200 yazı ölçeği dahil. Emülatör gerektirmez,
+`build-test-lint` içinde koşar.
+
+```bash
+./gradlew :app:testDebugUnitTest --tests "com.fridgewizard.app.adaptive.*"
+```
+
+| Kural | Ne arar |
+|---|---|
+| Kırpılma | Bir düğümün **ölçülen** genişliği **görünen** genişliğinden büyük mü |
+| Okunabilir genişlik | Metin taşıyan bir düğüm 840dp'yi aşıyor mu (içerik panosunun bekçisi) |
+| Kaybolan eylem | Bir pencerede hiç bestelenmeyen zorunlu etiket var mı |
+| Ölçüm zemini | Kök gerçekten pencere boyutunda mı — değilse "sorun yok" sonucu hiçbir şey ifade etmez |
+
+**Kapının kapısı var:** `AdaptiveAuditSelfTest` her kuralı kasıtlı bozuk bir
+düzenle kırmızıya döndürür. Bir kural gevşetilirse önce orası kırılır. Yeni bir
+kural eklerken ona da bir "bozuk düzen" testi ekleyin — ısırdığı gösterilemeyen
+kural, yeşil olduğunda hiçbir şey söylemez. Dokunma hedefi kuralı tam olarak bu
+yüzden bu kapıya alınmadı (ADR-0015 Karar 5).
+
+**Kapının ölçmediği şey:** kenar boşlukları. Robolectric'te çentik ve sistem
+barı boşlukları **sıfırdır**; yatay yönelimde içeriğin çentiğin altına girip
+girmediği ancak gerçek cihazda görülür (issue #26).
+
+### Mağaza tablet görüntüleri
+
+Play kaydı için 7"/10" tablet görüntüleri tek komutla üretilir:
+
+```bash
+./gradlew :app:recordRoborazziDebug --tests "com.fridgewizard.app.store.*"
+```
+
+Çıktı `app/build/outputs/store-screenshots/` altına yazılır — bilinçli olarak
+sürüm kontrolü dışına. Bunlar altın görüntü değil, ihtiyaç oldukça yeniden
+üretilen mağaza varlıklarıdır (issue #8).
+
+### Büyük ekran cihaz testleri
+
+Nightly `Device Tests` tek cihazda (`ciPixel8`) koşar. Tablet ve katlanabilir
+elle tetiklenir — Actions → **Device Tests** → `Run workflow`, `gradle_task`
+girdisine:
+
+```
+ciPixelTabletDebugAndroidTest ciPixelFoldDebugAndroidTest
+```
 
 ## Merge kuralları
 

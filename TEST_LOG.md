@@ -31,6 +31,69 @@
 
 ## Son Durum
 
+### 11 Ağustos 2026 — Adaptif düzen: pencere sınıfı, gezinme rayı ve büyük ekran kapısı (Issue #26)
+
+MVP telefon-portrait öncelikliydi ve büyük ekran hiç **ölçülmüyordu**. Kabul
+ölçütü bilinçli olarak alçakgönüllü: hiçbir boyutta içerik kesilmez, etkileşim
+kaybolmaz. Kararlar ve reddedilen seçenekler ADR-0015'te.
+
+**Ne değişti**
+
+| Değişiklik | Neden |
+|---|---|
+| `WindowSizeClass` yapılandırmadan türetiliyor | `calculateWindowSizeClass(activity)` düzen kararını JVM kapılarının erişemediği yere bağlardı — kapı üretimdeki kararı değil taklidini denetlerdi |
+| ≥600dp'de alt çubuk yerine **kaydırılabilir** `NavigationRail` | Yatay telefonda alt çubuk en kıt kaynak olan dikey alandan 80dp yiyordu; ray %200 yazı ölçeğinde 411dp yüksekliğe sığmadığı için kaydırılabilir |
+| İçerik geniş pencerede 840dp ile sınırlanıp ortalanıyor | 1280dp'ye yayılan satır "kesilmemiş" olur ama okunmaz |
+| Yatay güvenli alan dolgusu **tek yerde** | Denetim bulgusu: ekranlar yalnız durum çubuğunu hesaba katıyordu; yatay yönelimde çentik ve yan duran 3 tuşlu gezinme çubuğu içeriğin üstüne biniyordu |
+
+Gezinme test etiketleri çubukta ve rayda aynı tutuldu; mevcut instrumented
+testler tablette de değişmeden koşuyor.
+
+**Kapının kendisi iki kez yanlıştı — ve bunu kapının kapısı buldu**
+
+Adaptif kapı ilk koşusunda 14 ekranın 13'ünde yeşildi. Yeşil bir kapı iki şey
+anlamına gelebilir: düzen sağlam ya da kapı hiçbir şey ölçmüyor. Her kuralı
+kasıtlı bozuk bir düzenle kırmızıya döndüren `AdaptiveAuditSelfTest` yazıldı ve
+iki kural elendi/düzeltildi:
+
+| Kural | Ne oldu |
+|---|---|
+| Dokunma hedefi (48dp) | **Elendi.** Hiçbir kurgu ile kırmızıya döndürülemedi: Compose işaretçi girdisi olan her düğümün dokunma sınırını zaten 48dp'ye genişletiyor (ADR-0013 Karar 3'ün dayandığı davranış). Erişilebilirlik kapısındaki karşılığı yerinde. |
+| Yatay taşma | **Tersine çevrildi.** "Sınırı aştı mı" ölçülemez; `boundsInRoot` ebeveynler tarafından zaten kırpılmıştır. Gözlenebilir işaret **ölçülen** boyut ile **görünen** sınır arasındaki farktır. |
+
+Kapının gerçekten ısırdığı iki yer: (1) içerik panosu geçici olarak kaldırıldığında
+14 ekranın **12'si** kırmızıya döndü; (2) tanıma ekranının asıl eylemi
+("Seçilenleri ekle") ortak fikstürde `hasResult = false` olduğu için üç kapının
+**hiçbirinde** çizilmiyordu — bu boşluk issue #28'e yazıldı.
+
+**Doğrulama**
+
+| Komut / kontrol | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | ✅ 424/424, **4 atlanan** (aşağıya bakın) |
+| `:app:lintDebug` | ✅ 0 hata |
+| `:app:assembleRelease` (R8 + kaynak küçültme) | ✅ başarılı |
+| `AdaptiveLayoutTest` — 14 ekran × 7 pencere profili | ✅ 14/14 |
+| `AdaptiveAuditSelfTest` — kuralların ısırdığı doğrulandı | ✅ 4/4 |
+| `AdaptiveManifestTest` — yönelim/boyut kilidi guard'ı | ✅ 3/3 |
+| Mağaza tablet görüntüleri (`recordRoborazziDebug --tests "…store.*"`) | ✅ 16 görüntü (7"/10" × TR/EN × 4 ekran) |
+| Görsel kapı (`verifyRoborazziDebug`) | Yerelde koşulmadı — altın görüntüler Linux'ta üretilir (ADR-0012 Karar 8); CI'da koşar |
+
+**Atlanan 4 test:** `StoreScreenshotGenerator`. Bu bir kapı değil, mağaza
+varlığı **üreticisidir**; Roborazzi kayıt bayrağı olmadan `captureRoboImage`
+hiçbir şey yapmaz, o yüzden `assumeTrue` ile atlanır. Düz `testDebugUnitTest`
+koşusunda üretilecek bir şey yoktur.
+
+**Koşulmadı — neden**
+
+| Kontrol | Neden koşulmadı |
+|---|---|
+| Kenar boşluğu (çentik, yan gezinme çubuğu) davranışı | Robolectric'te kenar boşlukları **sıfırdır**; JVM'de doğrulanamaz. Gerçek cihazda göz kontrolü gerekir (ADR-0015 Karar 4) |
+| Katlanabilirin **kapalı** (dış ekran) hâli | GMD katlanmayı taklit edemez. O yüzeyin dar geometrisi JVM matrisindeki `telefon-dar-mdpi` profiliyle (320dp) denetleniyor, gerçek cihaz davranışı değil |
+| Farklı yoğunluklarda göz kontrolü | Matris mdpi/hdpi/xhdpi ölçüyor ama ölçüm sayısaldır; görsel yargı insana ait |
+
+---
+
 ### 11 Ağustos 2026 — Titrek MockWebServer eşikleri kaldırıldı (Issue #94)
 
 Aynı gün bir toolchain doğrulamasını okunamaz hâle getiren titrek testin kalıcı
