@@ -76,8 +76,20 @@ Kapının gerçekten ısırdığı iki yer: (1) içerik panosu geçici olarak ka
 | `AdaptiveLayoutTest` — 14 ekran × 7 pencere profili | ✅ 14/14 |
 | `AdaptiveAuditSelfTest` — kuralların ısırdığı doğrulandı | ✅ 4/4 |
 | `AdaptiveManifestTest` — yönelim/boyut kilidi guard'ı | ✅ 3/3 |
-| Mağaza tablet görüntüleri (`recordRoborazziDebug --tests "…store.*"`) | ✅ 16 görüntü (7"/10" × TR/EN × 4 ekran) |
-| Görsel kapı (`verifyRoborazziDebug`) | Yerelde koşulmadı — altın görüntüler Linux'ta üretilir (ADR-0012 Karar 8); CI'da koşar |
+| Mağaza tablet görüntüleri (`recordRoborazziDebug --tests "…store.*"`) | ✅ 16 görüntü (7"/10" × TR/EN × 4 ekran), göz kontrolü yapıldı |
+| Görsel kapı (`verifyRoborazziDebug`) | ✅ CI'da yeşil — altın görüntüler değişmedi (kapı ekranları kabuğun içinde değil, doğrudan çiziyor). Yerelde koşulmadı: platform farkı yanıltıcı kırmızı üretir (ADR-0012 Karar 8) |
+| Cihaz testleri — **Pixel Tablet** (API 34, aosp-atd) | ✅ 56/56, 0 atlanan |
+| Cihaz testleri — **Pixel Fold**, açık (API 34, aosp-atd) | ✅ 56/56, 0 atlanan |
+
+**Emülatör matrisi bir CI dersi verdi.** İlk büyük ekran koşusu iki cihazı tek
+Gradle çağrısında istedi. Gradle önce **iki** `Setup` görevini bitiriyor, yani
+iki emülatör aynı anda ayakta kalıyor; runner adb bağlantısını kaybetti
+("connection Error:EOF"), iş iptal oldu ve iki qemu süreci birden orphan olarak
+temizlendi. O koşuda `MainActivityTest.invalidIngredientNameShowsLocalizedError`
+FAILED göründü — ama hata satırı ile adb ölümü **aynı milisaniyede**;
+gerçek bir başarısızlık değil, enkazdı. Görevler ayrı Gradle çağrılarına
+bölününce aynı test iki cihazda da geçti. Ders: yeşile/kırmızıya bakmadan önce
+altyapının ayakta olup olmadığına bakmak gerekiyor.
 
 **Atlanan 4 test:** `StoreScreenshotGenerator`. Bu bir kapı değil, mağaza
 varlığı **üreticisidir**; Roborazzi kayıt bayrağı olmadan `captureRoboImage`
@@ -88,7 +100,7 @@ koşusunda üretilecek bir şey yoktur.
 
 | Kontrol | Neden koşulmadı |
 |---|---|
-| Kenar boşluğu (çentik, yan gezinme çubuğu) davranışı | Robolectric'te kenar boşlukları **sıfırdır**; JVM'de doğrulanamaz. Gerçek cihazda göz kontrolü gerekir (ADR-0015 Karar 4) |
+| Kenar boşluğu (çentik, yan gezinme çubuğu) davranışı | Robolectric'te kenar boşlukları **sıfırdır**; JVM'de doğrulanamaz. Emülatör koşusu testlerin geçtiğini gösterir ama dolgunun **göze** doğru göründüğünü göstermez — gerçek cihazda göz kontrolü gerekir (ADR-0015 Karar 4) |
 | Katlanabilirin **kapalı** (dış ekran) hâli | GMD katlanmayı taklit edemez. O yüzeyin dar geometrisi JVM matrisindeki `telefon-dar-mdpi` profiliyle (320dp) denetleniyor, gerçek cihaz davranışı değil |
 | Farklı yoğunluklarda göz kontrolü | Matris mdpi/hdpi/xhdpi ölçüyor ama ölçüm sayısaldır; görsel yargı insana ait |
 
