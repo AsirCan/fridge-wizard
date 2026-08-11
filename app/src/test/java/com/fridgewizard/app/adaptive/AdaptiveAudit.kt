@@ -16,6 +16,7 @@ import com.fridgewizard.app.presentation.navigation.AppNavigationScaffold
 import com.fridgewizard.app.presentation.navigation.topLevelDestinations
 import com.fridgewizard.app.ui.theme.FridgeWizardTheme
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
+import kotlin.math.abs
 import org.robolectric.RuntimeEnvironment
 
 /**
@@ -156,7 +157,7 @@ internal fun auditAdaptive(
                     // sınırları geçici değerdedir (bkz. ScreenshotMatrix).
                     CompositionLocalProvider(LocalReduceMotion provides true) {
                         AppNavigationScaffold(
-                            selected = topLevelDestinations.first().takeIf { topLevel },
+                            selected = if (topLevel) topLevelDestinations.first() else null,
                             onSelect = {},
                             content = content,
                         )
@@ -169,9 +170,9 @@ internal fun auditAdaptive(
         val rootWidthDp = root.size.width / densityPx
 
         // Kapının kendi zeminini doğrula. Kök pencere kadar geniş değilse
-        // "taşma yok" sonucu hiçbir şey ifade etmez: ölçüm çerçevesi içeriğe
+        // "kırpılma yok" sonucu hiçbir şey ifade etmez: ölçüm çerçevesi içeriğe
         // göre büyümüş demektir ve kapı sessizce yeşil kalırdı.
-        if (kotlin.math.abs(rootWidthDp - profile.widthDp) > 1f) {
+        if (abs(rootWidthDp - profile.widthDp) > 1f) {
             found += AdaptiveViolation(
                 rule = AdaptiveRule.WINDOW,
                 profile = profile.label,
