@@ -1,5 +1,6 @@
 package com.fridgewizard.app.presentation.saved
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
@@ -28,6 +29,9 @@ import kotlinx.coroutines.launch
  * Kayıtlı liste pencerelenir (issue #34): arama metni ve favori filtresi
  * değiştikçe Pager yeniden kurulur, sonuç `cachedIn` ile yapılandırma
  * değişikliklerine dayanacak şekilde önbelleklenir.
+ *
+ * Arama metni, favori filtresi ve açık bölüm süreç ölümünden sağ çıkar
+ * (issue #16, ADR-0014); liste ile sayaçlar zaten Room'dan yeniden akar.
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
@@ -35,10 +39,15 @@ class SavedRecipesViewModel @Inject constructor(
     private val savedRecipeRepository: SavedRecipeRepository,
     private val historyRepository: RecipeHistoryRepository,
     private val dispatchers: DispatcherProvider,
-) : MviViewModel<SavedRecipesUiState, SavedRecipesAction, SavedRecipesEffect>(SavedRecipesUiState()) {
+    private val savedState: SavedStateHandle,
+) : MviViewModel<SavedRecipesUiState, SavedRecipesAction, SavedRecipesEffect>(
+    savedState.restoredSavedRecipesState(),
+) {
 
-    private val searchQuery = MutableStateFlow("")
-    private val favoritesOnly = MutableStateFlow(false)
+    // Pager'ı besleyen akışlar kayıtlı durumdan tohumlanır; aksi halde ekran
+    // filtreyi işaretli gösterirken liste filtresiz gelirdi.
+    private val searchQuery = MutableStateFlow(state.value.searchQuery)
+    private val favoritesOnly = MutableStateFlow(state.value.favoritesOnly)
 
     /**
      * Pencerelenmiş kayıtlı tarifler. Her tuş vuruşunda yeni sorgu kurmamak
@@ -65,6 +74,12 @@ class SavedRecipesViewModel @Inject constructor(
                 setState { copy(isLoading = false, savedCount = savedCount, history = history) }
             }
         }
+    }
+
+    override fun onStateChanged(state: SavedRecipesUiState) {
+        savedState[KEY_SEARCH_QUERY] = state.searchQuery
+        savedState[KEY_FAVORITES_ONLY] = state.favoritesOnly
+        savedState[KEY_SECTION] = state.section.name
     }
 
     override fun onAction(action: SavedRecipesAction) {
@@ -107,3 +122,16 @@ class SavedRecipesViewModel @Inject constructor(
         const val SEARCH_DEBOUNCE_MS = 250L
     }
 }
+
+private const val KEY_SEARCH_QUERY = "search_query"
+private const val KEY_FAVORITES_ONLY = "favorites_only"
+private const val KEY_SECTION = "section"
+
+private fun SavedStateHandle.restoredSavedRecipesState(): SavedRecipesUiState =
+    SavedRecipesUiState(
+        searchQuery = get<String>(KEY_SEARCH_QUERY).orEmpty(),
+        favoritesOnly = get<Boolean>(KEY_FAVORITES_ONLY) ?: false,
+        section = get<String>(KEY_SECTION)
+            ?.let { saved -> SavedSection.entries.firstOrNull { it.name == saved } }
+            ?: SavedSection.SAVED,
+    )

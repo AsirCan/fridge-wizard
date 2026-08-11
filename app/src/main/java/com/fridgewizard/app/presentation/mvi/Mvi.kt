@@ -40,8 +40,22 @@ abstract class MviViewModel<S : UiState, A : UiAction, E : UiEffect>(
     abstract fun onAction(action: A)
 
     protected fun setState(reducer: S.() -> S) {
-        _state.value = _state.value.reducer()
+        val next = _state.value.reducer()
+        _state.value = next
+        onStateChanged(next)
     }
+
+    /**
+     * Her durum değişiminden sonra, durum yayınlandıktan hemen sonra çağrılır.
+     * Süreç ölümünden sağ çıkması gereken alanı olan ViewModel'ler burayı ezip
+     * [androidx.lifecycle.SavedStateHandle]'a yazar (issue #16, ADR-0014).
+     *
+     * Kaydetmenin **tek** noktadan geçmesi bilinçli: alternatif, her aksiyon
+     * dalında ayrı ayrı kaydetmekti ve yeni bir aksiyon eklerken kaydetmeyi
+     * unutmak sessizce veri kaybı üretirdi — hem de yalnız süreç öldüğünde
+     * görünen, elle yakalanması pahalı bir kayıp.
+     */
+    protected open fun onStateChanged(state: S) = Unit
 
     protected fun sendEffect(effect: E) {
         viewModelScope.launch { _effects.send(effect) }

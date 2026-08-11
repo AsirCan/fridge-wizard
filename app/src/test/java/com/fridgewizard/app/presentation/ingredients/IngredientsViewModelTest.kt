@@ -1,5 +1,6 @@
 package com.fridgewizard.app.presentation.ingredients
 
+import androidx.lifecycle.SavedStateHandle
 import com.fridgewizard.app.core.common.IdGenerator
 import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
 import com.fridgewizard.app.data.session.InMemoryRecognitionSessionRepository
@@ -10,6 +11,7 @@ import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.domain.model.PantryItem
 import com.fridgewizard.app.domain.model.RecipeRequest
 import com.fridgewizard.app.domain.repository.PantryRepository
+import com.fridgewizard.app.testing.afterProcessDeath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,11 +52,12 @@ class IngredientsViewModelTest {
     private val recognitionSession = InMemoryRecognitionSessionRepository()
     private val pantryRepository = FakePantryRepository()
 
-    private fun createViewModel() = IngredientsViewModel(
+    private fun createViewModel(savedState: SavedStateHandle = SavedStateHandle()) = IngredientsViewModel(
         session = session,
         recognitionSession = recognitionSession,
         idGenerator = SequentialIdGenerator(),
         pantryRepository = pantryRepository,
+        savedState = savedState,
     )
 
     private fun IngredientsViewModel.submit(name: String, quantity: String = "", unit: String = "") {
@@ -406,5 +409,73 @@ class IngredientsViewModelTest {
         advanceUntilIdle()
 
         assertEquals(RecipeRequestLimits.MAX_INGREDIENTS, viewModel.state.value.ingredients.size)
+    }
+
+    // --- Süreç ölümü (issue #16, ADR-0014) ---
+
+    /**
+     * Bu ekranın en pahalı içeriği kullanıcının tek tek yazdığı listedir.
+     * Malzemenin miktarı ve birimi de korunmalı: yalnız adların dönmesi,
+     * kullanıcıya "listen duruyor" der ama isteği sessizce değiştirirdi.
+     */
+    @Test
+    fun `sürec olumunden sonra malzeme listesi ve form korunur`() = runTest(testDispatcher) {
+        val savedState = SavedStateHandle()
+        val viewModel = createViewModel(savedState)
+        viewModel.submit(name = "Yumurta", quantity = "3", unit = "adet")
+        viewModel.submit(name = "Un", quantity = "250", unit = "gram")
+        viewModel.onAction(IngredientsAction.IncreaseServings)
+        viewModel.onAction(IngredientsAction.UpdateMaxTime("45"))
+        // Yarım kalmış taslak da kullanıcının emeğidir.
+        viewModel.onAction(IngredientsAction.UpdateDraftName("Süt"))
+        advanceUntilIdle()
+
+        val restored = createViewModel(savedState.afterProcessDeath())
+        advanceUntilIdle()
+
+        val state = restored.state.value
+        assertEquals(listOf("Yumurta", "Un"), state.ingredients.map { it.name })
+        assertEquals(3.0, state.ingredients[0].quantity!!, 0.0001)
+        assertEquals(MeasurementUnit.PIECE, state.ingredients[0].unit)
+        assertEquals(MeasurementUnit.GRAM, state.ingredients[1].unit)
+        assertEquals(IngredientsUiState.DEFAULT_SERVINGS + 1, state.servings)
+        assertEquals("45", state.maxTimeText)
+        assertEquals("Süt", state.draftName)
+    }
+
+    /** Geri yüklenen liste, ölümden önceki gibi tarif isteğine dönüşebilmeli. */
+    @Test
+    fun `geri yuklenen liste tarif istegine donusebilir`() = runTest(testDispatcher) {
+        val savedState = SavedStateHandle()
+        val viewModel = createViewModel(savedState)
+        viewModel.submit(name = "Yumurta", quantity = "3", unit = "adet")
+        advanceUntilIdle()
+
+        val restored = createViewModel(savedState.afterProcessDeath())
+        advanceUntilIdle()
+        restored.onAction(IngredientsAction.ContinueToRecipes)
+        advanceUntilIdle()
+
+        val pending = session.pendingInput.value
+        assertNotNull(pending)
+        assertEquals(listOf("Yumurta"), pending!!.ingredients.map { it.name })
+    }
+
+    /**
+     * Hata mesajı anlık geri bildirimdir. Dönüşte yeniden görünmesi,
+     * kullanıcının o an yapmadığı bir hatayı ona göstermek olurdu.
+     */
+    @Test
+    fun `sürec olumu gecmis girdi hatasini tasimaz`() = runTest(testDispatcher) {
+        val savedState = SavedStateHandle()
+        val viewModel = createViewModel(savedState)
+        viewModel.submit(name = "")
+        advanceUntilIdle()
+        assertEquals(IngredientInputError.NAME_REQUIRED, viewModel.state.value.inputError)
+
+        val restored = createViewModel(savedState.afterProcessDeath())
+        advanceUntilIdle()
+
+        assertNull(restored.state.value.inputError)
     }
 }

@@ -1,5 +1,6 @@
 package com.fridgewizard.app.presentation.ingredients
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.fridgewizard.app.core.common.IdGenerator
 import com.fridgewizard.app.domain.model.Ingredient
@@ -11,6 +12,7 @@ import com.fridgewizard.app.domain.model.RecipeRequest
 import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.domain.repository.RecipeSessionRepository
 import com.fridgewizard.app.domain.repository.RecognitionSessionRepository
+import com.fridgewizard.app.presentation.common.SavedStateCodec
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -22,6 +24,10 @@ import kotlinx.coroutines.launch
  * yerelde doğrulanır; bilinen birim adları kanonik birime normalize
  * edilir, bilinmeyen birimlerde tahmin yapılmaz. Tanıma ekranında
  * doğrulanan adaylar oturum köprüsünden devralınır.
+ *
+ * Form süreç ölümünden sağ çıkar (issue #16, ADR-0014): kullanıcının tek tek
+ * yazdığı malzeme listesi bu uygulamadaki en pahalı el emeğidir ve arka planda
+ * öldürülen bir süreçte sessizce yok oluyordu.
  */
 @HiltViewModel
 class IngredientsViewModel @Inject constructor(
@@ -29,7 +35,17 @@ class IngredientsViewModel @Inject constructor(
     private val recognitionSession: RecognitionSessionRepository,
     private val idGenerator: IdGenerator,
     private val pantryRepository: PantryRepository,
-) : MviViewModel<IngredientsUiState, IngredientsAction, IngredientsEffect>(IngredientsUiState()) {
+    private val savedState: SavedStateHandle,
+) : MviViewModel<IngredientsUiState, IngredientsAction, IngredientsEffect>(
+    savedState.restoredIngredientsState(),
+) {
+
+    /**
+     * En son kaydedilen liste. Listeyi her durum değişiminde yeniden
+     * serileştirmemek için tutulur: kiler akışı ve her tuş vuruşu da bir durum
+     * değişimidir, ama listeye dokunan yalnız ekleme/silmedir.
+     */
+    private var persistedIngredients: List<Ingredient> = state.value.ingredients
 
     init {
         viewModelScope.launch {
@@ -59,6 +75,28 @@ class IngredientsViewModel @Inject constructor(
                 }
                 .take((RecipeRequestLimits.MAX_INGREDIENTS - ingredients.size).coerceAtLeast(0))
             copy(ingredients = ingredients + additions)
+        }
+    }
+
+    /**
+     * Korunan alanlar tek noktadan yazılır (bkz. [MviViewModel.onStateChanged]).
+     *
+     * Bilinçli olarak **korunmayanlar**:
+     * - [IngredientsUiState.inputError]: anlık geri bildirimdir. Kullanıcı
+     *   uygulamaya döndüğünde "bu malzeme zaten ekli" uyarısını yeniden görmek,
+     *   yapmadığı bir hatanın kalıntısını görmek olurdu.
+     * - [IngredientsUiState.pantryItems]: Room'dan gelir, açılışta yeniden
+     *   akar. Bundle'da ikinci bir kopyasını taşımak boşuna yer kaplardı.
+     */
+    override fun onStateChanged(state: IngredientsUiState) {
+        savedState[KEY_DRAFT_NAME] = state.draftName
+        savedState[KEY_DRAFT_QUANTITY] = state.draftQuantity
+        savedState[KEY_DRAFT_UNIT] = state.draftUnit
+        savedState[KEY_MAX_TIME] = state.maxTimeText
+        savedState[KEY_SERVINGS] = state.servings
+        if (state.ingredients != persistedIngredients) {
+            persistedIngredients = state.ingredients
+            savedState[KEY_INGREDIENTS] = SavedStateCodec.encodeIngredients(state.ingredients)
         }
     }
 
@@ -166,3 +204,23 @@ class IngredientsViewModel @Inject constructor(
         sendEffect(IngredientsEffect.NavigateToRecipes)
     }
 }
+
+private const val KEY_INGREDIENTS = "ingredients"
+private const val KEY_DRAFT_NAME = "draft_name"
+private const val KEY_DRAFT_QUANTITY = "draft_quantity"
+private const val KEY_DRAFT_UNIT = "draft_unit"
+private const val KEY_MAX_TIME = "max_time"
+private const val KEY_SERVINGS = "servings"
+
+/**
+ * Kayıtlı durumdan başlangıç durumunu kurar; kayıt yoksa varsayılanlara düşer.
+ * Süreç ölmediyse handle boştur ve bu, sıradan bir `IngredientsUiState()`'tir.
+ */
+private fun SavedStateHandle.restoredIngredientsState(): IngredientsUiState = IngredientsUiState(
+    ingredients = SavedStateCodec.decodeIngredients(get(KEY_INGREDIENTS)),
+    draftName = get<String>(KEY_DRAFT_NAME).orEmpty(),
+    draftQuantity = get<String>(KEY_DRAFT_QUANTITY).orEmpty(),
+    draftUnit = get<String>(KEY_DRAFT_UNIT).orEmpty(),
+    maxTimeText = get<String>(KEY_MAX_TIME).orEmpty(),
+    servings = get<Int>(KEY_SERVINGS) ?: IngredientsUiState.DEFAULT_SERVINGS,
+)
