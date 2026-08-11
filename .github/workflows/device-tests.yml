@@ -28,6 +28,17 @@ on:
     # Her gece 02:43 UTC.
     - cron: "43 2 * * *"
   workflow_dispatch:
+    inputs:
+      gradle_task:
+        # Nightly varsayılanı bilinçli olarak tek cihaz: her ek emülatör
+        # runner'da ~7.2 GB userdata ve ~8 dk daha demek, ikisi de kıt
+        # (yukarıdaki disk notu). Büyük ekran matrisi (issue #26) elle
+        # tetiklenir:
+        #   ciPixelTabletDebugAndroidTest ciPixelFoldDebugAndroidTest
+        description: "Koşulacak GMD görev(ler)i"
+        required: false
+        type: string
+        default: "ciPixel8DebugAndroidTest"
 
 permissions:
   contents: read
@@ -81,7 +92,9 @@ jobs:
         # Tüm instrumented testler koşar. Ağ gerektiren uçtan uca test tarif
         # backend'ini MockWebServer ile cihazın içinde ayağa kaldırır
         # (issue #48), host'a veya `adb reverse`'e bağımlılık yoktur.
-        run: ./gradlew ciPixel8DebugAndroidTest
+        #
+        # Zamanlanmış koşuda girdi boştur; varsayılan tek cihazdır.
+        run: ./gradlew ${{ inputs.gradle_task || 'ciPixel8DebugAndroidTest' }}
 
       - name: Test raporlarını yükle
         if: always()
