@@ -627,6 +627,8 @@ Aşağıdaki kontrol listesi tamamlanmadan proje “production-ready” olarak i
 - [x] 48dp hedefler, etiketler ve büyük font: her PR'da otomatik denetleniyor (erişilebilirlik kapısı — ADR-0013, 9 Ağustos 2026).
 - [x] Kontrast: marka paleti WCAG AA'ya karşı testle kilitlendi (9 Ağustos 2026).
 - [ ] TalkBack ile uçtan uca yürüyüş ve focus sırası doğrulandı — **elle**, gerçek cihazda; kapı bunu ölçemez (issue #15).
+- [x] Büyük ekran ve landscape: 14 ekran, 320dp'den 1280dp'ye 7 pencere profilinde her PR'da denetleniyor (adaptif kapı — ADR-0015, 11 Ağustos 2026).
+- [ ] Kenar boşlukları (çentik, yan gezinme çubuğu) gerçek cihazda doğrulandı — Robolectric'te kenar boşlukları sıfırdır, kapı bunu ölçemez (issue #26).
 
 ### Güvenlik ve gizlilik
 

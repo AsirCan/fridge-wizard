@@ -84,6 +84,9 @@ androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "u
 androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+# Pencere boyutu sınıfı (issue #26, ADR-0015). Kırılma noktaları (600dp/840dp)
+# bizim tanımımız olmasın diye resmi tip kullanılıyor; sürümü BOM verir.
+androidx-compose-material3-windowsize = { group = "androidx.compose.material3", name = "material3-window-size-class" }
 # Hareket katmanı (issue #25). Foundation üzerinden transitive gelir ama açıkça
 # bildirilir: AnimatedVisibility/AnimatedContent doğrudan kullanılıyor.
 androidx-compose-animation = { group = "androidx.compose.animation", name = "animation" }

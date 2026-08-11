@@ -557,6 +557,12 @@ Nihai kapsam tasarım oturumlarında onaylanmak üzere:
 - Tablet/foldable için en az bozulmayan adaptive düzen; ürün kararına göre list-detail genişletmesi.
 - Edge-to-edge ve sistem barlarıyla doğru çalışma.
 
+> **Durum (11 Ağustos 2026, issue #26 / ADR-0015):** Pencere sınıfına bağlı düzen
+> uygulandı — ≥600dp'de gezinme rayı, geniş pencerede 840dp ile sınırlanmış
+> ortalanmış tek kolon, yatay güvenli alan dolgusu. Adaptif kapı (14 ekran × 7
+> pencere profili) her PR'da koşuyor. **Liste-detay ertelendi** (ADR-0015 Karar 3);
+> cihazda kenar boşluğu göz kontrolü issue #26'da açık madde.
+
 #### 5.4 Erişilebilirlik ve kullanılabilirlik
 
 - TalkBack açıklamaları ve anlamlı focus sırası.

@@ -31,6 +31,81 @@
 
 ## Son Durum
 
+### 11 Ağustos 2026 — Adaptif düzen: pencere sınıfı, gezinme rayı ve büyük ekran kapısı (Issue #26)
+
+MVP telefon-portrait öncelikliydi ve büyük ekran hiç **ölçülmüyordu**. Kabul
+ölçütü bilinçli olarak alçakgönüllü: hiçbir boyutta içerik kesilmez, etkileşim
+kaybolmaz. Kararlar ve reddedilen seçenekler ADR-0015'te.
+
+**Ne değişti**
+
+| Değişiklik | Neden |
+|---|---|
+| `WindowSizeClass` yapılandırmadan türetiliyor | `calculateWindowSizeClass(activity)` düzen kararını JVM kapılarının erişemediği yere bağlardı — kapı üretimdeki kararı değil taklidini denetlerdi |
+| ≥600dp'de alt çubuk yerine **kaydırılabilir** `NavigationRail` | Yatay telefonda alt çubuk en kıt kaynak olan dikey alandan 80dp yiyordu; ray %200 yazı ölçeğinde 411dp yüksekliğe sığmadığı için kaydırılabilir |
+| İçerik geniş pencerede 840dp ile sınırlanıp ortalanıyor | 1280dp'ye yayılan satır "kesilmemiş" olur ama okunmaz |
+| Her kenar boşluğunun tek bir sahibi var | Üç denetim bulgusu: (1) yatayda çentik ve yan duran 3 tuşlu gezinme çubuğu içeriğin üstüne biniyordu; (2) alt kenarı yalnız `NavigationBar` yönetiyordu, çubuk yokken içeriğin son ögesi hareket çubuğunun altında kalıyordu; (3) ray ekranların dışında durduğu için kendi dikey dolgusunu uygulamasa ilk hedef durum çubuğunun altında kalırdı |
+
+Gezinme test etiketleri çubukta ve rayda aynı tutuldu; mevcut instrumented
+testler tablette de değişmeden koşuyor.
+
+**Kapının kendisi iki kez yanlıştı — ve bunu kapının kapısı buldu**
+
+Adaptif kapı ilk koşusunda 14 ekranın 13'ünde yeşildi. Yeşil bir kapı iki şey
+anlamına gelebilir: düzen sağlam ya da kapı hiçbir şey ölçmüyor. Her kuralı
+kasıtlı bozuk bir düzenle kırmızıya döndüren `AdaptiveAuditSelfTest` yazıldı ve
+iki kural elendi/düzeltildi:
+
+| Kural | Ne oldu |
+|---|---|
+| Dokunma hedefi (48dp) | **Elendi.** Hiçbir kurgu ile kırmızıya döndürülemedi: Compose işaretçi girdisi olan her düğümün dokunma sınırını zaten 48dp'ye genişletiyor (ADR-0013 Karar 3'ün dayandığı davranış). Erişilebilirlik kapısındaki karşılığı yerinde. |
+| Yatay taşma | **Tersine çevrildi.** "Sınırı aştı mı" ölçülemez; `boundsInRoot` ebeveynler tarafından zaten kırpılmıştır. Gözlenebilir işaret **ölçülen** boyut ile **görünen** sınır arasındaki farktır. |
+
+Kapının gerçekten ısırdığı iki yer: (1) içerik panosu geçici olarak kaldırıldığında
+14 ekranın **12'si** kırmızıya döndü; (2) tanıma ekranının asıl eylemi
+("Seçilenleri ekle") ortak fikstürde `hasResult = false` olduğu için üç kapının
+**hiçbirinde** çizilmiyordu — bu boşluk issue #28'e yazıldı.
+
+**Doğrulama**
+
+| Komut / kontrol | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | ✅ 424/424, **4 atlanan** (aşağıya bakın) |
+| `:app:lintDebug` | ✅ 0 hata |
+| `:app:assembleRelease` (R8 + kaynak küçültme) | ✅ başarılı |
+| `AdaptiveLayoutTest` — 14 ekran × 7 pencere profili | ✅ 14/14 |
+| `AdaptiveAuditSelfTest` — kuralların ısırdığı doğrulandı | ✅ 4/4 |
+| `AdaptiveManifestTest` — yönelim/boyut kilidi guard'ı | ✅ 3/3 |
+| Mağaza tablet görüntüleri (`recordRoborazziDebug --tests "…store.*"`) | ✅ 16 görüntü (7"/10" × TR/EN × 4 ekran), göz kontrolü yapıldı |
+| Görsel kapı (`verifyRoborazziDebug`) | ✅ CI'da yeşil — altın görüntüler değişmedi (kapı ekranları kabuğun içinde değil, doğrudan çiziyor). Yerelde koşulmadı: platform farkı yanıltıcı kırmızı üretir (ADR-0012 Karar 8) |
+| Cihaz testleri — **Pixel Tablet** (API 34, aosp-atd) | ✅ 56/56, 0 atlanan |
+| Cihaz testleri — **Pixel Fold**, açık (API 34, aosp-atd) | ✅ 56/56, 0 atlanan |
+
+**Emülatör matrisi bir CI dersi verdi.** İlk büyük ekran koşusu iki cihazı tek
+Gradle çağrısında istedi. Gradle önce **iki** `Setup` görevini bitiriyor, yani
+iki emülatör aynı anda ayakta kalıyor; runner adb bağlantısını kaybetti
+("connection Error:EOF"), iş iptal oldu ve iki qemu süreci birden orphan olarak
+temizlendi. O koşuda `MainActivityTest.invalidIngredientNameShowsLocalizedError`
+FAILED göründü — ama hata satırı ile adb ölümü **aynı milisaniyede**;
+gerçek bir başarısızlık değil, enkazdı. Görevler ayrı Gradle çağrılarına
+bölününce aynı test iki cihazda da geçti. Ders: yeşile/kırmızıya bakmadan önce
+altyapının ayakta olup olmadığına bakmak gerekiyor.
+
+**Atlanan 4 test:** `StoreScreenshotGenerator`. Bu bir kapı değil, mağaza
+varlığı **üreticisidir**; Roborazzi kayıt bayrağı olmadan `captureRoboImage`
+hiçbir şey yapmaz, o yüzden `assumeTrue` ile atlanır. Düz `testDebugUnitTest`
+koşusunda üretilecek bir şey yoktur.
+
+**Koşulmadı — neden**
+
+| Kontrol | Neden koşulmadı |
+|---|---|
+| Kenar boşluğu (çentik, yan gezinme çubuğu) davranışı | Robolectric'te kenar boşlukları **sıfırdır**; JVM'de doğrulanamaz. Emülatör koşusu testlerin geçtiğini gösterir ama dolgunun **göze** doğru göründüğünü göstermez — gerçek cihazda göz kontrolü gerekir (ADR-0015 Karar 4) |
+| Katlanabilirin **kapalı** (dış ekran) hâli | GMD katlanmayı taklit edemez. O yüzeyin dar geometrisi JVM matrisindeki `telefon-dar-mdpi` profiliyle (320dp) denetleniyor, gerçek cihaz davranışı değil |
+| Farklı yoğunluklarda göz kontrolü | Matris mdpi/hdpi/xhdpi ölçüyor ama ölçüm sayısaldır; görsel yargı insana ait |
+
+---
+
 ### 11 Ağustos 2026 — Titrek MockWebServer eşikleri kaldırıldı (Issue #94)
 
 Aynı gün bir toolchain doğrulamasını okunamaz hâle getiren titrek testin kalıcı
