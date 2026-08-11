@@ -17,10 +17,10 @@
 | Bileşen | Sürüm |
 |---|---:|
 | Android Gradle Plugin | 9.3.1 — IDE sync için Android Studio Quail 2 (2026.1.2) veya üstü şart |
-| Gradle Wrapper | 9.6.1 |
+| Gradle Wrapper | 9.7.0 |
 | JDK runtime / bytecode hedefi | Temurin 17.0.19 / Java 17 |
 | Kotlin / Compose Compiler | 2.4.10 |
-| KSP | 2.3.10 — Kotlin 2.4.x destekli (KSP, Kotlin ile lockstep değildir) |
+| KSP | 2.3.11 — Kotlin 2.4.x destekli (KSP, Kotlin ile lockstep değildir) |
 | Compose BOM | 2026.06.01 |
 | Paging | 3.5.0 — `paging-runtime-ktx`, `paging-compose`, `room-paging`, `paging-testing` (issue #34) |
 | CameraX | 1.6.1 |
@@ -30,6 +30,59 @@
 | AndroidX Core | 1.19.0 |
 
 ## Son Durum
+
+### 11 Ağustos 2026 — Bağımlılık yığını temizlendi: 5 Dependabot PR'ı (#87–#91)
+
+Biriken beş PR tek oturumda ele alındı. Başlıklar içerikten büyüktü: #91
+"11 updates" diyordu ama on bir Ktor artefaktı tek bir `version.ref`'i
+paylaştığı için gerçek değişiklik **tek satırdı** (3.5.1 → 3.5.2).
+
+**Toolchain PR'ı (#88) — CI'nin bakmadığı yerler**
+
+| Kontrol | Sonuç |
+|---|---|
+| `assembleRelease` (R8 + `shrinkResources`) | ✅ Başarılı |
+| `:app:testDebugUnitTest` (merge sonrası hâl) | ✅ 382/382 |
+| `:shared:test`, `:backend:test`, `lintDebug` | ✅ |
+| `ciPixel8DebugAndroidTest` | ✅ **56/56**, 0 atlanan |
+| KSP 2.3.11 ↔ Kotlin 2.4.10 | ✅ Release notları sürüm uyumunu yazmıyor; build kanıtladı |
+| AGP 9.3.1 ↔ Gradle 9.7.0 | ✅ |
+
+Doğrulama, dalın kendi başına değil **`develop` ile birleşmiş hâli** üzerinde
+koşuldu; toolchain'in sınanması gereken kod merge sonrası oluşacak olandır.
+
+**Dependabot'un atladığı satır**
+
+`gradle-wrapper.properties` 9.7.0'a çıkmıştı ama `libs.versions.toml`'daki
+`gradle = "9.6.1"` bilgi satırına dokunulmamıştı — üstündeki yorum bile "elle
+eşitlenir" diyor (CLAUDE.md § `libs.versions.toml`). Merge öncesi eşitlendi;
+edilmeseydi belgeler 9.6.1 derken build 9.7.0 koşuyor olacaktı.
+
+**Major action bump'ları (#89, #90)**
+
+İkisi de yalnız **Node 24 runtime** şartı getiriyor; girdi/çıktı değişikliği
+yok. Ön koşullar depoda doğrulandı: iki workflow da `ubuntu-latest` kullanıyor
+ve `backend-deploy.yml`, `setup-gcloud`'u parametresiz çağırdığı için v3'te
+kaldırılan `skip_tool_cache`'i hiç kullanmıyor.
+
+**#87 — gradle/actions 6.3.0**
+
+Breaking değişiklik yok; Windows'ta cache girdilerinin hiç yazılamamasını
+düzeltiyor. Cache protokolü v2'ye çıktığı için mevcut girdiler geçersizleşti —
+merge sonrası ilk koşu bir kez yavaş olur, sonrası normale döner.
+
+**Titrek test bulgusu (ayrı iş)**
+
+Doğrulamanın ilk turunda `RemoteIngredientRecognitionRepositoryTest >
+candidates are mapped to unverified image-sourced ingredients` düştü ve ilk
+bakışta toolchain regresyonu gibi göründü. Değildi: test MockWebServer'ı
+**500 ms** `connectTimeout`/`readTimeout` ile kuruyor ve tam olarak
+`minifyReleaseWithR8` + `dexBuilderDebugAndroidTest` ile aynı anda koşarken
+zaman aşımına uğradı. İzole koşuda ve tam süitin ikinci koşusunda (382/382)
+geçti. Duvar saatine bağlı eşik, yüklü makinede er geç CI'da da düşer —
+kalıcı çözüm ayrı iş olarak kaydedildi.
+
+---
 
 ### 11 Ağustos 2026 — Navigation dayanıklılığı: süreç ölümü ve geri davranışı (Issue #16)
 
