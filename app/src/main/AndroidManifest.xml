@@ -9,8 +9,12 @@
         android:name="android.hardware.camera"
         android:required="false" />
 
-    <!-- Cleartext her API seviyesinde kapalı (minSdk 24'te 24–27 varsayılanı açıktır);
-         debug overlay QA mock backend için bilinçli olarak açar (ROADMAP 13.7.3). -->
+    <!-- Ağ güvenliği politikası tek dosyada (issue #37, ADR-0016):
+         cleartext yasağı ve üretim pin-set'i `@xml/network_security_config`
+         içindedir. Dosya varyant başına build zamanında üretilir — pinler ve
+         üretim konak adı sürüm kontrolüne girmez (issue #7). `usesCleartextTraffic`
+         niteliği bilerek kaldırıldı: NSC varken platform onu zaten yok sayar,
+         durması iki doğruluk kaynağı ve yanıltıcı bir güvence olurdu. -->
     <!-- Predictive back (issue #16, ADR-0014): geri hareketi sırasında sistemin
          önizleme animasyonunu gösterebilmesi için açık onay gerekir. Uygulamada
          `onBackPressed()` ezmesi yok; geri davranışının tamamı Navigation Compose
@@ -19,7 +23,7 @@
     <application
         android:name=".FridgeWizardApplication"
         android:enableOnBackInvokedCallback="true"
-        android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"

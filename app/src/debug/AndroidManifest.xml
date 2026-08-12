@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Yalnızca debug: QA mock backend'e (http://localhost:8090, `adb reverse` ile)
-     erişim. Release'te cleartext trafiğe izin verilmez (ROADMAP 13.7.3). -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
-    <application
-        android:usesCleartextTraffic="true"
-        tools:replace="android:usesCleartextTraffic" />
-</manifest>

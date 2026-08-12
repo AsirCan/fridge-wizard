@@ -1,8 +1,13 @@
+import com.android.build.api.dsl.VariantDimension
 import com.mikepenz.aboutlibraries.plugin.StrictMode
 import java.io.FileInputStream
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.URI
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
+import java.time.temporal.ChronoUnit
 import java.util.Properties
 
 plugins {
@@ -40,6 +45,24 @@ val PLAY_CORE_LICENSED_LIBRARIES = listOf("com.google.android.play:core-common")
 val PLAY_INTEGRITY_LIBRARIES = listOf("com.google.android.play:integrity")
 
 /**
+ * Yapılandırma girdileri `local.properties` → ortam değişkeni sırasıyla okunur.
+ *
+ * Dosya bir kez okunur: her çağrıda açmak yapılandırma aşamasını yavaşlatır ve
+ * aynı build içinde iki farklı değer görülmesine kapı aralar.
+ */
+val localBuildProperties: Properties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        FileInputStream(file).use { load(it) }
+    }
+}
+
+fun buildInput(propertyKey: String, envKey: String): String? =
+    (localBuildProperties.getProperty(propertyKey) ?: System.getenv(envKey))
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
+
+/**
  * Ortam adresini `local.properties` → ortam değişkeni sırasıyla okur.
  *
  * Adresler kaynak kodda **tutulmaz**: staging adresi APK'ya gömülüp depoya
@@ -51,19 +74,7 @@ val PLAY_INTEGRITY_LIBRARIES = listOf("com.google.android.play:integrity")
  * `api.url.production` / `API_URL_PRODUCTION`.
  */
 fun environmentUrl(environment: String): String {
-    val propertyKey = "api.url.$environment"
-    val envKey = "API_URL_${environment.uppercase()}"
-
-    val localProperties = Properties().apply {
-        val file = rootProject.file("local.properties")
-        if (file.exists()) {
-            FileInputStream(file).use { load(it) }
-        }
-    }
-
-    val raw = (localProperties.getProperty(propertyKey) ?: System.getenv(envKey))
-        ?.trim()
-        ?.takeIf { it.isNotBlank() }
+    val raw = buildInput("api.url.$environment", "API_URL_${environment.uppercase()}")
         ?: return PLACEHOLDER_API_URL
 
     // Retrofit sondaki eğik çizgiyi şart koşar; unutulması çalışma zamanında
@@ -77,6 +88,157 @@ fun environmentUrl(environment: String): String {
         "$environment adresi https:// ile başlamalı (cleartext release'te kapalıdır): $normalized"
     }
     return normalized
+}
+
+// ---------------------------------------------------------------------------
+// Sertifika pinlemesi (issue #37, ADR-0016)
+// ---------------------------------------------------------------------------
+
+/**
+ * Bir ortamın SPKI pin-set'i: pinler ve platform tarafından uygulanan son
+ * kullanma tarihi.
+ *
+ * Pinler `sha256/<base64>` biçiminde tutulur — OkHttp'nin beklediği biçim.
+ * Üretilen `network_security_config.xml`'e yazılırken ön ek düşürülür (NSC
+ * `digest="SHA-256"` niteliğiyle aynı bilgiyi taşır).
+ */
+data class PinSet(val pins: List<String>, val expiration: String)
+
+/** SHA-256 özeti 32 bayt → base64'te 43 karakter + tek dolgu. */
+val PIN_PATTERN = Regex("^sha256/[A-Za-z0-9+/]{43}=$")
+
+/**
+ * Yedek anahtar zorunlu (OWASP MASVS-NETWORK-4): tek pinle çıkılan bir sürüm,
+ * sunucu sertifikası acil değiştiğinde uygulamayı kendi backend'inden kilitler
+ * ve düzeltmesi mağaza güncellemesi gerektirir.
+ */
+val MINIMUM_PIN_COUNT = 2
+
+/** Bu eşiğin altında kalan pin-set'i build uyarır (rotasyon penceresi). */
+val PIN_EXPIRATION_WARNING_DAYS = 60L
+
+/**
+ * Ortamın pin-set'ini okur ve doğrular (issue #37).
+ *
+ * Anahtarlar: `api.pins.<env>` / `API_PINS_<ENV>` (virgülle ayrılmış
+ * `sha256/…=`), `api.pins.<env>.expiration` / `API_PINS_<ENV>_EXPIRATION`
+ * (`yyyy-MM-dd`).
+ *
+ * **Adres varsa pin de zorunludur.** Pinlemenin klasik ölüm biçimi, go-live
+ * telaşında "sonra ekleriz" listesine düşmesidir; burada gerçek bir adres
+ * yapılandırıldığı anda pinsiz build yapılandırma aşamasında kırılır. Adres
+ * yer tutucuyken (`https://api.invalid/`) pin aranmaz: o build zaten ağa
+ * çıkmaz.
+ */
+fun environmentPins(environment: String, url: String): PinSet? {
+    val envKey = "API_PINS_${environment.uppercase()}"
+    val raw = buildInput("api.pins.$environment", envKey)
+    val expiration = buildInput("api.pins.$environment.expiration", "${envKey}_EXPIRATION")
+
+    if (raw == null) {
+        require(url == PLACEHOLDER_API_URL) {
+            "$environment adresi yapılandırılmış ama sertifika pini yok. " +
+                "Pinsiz bir sürüm sistem CA deposuna tam güvenir (issue #37): " +
+                "`api.pins.$environment` / $envKey tanımlayın. " +
+                "Pin üretimi ve rotasyon: docs/pin-rotasyon-runbook.md"
+        }
+        return null
+    }
+
+    val pins = raw.split(',').map(String::trim).filter(String::isNotEmpty)
+    val invalid = pins.filterNot(PIN_PATTERN::matches)
+    require(invalid.isEmpty()) {
+        "$environment pin biçimi bozuk (beklenen: sha256/<43 karakter base64>=): ${invalid.joinToString()}"
+    }
+    require(pins.distinct().size == pins.size) {
+        "$environment pin listesinde tekrar var; aynı anahtar yedek sayılmaz: ${pins.joinToString()}"
+    }
+    require(pins.size >= MINIMUM_PIN_COUNT) {
+        "$environment için en az $MINIMUM_PIN_COUNT pin gerekir (biri çevrimdışı yedek anahtar). " +
+            "Gerekçe ve üretim adımları: docs/pin-rotasyon-runbook.md"
+    }
+
+    requireNotNull(expiration) {
+        "$environment pin-set'i için son kullanma tarihi yok: " +
+            "`api.pins.$environment.expiration` / ${envKey}_EXPIRATION (yyyy-MM-dd). " +
+            "Tarihsiz pin-set, rotasyonu takvime bağlanmamış pin demektir."
+    }
+    val expirationDate = try {
+        LocalDate.parse(expiration)
+    } catch (e: DateTimeParseException) {
+        throw GradleException("$environment pin son kullanma tarihi yyyy-MM-dd olmalı: $expiration")
+    }
+    val today = LocalDate.now()
+    require(expirationDate.isAfter(today)) {
+        "$environment pin-set'inin süresi dolmuş ($expiration). Süresi geçmiş bir pin-set'te " +
+            "platform pinlemeyi **uygulamaz**: sürüm korunuyor sanılır, korunmaz. " +
+            "Rotasyon: docs/pin-rotasyon-runbook.md"
+    }
+    val remainingDays = ChronoUnit.DAYS.between(today, expirationDate)
+    if (remainingDays < PIN_EXPIRATION_WARNING_DAYS) {
+        logger.warn(
+            "UYARI: $environment pin-set'inin süresi $expiration tarihinde doluyor " +
+                "(~$remainingDays gün). Rotasyonu başlatın: docs/pin-rotasyon-runbook.md",
+        )
+    }
+
+    return PinSet(pins, expiration)
+}
+
+/**
+ * Bir varyantın ağ güvenliği politikası; üretilen
+ * `network_security_config.xml` bundan yazılır.
+ *
+ * [cleartextHosts] yalnız debug'da doludur (QA mock backend). [pinnedHost]
+ * boşsa o varyantta pinleme yoktur — pin yapılandırılmamış release/staging
+ * derlemesi (yer tutucu adres) ve debug bu durumdadır.
+ */
+data class NetworkSecurityPolicy(
+    val cleartextHosts: List<String>,
+    val pinnedHost: String,
+    val pins: List<String>,
+    val pinExpiration: String,
+)
+
+fun networkSecurityPolicy(url: String, pinSet: PinSet?): NetworkSecurityPolicy = when (pinSet) {
+    null -> NetworkSecurityPolicy(emptyList(), "", emptyList(), "")
+    else -> NetworkSecurityPolicy(
+        cleartextHosts = emptyList(),
+        // Pin, bağlanılan konağın **tam** adına yazılır; alt alan adları
+        // kapsanmaz. OkHttp pinleyicisi de aynı deseni kullanır (ADR-0016):
+        // iki katman farklı konak kümesi pinleseydi biri diğerini sessizce
+        // etkisiz bırakabilirdi.
+        pinnedHost = requireNotNull(URI(url).host) { "Adresten konak adı çözülemedi: $url" },
+        pins = pinSet.pins,
+        pinExpiration = pinSet.expiration,
+    )
+}
+
+val stagingUrl = environmentUrl("staging")
+val productionUrl = environmentUrl("production")
+
+val networkSecurityPolicies: Map<String, NetworkSecurityPolicy> = mapOf(
+    // Debug QA mock backend'i cihazda `localhost:8090` üzerinden konuşur
+    // (`adb reverse`); instrumented testler de MockWebServer'ı orada ayağa
+    // kaldırır. Cleartext muafiyeti bu iki konakla sınırlı — base-config
+    // debug'da da kapalı.
+    "debug" to NetworkSecurityPolicy(listOf("localhost", "127.0.0.1"), "", emptyList(), ""),
+    "staging" to networkSecurityPolicy(stagingUrl, environmentPins("staging", stagingUrl)),
+    "release" to networkSecurityPolicy(productionUrl, environmentPins("production", productionUrl)),
+)
+
+/**
+ * Pin yapılandırmasını çalışma zamanına taşır: OkHttp `CertificatePinner`
+ * bu alanlardan kurulur (`CertificatePinningConfig`). Platform yapılandırması
+ * (NSC) ile aynı [NetworkSecurityPolicy] nesnesinden beslendiği için iki
+ * katman ayrışamaz.
+ */
+fun VariantDimension.pinBuildConfigFields(policy: NetworkSecurityPolicy) {
+    buildConfigField("String", "API_PIN_HOST", "\"${policy.pinnedHost}\"")
+    buildConfigField("String", "API_PINS", "\"${policy.pins.joinToString(",")}\"")
+    // Yalnız denetim içindir (PinExpirationTest); çalışma zamanı davranışına
+    // girmez — OkHttp katmanının süre sonu sübabı bilinçli olarak yoktur.
+    buildConfigField("String", "API_PINS_EXPIRATION", "\"${policy.pinExpiration}\"")
 }
 
 android {
@@ -170,6 +332,8 @@ android {
             // Yalnız QA mock fikstürünün anahtarı; bilerek açık, üretimde geçersiz (README).
             buildConfigField("String", "QA_MOCK_API_KEY", "\"dev-mock-key\"")
             buildConfigField("String", "AUTH_MODE", "\"shared-key\"")
+            // QA mock'u cleartext HTTP konuşur; pinlenecek TLS oturumu yok.
+            pinBuildConfigFields(networkSecurityPolicies.getValue("debug"))
         }
 
         /**
@@ -187,10 +351,11 @@ android {
             versionNameSuffix = "-staging"
             matchingFallbacks += listOf("release")
 
-            buildConfigField("String", "API_BASE_URL", "\"${environmentUrl("staging")}\"")
+            buildConfigField("String", "API_BASE_URL", "\"$stagingUrl\"")
             buildConfigField("boolean", "USE_REMOTE_RECIPES", "true")
             buildConfigField("String", "QA_MOCK_API_KEY", "\"\"")
             buildConfigField("String", "AUTH_MODE", "\"integrity-token\"")
+            pinBuildConfigFields(networkSecurityPolicies.getValue("staging"))
         }
 
         release {
@@ -216,13 +381,13 @@ android {
             // değilse `https://api.invalid/` yer tutucusu kalır ve aşağıdaki
             // `USE_REMOTE_RECIPES` false olur — yani yanlışlıkla geçersiz
             // adrese bağlanan bir release üretilemez.
-            val productionUrl = environmentUrl("production")
             buildConfigField("String", "API_BASE_URL", "\"$productionUrl\"")
             // Gerçek adres yapılandırılmadıkça release deterministik fake kullanır.
             // Bu bayrak artık elle çevrilmiyor; adresin varlığından türüyor.
             buildConfigField("boolean", "USE_REMOTE_RECIPES", "${productionUrl != PLACEHOLDER_API_URL}")
             buildConfigField("String", "QA_MOCK_API_KEY", "\"\"")
             buildConfigField("String", "AUTH_MODE", "\"integrity-token\"")
+            pinBuildConfigFields(networkSecurityPolicies.getValue("release"))
         }
     }
 
@@ -292,6 +457,110 @@ android {
                 }
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// network_security_config.xml üretimi (issue #37, ADR-0016)
+// ---------------------------------------------------------------------------
+
+/**
+ * Ağ güvenliği yapılandırmasını varyant başına üretir.
+ *
+ * Dosya neden depoda **statik durmuyor**: pin-set üretim konak adını içerir ve
+ * adresler bilinçli olarak sürüm kontrolüne girmiyor (issue #7 kabul ölçütü).
+ * Statik bir XML, `local.properties`'ten okunan adresi ilk commit'te sızdırırdı.
+ * Üretim ayrıca tek kaynak garantisi verir: NSC ile OkHttp pinleyicisi aynı
+ * [NetworkSecurityPolicy] nesnesinden yazılır.
+ */
+abstract class GenerateNetworkSecurityConfig : DefaultTask() {
+
+    /** Cleartext'e izin verilen konaklar (yalnız debug: QA mock backend). */
+    @get:Input
+    abstract val cleartextHosts: ListProperty<String>
+
+    /** Pinlenecek konak; boşsa pin-set yazılmaz. */
+    @get:Input
+    abstract val pinnedHost: Property<String>
+
+    /** `sha256/<base64>` biçiminde pinler. */
+    @get:Input
+    abstract val pins: ListProperty<String>
+
+    /** `yyyy-MM-dd`; platform bu tarihten sonra pinlemeyi uygulamaz. */
+    @get:Input
+    abstract val pinExpiration: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val xml = buildString {
+            appendLine("""<?xml version="1.0" encoding="utf-8"?>""")
+            appendLine("<!--")
+            appendLine("  ÜRETİLEN DOSYA — elle düzenlemeyin.")
+            appendLine("  Kaynak: app/build.gradle.kts (issue #37, ADR-0016).")
+            appendLine("  Pin rotasyonu: docs/pin-rotasyon-runbook.md")
+            appendLine("-->")
+            appendLine("<network-security-config>")
+            // Cleartext politikasının tek kaynağı burasıdır; manifest'teki
+            // usesCleartextTraffic bu dosya varken zaten yok sayılır.
+            appendLine("""    <base-config cleartextTrafficPermitted="false" />""")
+
+            val cleartext = cleartextHosts.get()
+            if (cleartext.isNotEmpty()) {
+                appendLine("""    <domain-config cleartextTrafficPermitted="true">""")
+                cleartext.forEach {
+                    appendLine("""        <domain includeSubdomains="false">$it</domain>""")
+                }
+                appendLine("    </domain-config>")
+            }
+
+            val host = pinnedHost.get()
+            if (host.isNotEmpty()) {
+                appendLine("    <domain-config>")
+                appendLine("""        <domain includeSubdomains="false">$host</domain>""")
+                appendLine("""        <pin-set expiration="${pinExpiration.get()}">""")
+                pins.get().forEach {
+                    // NSC pini ön eksiz taşır; algoritma digest niteliğinde.
+                    appendLine("""            <pin digest="SHA-256">${it.removePrefix("sha256/")}</pin>""")
+                }
+                appendLine("        </pin-set>")
+                appendLine("    </domain-config>")
+            }
+            appendLine("</network-security-config>")
+        }
+
+        val target = outputDirectory.get().asFile.resolve("xml/network_security_config.xml")
+        target.parentFile.mkdirs()
+        target.writeText(xml)
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        // Politikası olmayan bir build type eklenirse build burada durur:
+        // sessizce pinsiz ve cleartext politikası tanımsız bir sürüm çıkmasın.
+        val policy = networkSecurityPolicies[variant.buildType]
+            ?: throw GradleException(
+                "'${variant.buildType}' build type'ı için ağ güvenliği politikası tanımlı değil " +
+                    "(app/build.gradle.kts → networkSecurityPolicies, issue #37).",
+            )
+        val generateTask = tasks.register<GenerateNetworkSecurityConfig>(
+            "generate${variant.name.replaceFirstChar(Char::uppercaseChar)}NetworkSecurityConfig",
+        ) {
+            group = "build"
+            description = "${variant.name} varyantı için network_security_config.xml üretir."
+            cleartextHosts.set(policy.cleartextHosts)
+            pinnedHost.set(policy.pinnedHost)
+            pins.set(policy.pins)
+            pinExpiration.set(policy.pinExpiration)
+        }
+        variant.sources.res?.addGeneratedSourceDirectory(
+            generateTask,
+            GenerateNetworkSecurityConfig::outputDirectory,
+        )
     }
 }
 
@@ -420,6 +689,10 @@ dependencies {
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
+    // Sertifika pinlemesi kapısı (issue #37): kendinden imzalı sertifikayla
+    // gerçek TLS el sıkışması kurar; pin uyuşmazlığı taklit edilerek değil
+    // yaşanarak doğrulanır.
+    testImplementation(libs.okhttp.tls)
     testImplementation(libs.androidx.datastore.preferences.core)
     // PagingData akışlarını listeye indirger (asSnapshot) — issue #34.
     testImplementation(libs.androidx.paging.testing)
