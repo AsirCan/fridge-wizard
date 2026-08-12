@@ -272,6 +272,10 @@
     <!-- Uygulama hataları -->
     <string name="error_validation">İstek geçerli değil. Lütfen malzemeleri kontrol edin.</string>
     <string name="error_network">Bağlantı yok. İnternetinizi kontrol edip yeniden deneyin.</string>
+    <!-- Sertifika pinlemesi başarısız (issue #37). Bilinçli olarak ürkütmeden
+         yönlendirir: en sık sebep saldırı değil, araya giren ağdır (kurumsal
+         proxy, halka açık Wi-Fi portalı). -->
+    <string name="error_insecure_connection">Sunucuyla güvenli bağlantı doğrulanamadı. Halka açık ya da kurumsal bir ağdaysanız ağı değiştirip yeniden deneyin.</string>
     <string name="error_timeout">İstek çok uzun sürdü. Lütfen yeniden deneyin.</string>
     <string name="error_rate_limited">Çok fazla istek gönderildi. Lütfen biraz bekleyip yeniden deneyin.</string>
     <string name="error_unauthorized">Oturum sorunu oluştu. Lütfen uygulamayı yeniden başlatın.</string>

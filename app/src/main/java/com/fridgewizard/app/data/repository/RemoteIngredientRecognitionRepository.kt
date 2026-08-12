@@ -6,13 +6,13 @@ import com.fridgewizard.app.data.remote.ApiErrorMapper
 import com.fridgewizard.app.data.remote.RecipeApiService
 import com.fridgewizard.app.data.remote.dto.RecognitionCandidateDto
 import com.fridgewizard.app.data.remote.dto.RecognizeRequestDto
+import com.fridgewizard.app.data.remote.toAppError
 import com.fridgewizard.app.domain.model.Ingredient
 import com.fridgewizard.app.domain.model.IngredientSource
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.domain.model.RecipeLanguage
 import com.fridgewizard.app.domain.repository.IngredientRecognitionRepository
 import java.io.IOException
-import java.net.SocketTimeoutException
 import kotlinx.serialization.SerializationException
 
 /**
@@ -30,10 +30,8 @@ class RemoteIngredientRecognitionRepository(
     ): AppResult<List<Ingredient>> {
         val response = try {
             api.recognizeIngredients(RecognizeRequestDto(imageBase64 = imageBase64, language = language.code))
-        } catch (e: SocketTimeoutException) {
-            return AppResult.failure(AppError.Timeout)
         } catch (e: IOException) {
-            return AppResult.failure(AppError.Network)
+            return AppResult.failure(e.toAppError())
         } catch (e: SerializationException) {
             return AppResult.failure(AppError.InvalidResponse)
         }

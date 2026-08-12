@@ -18,6 +18,9 @@ fun AppError.toMessageRes(): Int = when (this) {
             R.string.error_validation
         }
     AppError.Network -> R.string.error_network
+    // Ham SSL istisnası hiçbir zaman UI'a taşınmaz (issue #37): kullanıcı
+    // yalnız yerelleştirilmiş, eyleme dönük metni görür.
+    AppError.InsecureConnection -> R.string.error_insecure_connection
     AppError.Timeout -> R.string.error_timeout
     is AppError.RateLimited -> R.string.error_rate_limited
     AppError.Unauthorized -> R.string.error_unauthorized
