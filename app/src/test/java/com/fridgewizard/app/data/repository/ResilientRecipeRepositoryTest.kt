@@ -156,6 +156,22 @@ class ResilientRecipeRepositoryTest {
         assertEquals(0L, currentTime)
     }
 
+    /**
+     * Pin uyuşmazlığı (issue #37) yeniden denenmez: deterministik bir rettir,
+     * ikinci deneme yalnız araya giren tarafa ikinci bir el sıkışma sunar.
+     */
+    @Test
+    fun `insecure connection is not retried`() = runTest {
+        val delegate = ScriptedRecipeRepository(AppResult.failure(AppError.InsecureConnection))
+        val repository = resilient(delegate)
+
+        val result = repository.generateRecipe(request)
+
+        assertEquals(AppResult.failure(AppError.InsecureConnection), result)
+        assertEquals(1, delegate.callCount)
+        assertEquals(0L, currentTime)
+    }
+
     @Test
     fun `unauthorized error is not retried`() = runTest {
         val delegate = ScriptedRecipeRepository(AppResult.failure(AppError.Unauthorized))
