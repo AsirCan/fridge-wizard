@@ -1,7 +1,7 @@
 # Buzdolabı Sihirbazı — Test Günlüğü
 
 > Bu belge; her kod, kütüphane entegrasyonu ve özellik değişikliğiyle birlikte güncellenir.  
-> Son güncelleme: 11 Ağustos 2026
+> Son güncelleme: 12 Ağustos 2026
 
 ## Test Politikası
 
@@ -30,6 +30,76 @@
 | AndroidX Core | 1.19.0 |
 
 ## Son Durum
+
+### 12 Ağustos 2026 — Sertifika pinning: iki katman ve build girdisi olarak pinler (Issue #37)
+
+TLS katmanı bugüne kadar **sistem CA deposuna tam güven** üzerine kuruluydu:
+pinning yoktu, `network_security_config.xml` yoktu, cleartext yasağı manifest
+niteliğindeydi. Cihaza zorla kurulmuş bir CA ya da kurumsal MITM proxy'si
+trafiği çözebilirdi. Kararlar ve reddedilen seçenekler ADR-0016'da.
+
+**Ne değişti**
+
+| Değişiklik | Neden |
+|---|---|
+| `network_security_config.xml` **üretiliyor**, depoda durmuyor | Pin-set üretim konak adını içerir; statik bir XML, adreslerin depoya girmemesi kuralını (issue #7) ilk commit'te çiğnerdi |
+| Platform yapılandırması **ve** OkHttp `CertificatePinner` birlikte | NSC'nin `expiration` tarihi geçtiğinde platform pinlemeyi uygulamayı bırakır — tek katman olsaydı süresi geçmiş sürüm "pinli" sanılıp korumasız çalışırdı. OkHttp katmanı ayrıca JVM'de test edilebiliyor, yani kapı merge'i bloklayabiliyor |
+| Adres yapılandırılınca pin **zorunlu** | Pinning'in klasik ölüm biçimi teknik değil süreçsel: go-live telaşında "sonra ekleriz" listesine düşer. Artık pinsiz üretim derlemesi üretilemiyor |
+| En az iki pin + gelecekte `expiration` | Tek pinle çıkılan sürüm, sunucu anahtarı acil değiştiğinde uygulamayı kendi backend'inden kilitler; düzeltmesi mağaza güncellemesi hızındadır |
+| `AppError.InsecureConnection` ayrı hata tipi, yeniden **denenmiyor** | `Network`'e düşseydi kullanıcı "internetinizi kontrol edin" görürdü; araya giren ağda bu yanlış yönlendirme. Tekrar denemek yalnız araya giren tarafa ikinci el sıkışma sunar |
+| Debug manifest overlay'i (`usesCleartextTraffic="true"`) kaldırıldı | Debug'da cleartext artık tüm konaklara değil yalnız `localhost` + `127.0.0.1`'e açık. Geliştirme akışı aynı, yüzey daraldı |
+
+**Test iki kez kendi hatasını gösterdi**
+
+1. **Yanlış pin testi yanlış sebeple kırmızıydı.** Beklenen
+   `SSLPeerUnverifiedException` yerine `ConnectException` geldi. Sebep: MockWebServer
+   `localhost` üzerinden konuşuyordu, o ad iki adrese (`::1`, `127.0.0.1`)
+   çözülüyor ve OkHttp ilk rota düşünce ikinciyi deniyor — dışarı verdiği istisna
+   ilk rotanınki oluyor, pin hatası bastırılmış istisnaya düşüyor. Aynı sebeple
+   repository testi de `Network` görüyordu. Sertifika ve adres düz IPv4'e
+   sabitlendi; tek rota kalınca pin hatası doğrudan yüzeye çıktı.
+2. **NSC nitelikleri `android:` öneki almıyor.** Manifest alışkanlığıyla
+   ad alanlı okunduğu için politika "kapalı" görünüyordu. Ad alanısız okunacak
+   şekilde düzeltildi — bu fark yakalanmasaydı kapı, cleartext'i açık bırakan
+   bir yapılandırmayı da yeşil geçirebilirdi.
+
+**Kapının ısırdığı doğrulandı.** `CertificatePinningConfig.create` geçici olarak
+`null` döndürüldüğünde 8 testin 4'ü kırmızıya döndü (pin uyuşmazlığı,
+`InsecureConnection` eşlemesi, biçim reddi, pinleyici kurulumu). Değişiklik geri
+alındı ve dosyanın orijinaliyle birebir aynı olduğu doğrulandı.
+
+**Mevcut kapı da işini yaptı:** manifest niteliği kaldırılınca
+`ManifestSecurityTest` beklendiği gibi kırmızıya döndü ve yeni politikaya göre
+yeniden yazıldı (bağlantının varlığı + niteliğin geri gelmemesi + depoya
+sabitlenmiş pin olmaması).
+
+**Doğrulama**
+
+| Komut / kontrol | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | ✅ 440/440, **4 atlanan** (`StoreScreenshotGenerator` — mağaza varlığı üreticisi, kapı değil) |
+| `:app:lintDebug` | ✅ 0 hata (19 uyarı, tamamı önceden mevcut kategorilerde) |
+| `:app:assembleRelease` (R8 + kaynak küçültme) | ✅ başarılı — release APK'sında `xml/network_security_config` duruyor ve manifest'e bağlı (`aapt2 dump xmltree`; kaynak küçültme onu elemedi) |
+| `:app:assembleRelease` — **pinli** yapılandırmayla (test pinleri, ortam değişkeniyle) | ✅ başarılı; APK'daki NSC doğru `domain` + iki `pin` + `expiration` taşıyor, `BuildConfig.API_PIN_HOST`/`API_PINS` dolu. Go-live yapılandırması R8'den geçtiği hâliyle doğrulandı |
+| `CertificatePinningTest` — gerçek TLS el sıkışması | ✅ 8/8 |
+| `TransportErrorsTest` — istisna sınıflandırması | ✅ 3/3 |
+| `NetworkSecurityConfigTest` — derlenmiş kaynak okunuyor | ✅ 4/4 |
+| `PinExpirationTest` — süre sonu denetimi | ✅ 2/2 (bugünkü kapsamı sınırlı — aşağıya bakın) |
+| `ManifestSecurityTest` — manifest bağlantısı + sabit pin yok | ✅ 5/5 |
+| Build guardrail'leri (elle, ortam değişkeniyle) | ✅ 4/4: adres var + pin yok → kırıldı; tek pin → kırıldı; süresi dolmuş `expiration` → kırıldı; 20 gün kalan `expiration` → uyardı |
+| Üretilen NSC — pinli senaryo | ✅ Test pinleriyle `generateReleaseNetworkSecurityConfig` doğru `pin-set`/`expiration` üretti (pinler `sha256/` öneki düşürülerek yazılıyor) |
+| Cihaz testleri — `ciPixel8DebugAndroidTest` | ✅ 56/56, 0 atlanan — debug NSC'nin QA mock akışını (cihaz içi MockWebServer, `localhost:8090`) kesmediği doğrulandı |
+
+**Koşulmadı — neden**
+
+| Kontrol | Neden koşulmadı |
+|---|---|
+| Gerçek pin değerleriyle uçtan uca doğrulama | Üretim servisi henüz dağıtılmadı (issue #7); bugün alınacak bir pin yanlış olurdu. Testlerde kendinden imzalı sertifika kullanıldı — pin **mekanizması** doğrulandı, üretim **değeri** değil |
+| `PinExpirationTest`'in asıl denetimi | `BuildConfig.API_PINS` bugün boş; test boş yapılandırmanın *tutarlılığını* doğruluyor, bir tarihi değil. Pinler girildiği gün denetim kendiliğinden devreye girer. **Bugün bu bir kapı değil, hazırlıktır** |
+| Platform (NSC) katmanının pin uygulaması | NSC pin hatası yalnız gerçek cihazda, gerçek pinlenmiş bir konakla gözlenebilir; JVM'de doğrulanamaz. Bugün doğrulanan katman OkHttp pinleyicisidir. İkisi aynı kaynaktan üretiliyor ama bu, platform katmanının **çalıştığının** kanıtı değildir |
+| `verifyRoborazziDebug` (yerelde) | Platform farkı yanıltıcı kırmızı üretir (ADR-0012 Karar 8); CI'da koşar. Bu değişiklik UI'a dokunmuyor, altın görüntüler değişmedi |
+
+---
 
 ### 11 Ağustos 2026 — Adaptif düzen: pencere sınıfı, gezinme rayı ve büyük ekran kapısı (Issue #26)
 
