@@ -104,6 +104,15 @@ jobs:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          # Üretim ortamı girdileri (issue #7 / #37). Secret'lar tanımlanana
+          # kadar boş gelirler; build o durumda `https://api.invalid/` yer
+          # tutucusuna düşer ve ağa çıkmayan bir sürüm üretir. Referanslar
+          # **şimdiden** duruyor ki go-live'da workflow düzenlemek gerekmesin:
+          # yalnız secret tanımlanır. Adres tanımlanıp pinler tanımlanmazsa
+          # build bilinçli olarak kırılır (ADR-0016 Karar 2).
+          API_URL_PRODUCTION: ${{ secrets.API_URL_PRODUCTION }}
+          API_PINS_PRODUCTION: ${{ secrets.API_PINS_PRODUCTION }}
+          API_PINS_PRODUCTION_EXPIRATION: ${{ secrets.API_PINS_PRODUCTION_EXPIRATION }}
         run: ./gradlew bundleRelease assembleRelease -PrequireReleaseSigning=true
 
       - name: Keystore'u temizle

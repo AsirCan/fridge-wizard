@@ -634,7 +634,8 @@ Aşağıdaki kontrol listesi tamamlanmadan proje “production-ready” olarak i
 
 - [x] Secret taraması yapıldı (17 Temmuz 2026 el taraması; 19 Temmuz 2026'dan beri gitleaks CI'da her PR/push'ta ve haftalık zamanlanmış koşuyor — docs/ci-cd.md).
 - [x] Bağımlılık zafiyet taraması CI'da sürekli çalışıyor (19 Temmuz 2026: Dependabot alerts etkin + haftalık `dependabot.yml` sürüm güncellemeleri — docs/ci-cd.md).
-- [x] Production cleartext trafiği kapalı (17 Temmuz 2026; release APK manifest'i doğrulandı).
+- [x] Production cleartext trafiği kapalı (17 Temmuz 2026; 12 Ağustos 2026'da politika `network_security_config.xml`'e taşındı ve testle sabitlendi — ADR-0016).
+- [x] Sertifika pinning altyapısı kurulu: SPKI pin-set + zorunlu yedek pin + rotasyon runbook'u; adres yapılandırıldığında pinsiz üretim derlemesi **üretilemiyor** (12 Ağustos 2026, issue #37). Pin **değerleri** servis dağıtıldığında girilir (docs/pin-rotasyon-runbook.md § go-live).
 - [ ] Görsel saklama/silme politikası uygulama davranışıyla aynı.
 - [x] Loglarda token, görsel, prompt veya kişisel veri bulunmuyor (17 Temmuz 2026: uygulama kodunda hiç log çağrısı yok; mock yalnız metot+yol+durum loglar).
 - [x] Yedekleme ve yerel hassas veri politikası gözden geçirildi (17 Temmuz 2026: açık allowlist — yalnız Room DB + DataStore tercihi; istemcide sır yok).
@@ -657,7 +658,9 @@ Aşağıdaki kontrol listesi tamamlanmadan proje “production-ready” olarak i
 - Üretim AI anahtarları Android istemcisine eklenmez; güvenli backend proxy kullanılır.
 - `local.properties` ve yerel secret dosyaları Git dışında tutulur.
 - QA anahtarı `dev-mock-key` yalnız yerel, deterministik kontrat fikstürüne aittir.
-- Debug cleartext erişimi yalnız emülatörün yerel mock backend'e erişebilmesi içindir.
+- Ağ güvenliği politikası tek dosyada toplanır: `network_security_config.xml` varyant başına build zamanında üretilir (ADR-0016). Cleartext her ortamda kapalıdır; debug'da yalnız `localhost` ve `127.0.0.1` muaftır — QA mock backend içindir, tüm konaklara değil.
+- Üretim/staging trafiği sunucunun açık anahtarına (SPKI) pinlenir. Pinler kaynak kodda tutulmaz; adresler gibi `local.properties` ya da ortam değişkeninden gelir ve **en az bir çevrimdışı yedek pin** ile `expiration` tarihi zorunludur. Rotasyon ve acil kilitlenme prosedürü: [`docs/pin-rotasyon-runbook.md`](docs/pin-rotasyon-runbook.md).
+- Pin doğrulaması başarısız olursa istek **yeniden denenmez** ve kullanıcıya ham SSL istisnası değil, ayrı bir "güvenli bağlantı doğrulanamadı" mesajı gösterilir.
 - Görsellerin kalıcı saklanması varsayılan değildir; politika Faz 3'te kullanıcıya açık biçimde kesinleştirilecektir.
 - Analitik olaylarında görsel, ham prompt, tarif içeriği veya kişisel veri gönderilmemelidir.
 - Market verisi scraping varsayımıyla alınmaz; kullanım hakkı belgelenmemiş fiyat üretimde gösterilmez.

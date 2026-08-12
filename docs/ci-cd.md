@@ -106,6 +106,22 @@ Bu yüzden `adb reverse` yalnız `installDebug`'a bağlıdır (elle çalıştır
 | `RELEASE_KEY_ALIAS` | Anahtar alias'ı (ör. `upload`) |
 | `RELEASE_KEY_PASSWORD` | Anahtar parolası |
 
+Aşağıdakiler **henüz tanımlı değil**; `release.yml` referansları go-live'da
+workflow düzenlemek gerekmesin diye şimdiden duruyor. Tanımsızken boş gelirler
+ve build `https://api.invalid/` yer tutucusuna düşer (ADR-0010, ADR-0016).
+
+| Secret | İçerik | Ne zaman |
+|---|---|---|
+| `API_URL_PRODUCTION` | Üretim BFF adresi (`https://…/`) | Servis dağıtıldığında (issue #7) |
+| `API_PINS_PRODUCTION` | Virgülle ayrılmış SPKI pinleri — **en az iki**, biri çevrimdışı yedek | Adresle **birlikte**; adres varken pin yoksa release build'i kırılır |
+| `API_PINS_PRODUCTION_EXPIRATION` | Pin-set son kullanma tarihi (`yyyy-MM-dd`) | Adresle birlikte |
+
+> [!WARNING]
+> Bu üçlü ayrılmaz. `API_URL_PRODUCTION` tek başına tanımlanırsa release
+> derlemesi **bilinçli olarak** yapılandırma aşamasında kırılır: pinsiz bir
+> üretim sürümü sistem CA deposuna tam güvenir. Pin üretimi ve rotasyon:
+> [`docs/pin-rotasyon-runbook.md`](pin-rotasyon-runbook.md).
+
 ## Sırlar
 
 - **PR Validation / Device Tests / Security Scan:** Yalnız `GITHUB_TOKEN`; başka secret tanımlı değildir.
