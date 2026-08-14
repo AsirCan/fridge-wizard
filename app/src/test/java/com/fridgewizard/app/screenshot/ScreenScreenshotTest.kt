@@ -10,7 +10,6 @@ import com.fridgewizard.app.presentation.pantry.PantryUiState
 import com.fridgewizard.app.presentation.recipes.RecipesContent
 import com.fridgewizard.app.presentation.recipes.RecipesUiState
 import com.fridgewizard.app.presentation.recognition.RecognitionContent
-import com.fridgewizard.app.presentation.recognition.RecognitionUiState
 import com.fridgewizard.app.presentation.saved.SavedRecipesContent
 import com.fridgewizard.app.presentation.saved.SavedRecipesUiState
 import com.fridgewizard.app.presentation.saved.SavedSection
@@ -180,11 +179,7 @@ class ScreenScreenshotTest {
     @Test
     fun recognitionCandidates() = captureScreenshotMatrix("recognition_candidates") {
         RecognitionContent(
-            state = RecognitionUiState(
-                candidates = ScreenshotFixtures.recognitionCandidates,
-                selectedIds = setOf("cand-1", "cand-2"),
-                isCameraAvailable = true,
-            ),
+            state = ScreenshotFixtures.recognitionState,
             onAction = {},
             onNavigateBack = {},
             onPickPhoto = {},

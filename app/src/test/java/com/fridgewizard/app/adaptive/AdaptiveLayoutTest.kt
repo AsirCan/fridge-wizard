@@ -10,7 +10,6 @@ import com.fridgewizard.app.presentation.pantry.PantryUiState
 import com.fridgewizard.app.presentation.recipes.RecipesContent
 import com.fridgewizard.app.presentation.recipes.RecipesUiState
 import com.fridgewizard.app.presentation.recognition.RecognitionContent
-import com.fridgewizard.app.presentation.recognition.RecognitionUiState
 import com.fridgewizard.app.presentation.saved.SavedRecipesContent
 import com.fridgewizard.app.presentation.saved.SavedRecipesUiState
 import com.fridgewizard.app.presentation.saved.SavedSection
@@ -204,13 +203,9 @@ class AdaptiveLayoutTest {
     // ── Tanıma ──────────────────────────────────────────────────────────────
 
     /**
-     * Fikstürden tek farkla: `hasResult = true`.
-     *
-     * Görsel ve erişilebilirlik kapıları bu bayrağı vermiyor, dolayısıyla
-     * ekranın **asıl eylemi** ("Seçilenleri ekle") üç kapının hiçbirinde
-     * çizilmiyordu — bu kapı onu bulunca ortaya çıktı. Ortak fikstürü burada
-     * değiştirmek 8 altın görüntüyü yenilemeyi gerektirirdi ve kapsam issue
-     * #26 değil; boşluk issue #28'e yazıldı.
+     * Üç kapı da artık aynı fikstürü çiziyor: `ScreenshotFixtures.recognitionState`
+     * (issue #28). Bu kapı kendi durumunu ayrı kurduğu sürece "Seçilenleri ekle"
+     * yalnız burada denetleniyordu; ayrışma giderildi.
      */
     @Test
     fun recognitionCandidates() = auditAdaptive(
@@ -218,12 +213,7 @@ class AdaptiveLayoutTest {
         topLevel = false,
     ) {
         RecognitionContent(
-            state = RecognitionUiState(
-                candidates = ScreenshotFixtures.recognitionCandidates,
-                selectedIds = setOf("cand-1", "cand-2"),
-                isCameraAvailable = true,
-                hasResult = true,
-            ),
+            state = ScreenshotFixtures.recognitionState,
             onAction = {},
             onNavigateBack = {},
             onPickPhoto = {},

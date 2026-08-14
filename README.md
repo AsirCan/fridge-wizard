@@ -636,6 +636,8 @@ Aşağıdaki kontrol listesi tamamlanmadan proje “production-ready” olarak i
 - [x] Bağımlılık zafiyet taraması CI'da sürekli çalışıyor (19 Temmuz 2026: Dependabot alerts etkin + haftalık `dependabot.yml` sürüm güncellemeleri — docs/ci-cd.md).
 - [x] Production cleartext trafiği kapalı (17 Temmuz 2026; 12 Ağustos 2026'da politika `network_security_config.xml`'e taşındı ve testle sabitlendi — ADR-0016).
 - [x] Sertifika pinning altyapısı kurulu: SPKI pin-set + zorunlu yedek pin + rotasyon runbook'u; adres yapılandırıldığında pinsiz üretim derlemesi **üretilemiyor** (12 Ağustos 2026, issue #37). Pin **değerleri** servis dağıtıldığında girilir (docs/pin-rotasyon-runbook.md § go-live).
+- [x] Güvenlik açığı bildirim politikası tanımlı: kapsam, kanal, 72 saatlik ilk yanıt SLA'i, sorumlu ifşa ve müdahale runbook'u (14 Ağustos 2026, issue #20 — `SECURITY.md`).
+- [ ] GitHub Private Vulnerability Reporting anahtarı açık — **depo herkese açılana kadar açılamaz**; özellik yalnız public depolarda var (issue #20, `SECURITY.md` § açılış kontrol listesi).
 - [ ] Görsel saklama/silme politikası uygulama davranışıyla aynı.
 - [x] Loglarda token, görsel, prompt veya kişisel veri bulunmuyor (17 Temmuz 2026: uygulama kodunda hiç log çağrısı yok; mock yalnız metot+yol+durum loglar).
 - [x] Yedekleme ve yerel hassas veri politikası gözden geçirildi (17 Temmuz 2026: açık allowlist — yalnız Room DB + DataStore tercihi; istemcide sır yok).
@@ -667,7 +669,21 @@ Aşağıdaki kontrol listesi tamamlanmadan proje “production-ready” olarak i
 - Bu uygulama tıbbi veya diyetetik tavsiye vermez; AI sonucu alerjen güvenliği garantisi değildir.
 - Ayarlar → **Verileri yönet** ile tüm yerel kullanıcı verisi (kayıtlı tarifler, geçmiş, alışveriş listesi, tercihler) geri alınamazlık uyarılı onayla tek işlemde silinebilir (issue #18).
 
-Güvenlik açığı bildirim süreci henüz tanımlanmamıştır. Repository herkese açılmadan veya beta başlamadan önce özel bildirim kanalı ve yanıt SLA'i bu bölüme eklenmelidir.
+### Güvenlik açığı bildirimi
+
+Bir güvenlik açığı bulduysanız **herkese açık issue açmayın**. Bildirim
+[GitHub Private Vulnerability Reporting](https://github.com/AsirCan/fridge-wizard/security/advisories/new)
+üzerinden yapılır; rapor yalnız depo sahiplerine görünür. (Depo şu an
+`private`; bu özellik yalnız public depolarda etkinleştirilebildiği için
+anahtar depo herkese açıldığında açılır — `SECURITY.md` § açılış kontrol
+listesi.)
+
+Kapsam, desteklenen sürümler, yanıt SLA'i (72 saat içinde ilk yanıt) ve
+sorumlu ifşa politikası: **[`SECURITY.md`](SECURITY.md)** (issue #20, 14 Ağustos 2026).
+Bir bulgu geldiğinde izlenen operasyonel adımlar — yayılmayı durdurma, özel
+çatalda düzeltme, hotfix sürümü ve ifşa —
+[`docs/guvenlik-mudahale-runbook.md`](docs/guvenlik-mudahale-runbook.md)
+belgesindedir.
 
 ## Kalite yaklaşımı
 
@@ -757,11 +773,12 @@ Branch politikası, commit biçimi, PR süreci ve code review sahipliği tanıml
 | PR şablonu ve kontrol listesi | [`.github/pull_request_template.md`](.github/pull_request_template.md) |
 | Review sahipliği | [`.github/CODEOWNERS`](.github/CODEOWNERS) |
 | Mimari karar süreci (ADR) | [`docs/adr/README.md`](docs/adr/README.md) |
+| Güvenlik açığı bildirimi ve müdahale | [`SECURITY.md`](SECURITY.md) · [`docs/guvenlik-mudahale-runbook.md`](docs/guvenlik-mudahale-runbook.md) |
 
 `main` ve `develop` korumalıdır: doğrudan push kapalı, PR + yeşil CI (`build-test-lint`, `gitleaks`) zorunludur.
 
 > [!NOTE]
-> Proje geliştirme aşamasındadır; **harici** katkı henüz alınmamaktadır. Davranış kuralları (Code of Conduct) ve güvenlik açığı bildirim süreci ([issue #20](https://github.com/AsirCan/fridge-wizard/issues/20)) repo herkese açılmadan önce tanımlanacaktır.
+> Proje geliştirme aşamasındadır; **harici** katkı henüz alınmamaktadır. Güvenlik açığı bildirim süreci tanımlıdır ([`SECURITY.md`](SECURITY.md), issue #20); davranış kuralları (Code of Conduct) repo herkese açılmadan önce eklenecektir.
 
 > [!NOTE]
 > Proje kodları **MIT Lisansı** ile sunulmaktadır. İzin verilen kullanım şartları için projedeki [`LICENSE`](LICENSE) dosyasına bakabilirsiniz. Kullanılan üçüncü parti açık kaynaklı kütüphaneler ve lisanslarına uygulama içindeki **Ayarlar → Açık kaynak lisanslarını göster** menüsünden ulaşabilirsiniz.

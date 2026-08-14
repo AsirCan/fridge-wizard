@@ -1,7 +1,7 @@
 # Buzdolabı Sihirbazı — Test Günlüğü
 
 > Bu belge; her kod, kütüphane entegrasyonu ve özellik değişikliğiyle birlikte güncellenir.  
-> Son güncelleme: 12 Ağustos 2026
+> Son güncelleme: 11 Ağustos 2026
 
 ## Test Politikası
 
@@ -30,6 +30,149 @@
 | AndroidX Core | 1.19.0 |
 
 ## Son Durum
+
+### 14 Ağustos 2026 — Tanıma akışı: kapı körlüğü kapatıldı, etkileşim ve devir testleri (Issue #28)
+
+11 Ağustos kaydında not düşülen boşluk kapatıldı: tanıma ekranının **asıl
+eylemi** ("Seçilenleri ekle") üç kapının hiçbirinde çizilmiyordu. Sebep
+fikstürdü — görsel ve erişilebilirlik kapıları ekranı `hasResult = false` ile
+kuruyordu ve bayrak olmadan düğme hiç bestelenmiyor.
+
+**Ne değişti**
+
+| Değişiklik | Neden |
+|---|---|
+| Tanıma durumu tek kaynağa alındı: `ScreenshotFixtures.recognitionState` | Üç kapı ayrı durum kurduğu sürece hangisinin neyi görmediği belirsiz kalıyor (CONTRIBUTING.md § kapılar) |
+| `RecognitionContentTest` — 8 etkileşim testi | Kapılar ekranı yalnız **çizer**; dokununca ne olduğunu görmezler |
+| `RecognitionHandoffTest` — 2 devir testi | İki uç ayrı ayrı testliydi, **aradaki dikiş** değildi |
+
+**Kapının gerçekten ısırdığı ölçüldü**
+
+Boşluğu kapattığını iddia eden bir fikstür değişikliği, ısırdığı
+gösterilmeden hiçbir şey söylemez. Onay düğmesinin etiketi geçici olarak
+boşaltıldı ve `ScreenA11yTest.recognitionCandidates` iki fikstürle koşuldu:
+
+| Fikstür | Bozuk düğmeyle sonuç |
+|---|---|
+| Eski (`hasResult = false`) | ✅ **Yeşil** — düğme hiç çizilmediği için ihlal görünmüyor |
+| Yeni (`hasResult = true`) | ❌ **Kırmızı** — "etiketsiz" ihlali yakalanıyor |
+
+İkisi arasındaki fark kapsamın kendisidir. Mutasyon sonrası her iki
+değişiklik de geri alındı; `app/src/main` altında bu PR'da değişiklik yok.
+
+**Yan bulgu — yanlış mutasyon da bir şey öğretti.** İlk denemede düğmenin
+yüksekliği 52dp → 20dp yapıldı ve kapı **yeşil kaldı**. Sebep ADR-0013
+Karar 3'ün dayandığı davranış: Compose, işaretçi girdisi olan düğümün
+*dokunma* sınırını görsel boyuttan bağımsız olarak 48dp'ye genişletiyor.
+Dokunma hedefi kuralı bu yüzden görsel küçülmeyi göremez — kuralın sınırı
+budur, kusuru değil.
+
+**Doğrulama**
+
+| Kontrol | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | ✅ **434/434**, 4 atlanan (öncesinde 424; +10 yeni test). Atlananlar `StoreScreenshotGenerator` — bu değişiklikten bağımsız, 11 Ağustos kaydıyla aynı sebep |
+| `:app:lintDebug` | ✅ 0 hata |
+| `RecognitionContentTest` | ✅ 8/8 |
+| `RecognitionHandoffTest` | ✅ 2/2 |
+| Erişilebilirlik kapısı — tanıma ekranı | ✅ Yeni fikstürle yeşil; ısırdığı yukarıdaki mutasyonla gösterildi |
+| Adaptif kapı — tanıma ekranı | ✅ 7 pencere profili, `confirm_selection_button` zorunlu etiket listesinde |
+| Görsel kapı — altın görüntüler | 🔄 `recognition_candidates` yenilendi (Screenshot Record workflow, Linux — ADR-0012 Karar 8). **8 görüntünün yalnız 4'ü değişti**; gerekçesi aşağıda |
+
+**Altın görüntülerin yarısı neden değişmedi**
+
+Yenileme yalnız `_normal` görüntüleri değiştirdi; `_xl` (%200 yazı ölçeği)
+dosyaları bayt bayt aynı kaldı. Sebep: ekran `verticalScroll` içinde ve %200
+ölçekte onay düğmesi **görüntülenen alanın altında** kalıyor. Kullanıcı
+kaydırıp ulaşabilir, ama görsel kapı yalnız görünen çerçeveyi karşılaştırdığı
+için düğmeyi o ölçekte **görmüyor**.
+
+Yani kapsam üç kapı arasında eşit değil ve bu bilinçli olarak kaydediliyor:
+
+| Kapı | %100 | %200 |
+|---|---|---|
+| Görsel | ✅ düğme çerçevede | ❌ çerçevenin altında |
+| Erişilebilirlik | ✅ | ✅ (semantik ağaç kaydırmadan bağımsız) |
+| Adaptif | ✅ | ✅ (`confirm_selection_button` zorunlu etiket) |
+
+**Altın incelemesinde çıkan ayrı bulgu — %200'de aday adı harf harf sarılıyor**
+
+`recognition_candidates_*_xl` görüntülerinde düşük güvenli aday satırı
+bozuk: "Patlıcan" adı alt alta tek harf olarak diziliyor. Sebep yerleşim —
+`Row` içinde ad sütunu `weight(1f)` taşıyor ama "Düşük güven — lütfen
+doğrulayın" rozeti ağırlıksız, dolayısıyla kendi doğal genişliğini alıyor ve
+%200 ölçekte geriye ada neredeyse hiç yer kalmıyor.
+
+Bu **bu PR'ın yol açtığı bir gerileme değil**: ilgili altın görüntü
+değişmedi, yani hata daha önce de oradaydı ve altın onu "doğru" diye
+kaydediyordu. Adaptif kapının kırpılma kuralı da yakalayamaz — metin
+kırpılmıyor, **sarılıyor**; ölçülen genişlik ile görünen genişlik eşit
+kalıyor. Bulgu issue #15'e (%200 taşma taraması) yazıldı; düzeltme ürün kodu
+değişikliği gerektirdiği için bu PR'ın kapsamı dışında bırakıldı.
+
+**Koşulmadı — neden**
+
+| Kontrol | Neden koşulmadı |
+|---|---|
+| `assembleRelease`, cihaz testleri | Ürün kodu değişmedi; değişiklik yalnız test kaynakları ve altın görüntüler |
+| Yerel `verifyRoborazziDebug` | Windows'ta platform farkı yüzünden yanıltıcı biçimde kırmızı görünür (ADR-0012 Karar 8); gerçek yargı CI'dadır |
+| Issue #28'in kalan kapsamı | Bu PR tek dilim: tanıma akışı. Room migration zinciri (1→2→3→4), kayıtlılarda arama+favori etkileşimi, alışveriş listesi birleştirme ve uçtan uca senaryo genişletmesi issue'da açık kalıyor |
+
+---
+
+### 14 Ağustos 2026 — Güvenlik açığı bildirim süreci ve olay müdahale runbook'u (Issue #20)
+
+README'nin kendi kaydı "güvenlik açığı bildirim süreci henüz tanımlanmamıştır"
+diyordu. Süreç yazıldı: politika [`SECURITY.md`](SECURITY.md), operasyonel
+adımlar [`docs/guvenlik-mudahale-runbook.md`](docs/guvenlik-mudahale-runbook.md).
+Ürün kodu değişmedi.
+
+**Ne eklendi**
+
+| Belge | İçerik |
+|---|---|
+| `SECURITY.md` | Kapsam (içi/dışı), desteklenen sürümler, bildirim kanalı, SLA (72 saat ilk yanıt / 7 gün triage / 14 günde bir güncelleme), önem derecesine bağlı düzeltme hedefleri, 90 günlük sorumlu ifşa, güvenli liman |
+| `docs/guvenlik-mudahale-runbook.md` | Triage → containment → özel çatalda düzeltme → hotfix sürümü → ifşa → olay sonrası. Sır sızıntısı ve pin kilitlenmesi mevcut runbook'lara yönlendirilir, tekrarlanmaz |
+
+**Bulgu: PVR anahtarı bugün açılamıyor — özellik public depoya bağlı**
+
+Issue #20'nin kabul ölçütlerinden biri "GitHub Security sekmesi bildirime
+açık". Anahtarı açma denemesi **404** döndü:
+
+```
+gh api -X PUT repos/AsirCan/fridge-wizard/private-vulnerability-reporting
+→ {"message":"Not Found","status":"404"}
+```
+
+Depo `private` (`gh api repos/… --jq .visibility`), GitHub belgeleri ise
+Private Vulnerability Reporting'i **yalnız herkese açık depolar** için
+tanımlıyor. Yani 404 bir yetki ya da yol hatası değil, özelliğin bu depoda
+bulunmaması. Sonuç: politika hazır, **anahtar depo herkese açıldığı gün**
+açılacak. Adım `SECURITY.md` § açılış kontrol listesine ve README kontrol
+listesine **işaretsiz** olarak yazıldı — kapatılmış gibi gösterilmedi.
+
+İkinci karar: **hiçbir e-posta adresi yayımlanmadı.** Kişisel adres spam ve
+kişisel veri maliyeti getirir; ürün alan adı henüz yok. Kanal tek: GitHub PVR.
+Alan adı alındığında (issue #9) `guvenlik@<alan-adi>` ikinci kanal olarak
+eklenecek — bu, belgede açık bir madde olarak duruyor.
+
+**Doğrulama**
+
+| Kontrol | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | ✅ 424/424, **4 atlanan** — atlananlar `StoreScreenshotGenerator`, bu değişiklikten bağımsız ve 11 Ağustos kaydındaki ile aynı sebep (Roborazzi kayıt bayrağı yok) |
+| `:app:lintDebug` | ✅ 0 hata |
+| PVR anahtarı (`gh api -X PUT …`) | ❌ 404 — beklenen davranış; özellik private depoda yok (yukarı bakın) |
+| Belgelerdeki göreli bağlantılar | ✅ Betikle tarandı: `SECURITY.md` ve runbook'taki her göreli yol `develop` üzerinde mevcut. Sertifika pinning belgeleri (ADR-0016, pin runbook'u) henüz `develop`'ta yok — PR #98 ile geliyor; bu iki satır bilinçli olarak **bağlantısız** düz metin bırakıldı, aksi hâlde merge sırasına göre kırık bağlantı olurdu |
+
+**Koşulmadı — neden**
+
+| Kontrol | Neden koşulmadı |
+|---|---|
+| `assembleRelease`, cihaz testleri, görsel/adaptif kapılar | Değişiklik yalnız Markdown ve bir issue şablonu yapılandırması; ürün kodu, yapı betiği veya sürüm katalogu değişmedi. Unit test + lint güvenlik ağı olarak yine de koşuldu |
+| Bildirim kanalının uçtan uca denenmesi | Depo `private` olduğu için dışarıdan rapor gönderilemiyor; adım açılış kontrol listesinde bekliyor |
+
+---
 
 ### 12 Ağustos 2026 — Sertifika pinning: iki katman ve build girdisi olarak pinler (Issue #37)
 

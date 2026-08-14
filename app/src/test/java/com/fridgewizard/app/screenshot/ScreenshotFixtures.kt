@@ -13,6 +13,7 @@ import com.fridgewizard.app.domain.model.RecipeLanguage
 import com.fridgewizard.app.domain.model.RecipeStep
 import com.fridgewizard.app.domain.model.SavedRecipe
 import com.fridgewizard.app.domain.model.ShoppingListItem
+import com.fridgewizard.app.presentation.recognition.RecognitionUiState
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import kotlinx.coroutines.flow.flowOf
 
@@ -59,6 +60,24 @@ internal object ScreenshotFixtures {
             source = com.fridgewizard.app.domain.model.IngredientSource.IMAGE,
             confidence = 0.28,
         ),
+    )
+
+    /**
+     * Tanıma ekranının **üç kapının da** çizdiği hâli (issue #28).
+     *
+     * Kritik alan `hasResult`: bayrak `false` iken ekranın asıl eylemi
+     * ("Seçilenleri ekle") hiç bestelenmez. Görsel ve erişilebilirlik kapıları
+     * uzun süre bayraksız bir durum verdiği için düğme **hiçbir kapıda**
+     * denetlenmiyordu; 11 Ağustos 2026'da adaptif kapı kendi fikstürünü
+     * ayırınca ortaya çıktı. Durum burada tek kaynağa alındı ki üç kapı
+     * ayrışmasın — ayrıştığı anda hangisinin neyi görmediği belirsizleşiyor
+     * (CONTRIBUTING.md § kapılar).
+     */
+    val recognitionState = RecognitionUiState(
+        candidates = recognitionCandidates,
+        selectedIds = setOf("cand-1", "cand-2"),
+        isCameraAvailable = true,
+        hasResult = true,
     )
 
     val recipe: Recipe = Recipe(
