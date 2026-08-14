@@ -31,6 +31,64 @@
 
 ## Son Durum
 
+### 14 Ağustos 2026 — Tanıma akışı: kapı körlüğü kapatıldı, etkileşim ve devir testleri (Issue #28)
+
+11 Ağustos kaydında not düşülen boşluk kapatıldı: tanıma ekranının **asıl
+eylemi** ("Seçilenleri ekle") üç kapının hiçbirinde çizilmiyordu. Sebep
+fikstürdü — görsel ve erişilebilirlik kapıları ekranı `hasResult = false` ile
+kuruyordu ve bayrak olmadan düğme hiç bestelenmiyor.
+
+**Ne değişti**
+
+| Değişiklik | Neden |
+|---|---|
+| Tanıma durumu tek kaynağa alındı: `ScreenshotFixtures.recognitionState` | Üç kapı ayrı durum kurduğu sürece hangisinin neyi görmediği belirsiz kalıyor (CONTRIBUTING.md § kapılar) |
+| `RecognitionContentTest` — 8 etkileşim testi | Kapılar ekranı yalnız **çizer**; dokununca ne olduğunu görmezler |
+| `RecognitionHandoffTest` — 2 devir testi | İki uç ayrı ayrı testliydi, **aradaki dikiş** değildi |
+
+**Kapının gerçekten ısırdığı ölçüldü**
+
+Boşluğu kapattığını iddia eden bir fikstür değişikliği, ısırdığı
+gösterilmeden hiçbir şey söylemez. Onay düğmesinin etiketi geçici olarak
+boşaltıldı ve `ScreenA11yTest.recognitionCandidates` iki fikstürle koşuldu:
+
+| Fikstür | Bozuk düğmeyle sonuç |
+|---|---|
+| Eski (`hasResult = false`) | ✅ **Yeşil** — düğme hiç çizilmediği için ihlal görünmüyor |
+| Yeni (`hasResult = true`) | ❌ **Kırmızı** — "etiketsiz" ihlali yakalanıyor |
+
+İkisi arasındaki fark kapsamın kendisidir. Mutasyon sonrası her iki
+değişiklik de geri alındı; `app/src/main` altında bu PR'da değişiklik yok.
+
+**Yan bulgu — yanlış mutasyon da bir şey öğretti.** İlk denemede düğmenin
+yüksekliği 52dp → 20dp yapıldı ve kapı **yeşil kaldı**. Sebep ADR-0013
+Karar 3'ün dayandığı davranış: Compose, işaretçi girdisi olan düğümün
+*dokunma* sınırını görsel boyuttan bağımsız olarak 48dp'ye genişletiyor.
+Dokunma hedefi kuralı bu yüzden görsel küçülmeyi göremez — kuralın sınırı
+budur, kusuru değil.
+
+**Doğrulama**
+
+| Kontrol | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | ✅ **434/434**, 4 atlanan (öncesinde 424; +10 yeni test). Atlananlar `StoreScreenshotGenerator` — bu değişiklikten bağımsız, 11 Ağustos kaydıyla aynı sebep |
+| `:app:lintDebug` | ✅ 0 hata |
+| `RecognitionContentTest` | ✅ 8/8 |
+| `RecognitionHandoffTest` | ✅ 2/2 |
+| Erişilebilirlik kapısı — tanıma ekranı | ✅ Yeni fikstürle yeşil; ısırdığı yukarıdaki mutasyonla gösterildi |
+| Adaptif kapı — tanıma ekranı | ✅ 7 pencere profili, `confirm_selection_button` zorunlu etiket listesinde |
+| Görsel kapı — altın görüntüler | 🔄 `recognition_candidates` yenilendi (Screenshot Record workflow, Linux — ADR-0012 Karar 8). Yenilenen görüntüler bilinçli bir tasarım kararıdır ve PR'da gözden geçirilir |
+
+**Koşulmadı — neden**
+
+| Kontrol | Neden koşulmadı |
+|---|---|
+| `assembleRelease`, cihaz testleri | Ürün kodu değişmedi; değişiklik yalnız test kaynakları ve altın görüntüler |
+| Yerel `verifyRoborazziDebug` | Windows'ta platform farkı yüzünden yanıltıcı biçimde kırmızı görünür (ADR-0012 Karar 8); gerçek yargı CI'dadır |
+| Issue #28'in kalan kapsamı | Bu PR tek dilim: tanıma akışı. Room migration zinciri (1→2→3→4), kayıtlılarda arama+favori etkileşimi, alışveriş listesi birleştirme ve uçtan uca senaryo genişletmesi issue'da açık kalıyor |
+
+---
+
 ### 14 Ağustos 2026 — Güvenlik açığı bildirim süreci ve olay müdahale runbook'u (Issue #20)
 
 README'nin kendi kaydı "güvenlik açığı bildirim süreci henüz tanımlanmamıştır"
