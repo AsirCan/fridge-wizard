@@ -11,6 +11,8 @@
 | PR açma | [`.github/pull_request_template.md`](.github/pull_request_template.md) |
 | Review sahipliği | [`.github/CODEOWNERS`](.github/CODEOWNERS) |
 | Mimari karar yazma | [`docs/adr/README.md`](docs/adr/README.md) |
+| Güvenlik açığı bildirimi (**issue açmayın**) | [`SECURITY.md`](SECURITY.md) — özel kanal, SLA ve kapsam |
+| Güvenlik olayı ve hotfix adımları | [`docs/guvenlik-mudahale-runbook.md`](docs/guvenlik-mudahale-runbook.md) |
 | Branch koruma ayarları | [`docs/ci/branch-protection-*.json`](docs/ci/) |
 | CI pipeline'ları | [`docs/ci-cd.md`](docs/ci-cd.md) |
 | AI kodlama araçları için çalışma kuralları | [`AGENTS.md`](AGENTS.md) → [`CLAUDE.md`](CLAUDE.md) |

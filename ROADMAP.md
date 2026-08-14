@@ -796,7 +796,7 @@ Kritik iş kurallarında yüksek kapsama hedeflenir; toplam coverage yüzdesi te
 - Crash ve ANR izleme; kullanılacak servis için açık rıza/Data Safety değerlendirmesi.
 - Backend uptime, p95 latency, AI hata oranı, token maliyeti ve market sağlayıcı sağlığı.
 - Kullanıcı destek kanalı ve geri bildirim sınıflandırma.
-- Haftalık ilk sürüm triage; kritik güvenlik sorunları için acil düzeltme prosedürü.
+- Haftalık ilk sürüm triage; kritik güvenlik sorunları için acil düzeltme prosedürü — **hazır** (14 Ağustos 2026, issue #20): bildirim politikası `SECURITY.md`, müdahale ve hotfix adımları `docs/guvenlik-mudahale-runbook.md`.
 - 1.1 backlog'u: beta geri bildirimi, doğruluk iyileştirmeleri ve sağlayıcı kapsamı.
 
 ### Faz 7 ilerleme durumu (17 Temmuz 2026)

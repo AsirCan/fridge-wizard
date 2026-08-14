@@ -10,6 +10,7 @@ patlayan** kurallar var.
 | CI pipeline'ları, branch protection, Dependabot politikası | [`docs/ci-cd.md`](docs/ci-cd.md) |
 | Test politikası ve sabitlenen sürüm tablosu | [`TEST_LOG.md`](TEST_LOG.md) |
 | Mimari kararlar | [`docs/adr/`](docs/adr/) |
+| Güvenlik açığı bildirimi ve olay müdahalesi | [`SECURITY.md`](SECURITY.md) — güvenlik açığı **herkese açık issue olarak açılmaz** |
 
 ## Genel
 
