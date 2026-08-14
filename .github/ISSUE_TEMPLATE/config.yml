@@ -6,7 +6,8 @@ contact_links:
     url: https://github.com/AsirCan/fridge-wizard/security/advisories/new
     about: >-
       Güvenlik açıklarını herkese açık issue olarak AÇMAYIN. Private
-      vulnerability reporting üzerinden bildirin (bkz. issue #20).
+      vulnerability reporting üzerinden bildirin. Kapsam, SLA ve sorumlu
+      ifşa politikası: SECURITY.md.
   - name: Katkı rehberi
     url: https://github.com/AsirCan/fridge-wizard/blob/develop/CONTRIBUTING.md
     about: Branch modeli, commit biçimi ve PR kontrol listesi.
