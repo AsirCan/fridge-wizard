@@ -31,6 +31,60 @@
 
 ## Son Durum
 
+### 14 Ağustos 2026 — Güvenlik açığı bildirim süreci ve olay müdahale runbook'u (Issue #20)
+
+README'nin kendi kaydı "güvenlik açığı bildirim süreci henüz tanımlanmamıştır"
+diyordu. Süreç yazıldı: politika [`SECURITY.md`](SECURITY.md), operasyonel
+adımlar [`docs/guvenlik-mudahale-runbook.md`](docs/guvenlik-mudahale-runbook.md).
+Ürün kodu değişmedi.
+
+**Ne eklendi**
+
+| Belge | İçerik |
+|---|---|
+| `SECURITY.md` | Kapsam (içi/dışı), desteklenen sürümler, bildirim kanalı, SLA (72 saat ilk yanıt / 7 gün triage / 14 günde bir güncelleme), önem derecesine bağlı düzeltme hedefleri, 90 günlük sorumlu ifşa, güvenli liman |
+| `docs/guvenlik-mudahale-runbook.md` | Triage → containment → özel çatalda düzeltme → hotfix sürümü → ifşa → olay sonrası. Sır sızıntısı ve pin kilitlenmesi mevcut runbook'lara yönlendirilir, tekrarlanmaz |
+
+**Bulgu: PVR anahtarı bugün açılamıyor — özellik public depoya bağlı**
+
+Issue #20'nin kabul ölçütlerinden biri "GitHub Security sekmesi bildirime
+açık". Anahtarı açma denemesi **404** döndü:
+
+```
+gh api -X PUT repos/AsirCan/fridge-wizard/private-vulnerability-reporting
+→ {"message":"Not Found","status":"404"}
+```
+
+Depo `private` (`gh api repos/… --jq .visibility`), GitHub belgeleri ise
+Private Vulnerability Reporting'i **yalnız herkese açık depolar** için
+tanımlıyor. Yani 404 bir yetki ya da yol hatası değil, özelliğin bu depoda
+bulunmaması. Sonuç: politika hazır, **anahtar depo herkese açıldığı gün**
+açılacak. Adım `SECURITY.md` § açılış kontrol listesine ve README kontrol
+listesine **işaretsiz** olarak yazıldı — kapatılmış gibi gösterilmedi.
+
+İkinci karar: **hiçbir e-posta adresi yayımlanmadı.** Kişisel adres spam ve
+kişisel veri maliyeti getirir; ürün alan adı henüz yok. Kanal tek: GitHub PVR.
+Alan adı alındığında (issue #9) `guvenlik@<alan-adi>` ikinci kanal olarak
+eklenecek — bu, belgede açık bir madde olarak duruyor.
+
+**Doğrulama**
+
+| Kontrol | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | ✅ 424/424, **4 atlanan** — atlananlar `StoreScreenshotGenerator`, bu değişiklikten bağımsız ve 11 Ağustos kaydındaki ile aynı sebep (Roborazzi kayıt bayrağı yok) |
+| `:app:lintDebug` | ✅ 0 hata |
+| PVR anahtarı (`gh api -X PUT …`) | ❌ 404 — beklenen davranış; özellik private depoda yok (yukarı bakın) |
+| Belgelerdeki göreli bağlantılar | ✅ Betikle tarandı: `SECURITY.md` ve runbook'taki her göreli yol `develop` üzerinde mevcut. Sertifika pinning belgeleri (ADR-0016, pin runbook'u) henüz `develop`'ta yok — PR #98 ile geliyor; bu iki satır bilinçli olarak **bağlantısız** düz metin bırakıldı, aksi hâlde merge sırasına göre kırık bağlantı olurdu |
+
+**Koşulmadı — neden**
+
+| Kontrol | Neden koşulmadı |
+|---|---|
+| `assembleRelease`, cihaz testleri, görsel/adaptif kapılar | Değişiklik yalnız Markdown ve bir issue şablonu yapılandırması; ürün kodu, yapı betiği veya sürüm katalogu değişmedi. Unit test + lint güvenlik ağı olarak yine de koşuldu |
+| Bildirim kanalının uçtan uca denenmesi | Depo `private` olduğu için dışarıdan rapor gönderilemiyor; adım açılış kontrol listesinde bekliyor |
+
+---
+
 ### 11 Ağustos 2026 — Adaptif düzen: pencere sınıfı, gezinme rayı ve büyük ekran kapısı (Issue #26)
 
 MVP telefon-portrait öncelikliydi ve büyük ekran hiç **ölçülmüyordu**. Kabul
