@@ -77,7 +77,38 @@ budur, kusuru değil.
 | `RecognitionHandoffTest` | ✅ 2/2 |
 | Erişilebilirlik kapısı — tanıma ekranı | ✅ Yeni fikstürle yeşil; ısırdığı yukarıdaki mutasyonla gösterildi |
 | Adaptif kapı — tanıma ekranı | ✅ 7 pencere profili, `confirm_selection_button` zorunlu etiket listesinde |
-| Görsel kapı — altın görüntüler | 🔄 `recognition_candidates` yenilendi (Screenshot Record workflow, Linux — ADR-0012 Karar 8). Yenilenen görüntüler bilinçli bir tasarım kararıdır ve PR'da gözden geçirilir |
+| Görsel kapı — altın görüntüler | 🔄 `recognition_candidates` yenilendi (Screenshot Record workflow, Linux — ADR-0012 Karar 8). **8 görüntünün yalnız 4'ü değişti**; gerekçesi aşağıda |
+
+**Altın görüntülerin yarısı neden değişmedi**
+
+Yenileme yalnız `_normal` görüntüleri değiştirdi; `_xl` (%200 yazı ölçeği)
+dosyaları bayt bayt aynı kaldı. Sebep: ekran `verticalScroll` içinde ve %200
+ölçekte onay düğmesi **görüntülenen alanın altında** kalıyor. Kullanıcı
+kaydırıp ulaşabilir, ama görsel kapı yalnız görünen çerçeveyi karşılaştırdığı
+için düğmeyi o ölçekte **görmüyor**.
+
+Yani kapsam üç kapı arasında eşit değil ve bu bilinçli olarak kaydediliyor:
+
+| Kapı | %100 | %200 |
+|---|---|---|
+| Görsel | ✅ düğme çerçevede | ❌ çerçevenin altında |
+| Erişilebilirlik | ✅ | ✅ (semantik ağaç kaydırmadan bağımsız) |
+| Adaptif | ✅ | ✅ (`confirm_selection_button` zorunlu etiket) |
+
+**Altın incelemesinde çıkan ayrı bulgu — %200'de aday adı harf harf sarılıyor**
+
+`recognition_candidates_*_xl` görüntülerinde düşük güvenli aday satırı
+bozuk: "Patlıcan" adı alt alta tek harf olarak diziliyor. Sebep yerleşim —
+`Row` içinde ad sütunu `weight(1f)` taşıyor ama "Düşük güven — lütfen
+doğrulayın" rozeti ağırlıksız, dolayısıyla kendi doğal genişliğini alıyor ve
+%200 ölçekte geriye ada neredeyse hiç yer kalmıyor.
+
+Bu **bu PR'ın yol açtığı bir gerileme değil**: ilgili altın görüntü
+değişmedi, yani hata daha önce de oradaydı ve altın onu "doğru" diye
+kaydediyordu. Adaptif kapının kırpılma kuralı da yakalayamaz — metin
+kırpılmıyor, **sarılıyor**; ölçülen genişlik ile görünen genişlik eşit
+kalıyor. Bulgu issue #15'e (%200 taşma taraması) yazıldı; düzeltme ürün kodu
+değişikliği gerektirdiği için bu PR'ın kapsamı dışında bırakıldı.
 
 **Koşulmadı — neden**
 
