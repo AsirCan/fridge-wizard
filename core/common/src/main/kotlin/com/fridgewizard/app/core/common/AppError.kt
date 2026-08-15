@@ -46,6 +46,25 @@ sealed interface AppError {
     /** Cihazdaki görsel açılamadı/çözümlenemedi; kullanıcı farklı görsel seçmeli. */
     data object ImageUnreadable : AppError
 
+    /**
+     * Tanıma çalıştı ama görselde yiyecek yok (issue #3, sunucu `outcome`
+     * alanı `no-food`).
+     *
+     * [ImageUnreadable]'dan ayrı: görsel gayet okunabilir, içinde yiyecek yok.
+     * Kullanıcıya "farklı bir fotoğraf seç" demek yerine "bu fotoğrafta yiyecek
+     * göremedim" demek gerekiyor; ikisi farklı eylem öneriyor.
+     */
+    data object NoFoodInImage : AppError
+
+    /**
+     * Görselde yiyecek var ama ayırt edilemedi: bulanık, karanlık ya da çok
+     * uzak (sunucu `outcome` alanı `unclear`).
+     *
+     * Boş bir listeyi hata göstermeden sunmak, kullanıcıya "buzdolabın boş"
+     * demek olurdu; oysa sorun fotoğrafta.
+     */
+    data object RecognitionUnclear : AppError
+
     /** Cihazda kamera donanımı yok veya erişilemiyor (issue #4). */
     data object CameraUnavailable : AppError
 
