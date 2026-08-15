@@ -3,7 +3,7 @@ package com.fridgewizard.app.data.preferences
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
-import com.fridgewizard.app.domain.model.RecipeLanguage
+import com.fridgewizard.app.core.model.RecipeLanguage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first

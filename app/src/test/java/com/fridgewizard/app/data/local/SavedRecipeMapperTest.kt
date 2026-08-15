@@ -1,10 +1,10 @@
 package com.fridgewizard.app.data.local
 
 import com.fridgewizard.shared.measurement.MeasurementUnit
-import com.fridgewizard.app.domain.model.Recipe
-import com.fridgewizard.app.domain.model.RecipeIngredient
-import com.fridgewizard.app.domain.model.RecipeLanguage
-import com.fridgewizard.app.domain.model.RecipeStep
+import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.RecipeIngredient
+import com.fridgewizard.app.core.model.RecipeLanguage
+import com.fridgewizard.app.core.model.RecipeStep
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

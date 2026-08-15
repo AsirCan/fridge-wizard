@@ -11,10 +11,10 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.fridgewizard.app.domain.model.Recipe
-import com.fridgewizard.app.domain.model.RecipeIngredient
-import com.fridgewizard.app.domain.model.RecipeLanguage
-import com.fridgewizard.app.domain.model.RecipeStep
+import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.RecipeIngredient
+import com.fridgewizard.app.core.model.RecipeLanguage
+import com.fridgewizard.app.core.model.RecipeStep
 import com.fridgewizard.app.presentation.common.RecipeContent
 import org.junit.Rule
 import org.junit.Test

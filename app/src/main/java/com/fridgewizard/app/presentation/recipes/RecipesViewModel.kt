@@ -9,10 +9,10 @@ import com.fridgewizard.app.core.common.IdGenerator
 import com.fridgewizard.shared.contract.ValidationCode
 import com.fridgewizard.app.core.common.onFailure
 import com.fridgewizard.app.core.common.onSuccess
-import com.fridgewizard.app.domain.model.PendingRecipeInput
-import com.fridgewizard.app.domain.model.Recipe
-import com.fridgewizard.app.domain.model.RecipeRequest
-import com.fridgewizard.app.domain.model.ShoppingListItem
+import com.fridgewizard.app.core.model.PendingRecipeInput
+import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.RecipeRequest
+import com.fridgewizard.app.core.model.ShoppingListItem
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.RecipeSessionRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository

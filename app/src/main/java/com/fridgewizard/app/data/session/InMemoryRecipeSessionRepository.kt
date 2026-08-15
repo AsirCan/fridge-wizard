@@ -1,6 +1,6 @@
 package com.fridgewizard.app.data.session
 
-import com.fridgewizard.app.domain.model.PendingRecipeInput
+import com.fridgewizard.app.core.model.PendingRecipeInput
 import com.fridgewizard.app.domain.repository.RecipeSessionRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

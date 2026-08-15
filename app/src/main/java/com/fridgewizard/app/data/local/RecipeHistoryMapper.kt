@@ -3,8 +3,8 @@ package com.fridgewizard.app.data.local
 import com.fridgewizard.app.data.remote.dto.RecipeDto
 import com.fridgewizard.app.data.remote.toDomain
 import com.fridgewizard.app.data.remote.toDto
-import com.fridgewizard.app.domain.model.Recipe
-import com.fridgewizard.app.domain.model.RecipeHistoryEntry
+import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.RecipeHistoryEntry
 import kotlinx.serialization.json.Json
 
 /**

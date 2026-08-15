@@ -1,6 +1,6 @@
 package com.fridgewizard.app.domain.repository
 
-import com.fridgewizard.app.domain.model.RecipeLanguage
+import com.fridgewizard.app.core.model.RecipeLanguage
 import kotlinx.coroutines.flow.Flow
 
 /**

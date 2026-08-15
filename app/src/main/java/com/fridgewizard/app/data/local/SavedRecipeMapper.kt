@@ -4,11 +4,11 @@ import com.fridgewizard.app.core.common.SearchText
 import com.fridgewizard.app.data.remote.dto.RecipeIngredientDto
 import com.fridgewizard.app.data.remote.dto.RecipeStepDto
 import com.fridgewizard.shared.measurement.MeasurementUnit
-import com.fridgewizard.app.domain.model.Recipe
-import com.fridgewizard.app.domain.model.RecipeIngredient
-import com.fridgewizard.app.domain.model.RecipeLanguage
-import com.fridgewizard.app.domain.model.RecipeStep
-import com.fridgewizard.app.domain.model.SavedRecipe
+import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.RecipeIngredient
+import com.fridgewizard.app.core.model.RecipeLanguage
+import com.fridgewizard.app.core.model.RecipeStep
+import com.fridgewizard.app.core.model.SavedRecipe
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json

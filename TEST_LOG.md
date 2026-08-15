@@ -1,7 +1,7 @@
 # Buzdolabı Sihirbazı — Test Günlüğü
 
 > Bu belge; her kod, kütüphane entegrasyonu ve özellik değişikliğiyle birlikte güncellenir.  
-> Son güncelleme: 11 Ağustos 2026
+> Son güncelleme: 15 Ağustos 2026
 
 ## Test Politikası
 
@@ -126,6 +126,104 @@ task.md'de "Docker Desktop çalışmıyordu" diye kaydedilmiş madde bugün Dock
 | `RedisQuotaStoreIntegrationTest` (10 test), `QUOTA_REDIS_TEST_URL` **tanımsızken** | Gerçek Redis gerekiyor; değişken yoksa `Assume` ile atlanır ve koşu 200/200 yerine 190/200 + 10 atlanan olur | CI'da her koşuda (servis konteyneri) ve yerelde Docker'lı Redis ile. **Atlanan test başarılı sayılmaz** — koşu sayısını karşılaştırın |
 | Gerçek Cloud Run üzerinde çok örnekli doğrulama ve p95 | Servis **sağlanmadı** (ADR-0009 § Açık kalanlar); Cloud projesi ve Redis örneği ürün sahibinin hesabında oluşturulacak | Sağlama sonrası; adımlar `docs/backend-quota.md` § Doğrulama |
 | `assembleRelease`, cihaz testleri | Değişiklik yalnız `:backend` ve belgelerde; Android kodu ve toolchain'e dokunulmadı | Android tarafına dokunan bir PR'da |
+
+### 15 Ağustos 2026 — Kademeli modülerleşme: convention plugin'leri, ilk çekirdek modüller ve katman kapısı (Issue #35)
+
+Katman sınırları bugüne kadar yalnız paket düzeniyle duruyordu: `presentation`
+katmanından `data`'ya yazılan bir `import` satırı hiçbir şeyi kırmıyordu.
+Kararlar ve reddedilen seçenekler ADR-0017'de; ADR-0001 Karar 1'in ("tek
+modül") ilk iki sınır için yerini alıyor.
+
+**Ne değişti**
+
+| Değişiklik | Neden |
+|---|---|
+| `build-logic` composite build + iki convention plugin | `compileSdk`/`minSdk`/JDK/lint/test yereli tek sahibe bağlandı; modül başına kopyalanan ayar zamanla ayrışır |
+| `domain/model` → `:core:model`, `core/common` → `:core:common` (saf Kotlin/JVM) | İkisi de Android'den zaten bağımsızdı; bu iki sınır davranış değişmeden taşınabiliyordu |
+| `sampleRecipe` → `:core:model` `testFixtures` | Fikstürü kopyalamak, "aynı örnek tarif"in iki modülde ayrışması demekti |
+| `LayerDependencyTest` — 4 test | `:app` içinde kalan katmanların yönünü denetler; modül sınırına çıkanlar derleyiciye devredildi |
+| `CiTestCoverageTest` — 2 test | Yeni bir modülün testleri CI listesine eklenmezse pipeline yeşil kalıyordu; bu iş sırasında fiilen oldu |
+
+**Taşımanın ortaya çıkardığı iki gerçek bulgu**
+
+Tek modüldeyken görünmeleri mümkün değildi:
+
+1. `ingredientNameKey` `internal`'dı; `PantryViewModel` ona aynı modülde olduğu
+   için erişiyordu. Modül sınırından sonra erişim **derleme hatası** verdi —
+   anahtar aslında modülün genel API'siymiş. `internal` bırakılsaydı çağıran
+   kendi normalizasyonunu yazar, kiler ile alışveriş listesi aynı malzemeyi
+   farklı eşleştirirdi.
+2. `GenerateRecipeUseCase` `RecipeRequest`'in nullable alanlarını akıllı
+   dönüştürüyordu. Kotlin başka modülün genel API özelliğini akıllı
+   dönüştürmez; doğrulama kuralları **aynı kalacak biçimde** yerel değişkenlere
+   alındı (`GenerateRecipeUseCaseTest` değişmeden yeşil).
+
+**Kapılar elle kırdırıldı**
+
+Yeşil bir kural testi, ısırdığı gösterilmeden hiçbir şey söylemez:
+
+| Kurgu ihlal | Sonuç |
+|---|---|
+| `presentation` → `data` importu eklendi | ❌ Kırmızı — dosya adı, kaynak ve hedef katmanla birlikte raporlandı |
+| Kayıtsız yeni üst düzey paket (`feature/`) açıldı | ❌ Kırmızı — "kuralsız katman" mesajı |
+| `domain`'e `android.util.Log` importu eklendi | ❌ Kırmızı — istisna listesi dışında |
+| `:core:common`'a Android plugin'i uygulandı (iki sıra da denendi) | ❌ Build yapılandırma aşamasında kırıldı |
+| CI unit test listesinden `:core:common` çıkarıldı | ❌ Kırmızı — eksik modül adıyla raporlandı |
+
+İlk denemede kayıtsız paket, ikinci testte ham bir `NoSuchElementException`
+üretiyordu (harita araması) — okunur mesajı gölgeliyordu; kayıtsız katman
+"hiçbir şeyi göremez" sayılacak biçimde düzeltildi. Mutasyonların hepsi geri
+alındı.
+
+**CI 58 testi hiç koşmayacaktı**
+
+`pr-validation.yml` unit test görevlerini modül modül sayıyor (`test` görevi
+Android modülünde bütün varyantları koşacağı için toptan çağrılamıyor). Yeni
+iki modül listeye eklenmemişti: testleri yerelde yeşildi, CI onları hiç
+görmüyordu ve pipeline yeşil kalıyordu. Liste düzeltildi ve `CiTestCoverageTest`
+eklendi — `settings.gradle.kts`'teki her modülün workflow'da anıldığını
+doğruluyor. CLAUDE.md § "Yeşil CI 'doğrulandı' demek değildir" maddesinin
+kendisi artık bir kapı.
+
+**Doğrulama**
+
+| Kontrol | Sonuç |
+|---|---|
+| JVM testleri (tüm modüller) | ✅ **597/597**, 4 atlanan — `:app` 402, `:core:model` 53, `:core:common` 5, `:shared` 7, `:backend` 130 |
+| Test sayısı korunumu | ✅ Taşınan 454 test aynı sayıda: `:app` 396 + `:core:model` 53 + `:core:common` 5. Üzerine 6 yeni kapı testi geldi (4 katman + 2 CI kapsamı) |
+| Atlananlar | ⚠️ 4 — `StoreScreenshotGenerator` (mağaza görüntüsü üreticisi, bu değişiklikten bağımsız; 11 ve 14 Ağustos kayıtlarıyla aynı sebep) |
+| `:app:lintDebug` | ✅ 0 hata |
+| `assembleDebug` | ✅ Başarılı |
+| `assembleRelease` (R8 + kaynak küçültme) | ✅ Başarılı — 213,8 sn. CI'da koşmayan kontrol (CLAUDE.md § toolchain) |
+| Cihaz testleri | ⏸️ **Koşulmadı** — bu PR ürün davranışına dokunmuyor (saf yapı değişikliği: taşıma + görünürlük + build yapılandırması). Gerekçesi aşağıda |
+
+**Cihaz testleri neden koşulmadı**
+
+Değişiklik hiçbir Android API'sini, kaynağı, manifest'i ya da UI kodunu
+değiştirmiyor; taşınan iki modülde Android bağımlılığı yok. Cihazda
+görülebilecek tek risk paketlemedir ve onu `assembleRelease` (R8 dahil)
+kapsıyor. Yine de bu bir kanıt değil, gerekçeli bir atlamadır: cihaz koşusu
+`Device Tests` nightly'sinde ilk fırsatta görülmeli.
+
+**Build süresi ölçümü — sayı var, iddia yok**
+
+İki ağaçta aynı protokolle: daemon durdurulmuş, yapılandırma önbelleği
+silinmiş, `clean` sonrası (aynı makine, Windows 11).
+
+| Ölçüm | Önce (`develop`) | Sonra |
+|---|---:|---:|
+| Temiz `assembleDebug` | 214,9 sn | 167,5 sn |
+| Artımlı — `presentation`'a yorum satırı (3 ardışık koşu) | 15,1 / 10,2 / 9,7 sn | 13,3 / 9,4 / 7,7 sn |
+
+Yön tutarlı ama **tek koşu**: artımlı üçlünün kendi içindeki düşüş
+(15,1 → 9,7) daemon ısınmasının tek başına ~%35 etki yaptığını gösteriyor.
+Bu gürültü düzeyinde %8–22'lik farkı modül yapısına bağlamak dürüst olmaz;
+ölçümün söylediği tek şey **yavaşlama olmadığı**.
+
+İlk ölçüm turu atıldı: taban koşusu yapılandırma önbelleğini saklarken
+(`stored`) sonraki koşu yeniden kullanıyordu (`reused`) — 60,8 ↔ 27,1 sn
+farkının kaynağı modül yapısı değil, önbellek durumuydu. Loglar bunu yazıyordu;
+ölçüm eşitlenmiş koşulda tekrarlandı.
 
 ### 14 Ağustos 2026 — Tanıma akışı: kapı körlüğü kapatıldı, etkileşim ve devir testleri (Issue #28)
 

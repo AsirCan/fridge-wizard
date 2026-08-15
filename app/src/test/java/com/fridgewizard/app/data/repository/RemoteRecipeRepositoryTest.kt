@@ -4,9 +4,9 @@ import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.AppResult
 import com.fridgewizard.shared.contract.ValidationCode
 import com.fridgewizard.app.data.remote.RecipeApiService
-import com.fridgewizard.app.domain.model.Ingredient
-import com.fridgewizard.app.domain.model.RecipeLanguage
-import com.fridgewizard.app.domain.model.RecipeRequest
+import com.fridgewizard.app.core.model.Ingredient
+import com.fridgewizard.app.core.model.RecipeLanguage
+import com.fridgewizard.app.core.model.RecipeRequest
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json

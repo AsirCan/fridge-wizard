@@ -2,8 +2,8 @@ package com.fridgewizard.app.testing
 
 import androidx.paging.PagingData
 import com.fridgewizard.app.core.common.SearchText
-import com.fridgewizard.app.domain.model.Recipe
-import com.fridgewizard.app.domain.model.SavedRecipe
+import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.SavedRecipe
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow

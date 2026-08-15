@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
-import com.fridgewizard.app.domain.model.ShoppingListItem
+import com.fridgewizard.app.core.model.ShoppingListItem
 import com.fridgewizard.app.presentation.common.EmptyState
 import com.fridgewizard.app.presentation.common.ListSkeleton
 import com.fridgewizard.app.presentation.common.TabHeader

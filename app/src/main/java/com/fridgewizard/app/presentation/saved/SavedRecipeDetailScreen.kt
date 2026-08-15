@@ -43,8 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
-import com.fridgewizard.app.domain.model.RecipeRequest
-import com.fridgewizard.app.domain.model.RecipeScaler
+import com.fridgewizard.app.core.model.RecipeRequest
+import com.fridgewizard.app.core.model.RecipeScaler
 import com.fridgewizard.app.presentation.common.RecipeContent
 import com.fridgewizard.app.presentation.common.RecipeShareBottomSheet
 import com.fridgewizard.app.presentation.common.RecipeShareHelper

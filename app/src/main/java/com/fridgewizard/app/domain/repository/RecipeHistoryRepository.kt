@@ -1,7 +1,7 @@
 package com.fridgewizard.app.domain.repository
 
-import com.fridgewizard.app.domain.model.Recipe
-import com.fridgewizard.app.domain.model.RecipeHistoryEntry
+import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.RecipeHistoryEntry
 import kotlinx.coroutines.flow.Flow
 
 /**

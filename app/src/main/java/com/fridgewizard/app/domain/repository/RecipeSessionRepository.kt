@@ -1,6 +1,6 @@
 package com.fridgewizard.app.domain.repository
 
-import com.fridgewizard.app.domain.model.PendingRecipeInput
+import com.fridgewizard.app.core.model.PendingRecipeInput
 import kotlinx.coroutines.flow.StateFlow
 
 /**

@@ -2,7 +2,7 @@ package com.fridgewizard.app.data.repository
 
 import com.fridgewizard.app.data.local.PantryDao
 import com.fridgewizard.app.data.local.PantryItemEntity
-import com.fridgewizard.app.domain.model.PantryItem
+import com.fridgewizard.app.core.model.PantryItem
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow

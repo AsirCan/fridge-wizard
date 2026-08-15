@@ -1,6 +1,6 @@
 package com.fridgewizard.app.domain.repository
 
-import com.fridgewizard.app.domain.model.Ingredient
+import com.fridgewizard.app.core.model.Ingredient
 import kotlinx.coroutines.flow.StateFlow
 
 /**

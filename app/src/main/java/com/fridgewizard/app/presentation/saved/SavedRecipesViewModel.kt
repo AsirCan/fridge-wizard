@@ -5,7 +5,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.fridgewizard.app.core.common.DispatcherProvider
-import com.fridgewizard.app.domain.model.SavedRecipe
+import com.fridgewizard.app.core.model.SavedRecipe
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
 import com.fridgewizard.app.presentation.mvi.MviViewModel

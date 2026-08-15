@@ -6,7 +6,7 @@ import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.fridgewizard.app.R
-import com.fridgewizard.app.domain.model.Recipe
+import com.fridgewizard.app.core.model.Recipe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

@@ -50,10 +50,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
-import com.fridgewizard.app.domain.model.Cuisines
-import com.fridgewizard.app.domain.model.DietTags
-import com.fridgewizard.app.domain.model.RecipeLanguage
-import com.fridgewizard.app.domain.model.RecipeRequest
+import com.fridgewizard.app.core.model.Cuisines
+import com.fridgewizard.app.core.model.DietTags
+import com.fridgewizard.app.core.model.RecipeLanguage
+import com.fridgewizard.app.core.model.RecipeRequest
 import com.fridgewizard.app.presentation.common.PickerGroup
 import com.fridgewizard.app.presentation.common.SearchablePickerSheet
 import com.fridgewizard.app.presentation.common.TabHeader

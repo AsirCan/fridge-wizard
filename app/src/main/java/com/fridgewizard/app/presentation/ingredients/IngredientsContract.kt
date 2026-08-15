@@ -1,7 +1,7 @@
 package com.fridgewizard.app.presentation.ingredients
 
-import com.fridgewizard.app.domain.model.Ingredient
-import com.fridgewizard.app.domain.model.PantryItem
+import com.fridgewizard.app.core.model.Ingredient
+import com.fridgewizard.app.core.model.PantryItem
 import com.fridgewizard.app.presentation.mvi.UiAction
 import com.fridgewizard.app.presentation.mvi.UiEffect
 import com.fridgewizard.app.presentation.mvi.UiState
@@ -34,7 +34,7 @@ data class IngredientsUiState(
     /**
      * Kilerdeki kalemler (issue #21). Listeye karıştırılmaz — kullanıcının
      * düzenlediği liste kendi kontrolünde kalır; kiler tarif isteği kurulurken
-     * [com.fridgewizard.app.domain.model.PantryMerger] ile katılır.
+     * [com.fridgewizard.app.core.model.PantryMerger] ile katılır.
      */
     val pantryItems: List<PantryItem> = emptyList(),
 ) : UiState {
