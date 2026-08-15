@@ -5,9 +5,9 @@ import com.fridgewizard.app.core.common.AppResult
 import com.fridgewizard.shared.contract.RecipeRequestLimits
 import com.fridgewizard.shared.contract.ValidationCode
 import com.fridgewizard.app.data.repository.FakeRecipeRepository
-import com.fridgewizard.app.domain.model.Ingredient
-import com.fridgewizard.app.domain.model.RecipeLanguage
-import com.fridgewizard.app.domain.model.RecipeRequest
+import com.fridgewizard.app.core.model.Ingredient
+import com.fridgewizard.app.core.model.RecipeLanguage
+import com.fridgewizard.app.core.model.RecipeRequest
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

@@ -7,8 +7,8 @@ import com.fridgewizard.app.data.remote.RecipeApiService
 import com.fridgewizard.app.data.remote.toAppError
 import com.fridgewizard.app.data.remote.toDomain
 import com.fridgewizard.app.data.remote.toDto
-import com.fridgewizard.app.domain.model.Recipe
-import com.fridgewizard.app.domain.model.RecipeRequest
+import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.RecipeRequest
 import com.fridgewizard.app.domain.repository.RecipeRepository
 import java.io.IOException
 import kotlinx.serialization.SerializationException

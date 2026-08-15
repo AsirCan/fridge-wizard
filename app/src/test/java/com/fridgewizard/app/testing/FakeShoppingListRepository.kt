@@ -1,7 +1,7 @@
 package com.fridgewizard.app.testing
 
-import com.fridgewizard.app.domain.model.ShoppingListItem
-import com.fridgewizard.app.domain.model.ShoppingListMerger
+import com.fridgewizard.app.core.model.ShoppingListItem
+import com.fridgewizard.app.core.model.ShoppingListMerger
 import com.fridgewizard.app.domain.repository.ShoppingListRepository
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow

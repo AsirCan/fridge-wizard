@@ -50,8 +50,8 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import com.fridgewizard.app.R
-import com.fridgewizard.app.domain.model.RecipeHistoryEntry
-import com.fridgewizard.app.domain.model.SavedRecipe
+import com.fridgewizard.app.core.model.RecipeHistoryEntry
+import com.fridgewizard.app.core.model.SavedRecipe
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.presentation.common.EmptyState
 import com.fridgewizard.app.presentation.common.FavoriteToggleButton

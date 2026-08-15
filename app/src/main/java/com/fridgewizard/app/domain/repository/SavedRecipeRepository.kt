@@ -1,8 +1,8 @@
 package com.fridgewizard.app.domain.repository
 
 import androidx.paging.PagingData
-import com.fridgewizard.app.domain.model.Recipe
-import com.fridgewizard.app.domain.model.SavedRecipe
+import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.SavedRecipe
 import kotlinx.coroutines.flow.Flow
 
 /**

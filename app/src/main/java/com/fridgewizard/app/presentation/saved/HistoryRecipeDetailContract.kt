@@ -1,6 +1,6 @@
 package com.fridgewizard.app.presentation.saved
 
-import com.fridgewizard.app.domain.model.RecipeHistoryEntry
+import com.fridgewizard.app.core.model.RecipeHistoryEntry
 import com.fridgewizard.app.presentation.mvi.UiAction
 import com.fridgewizard.app.presentation.mvi.UiEffect
 import com.fridgewizard.app.presentation.mvi.UiState

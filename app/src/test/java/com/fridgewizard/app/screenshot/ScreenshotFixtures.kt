@@ -4,15 +4,15 @@ import androidx.compose.runtime.Composable
 import androidx.paging.PagingData
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
-import com.fridgewizard.app.domain.model.Ingredient
-import com.fridgewizard.app.domain.model.PantryItem
-import com.fridgewizard.app.domain.model.Recipe
-import com.fridgewizard.app.domain.model.RecipeHistoryEntry
-import com.fridgewizard.app.domain.model.RecipeIngredient
-import com.fridgewizard.app.domain.model.RecipeLanguage
-import com.fridgewizard.app.domain.model.RecipeStep
-import com.fridgewizard.app.domain.model.SavedRecipe
-import com.fridgewizard.app.domain.model.ShoppingListItem
+import com.fridgewizard.app.core.model.Ingredient
+import com.fridgewizard.app.core.model.PantryItem
+import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.RecipeHistoryEntry
+import com.fridgewizard.app.core.model.RecipeIngredient
+import com.fridgewizard.app.core.model.RecipeLanguage
+import com.fridgewizard.app.core.model.RecipeStep
+import com.fridgewizard.app.core.model.SavedRecipe
+import com.fridgewizard.app.core.model.ShoppingListItem
 import com.fridgewizard.app.presentation.recognition.RecognitionUiState
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import kotlinx.coroutines.flow.flowOf
@@ -44,20 +44,20 @@ internal object ScreenshotFixtures {
         Ingredient(
             id = "cand-1",
             name = "Domates",
-            source = com.fridgewizard.app.domain.model.IngredientSource.IMAGE,
+            source = com.fridgewizard.app.core.model.IngredientSource.IMAGE,
             confidence = 0.94,
         ),
         Ingredient(
             id = "cand-2",
             name = "Kırmızı biber",
-            source = com.fridgewizard.app.domain.model.IngredientSource.IMAGE,
+            source = com.fridgewizard.app.core.model.IngredientSource.IMAGE,
             confidence = 0.71,
         ),
         // Düşük güven rozetinin göründüğü hâl de matrise girsin.
         Ingredient(
             id = "cand-3",
             name = "Patlıcan",
-            source = com.fridgewizard.app.domain.model.IngredientSource.IMAGE,
+            source = com.fridgewizard.app.core.model.IngredientSource.IMAGE,
             confidence = 0.28,
         ),
     )

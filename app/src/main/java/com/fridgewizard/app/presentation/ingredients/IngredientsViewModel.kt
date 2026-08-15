@@ -3,12 +3,12 @@ package com.fridgewizard.app.presentation.ingredients
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.fridgewizard.app.core.common.IdGenerator
-import com.fridgewizard.app.domain.model.Ingredient
+import com.fridgewizard.app.core.model.Ingredient
 import com.fridgewizard.shared.contract.RecipeRequestLimits
 import com.fridgewizard.shared.measurement.MeasurementUnit
-import com.fridgewizard.app.domain.model.PantryMerger
-import com.fridgewizard.app.domain.model.PendingRecipeInput
-import com.fridgewizard.app.domain.model.RecipeRequest
+import com.fridgewizard.app.core.model.PantryMerger
+import com.fridgewizard.app.core.model.PendingRecipeInput
+import com.fridgewizard.app.core.model.RecipeRequest
 import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.domain.repository.RecipeSessionRepository
 import com.fridgewizard.app.domain.repository.RecognitionSessionRepository

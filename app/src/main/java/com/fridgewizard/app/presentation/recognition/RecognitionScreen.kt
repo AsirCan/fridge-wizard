@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
-import com.fridgewizard.app.domain.model.Ingredient
+import com.fridgewizard.app.core.model.Ingredient
 import com.fridgewizard.app.presentation.common.AnimatedItemColumn
 import com.fridgewizard.app.presentation.common.ListSkeleton
 import com.fridgewizard.app.presentation.common.rememberSkeletonVisible

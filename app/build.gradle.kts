@@ -11,7 +11,9 @@ import java.time.temporal.ChronoUnit
 import java.util.Properties
 
 plugins {
-    alias(libs.plugins.android.application)
+    // SDK seviyeleri, JDK uyumluluğu, lint sertleştirmesi, test koşucusu ve
+    // test JVM yereli buradan gelir (build-logic, ADR-0017).
+    id("fridgewizard.android.application")
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
@@ -23,8 +25,6 @@ plugins {
     // verifyRoborazziDebug / compareRoborazziDebug görevlerini kaydeder.
     alias(libs.plugins.roborazzi)
 }
-
-val projectJavaVersion = JavaVersion.toVersion(libs.versions.jdk.get())
 
 /**
  * Adres tanımlı değilken kullanılan yer tutucu (issue #7, ADR-0010).
@@ -242,10 +242,10 @@ fun VariantDimension.pinBuildConfigFields(policy: NetworkSecurityPolicy) {
 }
 
 android {
+    // compileSdk / minSdk / targetSdk, JDK uyumluluğu, lint sertleştirmesi ve
+    // test koşucusu `fridgewizard.android.application` convention plugin'inden
+    // gelir (build-logic/…/AndroidApplicationConventionPlugin.kt).
     namespace = "com.fridgewizard.app"
-    compileSdk {
-        version = release(37)
-    }
 
     // Release imzalama girdileri: yerelde `local.properties` (gitignore'da),
     // CI'da ortam değişkenleri (GitHub Actions secrets).
@@ -305,16 +305,12 @@ android {
 
     defaultConfig {
         applicationId = "com.fridgewizard.app"
-        minSdk = 24
-        targetSdk = 37
         // Sürüm politikası: CONTRIBUTING.md § Sürümleme.
         // versionCode her Play yüklemesinde monoton artar (Play zorunluluğu).
         // versionName SemVer: MAJOR.MINOR.PATCH (ör. 1.0.0, 1.1.0, 1.1.1).
         // Artış yalnız release/* dalında, geliştirici tarafından yapılır.
         versionCode = 1
         versionName = "1.0.0"
-
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -401,17 +397,6 @@ android {
         getByName("androidTest") {
             assets.srcDir("$projectDir/schemas")
         }
-    }
-
-    compileOptions {
-        sourceCompatibility = projectJavaVersion
-        targetCompatibility = projectJavaVersion
-    }
-
-    lint {
-        // Localization sertleştirme (issue #27): hard-coded metin ve eksik
-        // çeviri uyarı değil hata sayılır; CI ve yerel lint koşusunu kırar.
-        error += listOf("HardcodedText", "MissingTranslation", "SetTextI18n")
     }
 
     testOptions {
@@ -564,28 +549,6 @@ androidComponents {
     }
 }
 
-/**
- * Unit test JVM'inin varsayılan yerel ayarı sabitlenir (issue #14).
- *
- * İki nedeni var:
- *
- * 1. **Belirlilik.** Bugüne kadar testler geliştiricinin makine yereliyle
- *    koşuyordu: Windows'ta `tr-TR`, CI'da (Ubuntu) `en`. Aynı testin iki yerde
- *    farklı yerel ayarla koşması sessiz bir tutarsızlıktı.
- * 2. **Conscrypt.** Robolectric başlangıçta Conscrypt sağlayıcısını kuruyor;
- *    Conscrypt `os.name`'i yerel ayar vermeden küçültüyor. Türkçe yerelde
- *    `"Windows"` → `"wındows"` (noktasız ı) olup native kütüphane
- *    bulunamıyor ve ekran görüntüsü testleri hiç başlayamıyor. Bu yalnız
- *    Windows'ta patlar (Linux'ta `"linux"`te büyük I yok), yani CI bunu
- *    hiç göstermezdi.
- *
- * Türkçeye duyarlı kod bu yüzden yerel ayardan bağımsız olmalı: `SearchText`
- * gibi yerler `Locale.ROOT` veriyor ve testleri açık yerel ayarla yazılıyor.
- */
-tasks.withType<Test>().configureEach {
-    jvmArgs("-Duser.language=en", "-Duser.country=US")
-}
-
 ksp {
     // Room şemaları migration testleri için sürüm kontrolünde tutulur (ROADMAP 13.7.1).
     arg("room.schemaLocation", "$projectDir/schemas")
@@ -632,6 +595,9 @@ aboutLibraries {
 dependencies {
     // ADR-0006: istemci ile üretim backend'inin ortak sözleşmesi (ölçü birimleri).
     implementation(project(":shared"))
+    // ADR-0017: alan modeli ve ortak yardımcılar Android'den bağımsız modüllerde.
+    implementation(project(":core:model"))
+    implementation(project(":core:common"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
@@ -679,6 +645,9 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     testImplementation(libs.junit)
+    // Örnek tarif fikstürü `:core:model` ile birlikte yayımlanır (ADR-0017):
+    // aynı `sampleRecipe` hem model testlerinde hem `:app` testlerinde okunur.
+    testImplementation(testFixtures(project(":core:model")))
     // Görsel regresyon (issue #14, ADR-0012): ekran görüntüleri JVM'de üretilir,
     // emülatör gerekmez — bu sayede kapı `build-test-lint` içinde koşabiliyor.
     testImplementation(libs.androidx.junit)

@@ -1,12 +1,12 @@
 package com.fridgewizard.app.domain.repository
 
-import com.fridgewizard.app.domain.model.ShoppingListItem
+import com.fridgewizard.app.core.model.ShoppingListItem
 import kotlinx.coroutines.flow.Flow
 
 /**
  * Çevrimdışı alışveriş listesi sözleşmesi (ROADMAP 12.6.4).
  * [addItemsMerging], aynı ad ve birim boyutundaki kalemleri
- * [com.fridgewizard.app.domain.model.ShoppingListMerger] kurallarıyla birleştirir.
+ * [com.fridgewizard.app.core.model.ShoppingListMerger] kurallarıyla birleştirir.
  */
 interface ShoppingListRepository {
     fun observeItems(): Flow<List<ShoppingListItem>>

@@ -14,8 +14,8 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import com.fridgewizard.app.R
-import com.fridgewizard.app.domain.model.Recipe
-import com.fridgewizard.app.domain.model.RecipeIngredient
+import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.RecipeIngredient
 import kotlin.math.max
 
 /**

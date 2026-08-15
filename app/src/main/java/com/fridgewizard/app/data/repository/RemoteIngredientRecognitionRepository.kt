@@ -7,10 +7,10 @@ import com.fridgewizard.app.data.remote.RecipeApiService
 import com.fridgewizard.app.data.remote.dto.RecognitionCandidateDto
 import com.fridgewizard.app.data.remote.dto.RecognizeRequestDto
 import com.fridgewizard.app.data.remote.toAppError
-import com.fridgewizard.app.domain.model.Ingredient
-import com.fridgewizard.app.domain.model.IngredientSource
+import com.fridgewizard.app.core.model.Ingredient
+import com.fridgewizard.app.core.model.IngredientSource
 import com.fridgewizard.shared.measurement.MeasurementUnit
-import com.fridgewizard.app.domain.model.RecipeLanguage
+import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.domain.repository.IngredientRecognitionRepository
 import java.io.IOException
 import kotlinx.serialization.SerializationException

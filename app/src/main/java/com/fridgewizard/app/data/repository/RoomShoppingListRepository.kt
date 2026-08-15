@@ -2,8 +2,8 @@ package com.fridgewizard.app.data.repository
 
 import com.fridgewizard.app.data.local.ShoppingListDao
 import com.fridgewizard.app.data.local.ShoppingListItemMapper
-import com.fridgewizard.app.domain.model.ShoppingListItem
-import com.fridgewizard.app.domain.model.ShoppingListMerger
+import com.fridgewizard.app.core.model.ShoppingListItem
+import com.fridgewizard.app.core.model.ShoppingListMerger
 import com.fridgewizard.app.domain.repository.ShoppingListRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map

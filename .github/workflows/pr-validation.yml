@@ -54,7 +54,18 @@ jobs:
         # JVM modülleri açıkça yazılır — `testDebugUnitTest` yalnız :app'i
         # kapsar; :shared sözleşme testleri ve :backend kontrat paritesi
         # (ADR-0006) aksi halde sessizce koşmadan kalırdı.
-        run: ./gradlew :shared:test :backend:test :app:testDebugUnitTest
+        #
+        # Bu liste elle tutuluyor ama elle **hatırlanmıyor**: `CiTestCoverageTest`
+        # settings.gradle.kts'teki her modülün burada anıldığını doğruluyor
+        # (ADR-0017). Yeni bir modül eklenip bu satır unutulursa kapı kırmızıya
+        # döner — testleri sessizce koşmadan kalmaz.
+        run: >-
+          ./gradlew
+          :shared:test
+          :backend:test
+          :core:model:test
+          :core:common:test
+          :app:testDebugUnitTest
 
       - name: Unit test coverage raporu
         run: ./gradlew createDebugUnitTestCoverageReport

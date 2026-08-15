@@ -1,6 +1,6 @@
 package com.fridgewizard.app.presentation.common
 
-import com.fridgewizard.app.domain.model.RecipeLanguage
+import com.fridgewizard.app.core.model.RecipeLanguage
 import java.util.Locale
 import javax.inject.Inject
 

@@ -1,6 +1,6 @@
 # ADR-0001 — Faz 2 Mimari İskelet Kararları
 
-- Durum: Kabul edildi (geçici kararlar işaretlendi)
+- Durum: Kabul edildi (geçici kararlar işaretlendi; Karar 1 → ADR-0017)
 - Tarih: 14 Temmuz 2026
 - Kapsam: ROADMAP Faz 2 (bölüm 8) mimari yapı ve klasörleme
 
@@ -24,6 +24,12 @@ com.fridgewizard.app
 
 Bağımlılık yönü: `presentation → domain ← data`; domain hiçbir katmana bağımlı değildir.
 Build süresi veya ekip ölçeği gerektirdiğinde aynı sınırlar modüllere taşınır.
+
+> **Güncelleme (15 Ağustos 2026, ADR-0017):** Bu kararın "tek modül" kısmı artık
+> geçerli değil. `core/common` ve `domain/model`, `:core:common` ve `:core:model`
+> modüllerine çıktı; bağımlılık yönü o iki sınırda derleyici tarafından
+> korunuyor. `:app` içinde kalan katmanların yönü `LayerDependencyTest` ile
+> denetleniyor. Yukarıdaki paket şeması geri kalanı için hâlâ geçerlidir.
 
 ## Karar 2 — DI: geçici olarak elle kurulan AppContainer (Hilt onay bekliyor)
 

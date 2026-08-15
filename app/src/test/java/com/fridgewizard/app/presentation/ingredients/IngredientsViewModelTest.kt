@@ -4,12 +4,12 @@ import androidx.lifecycle.SavedStateHandle
 import com.fridgewizard.app.core.common.IdGenerator
 import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
 import com.fridgewizard.app.data.session.InMemoryRecognitionSessionRepository
-import com.fridgewizard.app.domain.model.Ingredient
-import com.fridgewizard.app.domain.model.IngredientSource
+import com.fridgewizard.app.core.model.Ingredient
+import com.fridgewizard.app.core.model.IngredientSource
 import com.fridgewizard.shared.contract.RecipeRequestLimits
 import com.fridgewizard.shared.measurement.MeasurementUnit
-import com.fridgewizard.app.domain.model.PantryItem
-import com.fridgewizard.app.domain.model.RecipeRequest
+import com.fridgewizard.app.core.model.PantryItem
+import com.fridgewizard.app.core.model.RecipeRequest
 import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.testing.afterProcessDeath
 import kotlinx.coroutines.Dispatchers

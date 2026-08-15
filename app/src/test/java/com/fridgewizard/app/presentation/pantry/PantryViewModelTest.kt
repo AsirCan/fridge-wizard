@@ -1,8 +1,8 @@
 package com.fridgewizard.app.presentation.pantry
 
 import com.fridgewizard.app.core.common.DispatcherProvider
-import com.fridgewizard.app.domain.model.PantryExpiryStatus
-import com.fridgewizard.app.domain.model.PantryItem
+import com.fridgewizard.app.core.model.PantryExpiryStatus
+import com.fridgewizard.app.core.model.PantryItem
 import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import kotlinx.coroutines.CoroutineDispatcher

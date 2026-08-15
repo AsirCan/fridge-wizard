@@ -42,8 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
-import com.fridgewizard.app.domain.model.PantryExpiryStatus
-import com.fridgewizard.app.domain.model.PantryItem
+import com.fridgewizard.app.core.model.PantryExpiryStatus
+import com.fridgewizard.app.core.model.PantryItem
 import com.fridgewizard.app.presentation.common.EmptyState
 import com.fridgewizard.app.presentation.common.formatQuantity
 import com.fridgewizard.app.presentation.common.listItemMotion

@@ -1,7 +1,7 @@
 package com.fridgewizard.app.presentation.saved
 
 import com.fridgewizard.app.core.common.DispatcherProvider
-import com.fridgewizard.app.domain.model.RecipeHistoryEntry
+import com.fridgewizard.app.core.model.RecipeHistoryEntry
 import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
 import com.fridgewizard.app.testing.FakeSavedRecipeRepository
 import com.fridgewizard.app.testing.sampleRecipe

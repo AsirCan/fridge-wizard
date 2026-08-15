@@ -3,7 +3,7 @@ package com.fridgewizard.app.presentation.common
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.fridgewizard.app.R
-import com.fridgewizard.app.domain.model.Cuisines
+import com.fridgewizard.app.core.model.Cuisines
 
 /**
  * Kanonik mutfak kimliğini yerelleştirilmiş kullanıcı metnine çözer (issue #23);

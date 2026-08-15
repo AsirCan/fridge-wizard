@@ -2,8 +2,8 @@ package com.fridgewizard.app.data.repository
 
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.AppResult
-import com.fridgewizard.app.domain.model.Recipe
-import com.fridgewizard.app.domain.model.RecipeRequest
+import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.RecipeRequest
 import com.fridgewizard.app.domain.repository.RecipeRepository
 import kotlin.random.Random
 import kotlinx.coroutines.delay

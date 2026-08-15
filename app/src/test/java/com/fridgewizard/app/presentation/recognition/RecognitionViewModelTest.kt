@@ -5,9 +5,9 @@ import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.AppResult
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.data.session.InMemoryRecognitionSessionRepository
-import com.fridgewizard.app.domain.model.Ingredient
-import com.fridgewizard.app.domain.model.IngredientSource
-import com.fridgewizard.app.domain.model.RecipeLanguage
+import com.fridgewizard.app.core.model.Ingredient
+import com.fridgewizard.app.core.model.IngredientSource
+import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.domain.repository.ImageEncoder
 import com.fridgewizard.app.domain.repository.IngredientRecognitionRepository
 import com.fridgewizard.app.testing.FakeUserPreferencesRepository

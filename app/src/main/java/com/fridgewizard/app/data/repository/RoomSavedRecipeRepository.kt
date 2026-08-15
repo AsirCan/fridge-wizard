@@ -7,8 +7,8 @@ import androidx.paging.map
 import com.fridgewizard.app.core.common.SearchText
 import com.fridgewizard.app.data.local.SavedRecipeDao
 import com.fridgewizard.app.data.local.SavedRecipeMapper
-import com.fridgewizard.app.domain.model.Recipe
-import com.fridgewizard.app.domain.model.SavedRecipe
+import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.SavedRecipe
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
