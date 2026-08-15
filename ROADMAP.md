@@ -367,7 +367,9 @@ Her aday için en az:
 - [x] Ön işleme hattı (9.3.2): EXIF rotasyonu, örneklemeli bellek-kontrollü decode (≤1280px), JPEG %85, base64; görsel saklanmaz (gizlilik notu ekranda).
 - [x] Tanıma veri sözleşmesi (9.3.4) istemcide: güven skoru, kaynak, kullanıcı doğrulama durumu; düşük güvenli sonuçlar kesin gibi gösterilmez.
 - [x] Kullanıcı doğrulama akışı (9.3.3 son adım): aday seç/çıkar → onaylananlar malzeme listesine `userVerified=true` ile devrolur.
-- [ ] Gerçek tanıma servisi (ML Kit/Gemini görev paylaşımı) ve doğruluk ölçüm seti — ürün sahibi kararı + Faz 4 backend gerektirir; mevcut akış kontrat mock'una karşı çalışır.
+- [x] **Sunucu tarafı gerçek tanıma** (15 Ağu 2026, issue #3 / ADR-0019): Gemini multimodal, `recognition-v1` şeması, kural tabanlı kanonik malzeme kimliği, yanıt doğrulama, gıda dışı görsel davranışı (`outcome`). Sabit fikstür artık yalnız anahtar yokken devreye giriyor ve bunu hata seviyesinde logluyor.
+- [ ] ML Kit cihaz üstü ön kapı (ADR-0019 Karar 5): "bu fotoğrafta yiyecek var mı" ön denetimi + barkod/OCR. Ayrı issue; cihaz testi gerektiriyor.
+- [ ] Doğruluk ölçüm seti ve pilot eşiğin onayı — **LLM anahtarı ve etiketli görsel seti bekliyor**; canlı model çağrısı henüz hiç koşulmadı.
 - [ ] CameraX canlı önizleme/çekim (ürün kararı: Photo Picker MVP için yeterli mi?).
 
 ### Faz çıkış kapısı

@@ -70,7 +70,7 @@ Proje Clean Architecture sınırlarını kullanan, Kotlin ve Jetpack Compose tab
 - Navigation Compose ile çok ekranlı uçtan uca akış: malzemeler → tarif → kaydedilenler/detay, alışveriş listesi, ayarlar, fotoğraftan tanıma.
 - İlk açılış tanıtımı: değer önerisi, yapay zekâ doğrulama beklentisi ve gizlilik özeti; DataStore bayrağıyla bir kez gösterilir, Ayarlar'dan yeniden açılabilir.
 - Malzeme yönetimi: ad/miktar/birim doğrulama, TR birim normalizasyonu, mükerrer ve sınır kontrolleri.
-- Fotoğraftan malzeme tanıma akışı: Photo Picker, EXIF düzeltmeli ve bellek kontrollü görsel ön işleme, düşük güvenli adayların kullanıcı onayı (debug'da QA mock'a karşı çalışır).
+- Fotoğraftan malzeme tanıma akışı: Photo Picker, EXIF düzeltmeli ve bellek kontrollü görsel ön işleme, düşük güvenli adayların kullanıcı onayı (debug'da QA mock'a karşı çalışır). Sunucu tarafında gerçek Gemini multimodal tanıma ve kural tabanlı kanonik malzeme kimliği yazıldı (issue #3, [ADR-0019](docs/adr/0019-gorsel-tanima-stratejisi.md)); aynı fotoğraf oturum içinde ikinci kez ücretli çağrı üretmiyor.
 - Tarif üretimi: debug'da gerçek HTTP (QA mock + tek kontrollü retry'lı dayanıklılık katmanı), release'te deterministik fake.
 - Tarif kaydetme (Room, migration testli) ve kaydedilen tarifler/detay ekranları.
 - Tarif geçmişi: her başarılı üretim otomatik kaydedilir (son 20), Kayıtlı/Geçmiş segmentiyle gezilir, geçmişten tek dokunuşla kalıcı kayda devredilir.
@@ -90,7 +90,7 @@ Proje Clean Architecture sınırlarını kullanan, Kotlin ve Jetpack Compose tab
 ### Henüz çalışmayan veya eksik alanlar
 
 - CameraX ile doğrudan kamera çekimi ve çalışma zamanı kamera izni akışı (mevcut akış izin gerektirmeyen Photo Picker kullanır).
-- Güvenli üretim backend'i ve gerçek Gemini entegrasyonu (tanıma ve tarif üretimi şu an QA mock/fake'e bağlı).
+- Gerçek Gemini entegrasyonunun **canlı doğrulaması**: tarif üretimi ve tanıma kod tarafında hazır ama LLM anahtarı olmadığı için hiç canlı çağrı koşulmadı; doğruluk ölçümü ve düşük güven eşiğinin doğrulanması anahtarı bekliyor.
 - Market ürünü eşleştirme ve fiyat karşılaştırma (yasal veri sağlayıcı kararı bekliyor).
 - Üretim API adresi, release signing anahtarları ve Play Store dağıtım varlıkları (ürün sahibi kararları).
 
@@ -114,7 +114,7 @@ Proje Clean Architecture sınırlarını kullanan, Kotlin ve Jetpack Compose tab
 | Galeri seçimi + malzeme tanıma akışı | ✅ Hazır | Photo Picker + EXIF/bellek kontrollü ön işleme + kullanıcı doğrulama; debug'da QA mock'a bağlı. |
 | Uzak tarif API istemcisi | ✅ Hazır | Retrofit + tek kontrollü retry katmanı; debug'da gerçek HTTP ile sürekli doğrulanıyor. |
 | Kamera (CameraX) çekimi | ⏳ Planlandı | Photo Picker mevcut; doğrudan kamera akışı ürün kararı sonrası. |
-| Gerçek AI tarif/tanıma motoru | ⏳ Planlandı | Güvenli backend (BFF) + Gemini, şema doğrulama ve guardrail'ler Faz 4; kontrat QA mock ile 13/13 doğrulandı. |
+| Gerçek AI tarif/tanıma motoru | 🟡 Kod hazır, anahtar bekliyor | BFF tarafında gerçek Gemini entegrasyonu yazıldı: tarif üretimi (issue #2) ve **görsel tanıma** (issue #3, ADR-0019) — sürümlenmiş prompt, Structured Outputs, kural tabanlı kanonik malzeme kimliği, yanıt doğrulama ve onarım. LLM anahtarı tanımlanana kadar servis fikstüre düşer ve bunu **hata seviyesinde loglar**. Canlı çağrı henüz hiç koşulmadı; doğruluk ölçümü anahtar bekliyor. |
 | Market fiyat karşılaştırma | ⚠️ Koşullu | Yasal ve sürdürülebilir sağlayıcı bulunursa Faz 6'da pilot. |
 | Release sertleştirme (R8, cleartext) | ✅ Hazır | Kod+kaynak küçültme etkin, cleartext kapalı, temel akışlar R8 sonrası cihazda smoke'tan geçti. |
 
