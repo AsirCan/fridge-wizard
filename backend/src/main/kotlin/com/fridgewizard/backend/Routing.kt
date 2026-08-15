@@ -74,6 +74,7 @@ fun Application.configureRouting(
                     status = "ok",
                     service = "fridge-wizard-bff",
                     schemaVersion = DeterministicRecipeGenerator.SCHEMA_VERSION,
+                    quotaMode = rateLimiter.mode().wireValue,
                 ),
             )
         }
@@ -153,7 +154,7 @@ private val BASE64_PATTERN = Regex("""[A-Za-z0-9+/=\r\n]+""")
  * sınırsız deneme-yanılma ile aranabilir (kimliksiz istek seli de aynı şekilde
  * ücretsiz kalır). Anahtar geçerliyse çağıran kotası ayrıca uygulanır.
  */
-private fun ApplicationCall.guard(
+private suspend fun ApplicationCall.guard(
     authenticator: ClientAuthenticator,
     rateLimiter: RateLimiter,
 ): ClientIdentity {
@@ -171,7 +172,7 @@ private fun ApplicationCall.guard(
 private fun String.removePrefixIgnoreCase(prefix: String): String? =
     if (startsWith(prefix, ignoreCase = true)) substring(prefix.length).trim() else null
 
-internal fun RateLimiter.enforce(clientId: String) {
+internal suspend fun RateLimiter.enforce(clientId: String) {
     checkRetryAfterSeconds(clientId)?.let { retryAfter ->
         throw ApiException(
             ApiErrorCode.RATE_LIMITED,
