@@ -6,8 +6,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import com.fridgewizard.app.R
-import com.fridgewizard.app.domain.model.Recipe
-import com.fridgewizard.app.domain.model.RecipeIngredient
+import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.RecipeIngredient
 
 /** Paylaşım metninin bir bölümü; boş satır listesi bölümü tamamen gizler. */
 data class ShareSection(val header: String, val lines: List<String>)

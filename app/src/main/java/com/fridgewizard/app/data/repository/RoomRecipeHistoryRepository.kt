@@ -2,8 +2,8 @@ package com.fridgewizard.app.data.repository
 
 import com.fridgewizard.app.data.local.RecipeHistoryDao
 import com.fridgewizard.app.data.local.RecipeHistoryMapper
-import com.fridgewizard.app.domain.model.Recipe
-import com.fridgewizard.app.domain.model.RecipeHistoryEntry
+import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.RecipeHistoryEntry
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map

@@ -3,11 +3,11 @@ package com.fridgewizard.app.presentation.saved
 import androidx.lifecycle.SavedStateHandle
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.shared.measurement.MeasurementUnit
-import com.fridgewizard.app.domain.model.Recipe
-import com.fridgewizard.app.domain.model.RecipeHistoryEntry
-import com.fridgewizard.app.domain.model.RecipeIngredient
-import com.fridgewizard.app.domain.model.RecipeLanguage
-import com.fridgewizard.app.domain.model.RecipeStep
+import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.RecipeHistoryEntry
+import com.fridgewizard.app.core.model.RecipeIngredient
+import com.fridgewizard.app.core.model.RecipeLanguage
+import com.fridgewizard.app.core.model.RecipeStep
 import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
 import com.fridgewizard.app.testing.FakeSavedRecipeRepository
 import com.fridgewizard.app.testing.afterProcessDeath

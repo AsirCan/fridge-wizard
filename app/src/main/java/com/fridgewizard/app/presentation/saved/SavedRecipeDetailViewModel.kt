@@ -3,7 +3,7 @@ package com.fridgewizard.app.presentation.saved
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.fridgewizard.app.core.common.DispatcherProvider
-import com.fridgewizard.app.domain.model.SavedRecipe
+import com.fridgewizard.app.core.model.SavedRecipe
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import com.fridgewizard.app.presentation.mvi.UiAction

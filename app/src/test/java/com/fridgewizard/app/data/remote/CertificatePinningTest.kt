@@ -3,9 +3,9 @@ package com.fridgewizard.app.data.remote
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.AppResult
 import com.fridgewizard.app.data.repository.RemoteRecipeRepository
-import com.fridgewizard.app.domain.model.Ingredient
-import com.fridgewizard.app.domain.model.RecipeLanguage
-import com.fridgewizard.app.domain.model.RecipeRequest
+import com.fridgewizard.app.core.model.Ingredient
+import com.fridgewizard.app.core.model.RecipeLanguage
+import com.fridgewizard.app.core.model.RecipeRequest
 import java.net.InetAddress
 import javax.net.ssl.SSLPeerUnverifiedException
 import kotlinx.coroutines.test.runTest

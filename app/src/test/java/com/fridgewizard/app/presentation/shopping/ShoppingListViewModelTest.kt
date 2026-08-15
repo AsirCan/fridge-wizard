@@ -2,7 +2,7 @@ package com.fridgewizard.app.presentation.shopping
 
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.shared.measurement.MeasurementUnit
-import com.fridgewizard.app.domain.model.ShoppingListItem
+import com.fridgewizard.app.core.model.ShoppingListItem
 import com.fridgewizard.app.testing.FakeShoppingListRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers

@@ -1,6 +1,6 @@
 package com.fridgewizard.app.presentation.shopping
 
-import com.fridgewizard.app.domain.model.ShoppingListItem
+import com.fridgewizard.app.core.model.ShoppingListItem
 import com.fridgewizard.app.presentation.mvi.UiAction
 import com.fridgewizard.app.presentation.mvi.UiEffect
 import com.fridgewizard.app.presentation.mvi.UiState

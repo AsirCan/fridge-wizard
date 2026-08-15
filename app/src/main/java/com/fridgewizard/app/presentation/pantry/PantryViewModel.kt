@@ -3,8 +3,8 @@ package com.fridgewizard.app.presentation.pantry
 import androidx.lifecycle.viewModelScope
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.common.EpochClock
-import com.fridgewizard.app.domain.model.PantryItem
-import com.fridgewizard.app.domain.model.ingredientNameKey
+import com.fridgewizard.app.core.model.PantryItem
+import com.fridgewizard.app.core.model.ingredientNameKey
 import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import com.fridgewizard.shared.contract.RecipeRequestLimits

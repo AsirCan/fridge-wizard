@@ -5,7 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.common.onFailure
 import com.fridgewizard.app.core.common.onSuccess
-import com.fridgewizard.app.domain.model.Ingredient
+import com.fridgewizard.app.core.model.Ingredient
 import com.fridgewizard.app.domain.repository.ImageEncoder
 import com.fridgewizard.app.domain.repository.IngredientRecognitionRepository
 import com.fridgewizard.app.domain.repository.RecognitionSessionRepository

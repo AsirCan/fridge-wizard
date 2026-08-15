@@ -1,8 +1,8 @@
 package com.fridgewizard.app.presentation.pantry
 
-import com.fridgewizard.app.domain.model.PantryExpiry
-import com.fridgewizard.app.domain.model.PantryExpiryStatus
-import com.fridgewizard.app.domain.model.PantryItem
+import com.fridgewizard.app.core.model.PantryExpiry
+import com.fridgewizard.app.core.model.PantryExpiryStatus
+import com.fridgewizard.app.core.model.PantryItem
 import com.fridgewizard.app.presentation.mvi.UiAction
 import com.fridgewizard.app.presentation.mvi.UiEffect
 import com.fridgewizard.app.presentation.mvi.UiState

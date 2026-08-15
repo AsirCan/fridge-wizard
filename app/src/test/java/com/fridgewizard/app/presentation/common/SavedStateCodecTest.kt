@@ -1,8 +1,8 @@
 package com.fridgewizard.app.presentation.common
 
-import com.fridgewizard.app.domain.model.Ingredient
-import com.fridgewizard.app.domain.model.IngredientSource
-import com.fridgewizard.app.domain.model.PendingRecipeInput
+import com.fridgewizard.app.core.model.Ingredient
+import com.fridgewizard.app.core.model.IngredientSource
+import com.fridgewizard.app.core.model.PendingRecipeInput
 import com.fridgewizard.shared.contract.RecipeRequestLimits
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import org.junit.Assert.assertEquals

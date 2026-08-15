@@ -1,7 +1,7 @@
 package com.fridgewizard.app.data.local
 
 import com.fridgewizard.shared.measurement.MeasurementUnit
-import com.fridgewizard.app.domain.model.ShoppingListItem
+import com.fridgewizard.app.core.model.ShoppingListItem
 
 /** ShoppingListItem ↔ ShoppingListItemEntity dönüşümü. */
 class ShoppingListItemMapper {

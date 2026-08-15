@@ -1,6 +1,6 @@
 package com.fridgewizard.app.data.local
 
-import com.fridgewizard.app.domain.model.PantryItem
+import com.fridgewizard.app.core.model.PantryItem
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

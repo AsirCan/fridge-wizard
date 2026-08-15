@@ -1,8 +1,8 @@
 package com.fridgewizard.app.domain.repository
 
 import com.fridgewizard.app.core.common.AppResult
-import com.fridgewizard.app.domain.model.Recipe
-import com.fridgewizard.app.domain.model.RecipeRequest
+import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.RecipeRequest
 
 /**
  * Tarif üretim sözleşmesi. Uygulaması data katmanındadır;

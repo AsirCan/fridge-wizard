@@ -1,8 +1,8 @@
 package com.fridgewizard.app.domain.repository
 
 import com.fridgewizard.app.core.common.AppResult
-import com.fridgewizard.app.domain.model.Ingredient
-import com.fridgewizard.app.domain.model.RecipeLanguage
+import com.fridgewizard.app.core.model.Ingredient
+import com.fridgewizard.app.core.model.RecipeLanguage
 
 /**
  * Görselden malzeme adayı üretimi (ROADMAP 9.3.3). Adaylar güven skoru

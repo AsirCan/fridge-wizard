@@ -6,11 +6,11 @@ import com.fridgewizard.app.data.remote.dto.RecipeRequestDto
 import com.fridgewizard.app.data.remote.dto.RecipeStepDto
 import com.fridgewizard.app.data.remote.dto.RequestIngredientDto
 import com.fridgewizard.shared.measurement.MeasurementUnit
-import com.fridgewizard.app.domain.model.Recipe
-import com.fridgewizard.app.domain.model.RecipeIngredient
-import com.fridgewizard.app.domain.model.RecipeLanguage
-import com.fridgewizard.app.domain.model.RecipeRequest
-import com.fridgewizard.app.domain.model.RecipeStep
+import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.RecipeIngredient
+import com.fridgewizard.app.core.model.RecipeLanguage
+import com.fridgewizard.app.core.model.RecipeRequest
+import com.fridgewizard.app.core.model.RecipeStep
 
 fun RecipeRequest.toDto(): RecipeRequestDto = RecipeRequestDto(
     ingredients = ingredients.map {

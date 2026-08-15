@@ -3,7 +3,7 @@ package com.fridgewizard.app.presentation.common
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.fridgewizard.app.R
-import com.fridgewizard.app.domain.model.DietTags
+import com.fridgewizard.app.core.model.DietTags
 
 /**
  * Kanonik diyet etiketini yerelleştirilmiş kullanıcı metnine çözer;

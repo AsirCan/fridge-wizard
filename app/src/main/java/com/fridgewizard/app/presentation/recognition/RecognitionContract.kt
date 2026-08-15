@@ -1,7 +1,7 @@
 package com.fridgewizard.app.presentation.recognition
 
 import com.fridgewizard.app.core.common.AppError
-import com.fridgewizard.app.domain.model.Ingredient
+import com.fridgewizard.app.core.model.Ingredient
 import com.fridgewizard.app.presentation.mvi.UiAction
 import com.fridgewizard.app.presentation.mvi.UiEffect
 import com.fridgewizard.app.presentation.mvi.UiState

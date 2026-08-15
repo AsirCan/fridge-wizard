@@ -2,7 +2,7 @@ package com.fridgewizard.app.presentation.common
 
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
-import com.fridgewizard.app.domain.model.RecipeLanguage
+import com.fridgewizard.app.core.model.RecipeLanguage
 import javax.inject.Inject
 
 /** Uygulama arayüz dilini değiştirir; testlerde kayıt tutan fake ile değiştirilir. */

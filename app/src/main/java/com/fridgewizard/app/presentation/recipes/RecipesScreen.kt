@@ -46,7 +46,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
 import com.fridgewizard.app.core.common.AppError
-import com.fridgewizard.app.domain.model.Recipe
+import com.fridgewizard.app.core.model.Recipe
 import com.fridgewizard.app.presentation.common.AnimatedButtonLabel
 import com.fridgewizard.app.presentation.common.RecipeContent
 import com.fridgewizard.app.presentation.common.RecipeShareBottomSheet
