@@ -394,7 +394,7 @@ Karşılaştırmada kampanya koşulları, üyelik, teslimat, bölge, stok belirs
 | Ağ | Retrofit 3.0.0, OkHttp 5.4.0 |
 | JSON | kotlinx.serialization 1.11.0 |
 | Test | JUnit 4, Coroutines Test, MockWebServer, AndroidX Test, Compose UI Test |
-| Build | Gradle 9.6.1, AGP 9.3.1, Kotlin DSL, Version Catalog |
+| Build | Gradle 9.7.0, AGP 9.3.1, Kotlin DSL, Version Catalog, `build-logic` convention plugin'leri |
 | Java | JDK 17 |
 | Android | minSdk 24, targetSdk 37, compileSdk 37 |
 
