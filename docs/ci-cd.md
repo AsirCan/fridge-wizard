@@ -52,6 +52,21 @@ gh api -X PUT repos/AsirCan/fridge-wizard/branches/develop/protection \
   - Major güncellemeler grup dışıdır; ayrı PR'da, changelog okunarak elle değerlendirilir.
 - Her Dependabot PR'ı normal PR doğrulama pipeline'ından geçer; kırmızıysa merge edilmez. Yeşil pipeline tek başına yeterli değildir — pipeline `assembleRelease` ve cihaz testi koşmaz; toolchain PR'larında bu ikisi elle doğrulanır (bkz. [`CLAUDE.md`](../CLAUDE.md)).
 
+## Kota sayacı servis konteyneri (issue #82, ADR-0018)
+
+`build-test-lint` ve `backend-verify` job'ları bir `redis:7-alpine` **servis
+konteyneri** kaldırır ve `QUOTA_REDIS_TEST_URL` değişkenini verir. Kotanın kayan
+pencere Lua script'i gerçek Redis'e karşı koşar (`RedisQuotaStoreIntegrationTest`).
+
+**Servis silinirse kapı sessizce ortadan kalkar:** o testler `Assume` ile
+atlanır, koşu yeşil kalır ve script hiç doğrulanmamış olur. Görsel regresyon
+kapısındaki tuzağın aynısı — atlanan test başarılı sayılmaz, koşu sayısını
+karşılaştırın (`TEST_LOG.md`).
+
+`backend-deploy.yml` ayrıca dağıtım sonrası `/health` yanıtındaki `quotaMode`
+alanını kapı olarak kullanır: sayaç yapılandırılmışken `shared` görülmezse
+dağıtım düşer.
+
 ## Görsel regresyon kapısı (issue #14, ADR-0012)
 
 `build-test-lint` içinde ayrı bir adım: `:app:verifyRoborazziDebug`. Ekran

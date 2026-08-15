@@ -88,6 +88,8 @@ kararlar birbirinden bağımsız olarak numaralanır ve ayrı ayrı okunabilir.
 | [0013](0013-erisilebilirlik-kapisi.md) | Erişilebilirlik Kapısı: Semantik Ağaç Denetimi | Kabul edildi | 9 Ağustos 2026 |
 | [0014](0014-durum-korunumu-ve-geri-davranisi.md) | Süreç Ölümünde Durum Korunumu ve Geri Davranışı | Kabul edildi | 11 Ağustos 2026 |
 | [0015](0015-adaptif-duzen-ve-buyuk-ekran.md) | Adaptif Düzen: Pencere Sınıfı, Gezinme Rayı ve Büyük Ekran Kapısı | Kabul edildi | 11 Ağustos 2026 |
+| [0016](0016-sertifika-pinning-ve-ag-guvenlik-yapilandirmasi.md) | Sertifika Pinning: İki Katman, Build Girdisi Olarak Pinler ve Rotasyon Disiplini | Kabul edildi | 12 Ağustos 2026 |
+| [0018](0018-paylasilan-kota-sayaci.md) | Kota Sayacı Paylaşılan Bir Depoya Taşınır (ADR-0009'un `max-instances` notunu kapatır) | Kabul edildi | 15 Ağustos 2026 |
 
 İlgili süreç belgeleri: [CONTRIBUTING.md](../../CONTRIBUTING.md) ·
 [docs/ci-cd.md](../ci-cd.md) · [ROADMAP §18](../../ROADMAP.md)

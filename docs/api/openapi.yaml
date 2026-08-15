@@ -285,11 +285,24 @@ components:
 
     HealthResponse:
       type: object
-      required: [status, service, schemaVersion]
+      required: [status, service, schemaVersion, quotaMode]
       properties:
         status: { type: string, examples: ["ok"] }
         service: { type: string, examples: ["fridge-wizard-bff"] }
         schemaVersion: { type: string }
+        quotaMode:
+          type: string
+          enum: [in-memory, shared, shared-degraded]
+          description: |
+            Kotanın o an hangi biçimde uygulandığı (issue #82, ADR-0018).
+
+            - `in-memory`: sayaç süreç belleğinde; birden çok örnek
+              çalıştırıldığında etkin kota örnek sayısıyla çarpılır.
+            - `shared`: sayaç paylaşılan depoda; etkin kota örnek sayısından
+              bağımsız.
+            - `shared-degraded`: paylaşılan sayaca ulaşılamıyor, kota geçici
+              olarak örnek başına uygulanıyor. Servis ayakta ama kota garantisi
+              zayıfladı — dağıtım smoke test'i bu değeri kapı olarak kullanır.
 
     AuthTokenRequest:
       type: object

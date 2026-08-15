@@ -78,6 +78,12 @@ testi kazasının faturayı patlatmasını engeller.
 için (ADR-0006 Karar 4'ün notu) çok sayıda örnek, etkin kotayı örnek sayısıyla
 çarpar. Yatay ölçekleme gerektiğinde kota paylaşılan bir sayaca taşınmalıdır.
 
+> **Güncelleme (15 Ağustos 2026, issue #82):** kota paylaşılan sayaca taşındı —
+> [ADR-0018](0018-paylasilan-kota-sayaci.md). Sayaç yapılandırıldığında bu tavan
+> artık bir kota güvencesi değil, yalnız kapasite/maliyet ayarıdır ve trafikle
+> büyütülebilir. Sayaç **yapılandırılmadığında** dağıtım tavanı 1'e indirir
+> (ADR-0018 Karar 5).
+
 ## Sonuçlar
 
 ### Olumlu
@@ -93,5 +99,6 @@ için (ADR-0006 Karar 4'ün notu) çok sayıda örnek, etkin kotayı örnek say�
   bütçe alarmı ürün sahibinin hesabında oluşturulacak; adımlar
   `docs/backend-deploy.md` içinde.
 - p95 gecikme ölçümü soğuk başlangıç varsayımını doğrulamalı (Faz G).
-- Kota yatay ölçeklemede paylaşılan sayaca taşınmalı; bugünkü `max-instances`
-  değeri bunu erteliyor, çözmüyor.
+- ~~Kota yatay ölçeklemede paylaşılan sayaca taşınmalı~~ → ADR-0018 (15 Ağustos
+  2026). Geriye Redis sağlayıcısının seçilip sağlanması kaldı;
+  `docs/backend-quota.md`.

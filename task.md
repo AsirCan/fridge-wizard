@@ -173,6 +173,7 @@ kullanıcı basacak.
 |---|---|---|
 | Play Integrity | Play Console → uygulama → Integrity API etkinleştirme; Google Cloud projesi ve servis hesabı | A (gerçek doğrulayıcı), E |
 | Hosting | Bulut sağlayıcı hesabı + ödeme yöntemi; proje/servis oluşturma | E |
+| Kota sayacı Redis'i | Redis örneği (Memorystore ya da yönetilen bir sağlayıcı) + `QUOTA_REDIS_URL` / `QUOTA_KEY_SALT` secret'ları. Sağlanmadıkça dağıtım `max-instances=1` ile çıkar (ADR-0018, `docs/backend-quota.md`) | E |
 | LLM anahtarı | Üretim Gemini anahtarı ve kota ayarı | E |
 | Bütçe alarmı | Cloud Billing bütçesi + bildirim kanalı | F |
 
@@ -210,9 +211,11 @@ Sırayla; her adım bir öncekine bağlı.
   biçimiyle ilk temas staging'de olacak.
 - **Dockerfile imajı derlenmedi** (Docker Desktop çalışmıyordu). Dayandığı
   `installDist` çıktısı doğrulandı; imaj ilk deploy koşusunda sınanacak.
-- **Kota bellek içi ve örneğe özgü.** `max-instances` düşük tutularak
-  erteleniyor, çözülmüyor; yatay ölçeklemede paylaşılan sayaca (Redis vb.)
-  taşınmalı. Ayrı issue açılmalı.
+- ~~**Kota bellek içi ve örneğe özgü.**~~ **Çözüldü (15 Ağustos 2026, issue
+  #82):** sayaç Redis'e taşındı, ADR-0018. Geriye yalnız **sağlama** kaldı:
+  bir Redis örneği ve `QUOTA_REDIS_URL` / `QUOTA_KEY_SALT` secret'ları.
+  Bunlar tanımlanana kadar dağıtım bilinçli olarak `max-instances=1` ile
+  çıkar — paylaşılan sayaç yoksa yatay ölçekleme kotayı çarpar.
 - **İstemci ayağı issue #7'de:** uygulamanın Play Integrity belirteci alıp
   `Authorization: Bearer` göndermesi bu issue'nun kapsamı dışında. Bugün
   istemci hâlâ `X-API-Key` gönderiyor; `integrity-token` moduna geçiş

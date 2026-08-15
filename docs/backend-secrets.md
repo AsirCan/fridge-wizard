@@ -23,12 +23,24 @@ kalkıp sessizce korumasız çalışmak, çökmekten daha kötüdür.
 | `GOOGLE_SERVICE_ACCOUNT_EMAIL` | Play Integrity API kimliği | `integrity-token` (üretim) | Kesintisiz (yeni anahtar eklenip eskisi silinebilir) |
 | `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` | Servis hesabı özel anahtarı | `integrity-token` (üretim) | Kesintisiz (aynı) |
 | `LLM_API_KEY` (veya `GEMINI_API_KEY`) | Tarif üretimi model çağrısı | Canlı LLM istenen her ortam | Yeni anahtar hazırlanıp geçilir, kesinti yok |
+| `QUOTA_REDIS_URL` | Paylaşılan kota sayacının adresi; parola içerir | Birden çok örnek çalıştıran her ortam | Kesintisiz: eski adres okunmaz olduğunda örnek degrade moda düşer, yeni adresle düzelir |
+| `QUOTA_KEY_SALT` | Kota anahtarının HMAC tuzu (ADR-0018 Karar 4) | `QUOTA_REDIS_URL` tanımlıysa **zorunlu** | Sayaçlar sıfırlanır (bir pencere boyunca kota gevşer); **tüm örneklerde aynı anda değişmeli** |
+
+`QUOTA_KEY_SALT` neden sır: tuzun amacı, depoya yazılan anahtarın ham
+IP'ye geri çevrilememesidir. Tuz sızarsa IPv4 uzayı (2^32) dakikalar içinde
+taranır ve depo yeniden kişisel veri taşımaya başlar.
+
+**Rotasyon tuzağı:** tuz örnekler arasında farklıysa her örnek ayrı anahtara
+yazar ve paylaşılan sayaç sessizce hiçbir şey yapmaz. Cloud Run revizyonu
+atomik olduğu için normal dağıtımda sorun yoktur; elle `--update-env-vars`
+yapılırken tüm servisler tek komutta güncellenmeli.
 
 ### Sır olmayan yapılandırma
 
 Bunlar gizli değildir, ortam değişkeni olarak verilir ve belgelenebilir:
 `PORT`, `AUTH_MODE`, `AUTH_TOKEN_TTL_SECONDS`, `ANDROID_PACKAGE_NAME`,
-`RATE_LIMIT_REQUESTS`, `RATE_LIMIT_WINDOW_SECONDS`, `LLM_MODEL`.
+`RATE_LIMIT_REQUESTS`, `RATE_LIMIT_WINDOW_SECONDS`, `LLM_MODEL`,
+`QUOTA_KEY_PREFIX`.
 
 ## Nerede durur
 

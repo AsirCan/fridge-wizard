@@ -125,6 +125,7 @@ AUTH_MODE=shared-key FRIDGE_WIZARD_API_KEY=yerel-test-anahtari \
 | `llm_repair_rate` | > %20 | Prompt veya şema bozulmuş; maliyet ikiye katlanıyor |
 | 5xx oranı | > %1 | Servis hatası |
 | 429 oranı | > %5 | Kota çok dar ya da saldırı altında |
+| `/health` → `quotaMode` | `shared` dışında bir değer | Kota örnek başına uygulanıyor; yatay ölçeklemede etkin kota örnek sayısıyla çarpılır (issue #82, [backend-quota.md](backend-quota.md)) |
 | p95 (`/api/v1/recipes/generate`) | > 8 sn | Model veya soğuk başlangıç sorunu |
 
 ## Kontrol listesi (ürün sahibi)
@@ -137,3 +138,5 @@ AUTH_MODE=shared-key FRIDGE_WIZARD_API_KEY=yerel-test-anahtari \
 - [ ] `LLM_PRICE_INPUT_PER_MTOK` / `LLM_PRICE_OUTPUT_PER_MTOK` güncel fiyat
       tablosuna göre ayarlandı
 - [ ] Staging'de gerçek p95 ölçüldü ve `TEST_LOG.md`'ye işlendi
+- [ ] Kota sayacı Redis'i sağlandı; `/health` → `quotaMode: shared`
+      ([backend-quota.md](backend-quota.md))
