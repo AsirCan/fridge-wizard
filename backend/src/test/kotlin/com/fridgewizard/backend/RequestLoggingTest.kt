@@ -5,7 +5,7 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.fridgewizard.backend.recipe.DeterministicRecipeGenerator
-import com.fridgewizard.backend.security.RateLimiter
+import com.fridgewizard.backend.security.InMemoryRateLimiter
 import com.fridgewizard.backend.security.SharedKeyAuthenticator
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -66,7 +66,7 @@ class RequestLoggingTest {
         application {
             bffModule(
                 authenticator = SharedKeyAuthenticator("test-key"),
-                rateLimiter = RateLimiter(100, Duration.ofMinutes(1)) { Instant.now() },
+                rateLimiter = InMemoryRateLimiter(100, Duration.ofMinutes(1)) { Instant.now() },
                 recipeGenerator = DeterministicRecipeGenerator(),
             )
         }

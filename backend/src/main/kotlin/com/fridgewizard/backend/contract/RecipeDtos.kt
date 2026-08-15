@@ -77,4 +77,12 @@ data class HealthResponse(
     val status: String,
     val service: String,
     val schemaVersion: String,
+    /**
+     * Kotanın o an hangi biçimde uygulandığı (issue #82).
+     *
+     * Paylaşılan sayaca ulaşılamayan bir örnek isteklere sağlıklı yanıt vermeye
+     * devam eder; bu alan olmadan degrade mod ancak fatura büyüdüğünde fark
+     * edilirdi. Rollout sırasında izlenecek metrik listesindedir.
+     */
+    val quotaMode: String,
 )

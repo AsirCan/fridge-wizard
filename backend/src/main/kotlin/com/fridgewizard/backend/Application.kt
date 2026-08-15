@@ -3,14 +3,20 @@ package com.fridgewizard.backend
 import com.fridgewizard.backend.recipe.DeterministicRecipeGenerator
 import com.fridgewizard.backend.recipe.LlmRecipeGenerator
 import com.fridgewizard.backend.recipe.RecipeGenerator
+import com.fridgewizard.backend.redis.RedisUri
+import com.fridgewizard.backend.redis.RespRedisClient
 import com.fridgewizard.backend.security.AccessTokenAuthenticator
 import com.fridgewizard.backend.security.AccessTokenService
 import com.fridgewizard.backend.security.ClientAuthenticator
+import com.fridgewizard.backend.security.InMemoryRateLimiter
 import com.fridgewizard.backend.security.IntegrityVerifier
 import com.fridgewizard.backend.security.PermissiveIntegrityVerifier
 import com.fridgewizard.backend.security.PlayIntegrityVerifier
+import com.fridgewizard.backend.security.QuotaKeyBuilder
 import com.fridgewizard.backend.security.RateLimiter
+import com.fridgewizard.backend.security.RedisQuotaStore
 import com.fridgewizard.backend.security.ServiceAccountTokenProvider
+import com.fridgewizard.backend.security.SharedCounterRateLimiter
 import com.fridgewizard.backend.security.SharedKeyAuthenticator
 import com.fridgewizard.backend.security.TokenIssuer
 import io.ktor.client.HttpClient
@@ -63,6 +69,15 @@ data class ServerConfig(
     val serviceAccountPrivateKey: String?,
     val rateLimitRequests: Int,
     val rateLimitWindow: Duration,
+    /**
+     * Paylaşılan kota sayacının adresi (issue #82, ADR-0018). Tanımlı değilse
+     * kota **örnek başına** uygulanır; tek örnekte doğru, yatay ölçeklemede
+     * değil.
+     */
+    val quotaRedisUri: RedisUri?,
+    /** Çağıran kimliğini anahtara çeviren HMAC tuzu; paylaşılan sayaçta zorunlu. */
+    val quotaKeySalt: String?,
+    val quotaKeyPrefix: String,
 ) {
     companion object {
         fun fromEnvironment(env: Map<String, String> = System.getenv()): ServerConfig {
@@ -88,6 +103,25 @@ data class ServerConfig(
                 }
             }
 
+            // `QUOTA_REDIS_URL` önceliklidir: sayaç deposu, ileride eklenecek
+            // başka bir Redis kullanımıyla aynı örneği paylaşmak zorunda kalmasın.
+            val quotaRedisUri = (env["QUOTA_REDIS_URL"] ?: env["REDIS_URL"])
+                ?.takeIf { it.isNotBlank() }
+                ?.let(RedisUri::parse)
+            val quotaKeySalt = env["QUOTA_KEY_SALT"]?.takeIf { it.isNotBlank() }
+
+            // Tuz olmadan anahtar ham IP'nin tuzsuz özeti olurdu; IPv4 uzayı
+            // dakikalar içinde taranır ve kota deposu kişisel veri taşımaya
+            // başlardı (QuotaKeyBuilder). Tuz ayrıca tüm örneklerde aynı
+            // olmalıdır — farklıysa örnekler ayrı sayaçlara yazar ve paylaşılan
+            // sayaç hiçbir şey çözmez.
+            if (quotaRedisUri != null) {
+                checkNotNull(quotaKeySalt) {
+                    "Paylaşılan kota sayacı için QUOTA_KEY_SALT zorunludur (ADR-0018). " +
+                        "Tüm örneklerde aynı değer verilmelidir."
+                }
+            }
+
             return ServerConfig(
                 port = env["PORT"]?.toIntOrNull() ?: DEFAULT_PORT,
                 authMode = authMode,
@@ -103,6 +137,10 @@ data class ServerConfig(
                 rateLimitWindow = Duration.ofSeconds(
                     env["RATE_LIMIT_WINDOW_SECONDS"]?.toLongOrNull() ?: DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
                 ),
+                quotaRedisUri = quotaRedisUri,
+                quotaKeySalt = quotaKeySalt,
+                quotaKeyPrefix = env["QUOTA_KEY_PREFIX"]?.takeIf { it.isNotBlank() }
+                    ?: QuotaKeyBuilder.DEFAULT_PREFIX,
             )
         }
 
@@ -118,7 +156,7 @@ data class ServerConfig(
 fun main() {
     val logger = LoggerFactory.getLogger("ApplicationMain")
     val config = ServerConfig.fromEnvironment()
-    val rateLimiter = RateLimiter(config.rateLimitRequests, config.rateLimitWindow)
+    val rateLimiter = buildRateLimiter(config, logger)
 
     val httpClient = HttpClient(CIO) {
         install(ContentNegotiation) {
@@ -167,6 +205,51 @@ fun main() {
             tokenIssuer = tokenIssuer,
         )
     }.start(wait = true)
+}
+
+/**
+ * Kota uygulamasını yapılandırmadan kurar (issue #82, ADR-0018).
+ *
+ * `QUOTA_REDIS_URL` (ya da `REDIS_URL`) tanımlıysa sayaç paylaşılan depodadır
+ * ve etkin kota örnek sayısından bağımsızdır. Tanımlı değilse kota **örnek
+ * başına** uygulanır — yerel geliştirme ve kontrat testleri için doğru, birden
+ * çok örnek çalıştıran bir dağıtım için değil.
+ *
+ * Yapılandırma eksikse servis **ayağa kalkar ama yüksek sesle uyarır**:
+ * Play Integrity doğrulayıcısındaki (bkz. [buildIntegrityVerifier]) tercihle
+ * aynı — sessizce zayıf çalışmak, hangi modda olduğunu log'dan okumaktan
+ * kötüdür.
+ */
+private fun buildRateLimiter(config: ServerConfig, logger: org.slf4j.Logger): RateLimiter {
+    val perInstance = InMemoryRateLimiter(config.rateLimitRequests, config.rateLimitWindow)
+    val redisUri = config.quotaRedisUri
+
+    if (redisUri == null) {
+        val message = "Paylaşılan kota sayacı yapılandırılmadı (QUOTA_REDIS_URL); " +
+            "kota ÖRNEK BAŞINA uygulanacak. Birden çok örnek çalıştıran bir dağıtımda " +
+            "etkin kota örnek sayısıyla çarpılır (issue #82, ADR-0018)."
+        when (config.authMode) {
+            // Üretim profili: bu yapılandırma bilinçli bir tercih değilse hatadır.
+            AuthMode.INTEGRITY_TOKEN -> logger.error("UYARI: $message")
+            AuthMode.SHARED_KEY -> logger.info(message)
+        }
+        return perInstance
+    }
+
+    logger.info("Paylaşılan kota sayacı: {} (kota {} istek / {} sn).", redisUri.describe(), config.rateLimitRequests, config.rateLimitWindow.seconds)
+    val store = RedisQuotaStore(RespRedisClient(redisUri))
+    Runtime.getRuntime().addShutdownHook(Thread { store.close() })
+
+    return SharedCounterRateLimiter(
+        store = store,
+        maxRequests = config.rateLimitRequests,
+        window = config.rateLimitWindow,
+        keyBuilder = QuotaKeyBuilder(
+            prefix = config.quotaKeyPrefix,
+            salt = config.quotaKeySalt!!.toByteArray(Charsets.UTF_8),
+        ),
+        fallback = perInstance,
+    )
 }
 
 /**

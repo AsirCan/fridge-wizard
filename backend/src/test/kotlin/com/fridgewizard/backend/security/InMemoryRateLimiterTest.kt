@@ -1,5 +1,6 @@
 package com.fridgewizard.backend.security
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -8,24 +9,28 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * Kota davranışı (issue #1). Saat enjekte edilir; testler gerçek zamana
- * bağlanmaz — aksi halde CI'da flaky olurdu.
+ * Kotanın örnek içi davranışı (issue #1). Saat enjekte edilir; testler gerçek
+ * zamana bağlanmaz — aksi halde CI'da flaky olurdu.
+ *
+ * Bu davranış issue #82'den sonra da aynen korunuyor: paylaşılan sayaç
+ * erişilemediğinde devreye giren yedek bu sınıftır, yani buradaki kurallar
+ * degrade modun tanımıdır.
  */
-class RateLimiterTest {
+class InMemoryRateLimiterTest {
 
     private var now: Instant = Instant.parse("2026-07-31T10:00:00Z")
 
     private fun limiter(maxRequests: Int, windowSeconds: Long) =
-        RateLimiter(maxRequests, Duration.ofSeconds(windowSeconds)) { now }
+        InMemoryRateLimiter(maxRequests, Duration.ofSeconds(windowSeconds)) { now }
 
     @Test
-    fun `sinir altinda istekler gecer`() {
+    fun `sinir altinda istekler gecer`() = runBlocking {
         val rateLimiter = limiter(maxRequests = 3, windowSeconds = 60)
         repeat(3) { assertNull(rateLimiter.checkRetryAfterSeconds("client")) }
     }
 
     @Test
-    fun `sinir asildiginda retry-after doner`() {
+    fun `sinir asildiginda retry-after doner`() = runBlocking {
         val rateLimiter = limiter(maxRequests = 2, windowSeconds = 60)
         rateLimiter.checkRetryAfterSeconds("client")
         rateLimiter.checkRetryAfterSeconds("client")
@@ -36,7 +41,7 @@ class RateLimiterTest {
     }
 
     @Test
-    fun `pencere kaydiginda kota yenilenir`() {
+    fun `pencere kaydiginda kota yenilenir`() = runBlocking {
         val rateLimiter = limiter(maxRequests = 1, windowSeconds = 60)
         assertNull(rateLimiter.checkRetryAfterSeconds("client"))
         assertNotNull(rateLimiter.checkRetryAfterSeconds("client"))
@@ -46,8 +51,8 @@ class RateLimiterTest {
     }
 
     @Test
-    fun `izlenen cagiran sayisi sinirlidir`() {
-        val rateLimiter = RateLimiter(
+    fun `izlenen cagiran sayisi sinirlidir`() = runBlocking {
+        val rateLimiter = InMemoryRateLimiter(
             maxRequests = 5,
             window = Duration.ofSeconds(60),
             maxTrackedClients = 2,
@@ -62,8 +67,8 @@ class RateLimiterTest {
     }
 
     @Test
-    fun `penceresi gecen cagiranlar tablodan dusurulur`() {
-        val rateLimiter = RateLimiter(
+    fun `penceresi gecen cagiranlar tablodan dusurulur`() = runBlocking {
+        val rateLimiter = InMemoryRateLimiter(
             maxRequests = 5,
             window = Duration.ofSeconds(60),
             maxTrackedClients = 1,
@@ -78,10 +83,28 @@ class RateLimiterTest {
     }
 
     @Test
-    fun `kota cagiran basinadir`() {
+    fun `kota cagiran basinadir`() = runBlocking {
         val rateLimiter = limiter(maxRequests = 1, windowSeconds = 60)
         assertNull(rateLimiter.checkRetryAfterSeconds("client-a"))
         assertNull("farkli cagiran etkilenmemeli", rateLimiter.checkRetryAfterSeconds("client-b"))
         assertNotNull(rateLimiter.checkRetryAfterSeconds("client-a"))
+    }
+
+    /**
+     * Issue #82'nin kanıtladığı hata, bu testin **beklediği** davranıştır:
+     * ayrı örnekler ayrı sayaç tutar, yani toplam kota örnek sayısıyla
+     * çarpılır. Kayıt altında olması, düzeltmenin (paylaşılan sayaç) neyi
+     * değiştirdiğini ölçülebilir kılar — karşılığı
+     * `SharedCounterRateLimiterTest.paylasilan sayacta kota ornek sayisindan bagimsizdir`.
+     */
+    @Test
+    fun `ayri ornekler ayri sayac tutar - issue 82 kok nedeni`() = runBlocking {
+        val instances = List(3) { limiter(maxRequests = 2, windowSeconds = 60) }
+
+        val accepted = instances.sumOf { instance ->
+            (1..2).count { instance.checkRetryAfterSeconds("client") == null }
+        }
+
+        assertEquals("uc ornek, ornek basina iki istek: kota uce katlanir", 6, accepted)
     }
 }

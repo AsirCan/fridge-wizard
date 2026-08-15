@@ -34,6 +34,20 @@ jobs:
     name: build-test-lint
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # Paylaşılan kota sayacının script'i gerçek Redis'e karşı doğrulanır
+    # (issue #82). Sahte istemciye karşı yeşil olan bir Lua script'i gerçek
+    # sunucuda yanlış olabilir; servis konteyneri olmadan o testler
+    # `Assume` ile atlanır ve kapı sessizce hiçbir şey korumaz.
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -59,6 +73,8 @@ jobs:
         # settings.gradle.kts'teki her modülün burada anıldığını doğruluyor
         # (ADR-0017). Yeni bir modül eklenip bu satır unutulursa kapı kırmızıya
         # döner — testleri sessizce koşmadan kalmaz.
+        env:
+          QUOTA_REDIS_TEST_URL: redis://127.0.0.1:6379
         run: >-
           ./gradlew
           :shared:test

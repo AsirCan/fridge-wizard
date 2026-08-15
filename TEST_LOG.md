@@ -25,11 +25,107 @@
 | Paging | 3.5.0 — `paging-runtime-ktx`, `paging-compose`, `room-paging`, `paging-testing` (issue #34) |
 | CameraX | 1.6.1 |
 | Compile / target / minimum SDK | 37 / 37 / 24 |
+| Kota sayacı testi Redis'i | `redis:7-alpine` — CI'da servis konteyneri, yerelde Docker (issue #82, ADR-0018) |
 | Activity Compose | 1.13.0 |
 | Lifecycle | 2.11.0 |
 | AndroidX Core | 1.19.0 |
 
 ## Son Durum
+
+### 15 Ağustos 2026 — Kota yatay ölçeklemede kırılıyordu: sayaç paylaşılan depoya taşındı (Issue #82)
+
+`RateLimiter` sayacı bellek içi ve tek örneğe özgüydü. Cloud Run birden çok
+örnek çalıştırdığında her örnek kendi sayacını tutuyor, yani etkin kota **örnek
+sayısıyla çarpılıyordu**. Kota bir güvenlik önlemi değil maliyet kontrolü
+olduğu için (ADR-0006 Karar 4) bu doğrudan faturaya yazılan bir hata. Kararlar
+ve reddedilen seçenekler [ADR-0018](docs/adr/0018-paylasilan-kota-sayaci.md)'de.
+
+**Hata önce ölçüldü, sonra düzeltildi**
+
+`qa/quota-multi-instance-check.sh` iki aşama koşar: paylaşılan sayaç kapalıyken
+ve açıkken. Üç gerçek JVM örneği, tek Redis, kota 6 istek/dk:
+
+| Sayaç | Kabul edilen istek |
+|---|---:|
+| Örnek içi (bugünkü hata) | **18** |
+| Paylaşılan | **6** |
+
+Kontrol aşaması bilinçli: düzeltmenin neyi değiştirdiğini ölçmeden "çalışıyor"
+demek, kotanın zaten doğru olduğu bir ortamda yeşil görmekle aynı şey olurdu.
+Aynı ikilik JVM tarafında da kayıtlı — `InMemoryRateLimiterTest` kotanın üçe
+katlandığını, `SharedCounterRateLimiterTest` katlanmadığını doğruluyor.
+
+**Ne değişti**
+
+| Değişiklik | Neden |
+|---|---|
+| `RateLimiter` arayüz oldu; `InMemoryRateLimiter` + `SharedCounterRateLimiter` | Sayacın nerede tutulduğu tek soru; kota algoritması ikisinde de aynı |
+| `RedisQuotaStore` — ZSET üzerinde Lua ile atomik kayan pencere | "Eskiyi temizle → say → doluysa reddet, değilse ekle" tek adım olmalı; ayrı komutlar aynı hatayı daha ince biçimde geri getirirdi |
+| `RespRedisClient` — elle yazılmış RESP2 istemcisi (~150 satır) | Lettuce/Jedis üç komut için bağımlılık ağacı getirirdi; ADR-0006 Karar 5 modülü hosting'e özgü SDK'lardan uzak tutuyor |
+| `QuotaKeyBuilder` — HMAC-SHA256'lı anahtar, tuz zorunlu | Çağıran kimliği IP'dir; ham yazmak, uygulamanın hiçbir yerde saklamadığı kişisel veriyi sayaç deposuna taşırdı |
+| Degrade mod: depo düşerse kota örnek başına uygulanmaya devam eder | fail-open sınırsız harcama, fail-closed tam kesinti demekti; degrade en kötü durumda bugünkü davranış — ama süreli ve görünür |
+| `/health` → `quotaMode` | Degrade moddaki örnek 200 döner ve sağlıklı görünür; bu alan olmadan durum ancak fatura büyüyünce anlaşılırdı |
+| CI'a `redis:7-alpine` servis konteyneri | Script'in gerçek davranışı yalnız gerçek sunucuda görünür |
+
+**Elle yazılmış protokolün bedeli testle ödendi**
+
+| Katman | Nasıl doğrulanıyor |
+|---|---|
+| RESP2 çerçeveleme | `RespRedisClientTest` — süreç içi sahte sunucu; kodlama, bulk/dizi/hata ayrıştırma, bağlantı yeniden kullanımı, zaman aşımı, AUTH/SELECT el sıkışması |
+| Lua kayan pencere | `RedisQuotaStoreIntegrationTest` — **gerçek Redis**; sınır, pencere kayması, reddedilen isteğin pencereyi tazelememesi, `NOSCRIPT` sonrası yeniden yükleme, TTL |
+| Limiter davranışı | `SharedCounterRateLimiterTest` — çok örnekli kota, degrade/toparlanma, yedek sayacın beslenmesi |
+| Uçtan uca | `qa/quota-multi-instance-check.sh` — gerçek JVM örnekleri, gerçek HTTP, gerçek Redis |
+
+**Zaman damgası tuzağı.** Lua 5.1 sayıları çift duyarlıklıdır ve
+`tostring(1755252345678)` üstel biçime düşerek hassasiyet kaybeder — pencere
+sınırı saatler kayardı. Script `string.format('(%.0f', …)` kullanıyor, skorlar
+ise hiç dönüşüme girmeden ARGV dizesi olarak veriliyor. Sahte istemciye karşı
+görünmeyecek bir hata; `zaman damgasi hassasiyet kaybetmez` testi tam olarak
+bunu ölçüyor.
+
+**Gecikme bedeli ölçüldü** (`qa/load-test.sh`, 200 istek, eşzamanlılık 10):
+
+| | p50 | p95 |
+|---|---:|---:|
+| Örnek içi sayaç, tek örnek | 3 ms | 4 ms |
+| Paylaşılan sayaç, iki örnek | 7 ms | 14 ms |
+
+Korumalı istek iki kota kontrolü yapar (adres + kimlik), yani iki Redis turu.
+Kabul edildi: tarif üretimi saniyeler süren bir LLM çağrısı içeriyor.
+
+**Doğrulama**
+
+| Kontrol | Sonuç |
+|---|---|
+| `:backend:test` | ✅ **200/200**, 0 atlanan (öncesinde 130; +70 yeni test) |
+| `:shared:test` | ✅ 7/7 |
+| `:app:testDebugUnitTest` | ✅ 454/454, 4 atlanan — `StoreScreenshotGenerator`, bu değişiklikten bağımsız (11 Ağustos kaydıyla aynı sebep) |
+| `lintDebug` | ✅ 0 hata |
+| `qa/quota-multi-instance-check.sh 3 6` | ✅ 18 → 6 |
+| `qa/load-test.sh` (tek ve iki örnek) | ✅ 200/200 başarılı istek |
+
+**Yan bulgu — `backend/Dockerfile` derlenmiyor (bu değişiklikten bağımsız)**
+
+task.md'de "Docker Desktop çalışmıyordu" diye kaydedilmiş madde bugün Docker
+29.6.1 ile denendi ve **iki ayrı sorun** çıktı:
+
+1. `./gradlew ... exit code: 127` — Windows'ta `core.autocrlf=true`, `gradlew`'i
+   CRLF'e çeviriyor ve `#!/bin/sh\r` satırını Linux çekirdeği çözemiyor.
+   **Bu PR'da çözüldü:** `.gitattributes` → `gradlew`/`*.sh` için `eol=lf`.
+   CI Linux'ta checkout ettiği için sorun orada hiç görünmüyordu; bu PR'ın
+   eklediği `qa/quota-multi-instance-check.sh` de aynı tuzağa düşerdi.
+2. `Configuring project ':app' without an existing directory is not allowed` —
+   Dockerfile `:app` dizinini kopyalamıyor ama `settings.gradle.kts` onu
+   `include` ediyor. **Bu PR'da çözülmedi**, ayrı bir konu: `backend-deploy.yml`
+   ilk gerçek dağıtımda bu adımda düşer. Ayrı issue açılmalı.
+
+**Koşulmayanlar — nedeniyle**
+
+| Koşulmadı | Neden | Ne zaman koşar |
+|---|---|---|
+| `RedisQuotaStoreIntegrationTest` (10 test), `QUOTA_REDIS_TEST_URL` **tanımsızken** | Gerçek Redis gerekiyor; değişken yoksa `Assume` ile atlanır ve koşu 200/200 yerine 190/200 + 10 atlanan olur | CI'da her koşuda (servis konteyneri) ve yerelde Docker'lı Redis ile. **Atlanan test başarılı sayılmaz** — koşu sayısını karşılaştırın |
+| Gerçek Cloud Run üzerinde çok örnekli doğrulama ve p95 | Servis **sağlanmadı** (ADR-0009 § Açık kalanlar); Cloud projesi ve Redis örneği ürün sahibinin hesabında oluşturulacak | Sağlama sonrası; adımlar `docs/backend-quota.md` § Doğrulama |
+| `assembleRelease`, cihaz testleri | Değişiklik yalnız `:backend` ve belgelerde; Android kodu ve toolchain'e dokunulmadı | Android tarafına dokunan bir PR'da |
 
 ### 15 Ağustos 2026 — Kademeli modülerleşme: convention plugin'leri, ilk çekirdek modüller ve katman kapısı (Issue #35)
 

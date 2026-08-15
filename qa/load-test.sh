@@ -10,6 +10,13 @@
 #     ./gradlew :backend:run
 #   ./qa/load-test.sh [istek_sayisi] [eszamanlilik]
 #
+# Çok örnekli ölçüm (issue #82): `BASE_URLS` birden çok adres alır ve işçiler
+# adresler arasında dağıtılır. Kotanın örnekler arasında ortak olup olmadığını
+# **ölçmez** — onu `qa/quota-multi-instance-check.sh` doğrular; burada amaç,
+# paylaşılan sayacın eklediği ağ turunun gecikmeye ne kattığını görmek.
+#
+#   BASE_URLS="http://localhost:8101 http://localhost:8102" ./qa/load-test.sh
+#
 # Not: yerel ölçüm ağ ve soğuk başlangıç içermez; uygulama kodunun kendi
 # payını verir ve regresyon yakalamak için yeterlidir. Gerçek p95 staging'de,
 # Cloud Run üzerinde ölçülmelidir (docs/backend-monitoring.md).
@@ -17,6 +24,8 @@
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://localhost:8080}"
+# Virgül de ayraç sayılır: tek satırlık ortam değişkeni yazmak kolay olsun.
+IFS=', ' read -r -a TARGETS <<< "${BASE_URLS:-$BASE_URL}"
 API_KEY="${FRIDGE_WIZARD_API_KEY:-yerel-test-anahtari}"
 REQUESTS="${1:-200}"
 CONCURRENCY="${2:-10}"
@@ -30,31 +39,41 @@ payload() {
 JSON
 }
 
-echo "Hedef      : $BASE_URL"
+echo "Hedef      : ${TARGETS[*]}"
 echo "İstek      : $REQUESTS (eşzamanlılık $CONCURRENCY)"
 echo
 
-# Servis ayakta mı — ölçüme başlamadan önce.
-if ! curl -sS --max-time 5 "$BASE_URL/health" | grep -q '"status":"ok"'; then
-  echo "HATA: $BASE_URL/health sağlıklı yanıt vermedi. Servis çalışıyor mu?" >&2
-  exit 1
-fi
+# Servisler ayakta mı — ölçüme başlamadan önce. Tek bir örnek kapalıysa
+# ölçüm sessizce diğerlerine kayar ve sonuç yanıltıcı olur.
+for target in "${TARGETS[@]}"; do
+  HEALTH=$(curl -sS --max-time 5 "$target/health" || true)
+  if ! printf '%s' "$HEALTH" | grep -q '"status":"ok"'; then
+    echo "HATA: $target/health sağlıklı yanıt vermedi. Servis çalışıyor mu?" >&2
+    exit 1
+  fi
+  echo "$target → kota modu: $(printf '%s' "$HEALTH" | sed -n 's/.*"quotaMode":"\([^"]*\)".*/\1/p')"
+done
+echo
 
 # Isınma: JIT derlemesi ilk isteklerde gecikmeyi şişirir ve ölçümü kirletir.
-echo "Isınma (20 istek)..."
-for _ in $(seq 1 20); do
-  curl -sS -o /dev/null --max-time 30 -X POST "$BASE_URL/api/v1/recipes/generate" \
-    -H 'Content-Type: application/json' -H "X-API-Key: $API_KEY" \
-    -d "$(payload)" || true
+echo "Isınma (örnek başına 20 istek)..."
+for target in "${TARGETS[@]}"; do
+  for _ in $(seq 1 20); do
+    curl -sS -o /dev/null --max-time 30 -X POST "$target/api/v1/recipes/generate" \
+      -H 'Content-Type: application/json' -H "X-API-Key: $API_KEY" \
+      -d "$(payload)" || true
+  done
 done
 
 echo "Ölçüm..."
 run_batch() {
   local worker="$1" count="$2"
+  # İşçiler adreslere sırayla dağıtılır; tek adreste bu tek hedefe düşer.
+  local target="${TARGETS[$(( (worker - 1) % ${#TARGETS[@]} ))]}"
   for _ in $(seq 1 "$count"); do
     curl -sS -o /dev/null --max-time 30 \
       -w '%{time_total} %{http_code}\n' \
-      -X POST "$BASE_URL/api/v1/recipes/generate" \
+      -X POST "$target/api/v1/recipes/generate" \
       -H 'Content-Type: application/json' -H "X-API-Key: $API_KEY" \
       -d "$(payload)" >> "$TMP_DIR/w$worker" 2>/dev/null || true
   done

@@ -536,12 +536,15 @@ Release build teknik olarak sertleştirilmiş ve doğrulanmıştır (17 Temmuz 2
 Mağaza dağıtımı için hâlâ **ürün sahibi kararı bekleyenler**:
 
 - API adresi `https://api.invalid/` yer tutucusudur. **Üretim BFF'i kod tarafında hazırdır** (issue #1): kimlik doğrulama, kota, payload sınırları, yapılandırılmış loglama, maliyet raporlama ve dağıtım pipeline'ı yazıldı ve test edildi. Eksik olan yalnız **sağlama**: Cloud projesi, Play Integrity servis hesabı ve bütçe alarmı ürün sahibinin hesabında oluşturulacak (adımlar [`task.md`](task.md)). Servis dağıtılana ve istemci ayağı (issue #7) tamamlanana kadar release bilinçli olarak fake repository kullanır.
+- Kota sayacı için bir **Redis örneği** sağlanmalıdır (issue #82, ADR-0018). Sağlanmadığı sürece dağıtım tek örnekle çıkar (`max-instances=1`): paylaşılan sayaç olmadan yatay ölçekleme, etkin kotayı örnek sayısıyla çarpar ve kota bir maliyet kontrolü olduğu için bu doğrudan faturaya yazılır. Sağlayıcı seçimi ve doğrulama adımları: [`docs/backend-quota.md`](docs/backend-quota.md).
 - Üretim upload key ve Play App Signing prosedürü tanımlanmıştır: [`docs/release-signing.md`](docs/release-signing.md).
 
 Backend belgeleri: [ADR-0008 (kimlik doğrulama)](docs/adr/0008-kimlik-dogrulama-modu-ve-kisa-omurlu-belirtec.md) ·
 [ADR-0009 (dağıtım hedefi)](docs/adr/0009-backend-dagitim-hedefi.md) ·
+[ADR-0018 (paylaşılan kota sayacı)](docs/adr/0018-paylasilan-kota-sayaci.md) ·
 [API sözleşmesi](docs/api/openapi.yaml) ·
 [sırlar ve rotasyon](docs/backend-secrets.md) ·
+[kota işletimi](docs/backend-quota.md) ·
 [izleme ve bütçe](docs/backend-monitoring.md)
 
 Bu kararlar verilmeden oluşan release çıktıları mağazada dağıtılmamalıdır.
@@ -621,6 +624,7 @@ Aşağıdaki kontrol listesi tamamlanmadan proje “production-ready” olarak i
 ### Backend ve AI
 
 - [ ] Üretim BFF'i kimlik doğrulama, rate limit, quota ve secret yönetimi sağlıyor.
+- [ ] Kota sayacı paylaşılan bir depoda (`/health` → `quotaMode: shared`); yoksa `max-instances=1` (ADR-0018).
 - [ ] APK/AAB içinde üretim API anahtarı bulunmadığı doğrulandı.
 - [ ] Prompt ve JSON Schema sürümleniyor.
 - [ ] Bozuk AI yanıtı, timeout, quota ve prompt-injection senaryoları test edildi.

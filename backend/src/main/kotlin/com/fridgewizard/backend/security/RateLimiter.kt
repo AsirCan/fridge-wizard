@@ -1,77 +1,52 @@
 package com.fridgewizard.backend.security
 
-import java.time.Duration
-import java.time.Instant
-import java.util.concurrent.ConcurrentHashMap
-
 /**
- * Çağıran başına kayan pencere kotası (issue #1).
+ * Çağıran başına kayan pencere kotası (issue #1, issue #82).
  *
  * ADR-0006 Karar 4'ün gerekçesi: bütünlük doğrulaması maliyeti sınırlar ama
  * sıfırlamaz — asıl savunma budur. Gemini çağrısı para harcadığı için kota
  * güvenlik değil **maliyet** kontrolüdür.
  *
- * **Sınır:** bellek içi ve tek örneğe özgüdür. Birden çok örnek çalıştırıldığında
- * (yatay ölçekleme) paylaşılan bir sayaca (Redis vb.) taşınmalıdır; bu karar
- * hosting kararıyla birlikte alınacaktır (ADR-0006 Karar 5, C adımı).
+ * Arayüz olmasının nedeni tek bir soru: sayacın nerede tutulduğu. Bellek içi
+ * sayaç tek örnekte doğrudur, yatay ölçeklemede etkin kotayı örnek sayısıyla
+ * çarpar (ADR-0018). Uygulamalar:
+ *
+ * | Uygulama | Sayaç nerede | Nerede kullanılır |
+ * |---|---|---|
+ * | [InMemoryRateLimiter] | süreç belleği | yerel geliştirme, testler, degrade yedeği |
+ * | [SharedCounterRateLimiter] | paylaşılan depo (Redis) | üretim, birden çok örnek |
+ *
+ * Çağrı **askıya alınabilir**: paylaşılan sayaç bir ağ turudur ve isteği
+ * bloklayan bir I/O'nun `suspend` olmaması, Netty'nin olay döngüsünü kilitler.
  */
-class RateLimiter(
-    private val maxRequests: Int,
-    private val window: Duration,
-    private val maxTrackedClients: Int = DEFAULT_MAX_TRACKED_CLIENTS,
-    private val clock: () -> Instant = Instant::now,
-) {
-    constructor(
-        maxRequests: Int,
-        window: Duration,
-        clock: () -> Instant,
-    ) : this(maxRequests, window, DEFAULT_MAX_TRACKED_CLIENTS, clock)
-
-    private val hits = ConcurrentHashMap<String, ArrayDeque<Instant>>()
+interface RateLimiter {
 
     /** Kota aşıldıysa kaç saniye sonra tekrar denenebileceğini döner; aksi halde null. */
-    fun checkRetryAfterSeconds(clientId: String): Int? {
-        val now = clock()
-        val cutoff = now.minus(window)
-        // Çağıran kimliği (ör. istemci adresi) saldırgan kontrolündedir; sayaç
-        // tablosu sınırsız büyürse kotanın kendisi bellek tükenme yüzeyine
-        // dönüşür. Süresi geçen kayıtlar temizlenir, tablo yine dolarsa yeni
-        // kimlik en dar kotayla (tek pencerede tek istek) karşılanır.
-        if (hits.size >= maxTrackedClients && !hits.containsKey(clientId)) {
-            evictExpired(cutoff)
-            if (hits.size >= maxTrackedClients) {
-                return window.seconds.coerceAtLeast(1).toInt()
-            }
-        }
-        val timestamps = hits.computeIfAbsent(clientId) { ArrayDeque() }
-        synchronized(timestamps) {
-            while (timestamps.isNotEmpty() && timestamps.first() < cutoff) {
-                timestamps.removeFirst()
-            }
-            if (timestamps.size >= maxRequests) {
-                val oldest = timestamps.first()
-                val retryAfter = Duration.between(now, oldest.plus(window)).seconds
-                return retryAfter.coerceAtLeast(1).toInt()
-            }
-            timestamps.addLast(now)
-            return null
-        }
-    }
+    suspend fun checkRetryAfterSeconds(clientId: String): Int?
 
-    /** Penceresi tamamen geçmiş çağıranları tablodan düşürür. */
-    private fun evictExpired(cutoff: Instant) {
-        hits.entries.removeIf { (_, timestamps) ->
-            synchronized(timestamps) {
-                while (timestamps.isNotEmpty() && timestamps.first() < cutoff) {
-                    timestamps.removeFirst()
-                }
-                timestamps.isEmpty()
-            }
-        }
-    }
+    /**
+     * Kotanın o an hangi biçimde uygulandığı. `/health` üzerinden yayımlanır:
+     * degrade moda düşmüş bir servis, dışarıdan bakınca sağlıklı görünür ve
+     * fatura büyüyene kadar fark edilmezdi (ADR-0018 Karar 3).
+     */
+    fun mode(): QuotaMode
+}
 
-    companion object {
-        /** Aynı anda izlenen çağıran sayısı üst sınırı (bellek koruması). */
-        const val DEFAULT_MAX_TRACKED_CLIENTS = 10_000
-    }
+/** Kotanın uygulanma biçimi; `/health` alanı `quotaMode` olarak yayımlanır. */
+enum class QuotaMode {
+    /** Sayaç süreç belleğinde; tek örnek için doğru, yatay ölçeklemede değil. */
+    IN_MEMORY,
+
+    /** Sayaç paylaşılan depoda; etkin kota örnek sayısından bağımsız. */
+    SHARED,
+
+    /**
+     * Paylaşılan depoya ulaşılamıyor; kota geçici olarak örnek başına
+     * uygulanıyor. Servis ayakta ama kota garantisi zayıfladı.
+     */
+    SHARED_DEGRADED,
+    ;
+
+    /** Tel üzerindeki değer; ekrandan okunabilsin diye tire ayraçlı. */
+    val wireValue: String get() = name.lowercase().replace('_', '-')
 }

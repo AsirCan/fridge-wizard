@@ -44,6 +44,19 @@ jobs:
     name: backend-verify
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Kota sayacının Redis script'i dağıtımdan önce gerçek sunucuya karşı
+    # koşar (issue #82); kırık bir script servisi degrade moda düşürür ve
+    # etkin kota örnek sayısıyla çarpılır.
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -63,6 +76,8 @@ jobs:
       # Sözleşme paritesi ve güvenlik testleri dağıtımdan önce koşar:
       # kırık bir BFF, istemciyi sessizce bozar (ADR-0006 Karar 1).
       - name: Backend + shared testleri
+        env:
+          QUOTA_REDIS_TEST_URL: redis://127.0.0.1:6379
         run: ./gradlew :shared:test :backend:test
 
   deploy:
@@ -129,8 +144,29 @@ jobs:
             ${{ steps.env.outputs.environment == 'production'
                 && secrets.LLM_API_KEY_PROD
                 || secrets.LLM_API_KEY_STAGING }}
+          QUOTA_REDIS_URL: >-
+            ${{ steps.env.outputs.environment == 'production'
+                && secrets.QUOTA_REDIS_URL_PROD
+                || secrets.QUOTA_REDIS_URL_STAGING }}
+          QUOTA_KEY_SALT: >-
+            ${{ steps.env.outputs.environment == 'production'
+                && secrets.QUOTA_KEY_SALT_PROD
+                || secrets.QUOTA_KEY_SALT_STAGING }}
         run: |
           set -euo pipefail
+
+          # Kota sayacı paylaşılmıyorsa yatay ölçekleme kotayı örnek sayısıyla
+          # çarpar (issue #82). O durumda tavan 1'e indirilir: kota bir maliyet
+          # kontrolüdür ve sessizce delinmesi, kapasite kaybından pahalıdır.
+          # Sayaç yapılandırıldığında tavan ortam matrisindeki değerdir ve
+          # trafikle birlikte büyütülebilir (ADR-0018 Karar 5).
+          MAX_INSTANCES="${{ steps.env.outputs.max_instances }}"
+          if [ -z "${QUOTA_REDIS_URL}" ]; then
+            echo "::warning::QUOTA_REDIS_URL tanımlı değil; kota örnek başına uygulanacak." \
+                 "max-instances $MAX_INSTANCES yerine 1 olarak dağıtılıyor (issue #82, ADR-0018)."
+            MAX_INSTANCES=1
+          fi
+
           # Sırlar --set-env-vars ile komut satırına yazılmaz (süreç listesinde
           # görünürdü); dosyadan okunur ve dosya sonra silinir.
           cat > /tmp/env.yaml <<EOF
@@ -143,6 +179,8 @@ jobs:
           LLM_API_KEY: "${LLM_API_KEY}"
           RATE_LIMIT_REQUESTS: "30"
           RATE_LIMIT_WINDOW_SECONDS: "60"
+          QUOTA_REDIS_URL: "${QUOTA_REDIS_URL}"
+          QUOTA_KEY_SALT: "${QUOTA_KEY_SALT}"
           EOF
 
           gcloud run deploy "${{ steps.env.outputs.service }}" \
@@ -151,7 +189,7 @@ jobs:
             --platform managed \
             --env-vars-file /tmp/env.yaml \
             --min-instances "${{ steps.env.outputs.min_instances }}" \
-            --max-instances "${{ steps.env.outputs.max_instances }}" \
+            --max-instances "$MAX_INSTANCES" \
             --cpu 1 --memory 512Mi \
             --timeout 60s \
             --allow-unauthenticated \
@@ -184,6 +222,24 @@ jobs:
           done
           echo "HATA: /health 5 denemede sağlıklı yanıt vermedi."
           exit 1
+
+      # Sayaç yapılandırılmış ama servis ona ulaşamıyorsa `/health` degrade
+      # bildirir; dağıtım "başarılı" görünüp kota sessizce örnek başına
+      # uygulanırdı (issue #82). Yanlış adres, kapalı port ve yanlış parola
+      # burada yakalanır.
+      - name: Smoke test — paylaşılan kota sayacı erişilebilir
+        if: >-
+          (steps.env.outputs.environment == 'production' && secrets.QUOTA_REDIS_URL_PROD != '')
+          || (steps.env.outputs.environment != 'production' && secrets.QUOTA_REDIS_URL_STAGING != '')
+        run: |
+          set -euo pipefail
+          BODY=$(curl -sS --max-time 20 "${{ steps.deploy.outputs.url }}/health")
+          if ! printf '%s' "$BODY" | grep -q '"quotaMode":"shared"'; then
+            echo "HATA: kota modu 'shared' değil. Yanıt: $BODY"
+            echo "Servis paylaşılan sayaca ulaşamıyor; kota örnek başına uygulanır (ADR-0018)."
+            exit 1
+          fi
+          echo "Paylaşılan kota sayacı erişilebilir."
 
       # Üretim modunda paylaşılan anahtarın kabul edilmediğini doğrular
       # (ADR-0008 Karar 1). Yanlış AUTH_MODE ile dağıtım burada yakalanır.
