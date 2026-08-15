@@ -53,6 +53,7 @@ Conventional Commits: `feat|fix|test|docs|chore|refactor(scope): kısa özet`
 - [ ] Loading / error / empty / offline durumları ele alındı; erişilebilirlik kapısı yeşil (aşağıya bakın)
 - [ ] Adaptif düzen kapısı yeşil; yeni ekran eklendiyse `AdaptiveLayoutTest`'e de bir test eklendi
 - [ ] Yeni bir ekran/ViewModel eklendiyse: süreç ölümünde hangi alanın korunacağı kararlaştırıldı (ADR-0014) ve `afterProcessDeath()` senaryosu yazıldı
+- [ ] Katman kapısı yeşil: yeni bir üst düzey paket açıldıysa `LayerDependencyTest`'teki katman haritasına yönüyle eklendi (ADR-0017)
 - [ ] `TEST_LOG.md` güncellendi; gerekiyorsa README / ROADMAP / ADR de
 - [ ] Gizli bilgi (anahtar, token, kişisel veri) commit'lenmedi
 
@@ -184,6 +185,36 @@ girdisine:
 ```
 ciPixelTabletDebugAndroidTest ciPixelFoldDebugAndroidTest
 ```
+
+## Katman kapısı ve modül yapısı (issue #35, ADR-0017)
+
+Bağımlılık yönü iki farklı mekanizmayla korunur ve ikisini karıştırmamak
+gerekir:
+
+| Sınır | Nasıl korunuyor | İhlal edilirse |
+|---|---|---|
+| `:core:model`, `:core:common` → `:app` | **Derleyici**: modüller arasında bağımlılık kenarı yok | Derleme hatası (`Unresolved reference`) |
+| `:app` içindeki `domain` / `data` / `presentation` / `ui` / `di` | `LayerDependencyTest` (JVM testi) | `build-test-lint` kırmızıya döner |
+
+```bash
+./gradlew :app:testDebugUnitTest --tests "com.fridgewizard.app.architecture.*"
+```
+
+Bilinmesi gerekenler:
+
+- **Yeni bir üst düzey paket** (`app/src/main/java/com/fridgewizard/app/<yeni>/`)
+  açarsanız kapı kırmızıya döner. Bu kasıtlı: kayıtsız bir paket, kuralsız bir
+  katmandır. `LayerDependencyTest.ALLOWED` haritasına yönüyle ekleyin.
+- **`domain` katmanı Android'e bağlanamaz.** Bugünkü tek istisna
+  `androidx.paging.PagingData` ve listede gerekçesiyle yazılı. İkinci bir satır
+  eklemek, `:domain` modülü kararını yeniden açmak demektir.
+- **Yeni modül** eklerken saf Kotlin/JVM ise `id("fridgewizard.jvm.library")`
+  yeter (3 satırlık build dosyası); Android kütüphanesi gerekiyorsa önce
+  `build-logic`'e `fridgewizard.android.library` convention plugin'i yazılır
+  (ADR-0017 Karar 2).
+- **Ayarların sahibi**: `compileSdk`, `minSdk`, `targetSdk`, JDK uyumluluğu,
+  lint sertleştirmesi ve test JVM yereli `build-logic`'tedir; modül build
+  dosyasında tekrarlanmaz.
 
 ## Merge kuralları
 

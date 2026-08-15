@@ -63,7 +63,7 @@ Hedeflenen uçtan uca kullanıcı yolculuğu:
 
 ## Mevcut durum
 
-Proje tek `:app` modülü içinde Clean Architecture paket sınırlarını kullanan, Kotlin ve Jetpack Compose tabanlı bir Android uygulamasıdır.
+Proje Clean Architecture sınırlarını kullanan, Kotlin ve Jetpack Compose tabanlı bir Android uygulamasıdır. Uygulama kodu `:app` modülünde; alan modeli ve ortak yardımcılar Android'den bağımsız `:core:model` ve `:core:common` modüllerine ayrılmıştır (ADR-0017).
 
 ### Bugün çalışanlar
 
@@ -99,7 +99,7 @@ Proje tek `:app` modülü içinde Clean Architecture paket sınırlarını kulla
 | Alan | Durum | Açıklama |
 |---|---|---|
 | Kotlin + Compose uygulama kabuğu | ✅ Hazır | Material 3, light/dark tema ve TR/EN kaynaklar aktif. |
-| Clean Architecture + MVI | ✅ Hazır | Tek modül içinde paket sınırları, `StateFlow` ve effect channel kullanılıyor. |
+| Clean Architecture + MVI | ✅ Hazır | `:core:model` / `:core:common` ayrı modülde (derleyici sınırı), `:app` içindeki katmanlar kural testiyle korunuyor; `StateFlow` ve effect channel kullanılıyor. |
 | Domain doğrulaması | ✅ Hazır | Malzeme, porsiyon ve süre sınırları repository çağrısından önce doğrulanıyor. |
 | Malzeme yönetimi ekranı | ✅ Hazır | Ekle/sil, TR birim normalizasyonu, mükerrer ve sınır kontrolleri (21 unit test). |
 | Tam UI ve navigasyon | ✅ Hazır | Navigation Compose type-safe rotalar; 7 ekran uçtan uca bağlı. |
@@ -404,20 +404,26 @@ Sabitlenmiş sürümlerin tamamı [`gradle/libs.versions.toml`](gradle/libs.vers
 
 ```text
 BuzdolabiSihirbazi/
+├── build-logic/                 # Convention plugin'leri (ADR-0017)
+│   └── convention/              # fridgewizard.android.application / .jvm.library
 ├── app/
 │   ├── schemas/                 # Room şema geçmişi
 │   └── src/
 │       ├── main/
 │       │   ├── java/com/fridgewizard/app/
-│       │   │   ├── core/common/        # AppError, AppResult, dispatcher
 │       │   │   ├── data/               # Room, DataStore, remote ve repository'ler
 │       │   │   ├── di/                 # Hilt modülleri
-│       │   │   ├── domain/             # Model, repository sözleşmesi, use-case
+│       │   │   ├── domain/             # Repository sözleşmesi ve use-case'ler
 │       │   │   ├── presentation/       # MVI ve ekran ViewModel'leri
 │       │   │   └── ui/theme/           # Material 3 tema temeli
 │       │   └── res/                    # TR/EN kaynaklar ve Android kaynakları
 │       ├── test/                        # JVM unit/repository testleri
 │       └── androidTest/                 # Compose ve localization cihaz testleri
+├── core/
+│   ├── model/                   # Alan modeli + saf hesaplar (Android'siz, ADR-0017)
+│   └── common/                  # AppError, AppResult, dispatcher (Android'siz)
+├── shared/                      # İstemci ↔ backend ortak sözleşmesi (ADR-0006)
+├── backend/                     # Üretim BFF'i (Ktor)
 ├── docs/adr/                    # Architecture Decision Records
 ├── qa/mock-backend/             # Ürün kodu olmayan kontrat QA fikstürü
 ├── testsprite_tests/             # TestSprite plan ve raporları
@@ -425,6 +431,11 @@ BuzdolabiSihirbazi/
 ├── TEST_LOG.md                   # Çalıştırılan testlerin tarihsel kaydı
 └── README.md
 ```
+
+Katman sınırları iki ayrı mekanizmayla korunur (ADR-0017): `:core:*` modülleri
+`:app`'i **göremez** (derleyici garantisi), `:app` içinde kalan katmanların yönü
+ise `LayerDependencyTest` ile denetlenir — `presentation → data` gibi bir import
+`build-test-lint`'i kırar.
 
 ## Kurulum
 

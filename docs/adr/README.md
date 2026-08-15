@@ -73,7 +73,7 @@ kararlar birbirinden bağımsız olarak numaralanır ve ayrı ayrı okunabilir.
 
 | ADR | Başlık | Durum | Tarih |
 |---|---|---|---|
-| [0001](0001-faz2-mimari-iskelet.md) | Faz 2 Mimari İskelet Kararları | Kabul edildi (Karar 2 → ADR-0002) | 14 Temmuz 2026 |
+| [0001](0001-faz2-mimari-iskelet.md) | Faz 2 Mimari İskelet Kararları | Kabul edildi (Karar 1 → ADR-0017, Karar 2 → ADR-0002) | 14 Temmuz 2026 |
 | [0002](0002-hilt-room-datastore-network.md) | DI, Kalıcılık ve Ağ Katmanı Kararları | Kabul edildi | 14 Temmuz 2026 |
 | [0003](0003-navigation-ekranlar-remote-gecis.md) | Navigasyon, Ekran Seti ve Debug Remote Geçişi | Kabul edildi | 16 Temmuz 2026 |
 | [0004](0004-localization-sertlestirme.md) | Localization Sertleştirme: Per-App Dil, Pseudo-Locale ve Biçimlendirme | Kabul edildi | 19 Temmuz 2026 |
@@ -88,6 +88,8 @@ kararlar birbirinden bağımsız olarak numaralanır ve ayrı ayrı okunabilir.
 | [0013](0013-erisilebilirlik-kapisi.md) | Erişilebilirlik Kapısı: Semantik Ağaç Denetimi | Kabul edildi | 9 Ağustos 2026 |
 | [0014](0014-durum-korunumu-ve-geri-davranisi.md) | Süreç Ölümünde Durum Korunumu ve Geri Davranışı | Kabul edildi | 11 Ağustos 2026 |
 | [0015](0015-adaptif-duzen-ve-buyuk-ekran.md) | Adaptif Düzen: Pencere Sınıfı, Gezinme Rayı ve Büyük Ekran Kapısı | Kabul edildi | 11 Ağustos 2026 |
+| [0016](0016-sertifika-pinning-ve-ag-guvenlik-yapilandirmasi.md) | Sertifika Pinning ve Üretilen Ağ Güvenlik Yapılandırması (ADR-0010 Karar 4'ü kapatır) | Kabul edildi | 12 Ağustos 2026 |
+| [0017](0017-kademeli-modulerlesme-ve-convention-pluginleri.md) | Kademeli Modülerleşme: `build-logic` Convention Plugin'leri ve İlk Çekirdek Modüller (ADR-0001 Karar 1'i günceller) | Kabul edildi | 15 Ağustos 2026 |
 
 İlgili süreç belgeleri: [CONTRIBUTING.md](../../CONTRIBUTING.md) ·
 [docs/ci-cd.md](../ci-cd.md) · [ROADMAP §18](../../ROADMAP.md)
