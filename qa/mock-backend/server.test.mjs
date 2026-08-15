@@ -49,7 +49,10 @@ describe("sağlık ve temel kontrat", () => {
   it("health OK döner", async () => {
     const res = await fetch(`${baseUrl}/health`);
     assert.equal(res.status, 200);
-    assert.equal((await res.json()).status, "ok");
+    const json = await res.json();
+    assert.equal(json.status, "ok");
+    // Ktor karşılığı: ContractParityTest."health OK doner" (issue #82).
+    assert.equal(json.quotaMode, "in-memory");
   });
 
   it("geçerli istekte zorunlu güvenlik alanları her zaman dolu döner", async () => {

@@ -1,0 +1,10 @@
+# Konteyner ve CI içinde koşan kabuk betikleri **LF** ile checkout edilmeli.
+#
+# Windows'ta `core.autocrlf=true` bunları CRLF'e çevirir; `#!/bin/sh` satırı
+# `\r` ile bittiği için Linux çekirdeği yorumlayıcıyı bulamaz ve betik
+# "command not found" (çıkış kodu 127) verir. Somut sonucu: `backend/Dockerfile`
+# yerelde derlenmiyordu (`./gradlew ... exit code: 127`) — task.md'de "Docker
+# Desktop çalışmıyordu" diye kaydedilen madde aslında buydu. CI Linux'ta
+# checkout ettiği için sorun orada hiç görünmüyor.
+gradlew text eol=lf
+*.sh text eol=lf

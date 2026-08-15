@@ -13,7 +13,7 @@
  *       (mock-only development key, intentionally public)
  *
  * Endpoints:
- *   GET  /health                        -> { status: "ok" }
+ *   GET  /health                        -> { status: "ok", quotaMode: "in-memory" }
  *   POST /api/v1/recipes/generate       -> structured recipe JSON (schema v1)
  *   POST /api/v1/ingredients/recognize  -> ingredient candidates w/ confidence
  *
@@ -474,7 +474,14 @@ export function createQaMockServer() {
 
   if (path === "/health") {
     if (req.method !== "GET") return sendError(res, 405, "METHOD_NOT_ALLOWED", "Use GET for /health.");
-    return sendJson(res, 200, { status: "ok", service: "fridge-wizard-qa-mock", schemaVersion: SCHEMA_VERSION });
+    // `quotaMode` gerçek servisin sözleşmesinin parçası (issue #82, ADR-0018).
+    // Fikstür tek süreçtir ve paylaşılan sayaç kullanmaz; doğru değer budur.
+    return sendJson(res, 200, {
+      status: "ok",
+      service: "fridge-wizard-qa-mock",
+      schemaVersion: SCHEMA_VERSION,
+      quotaMode: "in-memory",
+    });
   }
 
   if (path === "/api/v1/recipes/generate" || path === "/api/v1/ingredients/recognize") {
