@@ -19,6 +19,7 @@ class AppErrorMessagesTest {
 
     private val allErrors: List<AppError> = ValidationCode.entries.map { AppError.Validation(it) } + listOf(
         AppError.Network,
+        AppError.InsecureConnection,
         AppError.Timeout,
         AppError.RateLimited(retryAfterSeconds = 30),
         AppError.Unauthorized,

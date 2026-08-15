@@ -6,12 +6,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Ağ güvenliği duruşunun regresyon guard'ı (issue #7 kapsam maddesi 6).
+ * Ağ güvenliği duruşunun regresyon guard'ı (issue #7 kapsam maddesi 6,
+ * issue #37).
  *
  * Cleartext'in release'te kapalı olması 17 Temmuz 2026'da kurulmuş bir
  * kazanım; tek bir manifest düzenlemesiyle sessizce kaybolabilir. Test bunu
  * metin düzeyinde sabitliyor — `BuildConfig` üzerinden bakmak mümkün değil,
  * çünkü unit testler yalnız debug varyantında koşuyor.
+ *
+ * 12 Ağustos 2026'da politika `usesCleartextTraffic` niteliğinden ağ güvenliği
+ * yapılandırmasına taşındı (ADR-0016). Politikanın **içeriği**
+ * [com.fridgewizard.app.security.NetworkSecurityConfigTest] içinde denetlenir;
+ * burada denetlenen şey manifest bağlantısının yerinde durmasıdır.
  */
 class ManifestSecurityTest {
 
@@ -21,43 +27,47 @@ class ManifestSecurityTest {
         return file.readText()
     }
 
+    /**
+     * Bağlantı koparsa uygulama sessizce platform varsayılanlarına döner:
+     * pin-set uygulanmaz ve cleartext yasağı yalnız API 28+ varsayılanına
+     * kalır. Kayıp derleme hatası üretmediği için kapı buraya konuldu.
+     */
     @Test
-    fun `ana manifest cleartext trafigi kapatir`() {
+    fun `ana manifest ag guvenlik yapilandirmasini baglar`() {
         val main = manifest("main")
 
         assertTrue(
-            "Ana manifest usesCleartextTraffic=\"false\" içermeli " +
-                "(release ve staging bunu miras alır).",
-            main.contains("""android:usesCleartextTraffic="false""""),
-        )
-        assertFalse(
-            "Ana manifeste cleartext açan bir değer girmiş.",
-            main.contains("""android:usesCleartextTraffic="true""""),
+            "Ana manifest android:networkSecurityConfig=\"@xml/network_security_config\" içermeli " +
+                "(cleartext yasağı ve üretim pin-set'i orada — ADR-0016).",
+            main.contains("""android:networkSecurityConfig="@xml/network_security_config""""),
         )
     }
 
     /**
-     * Debug overlay cleartext'i açar; bu bilinçlidir (QA mock backend
-     * `http://localhost:8090`). Kritik olan `tools:replace` ile yalnız debug'a
-     * sınırlı kalması — overlay başka bir source set'e taşınırsa release de
-     * etkilenirdi.
+     * `usesCleartextTraffic` niteliği geri gelmemeli: ağ güvenliği
+     * yapılandırması varken platform onu **yok sayar**. Manifest'te durması
+     * iki doğruluk kaynağı üretir ve okuyana yanlış güvence verir — özellikle
+     * `"false"` yazan bir nitelik, NSC'de cleartext açılmışken de orada durur.
      */
     @Test
-    fun `cleartext yalniz debug overlay ile acilir`() {
-        val debug = manifest("debug")
+    fun `manifestte cleartext niteligi kalmadi`() {
+        listOf("main", "debug", "staging").forEach { sourceSet ->
+            val file = File("src/$sourceSet/AndroidManifest.xml")
+            if (!file.exists()) return@forEach
 
-        assertTrue(
-            "Debug overlay cleartext'i açmalı (QA mock backend http üzerinden).",
-            debug.contains("""android:usesCleartextTraffic="true""""),
-        )
-        assertTrue(
-            "Debug overlay tools:replace kullanmalı; aksi halde birleşme kuralı belirsizleşir.",
-            debug.contains("""tools:replace="android:usesCleartextTraffic""""),
-        )
+            assertFalse(
+                "$sourceSet manifestinde usesCleartextTraffic kalmış; politika " +
+                    "network_security_config.xml'de tutuluyor (ADR-0016).",
+                file.readText().contains("android:usesCleartextTraffic"),
+            )
+        }
+    }
 
-        // Staging release'ten türüyor (ADR-0010) ve kendi overlay'i olmamalı.
+    /** Staging release'ten türüyor (ADR-0010) ve kendi overlay'i olmamalı. */
+    @Test
+    fun `staging kendi manifest overlayini tasimaz`() {
         assertFalse(
-            "Staging için cleartext overlay'i oluşturulmuş; staging üretim gibi davranmalı.",
+            "Staging için manifest overlay'i oluşturulmuş; staging üretim gibi davranmalı.",
             File("src/staging/AndroidManifest.xml").exists(),
         )
     }
@@ -89,5 +99,25 @@ class ManifestSecurityTest {
                 "Adresler local.properties ya da ortam değişkeninden okunmalı (ADR-0010).",
             urls.isEmpty(),
         )
+    }
+
+    /**
+     * Pinler de adresler gibi build girdisidir (ADR-0016 Karar 2). Depoya
+     * yazılmış bir pin, rotasyonu kod değişikliğine bağlar: acil bir sertifika
+     * değişiminde düzeltme mağaza güncellemesi hızında gelir.
+     */
+    @Test
+    fun `pinler kaynak dosyalarda sabitlenmemis`() {
+        val pinLiteral = Regex("""sha256/[A-Za-z0-9+/]{43}=""")
+        val sources = listOf(File("build.gradle.kts"), File("src/main/AndroidManifest.xml"))
+
+        sources.forEach { file ->
+            val hits = pinLiteral.findAll(file.readText()).map { it.value }.toList()
+            assertTrue(
+                "${file.name} içinde sabit pin bulundu: $hits\n" +
+                    "Pinler `api.pins.<env>` / API_PINS_<ENV> ile verilir (docs/pin-rotasyon-runbook.md).",
+                hits.isEmpty(),
+            )
+        }
     }
 }

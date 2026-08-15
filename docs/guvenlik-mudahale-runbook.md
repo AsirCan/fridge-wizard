@@ -11,7 +11,7 @@ yayılmayı durdur, sonra düzelt, en sonda anlat.
 | Belirti | Belge |
 |---|---|
 | Bir sır sızdı (API anahtarı, token secret, servis hesabı) | [`backend-secrets.md` § Sızıntı durumunda müdahale sırası](backend-secrets.md#sızıntı-durumunda-müdahale-sırası) |
-| Kullanıcılar "güvenli bağlantı doğrulanamadı" görüyor | `pin-rotasyon-runbook.md` § Acil durum (issue #37 / PR #98 ile geliyor) |
+| Kullanıcılar "güvenli bağlantı doğrulanamadı" görüyor | [`pin-rotasyon-runbook.md` § Acil durum](pin-rotasyon-runbook.md#acil-durum-pin-kilitlenmesi) |
 | Upload keystore kaybı/sızıntısı | [`release-signing.md`](release-signing.md) |
 | Bunların dışında bir güvenlik açığı raporu | **bu belge** |
 

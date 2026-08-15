@@ -3,6 +3,7 @@ package com.fridgewizard.app.di
 import android.content.Context
 import com.fridgewizard.app.BuildConfig
 import com.fridgewizard.app.data.remote.ApiErrorMapper
+import com.fridgewizard.app.data.remote.CertificatePinningConfig
 import com.fridgewizard.app.data.remote.RecipeApiService
 import com.fridgewizard.app.data.remote.auth.AccessTokenAuthenticator
 import com.fridgewizard.app.data.remote.auth.AccessTokenManager
@@ -74,6 +75,9 @@ object NetworkModule {
         val client = OkHttpClient.Builder()
             .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            // Bütünlük belirteci de aynı konağa gider: pinleme burada
+            // atlanırsa MITM, takas çağrısını dinleyebilirdi (issue #37).
+            .applyCertificatePinning()
             .build()
         val service = Retrofit.Builder()
             .baseUrl(BuildConfig.API_BASE_URL)
@@ -98,6 +102,7 @@ object NetworkModule {
             .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .writeTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .applyCertificatePinning()
             .apply {
                 if (BuildConfig.AUTH_MODE == AUTH_MODE_SHARED_KEY) {
                     // Yalnız QA mock fikstürü için; release/staging'te bu dala
@@ -144,4 +149,14 @@ object NetworkModule {
         api: RecipeApiService,
         errorMapper: ApiErrorMapper,
     ): IngredientRecognitionRepository = RemoteIngredientRecognitionRepository(api, errorMapper)
+
+    /**
+     * Sertifika pinlemesi (issue #37). Pin yapılandırılmamış derlemelerde —
+     * debug QA mock'u ve adressiz release yer tutucusu — hiçbir şey eklemez,
+     * yani geliştirme akışı ve mevcut testler etkilenmez.
+     */
+    private fun OkHttpClient.Builder.applyCertificatePinning(): OkHttpClient.Builder = apply {
+        CertificatePinningConfig.create(BuildConfig.API_PIN_HOST, BuildConfig.API_PINS)
+            ?.let(::certificatePinner)
+    }
 }

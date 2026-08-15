@@ -4,13 +4,13 @@ import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.AppResult
 import com.fridgewizard.app.data.remote.ApiErrorMapper
 import com.fridgewizard.app.data.remote.RecipeApiService
+import com.fridgewizard.app.data.remote.toAppError
 import com.fridgewizard.app.data.remote.toDomain
 import com.fridgewizard.app.data.remote.toDto
 import com.fridgewizard.app.domain.model.Recipe
 import com.fridgewizard.app.domain.model.RecipeRequest
 import com.fridgewizard.app.domain.repository.RecipeRepository
 import java.io.IOException
-import java.net.SocketTimeoutException
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
@@ -28,10 +28,8 @@ class RemoteRecipeRepository(
     override suspend fun generateRecipe(request: RecipeRequest): AppResult<Recipe> {
         val response = try {
             api.generateRecipe(request.toDto())
-        } catch (e: SocketTimeoutException) {
-            return AppResult.failure(AppError.Timeout)
         } catch (e: IOException) {
-            return AppResult.failure(AppError.Network)
+            return AppResult.failure(e.toAppError())
         } catch (e: SerializationException) {
             return AppResult.failure(AppError.InvalidResponse)
         }

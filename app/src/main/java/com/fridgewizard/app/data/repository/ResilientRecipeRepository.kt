@@ -30,7 +30,13 @@ class ResilientRecipeRepository(
         return delegate.generateRecipe(request)
     }
 
-    /** Yeniden denenebilir hatalar için bekleme süresi; kalıcı hatalarda null. */
+    /**
+     * Yeniden denenebilir hatalar için bekleme süresi; kalıcı hatalarda null.
+     *
+     * [AppError.InsecureConnection] bilinçli olarak listede **yok** (issue #37):
+     * pin uyuşmazlığı geçici bir aksaklık değil deterministik bir rettir;
+     * tekrar denemek yalnız araya giren tarafa ikinci bir el sıkışma sunar.
+     */
     private fun retryDelayMillis(error: AppError): Long? = when (error) {
         AppError.Network,
         AppError.Timeout,

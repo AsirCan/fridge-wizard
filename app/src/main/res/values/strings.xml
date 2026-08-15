@@ -281,6 +281,10 @@
     <!-- App errors -->
     <string name="error_validation">The request is not valid. Please check the ingredients.</string>
     <string name="error_network">No connection. Check your internet and try again.</string>
+    <!-- Certificate pinning failure (issue #37). Deliberately actionable without
+         alarming: the common cause is an intercepting network (corporate proxy,
+         public Wi-Fi portal), not an attack. -->
+    <string name="error_insecure_connection">The secure connection to the server could not be verified. If you are on a public or company network, switch networks and try again.</string>
     <string name="error_timeout">The request took too long. Please try again.</string>
     <string name="error_rate_limited">Too many requests. Please wait a moment and try again.</string>
     <string name="error_unauthorized">Session problem. Please restart the app.</string>

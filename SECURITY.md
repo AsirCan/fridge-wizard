@@ -184,8 +184,8 @@ Kritik bir bulgu geldiğinde izlenen adımlar ayrı bir belgededir:
 | Konu | Kaynak |
 |---|---|
 | Olay müdahale ve hotfix adımları | [`docs/guvenlik-mudahale-runbook.md`](docs/guvenlik-mudahale-runbook.md) |
-| Ağ güvenliği ve sertifika pinning kararları | `docs/adr/0016-sertifika-pinning-ve-ag-guvenlik-yapilandirmasi.md` (issue #37 / PR #98 ile geliyor) |
-| Pin rotasyonu ve pin kilitlenmesi | `docs/pin-rotasyon-runbook.md` (issue #37 / PR #98 ile geliyor) |
+| Ağ güvenliği ve sertifika pinning kararları | [ADR-0016](docs/adr/0016-sertifika-pinning-ve-ag-guvenlik-yapilandirmasi.md) |
+| Pin rotasyonu ve pin kilitlenmesi | [`docs/pin-rotasyon-runbook.md`](docs/pin-rotasyon-runbook.md) |
 | Sır taraması ve bağımlılık politikası | [`docs/ci-cd.md`](docs/ci-cd.md) |
 | Backend sırları ve dağıtım | [`docs/backend-secrets.md`](docs/backend-secrets.md) |
 | Release imzalama | [`docs/release-signing.md`](docs/release-signing.md) |
