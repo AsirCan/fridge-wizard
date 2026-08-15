@@ -3,7 +3,9 @@ package com.fridgewizard.backend
 import com.fridgewizard.backend.ServerConfig.Companion.DEFAULT_PORT
 import com.fridgewizard.backend.ServerConfig.Companion.DEFAULT_RATE_LIMIT_REQUESTS
 import com.fridgewizard.backend.ServerConfig.Companion.DEFAULT_RATE_LIMIT_WINDOW_SECONDS
+import com.fridgewizard.backend.security.QuotaKeyBuilder
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Duration
@@ -60,6 +62,89 @@ class ServerConfigTest {
 
         assertEquals(5, config.rateLimitRequests)
         assertEquals(Duration.ofSeconds(120), config.rateLimitWindow)
+    }
+
+    // --- Paylaşılan kota sayacı (issue #82, ADR-0018) ---------------------
+
+    @Test
+    fun `paylasilan sayac tanimli degilse kota ornek basinadir`() {
+        val config = ServerConfig.fromEnvironment(minimalEnv)
+
+        assertNull(config.quotaRedisUri)
+        assertNull(config.quotaKeySalt)
+        assertEquals(QuotaKeyBuilder.DEFAULT_PREFIX, config.quotaKeyPrefix)
+    }
+
+    @Test
+    fun `redis adresi ve tuz okunur`() {
+        val config = ServerConfig.fromEnvironment(
+            minimalEnv + mapOf(
+                "QUOTA_REDIS_URL" to "rediss://:parola@ornek.host:6380",
+                "QUOTA_KEY_SALT" to "tuz",
+                "QUOTA_KEY_PREFIX" to "bff:kota:",
+            ),
+        )
+
+        assertEquals("ornek.host", config.quotaRedisUri?.host)
+        assertEquals(6380, config.quotaRedisUri?.port)
+        assertEquals(true, config.quotaRedisUri?.useTls)
+        assertEquals("tuz", config.quotaKeySalt)
+        assertEquals("bff:kota:", config.quotaKeyPrefix)
+    }
+
+    /**
+     * Sağlayıcılar bağlantı dizesini genellikle `REDIS_URL` adıyla enjekte
+     * eder; ayrı bir değişken tanımlamak zorunda kalmamak için o da okunur.
+     */
+    @Test
+    fun `REDIS_URL yedek degisken olarak okunur`() {
+        val config = ServerConfig.fromEnvironment(
+            minimalEnv + mapOf("REDIS_URL" to "redis://localhost", "QUOTA_KEY_SALT" to "tuz"),
+        )
+
+        assertEquals("localhost", config.quotaRedisUri?.host)
+    }
+
+    @Test
+    fun `QUOTA_REDIS_URL onceliklidir`() {
+        val config = ServerConfig.fromEnvironment(
+            minimalEnv + mapOf(
+                "QUOTA_REDIS_URL" to "redis://kota.host",
+                "REDIS_URL" to "redis://baska.host",
+                "QUOTA_KEY_SALT" to "tuz",
+            ),
+        )
+
+        assertEquals("kota.host", config.quotaRedisUri?.host)
+    }
+
+    /**
+     * Tuz olmadan anahtar ham IP'nin tuzsuz özeti olur; ayrıca örnekler farklı
+     * tuz kullanırsa ayrı sayaçlara yazar ve paylaşılan sayaç hiçbir şey
+     * çözmez. İkisi de sessizce yanlış çalışan bir servis üretir.
+     */
+    @Test
+    fun `paylasilan sayac tuzsuz acilmaz`() {
+        val error = runCatching {
+            ServerConfig.fromEnvironment(minimalEnv + ("QUOTA_REDIS_URL" to "redis://localhost"))
+        }.exceptionOrNull()
+
+        assertTrue("tuzsuz yapilandirmada hata beklenir, gelen: $error", error is IllegalStateException)
+        assertTrue(
+            "hata mesajı zorunlu değişkeni adlandırmalı: ${error?.message}",
+            error?.message?.contains("QUOTA_KEY_SALT") == true,
+        )
+    }
+
+    @Test
+    fun `gecersiz redis adresi servisi acmaz`() {
+        val error = runCatching {
+            ServerConfig.fromEnvironment(
+                minimalEnv + mapOf("QUOTA_REDIS_URL" to "http://ornek.host", "QUOTA_KEY_SALT" to "tuz"),
+            )
+        }.exceptionOrNull()
+
+        assertTrue("gelen: $error", error is IllegalArgumentException)
     }
 
     @Test

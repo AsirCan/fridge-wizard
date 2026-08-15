@@ -1,7 +1,11 @@
 package com.fridgewizard.backend
 
 import com.fridgewizard.backend.recipe.DeterministicRecipeGenerator
-import com.fridgewizard.backend.security.RateLimiter
+import com.fridgewizard.backend.security.FakeQuotaStore
+import com.fridgewizard.backend.security.InMemoryRateLimiter
+import com.fridgewizard.backend.security.QuotaKeyBuilder
+import com.fridgewizard.backend.security.QuotaStoreUnavailableException
+import com.fridgewizard.backend.security.SharedCounterRateLimiter
 import com.fridgewizard.backend.security.SharedKeyAuthenticator
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -44,7 +48,7 @@ class ContractParityTest {
             bffModule(
                 authenticator = SharedKeyAuthenticator(apiKey),
                 // Kota testleri kendi örneklerini kurar; burada bilerek yüksek.
-                rateLimiter = RateLimiter(1_000, Duration.ofMinutes(1)),
+                rateLimiter = InMemoryRateLimiter(1_000, Duration.ofMinutes(1)),
                 recipeGenerator = DeterministicRecipeGenerator(),
             )
         }
@@ -67,6 +71,45 @@ class ContractParityTest {
         val response = client.get("/health")
         assertEquals(HttpStatusCode.OK, response.status)
         assertEquals("ok", response.body()["status"]!!.jsonPrimitive.content)
+        assertEquals("in-memory", response.body()["quotaMode"]!!.jsonPrimitive.content)
+    }
+
+    /**
+     * Degrade moda düşmüş bir örnek isteklere hâlâ 200 döner; `quotaMode`
+     * olmasaydı kotanın örnek başına uygulandığı ancak fatura büyüdüğünde
+     * anlaşılırdı (issue #82, ADR-0018 Karar 3).
+     */
+    @Test
+    fun `health degrade kota modunu bildirir`() = testApplication {
+        val store = FakeQuotaStore().apply { failWith = { QuotaStoreUnavailableException("depo yok") } }
+        val limiter = SharedCounterRateLimiter(
+            store = store,
+            maxRequests = 1_000,
+            window = Duration.ofMinutes(1),
+            keyBuilder = QuotaKeyBuilder(QuotaKeyBuilder.DEFAULT_PREFIX, "tuz".toByteArray()),
+            fallback = InMemoryRateLimiter(1_000, Duration.ofMinutes(1)),
+        )
+        application {
+            bffModule(
+                authenticator = SharedKeyAuthenticator(apiKey),
+                rateLimiter = limiter,
+                recipeGenerator = DeterministicRecipeGenerator(),
+            )
+        }
+
+        assertEquals("shared", client.get("/health").body()["quotaMode"]!!.jsonPrimitive.content)
+
+        // Kotayı bir kez zorla: depo erişilemez, örnek degrade moda düşer.
+        client.post("/api/v1/recipes/generate") {
+            contentType(ContentType.Application.Json)
+            header("X-API-Key", apiKey)
+            setBody(validRequest())
+        }
+
+        assertEquals(
+            "shared-degraded",
+            client.get("/health").body()["quotaMode"]!!.jsonPrimitive.content,
+        )
     }
 
     @Test
@@ -116,7 +159,7 @@ class ContractParityTest {
         application {
             bffModule(
                 authenticator = SharedKeyAuthenticator(apiKey),
-                rateLimiter = RateLimiter(2, Duration.ofMinutes(1)),
+                rateLimiter = InMemoryRateLimiter(2, Duration.ofMinutes(1)),
                 recipeGenerator = DeterministicRecipeGenerator(),
             )
         }
