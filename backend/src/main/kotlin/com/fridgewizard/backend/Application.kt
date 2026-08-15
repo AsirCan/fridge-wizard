@@ -3,6 +3,9 @@ package com.fridgewizard.backend
 import com.fridgewizard.backend.recipe.DeterministicRecipeGenerator
 import com.fridgewizard.backend.recipe.LlmRecipeGenerator
 import com.fridgewizard.backend.recipe.RecipeGenerator
+import com.fridgewizard.backend.recognition.DeterministicIngredientRecognizer
+import com.fridgewizard.backend.recognition.IngredientRecognizer
+import com.fridgewizard.backend.recognition.LlmIngredientRecognizer
 import com.fridgewizard.backend.redis.RedisUri
 import com.fridgewizard.backend.redis.RespRedisClient
 import com.fridgewizard.backend.security.AccessTokenAuthenticator
@@ -160,7 +163,15 @@ fun main() {
 
     val httpClient = HttpClient(CIO) {
         install(ContentNegotiation) {
-            json(Json { ignoreUnknownKeys = true })
+            json(
+                Json {
+                    ignoreUnknownKeys = true
+                    // Null alanlar tel üzerine yazılmaz: multimodal istekte her
+                    // metin parçası `"inlineData": null` taşırdı ve sağlayıcılar
+                    // bunu geçersiz parça sayabilir (issue #3).
+                    explicitNulls = false
+                },
+            )
         }
     }
 
@@ -197,11 +208,30 @@ fun main() {
         DeterministicRecipeGenerator()
     }
 
+    // Tanıma modeli ayrı bir değişkenle seçilebilir: görsel girdi farklı bir
+    // fiyat ve yetenek sınıfıdır, tarif modeliyle aynı olmak zorunda değil.
+    val recognitionModel = System.getenv("RECOGNITION_MODEL")?.takeIf { it.isNotBlank() }
+        ?: LlmIngredientRecognizer.DEFAULT_MODEL
+
+    val ingredientRecognizer: IngredientRecognizer = if (!llmApiKey.isNullOrBlank()) {
+        logger.info("Canlı LlmIngredientRecognizer ($recognitionModel) başlatılıyor...")
+        LlmIngredientRecognizer(apiKey = llmApiKey, modelName = recognitionModel, client = httpClient)
+    } else {
+        // Ürünün ana vaadi tanımadır; sabit fikstürle çalıştığını sessizce
+        // geçmek, sahte bir özelliği gerçek gibi göstermek olurdu (issue #3).
+        logger.warn(
+            "LLM API Key bulunamadı. Malzeme tanıma SABİT FİKSTÜR ile çalışacak; " +
+                "fotoğraf işlenmiyor. Bu yapılandırma üretim için uygun değildir.",
+        )
+        DeterministicIngredientRecognizer()
+    }
+
     embeddedServer(Netty, port = config.port) {
         bffModule(
             authenticator = authenticator,
             rateLimiter = rateLimiter,
             recipeGenerator = recipeGenerator,
+            ingredientRecognizer = ingredientRecognizer,
             tokenIssuer = tokenIssuer,
         )
     }.start(wait = true)
@@ -299,11 +329,16 @@ fun Application.bffModule(
     authenticator: ClientAuthenticator,
     rateLimiter: RateLimiter,
     recipeGenerator: RecipeGenerator,
+    /**
+     * Görselden malzeme tanıma (issue #3). Varsayılan deterministik fikstür:
+     * mevcut kontrat testleri ve QA mock paritesi model çağrısı olmadan koşar.
+     */
+    ingredientRecognizer: IngredientRecognizer = DeterministicIngredientRecognizer(),
     tokenIssuer: TokenIssuer? = null,
 ) {
     // İstek kimliği, gecikme ve erişim satırı bu eklentide (bkz. Plugins.kt).
     install(RequestContext)
     configureSerialization()
     configureStatusPages()
-    configureRouting(authenticator, rateLimiter, recipeGenerator, tokenIssuer)
+    configureRouting(authenticator, rateLimiter, recipeGenerator, ingredientRecognizer, tokenIssuer)
 }

@@ -32,6 +32,68 @@
 
 ## Son Durum
 
+### 15 Ağustos 2026 — Malzeme tanıma gerçekten fotoğrafa bakıyor (Issue #3)
+
+`/api/v1/ingredients/recognize` görsele **hiç bakmadan** sabit dört aday
+döndürüyordu (domates, yumurta, süt, maydanoz) ve fikstür `Routing.kt` içine
+gömülüydü — yani ürünün ana vaadi kod tarafında yoktu. Kararlar ve reddedilen
+seçenekler [ADR-0019](docs/adr/0019-gorsel-tanima-stratejisi.md)'da.
+
+**Ne değişti**
+
+| Değişiklik | Neden |
+|---|---|
+| `IngredientRecognizer` arayüzü + `LlmIngredientRecognizer` (Gemini multimodal) | Görsel `inlineData` ile modele gidiyor; sürümlenmiş prompt, `recognition-v1` şeması, azami bir onarım |
+| `IngredientCatalog` + `IngredientNormalizer` (kural tabanlı) | Kanonik kimlik modelden **istenmiyor**: model onu kararlılıkla tekrar etmez ve kullanıcının kilerindeki kayıtlar sürüm sürüm kayardı |
+| `RecognitionResponseValidator` | Şema alan adlarını garanti eder, değerlerin anlamlı olduğunu değil |
+| `outcome` alanı (`ok`/`no-food`/`unclear`) | Boş liste tek başına anlamsız: "buzdolabım mı boş?" ile "fotoğrafım mı kötü?" farklı eylem gerektirir |
+| `AppError.NoFoodInImage` / `RecognitionUnclear` + TR/EN metin | Yeni bir ekran durumu eklenmedi; mevcut hata yüzeyi kullanıldı, altın görüntüler etkilenmiyor |
+| Oturum içi görsel önbelleği (SHA-256 anahtar) | Her tanıma ücretli bir çağrı; aynı fotoğraf ikinci kez para harcamamalı |
+| Anahtar yokken **hata seviyesinde** uyarı | Sahte bir özelliği sessizce gerçek gibi göstermemek için |
+
+**Yan bulgu — sessiz bir serileştirme tuzağı, iki yerde**
+
+`LlmGenerationConfig.responseMimeType` bir **varsayılan değerdi**;
+kotlinx.serialization varsayılana eşit alanları kodlamaz. Yani
+`responseMimeType: "application/json"` tel üzerine **hiç yazılmıyordu** ve
+Gemini `responseSchema`'yı ancak mime türü verildiğinde zorunlu kılıyor —
+yapısal çıktı istenmiş gibi görünüp istenmiyordu. Tarif akışında fark
+edilmemişti çünkü doğrulayıcı + onarım (issue #2) hatayı yutuyordu.
+
+Aynı tuzak yeni eklenen `RecognizeResponse.outcome` alanında da çıktı ve
+`ContractParityTest` onu **yazıldığı gün** kırmızıya döndürdü: sözleşmede
+`required` duran alan yanıtta yoktu. İkisinde de varsayılan kaldırıldı.
+
+Ders kayda geçti (ADR-0019 § Yan bulgu): *`@Serializable` bir sınıfta
+varsayılan değer, "her zaman gönderilir" demek değildir.*
+
+**Doğrulama**
+
+| Kontrol | Sonuç |
+|---|---|
+| `:backend:test` | ✅ **275/275** (öncesinde 200; +75 yeni test) |
+| `:app:testDebugUnitTest` | ✅ **411/411**, 4 atlanan (öncesinde 402; +9) — atlananlar `StoreScreenshotGenerator`, bu değişiklikten bağımsız |
+| `:core:model:test` / `:core:common:test` | ✅ 53/53 · 5/5 |
+| `:shared:test` | ✅ 7/7 |
+| `lintDebug` | ✅ 0 hata |
+| QA mock kontrat testleri | ✅ **34/34** (öncesinde 31; tanıma paritesi için +3) |
+| `assembleRelease` (R8) | ✅ başarılı |
+
+Yeni testlerin dağılımı: normalizasyon 21, yanıt doğrulama 25, MockEngine ile
+tanıma akışı 13, katalog bütünlüğü 9, fikstür 6, sözleşme +1; istemci tarafında
+`outcome` eşlemesi ve görsel önbelleği +9.
+
+**Koşulmayanlar — nedeniyle**
+
+| Koşulmadı | Neden | Ne zaman koşar |
+|---|---|---|
+| **Canlı Gemini çağrısı** | LLM anahtarı yok. Tüm doğrulama MockEngine ile; `LlmRecipeGenerator` da (issue #2) aynı yoldan yazılmıştı. İsteğin tel biçimi (görsel `inlineData` olarak gidiyor mu, şema gönderiliyor mu) testli — **modelin ne döndürdüğü değil** | Anahtar tanımlandığında |
+| **Precision/recall raporu** ve düşük güven eşiğinin (0,6) doğrulanması | Etiketli buzdolabı görseli seti + gerçek çağrı gerekiyor. Bugünkü eşik istemciden devralındı, gerçek skor dağılımıyla **doğrulanmadı** | Issue #3'ün açık maddesi; issue #11 ile koordineli |
+| ML Kit cihaz üstü katman (ADR-0019 Karar 5) | Emülatör/cihaz testi gerektiriyor ve APK boyutuna dokunuyor; aynı PR'a sıkıştırmak ikisini de yüzeysel bırakırdı | Ayrı issue |
+| `RedisQuotaStoreIntegrationTest` (10 test) | `QUOTA_REDIS_TEST_URL` bu koşuda tanımsızdı (Docker kapalı). CI'da servis konteyneriyle koşuyor | Her CI koşusunda |
+| Görsel regresyon kapısı (yerel) | Yeni ekran durumu eklenmedi, altın görüntülere dokunulmadı. Yerel `verifyRoborazziDebug` Windows'ta platform farkı nedeniyle yanıltıcı (ADR-0012 Karar 8) | CI'da |
+| Cihaz testleri | Android tarafındaki değişiklik hata eşlemesi, metin ve depo önbelleği; cihaz davranışına dokunmuyor | Nightly |
+
 ### 15 Ağustos 2026 — Kota yatay ölçeklemede kırılıyordu: sayaç paylaşılan depoya taşındı (Issue #82)
 
 `RateLimiter` sayacı bellek içi ve tek örneğe özgüydü. Cloud Run birden çok

@@ -170,6 +170,8 @@
     <string name="recognition_privacy_note">The photo is used only for this analysis and is not stored.</string>
     <string name="ingredients_scan_button">Recognize from photo</string>
     <string name="error_image_unreadable">The image could not be read. Please try a different photo.</string>
+    <string name="error_no_food_in_image">We couldn\'t find any food in this photo. Try a photo of your fridge or pantry.</string>
+    <string name="error_recognition_unclear">The photo isn\'t clear enough to identify ingredients. Try getting closer or adding more light.</string>
 
     <!-- Settings -->
     <string name="settings_language_header">Language</string>

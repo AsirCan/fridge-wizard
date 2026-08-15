@@ -161,6 +161,8 @@
     <string name="recognition_privacy_note">Fotoğraf yalnızca bu analiz için kullanılır ve saklanmaz.</string>
     <string name="ingredients_scan_button">Fotoğraftan tanı</string>
     <string name="error_image_unreadable">Görsel okunamadı. Lütfen farklı bir fotoğraf deneyin.</string>
+    <string name="error_no_food_in_image">Bu fotoğrafta yiyecek göremedik. Buzdolabınızın veya kilerinizin fotoğrafını deneyin.</string>
+    <string name="error_recognition_unclear">Fotoğraf malzemeleri ayırt etmeye yetecek kadar net değil. Biraz yaklaşmayı veya ışığı artırmayı deneyin.</string>
 
     <!-- Ayarlar -->
     <string name="settings_language_header">Dil</string>

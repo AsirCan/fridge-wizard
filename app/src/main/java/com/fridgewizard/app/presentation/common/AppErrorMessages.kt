@@ -27,6 +27,10 @@ fun AppError.toMessageRes(): Int = when (this) {
     AppError.InvalidResponse -> R.string.error_invalid_response
     AppError.ContentBlocked -> R.string.error_content_blocked
     AppError.ImageUnreadable -> R.string.error_image_unreadable
+    // Tanıma sonucu boş geldiğinde nedeni ayrı ayrı söylenir (issue #3):
+    // "yiyecek yok" ile "fotoğraf net değil" farklı eylem gerektirir.
+    AppError.NoFoodInImage -> R.string.error_no_food_in_image
+    AppError.RecognitionUnclear -> R.string.error_recognition_unclear
     AppError.CameraUnavailable -> R.string.error_camera_unavailable
     is AppError.Unknown -> R.string.error_unknown
 }

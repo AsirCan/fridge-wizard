@@ -14,6 +14,13 @@ data class RecognitionResponseDto(
     val candidates: List<RecognitionCandidateDto> = emptyList(),
     val imageRetention: String = "",
     val schemaVersion: String = "",
+    /**
+     * Boş aday listesinin nedeni (issue #3): `ok` · `no-food` · `unclear`.
+     *
+     * Varsayılan **istemci tarafında** bilinçli: alanı tanımayan eski bir
+     * sunucuyla konuşulduğunda yanıt çözümlenemez hale gelmemeli.
+     */
+    val outcome: String = "ok",
 )
 
 @Serializable

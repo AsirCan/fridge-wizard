@@ -31,4 +31,19 @@ data class RecognizeResponse(
     val imageRetention: String,
     val schemaVersion: String,
     val generatedAt: String,
+    /**
+     * Boş aday listesinin **nedeni** (issue #3):
+     * `ok` · `no-food` · `unclear`.
+     *
+     * Boş liste tek başına anlamsızdır — kullanıcı "buzdolabımda hiçbir şey
+     * yok mu?" ile "fotoğrafım mı kötü?" arasında kalırdı. İstemci bu alana
+     * göre eyleme dönük farklı bir mesaj gösterir.
+     *
+     * **Varsayılan değeri bilinçli olarak yok.** kotlinx.serialization
+     * varsayılana eşit alanları kodlamaz; `= "ok"` yazıldığında alan, en sık
+     * karşılaşılan durumda tel üzerine **hiç yazılmıyordu** ve sözleşmede
+     * `required` olarak duran bir alan yanıtta eksik kalıyordu. Aynı tuzak
+     * `LlmGenerationConfig` içinde de vardı.
+     */
+    val outcome: String,
 )

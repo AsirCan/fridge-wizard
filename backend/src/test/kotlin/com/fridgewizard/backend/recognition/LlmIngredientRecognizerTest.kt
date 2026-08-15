@@ -1,0 +1,311 @@
+package com.fridgewizard.backend.recognition
+
+import com.fridgewizard.backend.contract.ApiErrorCode
+import com.fridgewizard.backend.contract.ApiException
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.respondError
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.content.TextContent
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import java.time.Instant
+
+/**
+ * Gemini multimodal tanıma akışı (issue #3).
+ *
+ * **Gerçek API'ye karşı koşmuyor.** LLM anahtarı olmadığı için canlı çağrı
+ * yapılamıyor; `LlmRecipeGenerator` da aynı şekilde MockEngine ile yazıldı
+ * (issue #2). Burada doğrulanan şey: isteğin **tel üzerindeki biçimi**, yanıtın
+ * yorumlanması ve hata yollarının akışı çökertmemesi. Gerçek modelin ne
+ * döndüğü ancak anahtarla ölçülebilir — TEST_LOG'a "koşulmadı" olarak
+ * nedeniyle kaydedildi.
+ */
+class LlmIngredientRecognizerTest {
+
+    private val now: Instant = Instant.parse("2026-08-15T12:00:00Z")
+    private val request = RecognitionRequest(imageBase64 = "aGVsbG8td29ybGQ=", language = "tr")
+
+    private val capturedBodies = mutableListOf<String>()
+
+    private fun client(handler: MockRequestHandleScope.(HttpRequestData) -> HttpResponseData): HttpClient {
+        val engine = MockEngine { requestData ->
+            capturedBodies += (requestData.body as? TextContent)?.text.orEmpty()
+            handler(requestData)
+        }
+        return HttpClient(engine) {
+            install(ContentNegotiation) {
+                json(
+                    Json {
+                        ignoreUnknownKeys = true
+                        // Üretimdeki istemciyle aynı: null alanlar tel üzerine
+                        // yazılmaz, yoksa her metin parçası "inlineData": null taşır.
+                        explicitNulls = false
+                    },
+                )
+            }
+        }
+    }
+
+    /** Model yanıtını sarmalar; [text] kaçışlı bir JSON dizesine çevrilir. */
+    private fun modelResponse(text: String): String =
+        """{"candidates":[{"content":{"parts":[{"text":${JsonPrimitive(text)}}]}}]}"""
+
+    private fun recognizer(client: HttpClient) =
+        LlmIngredientRecognizer(apiKey = "test-key", client = client, clock = { now })
+
+    // --- mutlu yol ---
+
+    @Test
+    fun `model yaniti kanonik adaylara cevrilir`() = runBlocking {
+        val client = client {
+            respond(
+                modelResponse("""{"outcome":"ok","candidates":[{"name":"domatesler","confidence":0.92}]}"""),
+                HttpStatusCode.OK,
+                headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+
+        val response = recognizer(client).recognize(request)
+
+        assertEquals("ing-tomato", response.candidates.single().ingredientId)
+        assertEquals("domates", response.candidates.single().displayName)
+        assertEquals("ok", response.outcome)
+        assertEquals("not-stored", response.imageRetention)
+    }
+
+    /**
+     * Görselin gerçekten `inlineData` olarak gittiğini doğrular. Bu satır
+     * olmadan servis, fotoğrafı hiç göndermeden "tanıma" yapmış gibi görünür —
+     * issue #3'ün düzelttiği hatanın tam olarak bu biçimi.
+     */
+    @Test
+    fun `istek gorseli inlineData olarak tasir`() = runBlocking {
+        val client = client {
+            respond(
+                modelResponse("""{"outcome":"ok","candidates":[{"name":"domates","confidence":0.9}]}"""),
+                HttpStatusCode.OK,
+                headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+
+        recognizer(client).recognize(request)
+
+        val body = capturedBodies.single()
+        assertTrue("inlineData eksik: $body", body.contains("\"inlineData\""))
+        assertTrue("gorsel govdede olmali", body.contains("aGVsbG8td29ybGQ="))
+        assertTrue("mime turu bildirilmeli", body.contains("image/jpeg"))
+    }
+
+    @Test
+    fun `sistem talimati ve sema istekle birlikte gonderilir`() = runBlocking {
+        val client = client {
+            respond(
+                modelResponse("""{"outcome":"ok","candidates":[{"name":"domates","confidence":0.9}]}"""),
+                HttpStatusCode.OK,
+                headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+
+        recognizer(client).recognize(request)
+
+        val body = capturedBodies.single()
+        assertTrue(body.contains("systemInstruction"))
+        assertTrue("yapisal cikti istenmeli", body.contains("application/json"))
+        assertTrue("sema alanlari gonderilmeli", body.contains("confidence"))
+    }
+
+    /**
+     * `explicitNulls = false` olmazsa her metin parçası `"inlineData": null`
+     * taşır ve sağlayıcı bunu geçersiz parça sayabilir.
+     */
+    @Test
+    fun `null alanlar tel uzerine yazilmaz`() = runBlocking {
+        val client = client {
+            respond(
+                modelResponse("""{"outcome":"ok","candidates":[{"name":"domates","confidence":0.9}]}"""),
+                HttpStatusCode.OK,
+                headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+
+        recognizer(client).recognize(request)
+
+        assertFalse("null alan gonderilmemeli: ${capturedBodies.single()}", capturedBodies.single().contains(":null"))
+    }
+
+    @Test
+    fun `dil tercihi isteme yansir`() = runBlocking {
+        val client = client {
+            respond(
+                modelResponse("""{"outcome":"ok","candidates":[{"name":"tomato","confidence":0.9}]}"""),
+                HttpStatusCode.OK,
+                headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+
+        val response = recognizer(client).recognize(request.copy(language = "en"))
+
+        assertTrue(capturedBodies.single().contains("English"))
+        assertEquals("tomato", response.candidates.single().displayName)
+    }
+
+    // --- onarım ---
+
+    @Test
+    fun `bozuk yanit bir kez onarilir`() = runBlocking {
+        var calls = 0
+        val client = client {
+            calls++
+            val text = if (calls == 1) "{ bozuk json" else """{"outcome":"ok","candidates":[{"name":"yumurta","confidence":0.8}]}"""
+            respond(modelResponse(text), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+
+        val response = recognizer(client).recognize(request)
+
+        assertEquals(2, calls)
+        assertEquals("ing-egg", response.candidates.single().ingredientId)
+    }
+
+    /**
+     * Onarım isteğinde görsel **tekrar gönderilmez**: en pahalı girdi görsel
+     * token'larıdır ve ikinci kez göndermek maliyeti iki katına çıkarırdı.
+     */
+    @Test
+    fun `onarim isteginde gorsel tekrar gonderilmez`() = runBlocking {
+        var calls = 0
+        val client = client {
+            calls++
+            val text = if (calls == 1) "{ bozuk json" else """{"outcome":"ok","candidates":[{"name":"yumurta","confidence":0.8}]}"""
+            respond(modelResponse(text), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+
+        recognizer(client).recognize(request)
+
+        val repairBody = capturedBodies[1]
+        assertEquals(
+            "gorsel onarim isteginde bir kez gecmeli (ilk mesajin baglami)",
+            1,
+            Regex("aGVsbG8td29ybGQ=").findAll(repairBody).count(),
+        )
+    }
+
+    @Test
+    fun `onarim da basarisizsa uretim hatasi doner`() = runBlocking {
+        val client = client {
+            respond(modelResponse("{ bozuk json"), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+
+        try {
+            recognizer(client).recognize(request)
+            fail("ApiException bekleniyordu")
+        } catch (error: ApiException) {
+            assertEquals(ApiErrorCode.AI_GENERATION_FAILED.name, error.code)
+        }
+    }
+
+    // --- güvenlik ve hata yolları ---
+
+    /**
+     * Görsel, metinden çok daha kolay safety filtresine takılır (ör. içinde
+     * insan olan bir mutfak fotoğrafı). Bu bir üretim hatası değildir;
+     * kullanıcıya anlaşılır bir mesaj dönmeli.
+     */
+    @Test
+    fun `promptFeedback safety reddi CONTENT_BLOCKED doner`() = runBlocking {
+        val client = client {
+            respond(
+                """{"promptFeedback":{"blockReason":"SAFETY"}}""",
+                HttpStatusCode.OK,
+                headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+
+        try {
+            recognizer(client).recognize(request)
+            fail("ApiException bekleniyordu")
+        } catch (error: ApiException) {
+            assertEquals(ApiErrorCode.CONTENT_BLOCKED.name, error.code)
+        }
+    }
+
+    @Test
+    fun `finishReason SAFETY de CONTENT_BLOCKED doner`() = runBlocking {
+        val client = client {
+            respond(
+                """{"candidates":[{"finishReason":"SAFETY"}]}""",
+                HttpStatusCode.OK,
+                headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+
+        try {
+            recognizer(client).recognize(request)
+            fail("ApiException bekleniyordu")
+        } catch (error: ApiException) {
+            assertEquals(ApiErrorCode.CONTENT_BLOCKED.name, error.code)
+        }
+    }
+
+    @Test
+    fun `bos yanit uretim hatasi doner`() = runBlocking {
+        val client = client {
+            respond("""{"candidates":[]}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+
+        try {
+            recognizer(client).recognize(request)
+            fail("ApiException bekleniyordu")
+        } catch (error: ApiException) {
+            assertEquals(ApiErrorCode.AI_GENERATION_FAILED.name, error.code)
+        }
+    }
+
+    @Test
+    fun `sunucu hatasi akisi cokertmez`() = runBlocking {
+        val client = client { respondError(HttpStatusCode.InternalServerError) }
+
+        try {
+            recognizer(client).recognize(request)
+            fail("ApiException bekleniyordu")
+        } catch (error: ApiException) {
+            assertEquals(ApiErrorCode.AI_GENERATION_FAILED.name, error.code)
+            // Ham sağlayıcı metni kullanıcıya sızmamalı (issue #10).
+            assertFalse(error.message.contains("500"))
+        }
+    }
+
+    // --- boş sonuç hata değildir ---
+
+    @Test
+    fun `yiyecek yoksa hata degil no-food doner`() = runBlocking {
+        val client = client {
+            respond(
+                modelResponse("""{"outcome":"no-food","candidates":[]}"""),
+                HttpStatusCode.OK,
+                headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+
+        val response = recognizer(client).recognize(request)
+
+        assertTrue(response.candidates.isEmpty())
+        assertEquals("no-food", response.outcome)
+        assertNotNull(response.generatedAt)
+    }
+}
