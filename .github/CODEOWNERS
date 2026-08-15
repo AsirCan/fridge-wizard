@@ -24,6 +24,8 @@
 /app/build.gradle.kts       @AsirCan
 /build.gradle.kts           @AsirCan
 /settings.gradle.kts        @AsirCan
+# Derleme mantığı: buradaki bir satır tüm modülleri aynı anda etkiler (ADR-0017)
+/build-logic/               @AsirCan
 
 # Kalite kanıtı — test günlüğü ve QA mock backend kontratı
 /TEST_LOG.md            @AsirCan

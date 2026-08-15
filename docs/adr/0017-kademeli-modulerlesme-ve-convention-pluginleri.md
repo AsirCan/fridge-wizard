@@ -133,6 +133,20 @@ build yapılandırma aşamasında, gerekçesiyle birlikte kırılır.
   bir DSL, beş kural için ödenecek fiyattan pahalı. Kural sayısı modül başına
   büyüdüğünde yeniden değerlendirilir.
 
+## Karar 7b — CI'ın hangi modülleri koştuğu da bir kapıdır
+
+`CiTestCoverageTest`, `settings.gradle.kts`'teki her modülün
+`pr-validation.yml` unit test adımında anıldığını doğrular.
+
+- Gerekçe: Bu ADR'nin uygulanması sırasında **gerçekleşti**. Workflow test
+  görevlerini modül modül sayıyor (`test` görevi Android modülünde bütün
+  varyantları koşacağı için toptan çağrılamıyor); `:core:model` ve
+  `:core:common` ayrıldığında 58 test listenin dışında kaldı. Testler yerelde
+  yeşildi, CI onları hiç görmüyordu ve pipeline yeşil kalıyordu — CLAUDE.md'nin
+  "yeşil CI doğrulandı demek değildir" uyarısının tam olarak beslendiği durum.
+- Sonuç: Liste hâlâ elle tutuluyor ama elle **hatırlanmıyor**. Listeden bir
+  modül düşürülerek kapının kırmızıya döndüğü doğrulandı.
+
 ## Karar 8 — Gerekçe sınırdır, hız değil; ölçüm bunun destekleyicisi değil sınırlayıcısıdır
 
 Ölçüm, iki ağaçta **aynı protokolle** yapıldı: daemon durduruldu, yapılandırma

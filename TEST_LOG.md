@@ -46,6 +46,7 @@ modül") ilk iki sınır için yerini alıyor.
 | `domain/model` → `:core:model`, `core/common` → `:core:common` (saf Kotlin/JVM) | İkisi de Android'den zaten bağımsızdı; bu iki sınır davranış değişmeden taşınabiliyordu |
 | `sampleRecipe` → `:core:model` `testFixtures` | Fikstürü kopyalamak, "aynı örnek tarif"in iki modülde ayrışması demekti |
 | `LayerDependencyTest` — 4 test | `:app` içinde kalan katmanların yönünü denetler; modül sınırına çıkanlar derleyiciye devredildi |
+| `CiTestCoverageTest` — 2 test | Yeni bir modülün testleri CI listesine eklenmezse pipeline yeşil kalıyordu; bu iş sırasında fiilen oldu |
 
 **Taşımanın ortaya çıkardığı iki gerçek bulgu**
 
@@ -71,17 +72,29 @@ Yeşil bir kural testi, ısırdığı gösterilmeden hiçbir şey söylemez:
 | Kayıtsız yeni üst düzey paket (`feature/`) açıldı | ❌ Kırmızı — "kuralsız katman" mesajı |
 | `domain`'e `android.util.Log` importu eklendi | ❌ Kırmızı — istisna listesi dışında |
 | `:core:common`'a Android plugin'i uygulandı (iki sıra da denendi) | ❌ Build yapılandırma aşamasında kırıldı |
+| CI unit test listesinden `:core:common` çıkarıldı | ❌ Kırmızı — eksik modül adıyla raporlandı |
 
 İlk denemede kayıtsız paket, ikinci testte ham bir `NoSuchElementException`
 üretiyordu (harita araması) — okunur mesajı gölgeliyordu; kayıtsız katman
-"hiçbir şeyi göremez" sayılacak biçimde düzeltildi. Üç mutasyon da geri alındı.
+"hiçbir şeyi göremez" sayılacak biçimde düzeltildi. Mutasyonların hepsi geri
+alındı.
+
+**CI 58 testi hiç koşmayacaktı**
+
+`pr-validation.yml` unit test görevlerini modül modül sayıyor (`test` görevi
+Android modülünde bütün varyantları koşacağı için toptan çağrılamıyor). Yeni
+iki modül listeye eklenmemişti: testleri yerelde yeşildi, CI onları hiç
+görmüyordu ve pipeline yeşil kalıyordu. Liste düzeltildi ve `CiTestCoverageTest`
+eklendi — `settings.gradle.kts`'teki her modülün workflow'da anıldığını
+doğruluyor. CLAUDE.md § "Yeşil CI 'doğrulandı' demek değildir" maddesinin
+kendisi artık bir kapı.
 
 **Doğrulama**
 
 | Kontrol | Sonuç |
 |---|---|
-| JVM testleri (tüm modüller) | ✅ **595/595**, 4 atlanan — `:app` 400, `:core:model` 53, `:core:common` 5, `:shared` 7, `:backend` 130 |
-| Test sayısı korunumu | ✅ Taşınan 454 test aynı sayıda: `:app` 396 + `:core:model` 53 + `:core:common` 5. Üzerine 4 yeni katman testi geldi |
+| JVM testleri (tüm modüller) | ✅ **597/597**, 4 atlanan — `:app` 402, `:core:model` 53, `:core:common` 5, `:shared` 7, `:backend` 130 |
+| Test sayısı korunumu | ✅ Taşınan 454 test aynı sayıda: `:app` 396 + `:core:model` 53 + `:core:common` 5. Üzerine 6 yeni kapı testi geldi (4 katman + 2 CI kapsamı) |
 | Atlananlar | ⚠️ 4 — `StoreScreenshotGenerator` (mağaza görüntüsü üreticisi, bu değişiklikten bağımsız; 11 ve 14 Ağustos kayıtlarıyla aynı sebep) |
 | `:app:lintDebug` | ✅ 0 hata |
 | `assembleDebug` | ✅ Başarılı |
