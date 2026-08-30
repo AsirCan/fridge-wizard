@@ -18,7 +18,7 @@ import java.time.Instant
  * sağlayıcıdan bağımsız olarak test edilebilir kalır.
  */
 fun interface RecipeGenerator {
-    fun generate(request: ValidatedRecipeRequest): RecipeResponse
+    suspend fun generate(request: ValidatedRecipeRequest): RecipeResponse
 }
 
 /**
@@ -30,7 +30,7 @@ class DeterministicRecipeGenerator(
     private val clock: () -> Instant = Instant::now,
 ) : RecipeGenerator {
 
-    override fun generate(request: ValidatedRecipeRequest): RecipeResponse {
+    override suspend fun generate(request: ValidatedRecipeRequest): RecipeResponse {
         val texts = RecipeTexts.forLanguage(request.language)
         // Yanıta gömülen tüm kullanıcı metni nötrleştirilir (issue #10).
         val mainName = ContentGuard.sanitizeEcho(request.ingredients.first().name)

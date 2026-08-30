@@ -32,6 +32,51 @@
 
 ## Son Durum
 
+### 30 Ağustos 2026 — Netty worker'ı `runBlocking` ile bloke ediliyordu: tarif üretimi suspend'e taşındı (P1 bulgusu)
+
+`RecipeGenerator.generate` suspend değildi; canlı uygulama `LlmRecipeGenerator`
+bu imzayı `runBlocking { }` ile karşılayıp içeride saniyeler süren LLM çağrısını
+yapıyordu. Rota lambdası zaten suspend kapsamında olduğu için sarmalayıcı hiçbir
+şeyi mümkün kılmıyor, yalnızca Netty worker iş parçacığını çağrı boyunca bloke
+ediyordu. İlk yanıt doğrulamadan düşerse ikinci bir onarım turu daha var —
+blokaj süresi ikiye katlanıyordu.
+
+**Neden dağıtım engelleyici**
+
+| Etki | Açıklama |
+|---|---|
+| Worker havuzu tükenmesi | Netty havuzu çekirdek sayısıyla orantılı; ADR-0009'un hedeflediği Cloud Run 1 vCPU'da fiilen 1–2 worker. Birkaç eşzamanlı tarif isteği `/health` dahil her rotayı yanıtsız bırakır |
+| İptal körlüğü | `runBlocking` bekleyişi istemci kopuşunu gözlemez; kullanıcı vazgeçse bile LLM çağrısı sürer ve token, kimseye ulaşmayacak bir yanıt için ödenir |
+| Yatay ölçekleme verimsizliği | Issue #82'nin paylaşılan kota sayacıyla hazırladığı senaryoda her örnek, taşıyabileceğinden çok daha az istekle tıkanır |
+
+**Ne değişti**
+
+| Değişiklik | Neden |
+|---|---|
+| `RecipeGenerator.generate` → `suspend` | Blokajın kaynağı imzanın kendisiydi; uygulamalar `runBlocking`'e mecburdu |
+| `DeterministicRecipeGenerator.generate` → `suspend` | Gövde saf hesaplama; yalnızca arayüze uyum, davranış aynı |
+| `LlmRecipeGenerator.generate` → `suspend`, `runBlocking { }` kaldırıldı (`return@runBlocking` → `return`) | `client.post(...)` artık rota coroutine'inde await ediliyor; iptal aşağı akar |
+| `generate()` çağıran testler `runTest { }` içine alındı | Suspend imzaya gerekli tek uyum; iddia satırları değişmedi |
+
+`withContext(Dispatchers.IO)` reddedildi: yalnızca hangi havuzun bloke olduğunu
+değiştirir, iptal körlüğünü ve boşa harcanan LLM maliyetini olduğu gibi bırakır.
+
+`Routing.kt` **değişmedi** — `post("/api/v1/recipes/generate")` lambdası zaten
+suspend kapsamındaydı; düzeltmenin küçük olmasının nedeni de bu.
+
+**Son durum**
+
+| Kapsam | Sonuç |
+|---|---|
+| `gradlew.bat :backend:test` | ✅ 200 test, 0 başarısız, 0 hata |
+| `DeterministicRecipeGeneratorTest` | ✅ 8/8 |
+| `LlmRecipeGeneratorTest` | ✅ 3/3 — başarılı yanıt, repair akışı ve çift başarısızlıkta `AI_GENERATION_FAILED` |
+| Kontrat paritesi (yanıt gövdeleri, hata kodları) | ✅ `ContractParityTest` yeşil — dışarıdan gözlemlenen davranış değişmedi |
+| `RedisQuotaStoreIntegrationTest` | ⏭️ **10 test atlandı** — `REDIS_URL` tanımlı değil (`Assume.assumeTrue`). Bu koşuya özgü değil, ortam gereksinimi; koşulmamış test başarılı sayılmaz |
+| `grep -r "runBlocking" backend/src/main` | ✅ boş |
+| `grep -r "runBlocking" backend/src` | ⚠️ 59 eşleşme sürüyor — tamamı bu bulgunun dışındaki test dosyalarında (`RespRedisClientTest`, `InMemoryRateLimiterTest`, `SharedCounterRateLimiterTest`, `RedisQuotaStore*Test`). Suspend yardımcıları çağıran test gövdeleri; bilinçli olarak kapsam dışı bırakıldı |
+| `assembleRelease` | Koşulmadı — değişiklik yalnız `:backend`'de. `:app` APK'sına giren hiçbir modül (`:shared` dahil) değişmedi ve hiçbir modül `:backend`'e bağımlı değil; R8 yüzeyi yok |
+
 ### 15 Ağustos 2026 — Kota yatay ölçeklemede kırılıyordu: sayaç paylaşılan depoya taşındı (Issue #82)
 
 `RateLimiter` sayacı bellek içi ve tek örneğe özgüydü. Cloud Run birden çok

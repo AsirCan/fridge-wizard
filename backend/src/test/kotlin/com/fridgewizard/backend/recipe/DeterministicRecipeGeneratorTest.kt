@@ -3,6 +3,7 @@ package com.fridgewizard.backend.recipe
 import com.fridgewizard.backend.validation.ValidatedIngredient
 import com.fridgewizard.backend.validation.ValidatedRecipeRequest
 import com.fridgewizard.shared.measurement.MeasurementUnit
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -40,7 +41,7 @@ class DeterministicRecipeGeneratorTest {
     )
 
     @Test
-    fun `turkce istek turkce metin kumesini kullanir`() {
+    fun `turkce istek turkce metin kumesini kullanir`() = runTest {
         val response = generator.generate(request(language = "tr"))
 
         assertEquals("tr", response.language)
@@ -52,7 +53,7 @@ class DeterministicRecipeGeneratorTest {
     }
 
     @Test
-    fun `ingilizce istek ingilizce metin kumesini kullanir`() {
+    fun `ingilizce istek ingilizce metin kumesini kullanir`() = runTest {
         val response = generator.generate(
             request(
                 ingredients = listOf(ValidatedIngredient("tomato", 2.0, MeasurementUnit.PIECE)),
@@ -80,7 +81,7 @@ class DeterministicRecipeGeneratorTest {
     }
 
     @Test
-    fun `alerjen uyarilari istek diline gore uretilir`() {
+    fun `alerjen uyarilari istek diline gore uretilir`() = runTest {
         val turkish = generator.generate(request(language = "tr", allergens = listOf("fındık")))
         val english = generator.generate(
             request(
@@ -95,7 +96,7 @@ class DeterministicRecipeGeneratorTest {
     }
 
     @Test
-    fun `yanit her zaman kanonik birimi tasir`() {
+    fun `yanit her zaman kanonik birimi tasir`() = runTest {
         val response = generator.generate(
             request(
                 ingredients = listOf(
@@ -111,7 +112,7 @@ class DeterministicRecipeGeneratorTest {
     }
 
     @Test
-    fun `yanitta yankilanan kullanici metni notrlestirilir`() {
+    fun `yanitta yankilanan kullanici metni notrlestirilir`() = runTest {
         val response = generator.generate(
             request(ingredients = listOf(ValidatedIngredient("kırmızı\tbiber ", null, null))),
         )
@@ -121,7 +122,7 @@ class DeterministicRecipeGeneratorTest {
     }
 
     @Test
-    fun `istek tercihleri yanita yansir`() {
+    fun `istek tercihleri yanita yansir`() = runTest {
         val response = generator.generate(
             request(servings = 6, dietTags = listOf("vegan"), cuisine = "İtalyan"),
         )
@@ -132,7 +133,7 @@ class DeterministicRecipeGeneratorTest {
     }
 
     @Test
-    fun `sureler ve ai ustverisi deterministiktir`() {
+    fun `sureler ve ai ustverisi deterministiktir`() = runTest {
         val first = generator.generate(request())
         val second = generator.generate(request())
 
