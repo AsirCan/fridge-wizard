@@ -32,6 +32,77 @@
 
 ## Son Durum
 
+### 30 Ağustos 2026 — `backend-deploy.yml` en az 13 gündür hiç başlamıyordu: `if:` içinde `secrets`
+
+Dağıtım pipeline'ı her push'ta **0 saniyede** düşüyor ve depo sahibine mail
+atıyordu. Required check olmadığı için hiçbir merge'i bloklamadı — CLAUDE.md
+kural 3'ün tarif ettiği kalıbın aynısı: sessizce kırmızı duran, kimseyi
+durdurmayan bir iş.
+
+**Kök neden**
+
+```yaml
+# ÖNCE — geçersiz
+if: >-
+  (steps.env.outputs.environment == 'production' && secrets.QUOTA_REDIS_URL_PROD != '')
+  || (steps.env.outputs.environment != 'production' && secrets.QUOTA_REDIS_URL_STAGING != '')
+```
+
+`secrets` bağlamı `if:` içinde **kullanılamaz**. GitHub'ın bağlam
+erişilebilirlik tablosunda `jobs.<id>.steps[*].if` için izin verilenler
+`github, needs, strategy, matrix, job, runner, env, vars, steps, inputs` —
+`secrets` listede yok. Bu bir çalışma zamanı hatası değil, **doğrulama**
+hatasıdır: workflow hiç başlatılmaz.
+
+Belirtinin yanıltıcı yanı buydu. Dosya `on: push: branches: [develop]` diyor,
+ama koşular feature dallarında görünüyordu; çünkü doğrulama `on:` filtreleri
+değerlendirilmeden önce yapılıyor. "Neden bu dalda koşuyor ki" sorusu, aslında
+"hiç koşmuyor" cevabının kılığıydı.
+
+**Düzeltme**
+
+Sır, kullanılmasına izin verilen yerde — adım `env`'inde — okunuyor; dışarı
+yalnız bir bayrak çıkıyor:
+
+```yaml
+# SONRA
+- name: Ortamı belirle
+  id: env
+  env:
+    QUOTA_REDIS_URL_PROD: ${{ secrets.QUOTA_REDIS_URL_PROD }}
+    QUOTA_REDIS_URL_STAGING: ${{ secrets.QUOTA_REDIS_URL_STAGING }}
+  run: |
+    ...
+    if [ -n "$QUOTA_URL" ]; then
+      echo "quota_configured=true" >> "$GITHUB_OUTPUT"
+    ...
+
+- name: Smoke test — paylaşılan kota sayacı erişilebilir
+  if: steps.env.outputs.quota_configured == 'true'
+```
+
+Adresin kendisi hiçbir çıktıya yazılmaz; çıktı yalnız `true`/`false`.
+Kapının davranışı değişmedi: sayaç yapılandırılmışsa smoke test koşar.
+
+**Ne kadar süredir kırıktı**
+
+Görülebilen en eski koşu 17 Ağustos 2026'ya ait ve o da 0 saniyede düşmüş.
+Yani `Backend Deploy` **hiçbir zaman** gerçekten koşmadı; staging dağıtımı
+"otomatik" sanılıyordu ama tetiklenmiyordu bile.
+
+**Doğrulama**
+
+| Kontrol | Sonuç |
+|---|---|
+| Diğer workflow'larda aynı ihlal | ✅ Yok — `grep` ile `if:` blokları tarandı |
+| `backend-deploy.yml` doğrulaması | ✅ Koşu artık başlıyor (0 sn startup failure yok) |
+| `build-test-lint`, `gitleaks` | ✅ |
+
+> Not: Dağıtımın kendisi hâlâ koşmuyor — `on: push: branches: [develop]` +
+> `paths: backend/**` koşulu ve GCP secret'ları gerekiyor. Bu düzeltme
+> pipeline'ın **başlayabilmesini** sağlar; gerçek bir staging dağıtımı ilk kez
+> koştuğunda ayrıca kaydedilecek.
+
 ### 30 Ağustos 2026 — Etkileşim testleri dört ekrana daha yayıldı; migration zinciri kapatıldı (Issue #28)
 
 14 Ağustos'ta tanıma ekranı için açılan boşluk — *"kapılar ekranı yalnız
