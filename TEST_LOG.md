@@ -32,6 +32,47 @@
 
 ## Son Durum
 
+### 30 Ağustos 2026 — Uçtan uca zincir kapandı: malzeme → tarif → paylaş → kaydet → geçmiş (Issue #28)
+
+Issue #28'in kalan son maddesi. Mevcut e2e testi zincirin ilk yarısında
+duruyordu: tarif göründüğünde `save_button`'ın **görüldüğünü** doğruluyor ama
+dokunmuyordu. Kaydetme, paylaşma ve geçmişte görünme adımları hiçbir otomatik
+testte yoktu.
+
+**Neden dikiş testi**
+
+Halkaların her biri ayrı ayrı testliydi — `RecipesContentTest` kaydetme
+aksiyonunun dışarı verildiğini, `RoomSavedRecipeRepositoryTest` yazmanın
+çalıştığını, `SavedRecipesContentTest` listenin çizildiğini görüyor. Üçü de
+yeşilken **aradaki devir** bozulabilir ve hiçbiri bunu görmez. Kullanıcının
+yaşadığı kopukluk tam orada oluşur.
+
+**Test edilebilir sınır nerede biter**
+
+Paylaşımda yalnız uygulamanın kendi sayfası (`recipe_share_bottom_sheet`)
+açılıp doğrulanıyor. `share_as_text_option`'a dokunmak sistem paylaşım
+penceresini açar — uygulamadan çıkar ve koşuyu asardı. Sayfanın açıldığını ve
+seçeneğin çizildiğini doğrulamak, uygulamanın sorumluluğunun bittiği yerdir.
+
+**Mevcut test neden yerinde bırakıldı**
+
+`addIngredientAndGenerateRecipeEndToEnd` silinmedi; yeni test onun üstüne
+eklendi. İki gerekçe: (1) `device-tests.yml` o testi adıyla "backend gerçekten
+kalkınca" kanaryası olarak anıyor, (2) kısa olan önce düşerse arızanın
+üretim yolunda mı yoksa kaydetme/geçmiş devrinde mi olduğu tek koşuda anlaşılır.
+Uzun zincir tek başına kalsaydı bu ayrım kaybolurdu.
+
+**Doğrulama**
+
+| Kontrol | Sonuç |
+|---|---|
+| `gradlew.bat :app:ciPixel8DebugAndroidTest` (`MainActivityTest`) | ✅ **5/5** gerçek emülatörde — 4 mevcut + yeni zincir |
+| `Device Tests` (tam paket, `workflow_dispatch`) | ✅ `ciPixel8` **58/58** ([koşu 33315869297](https://github.com/AsirCan/fridge-wizard/actions/runs/33315869297)). Taban 57'ydi; +1 zincir testi |
+| `:app:testDebugUnitTest` / `:app:lintDebug` | ✅ Değişiklik yalnız `androidTest` altında; birim testleri ve lint etkilenmedi |
+
+Bu kayıtla **issue #28'in kontrol listesi tamamlandı.** Kapsanamayan tek dal
+(`saved_no_results`) bir önceki kayıtta gerekçesiyle yazılı.
+
 ### 30 Ağustos 2026 — Dağıtım sırları yokken `deploy` işi kırmızı yerine görünür biçimde atlanıyor
 
 Bir önceki kayıttaki doğrulama hatası giderilince `Backend Deploy` gerçekten
