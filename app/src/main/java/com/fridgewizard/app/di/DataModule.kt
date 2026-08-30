@@ -51,13 +51,7 @@ object DataModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): FridgeWizardDatabase =
         Room.databaseBuilder(context, FridgeWizardDatabase::class.java, FridgeWizardDatabase.NAME)
-            .addMigrations(
-                FridgeWizardDatabase.MIGRATION_1_2,
-                FridgeWizardDatabase.MIGRATION_2_3,
-                FridgeWizardDatabase.MIGRATION_3_4,
-                FridgeWizardDatabase.MIGRATION_4_5,
-                FridgeWizardDatabase.MIGRATION_5_6,
-            )
+            .addMigrations(*FridgeWizardDatabase.ALL_MIGRATIONS)
             .build()
 
     @Provides
