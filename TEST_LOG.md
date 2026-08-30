@@ -32,6 +32,61 @@
 
 ## Son Durum
 
+### 30 Ağustos 2026 — Dağıtım sırları yokken `deploy` işi kırmızı yerine görünür biçimde atlanıyor
+
+Bir önceki kayıttaki doğrulama hatası giderilince `Backend Deploy` gerçekten
+koştu ve iki şey ortaya çıktı:
+
+| İş | Sonuç |
+|---|---|
+| `backend-verify` | ✅ Başarılı — backend + shared testleri gerçek Redis'e karşı koştu. Pipeline'ın bu yarısı çalışıyor |
+| `backend-deploy` | ❌ `google-github-actions/auth`: *"must specify exactly one of workload_identity_provider or credentials_json"* — `GCP_WORKLOAD_IDENTITY_PROVIDER` tanımlı değil |
+
+İkinci satır **doğru** bir sinyaldi ama eyleme dönüşmüyordu: sırlar kurulana
+kadar (ROADMAP Faz 4) dağıtım zaten yapılamaz, dolayısıyla her `develop`
+push'unda bir başarısızlık maili üretiyordu. Kırmızının bilgi taşımadığı yerde
+kırmızı kalması, kırmızıyı okunmaz yapar.
+
+**Çözüm — sessiz atlama değil, görünür atlama.** `verify` işi sırrın varlığını
+bir çıktıya çeviriyor, `deploy` ona bağlanıyor:
+
+```yaml
+verify:
+  outputs:
+    deploy_configured: ${{ steps.secrets.outputs.deploy_configured }}
+  # ...
+  - name: Dağıtım sırları yapılandırılmış mı
+    id: secrets
+    env:
+      GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+    run: |
+      if [ -n "${GCP_WORKLOAD_IDENTITY_PROVIDER:-}" ]; then ...
+      else
+        echo "::warning::GCP_WORKLOAD_IDENTITY_PROVIDER tanımlı değil; dağıtım atlandı."
+      fi
+
+deploy:
+  needs: verify
+  if: needs.verify.outputs.deploy_configured == 'true'
+```
+
+Kontrol yine `verify` içinde yapılıyor çünkü `secrets` bağlamı `if:` içinde
+kullanılamaz; iş düzeyinde `needs.<job>.outputs` **kullanılabilir**.
+
+Kalıp ADR-0018 Karar 2 ile aynı: eksik yapılandırma çalışmayı durdurmaz ama
+**görünür** olur. Uyarı koşu özetinde duruyor; sırlar kurulduğunda `deploy`
+kendiliğinden koşmaya başlar ve o günden sonraki gerçek bir hata yine kırmızı
+olur — bu değişiklik gerçek hatayı gizlemez, yalnız "hiç yapılandırılmamış"
+durumunu "başarısız"tan ayırır.
+
+**Doğrulama**
+
+| Kontrol | Sonuç |
+|---|---|
+| `backend-verify` | ✅ Koşuyor ve geçiyor |
+| `backend-deploy` | ⏭️ Sırlar yokken atlanıyor; koşu özetinde uyarı anotasyonu var |
+| `if:` içinde `secrets` kullanımı | ✅ Tüm workflow'larda yok |
+
 ### 30 Ağustos 2026 — `backend-deploy.yml` en az 13 gündür hiç başlamıyordu: `if:` içinde `secrets`
 
 Dağıtım pipeline'ı her push'ta **0 saniyede** düşüyor ve depo sahibine mail
