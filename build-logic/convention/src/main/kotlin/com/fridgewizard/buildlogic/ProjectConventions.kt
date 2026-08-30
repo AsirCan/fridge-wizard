@@ -44,3 +44,9 @@ internal fun Project.pinTestJvmLocale() {
         jvmArgs("-Duser.language=en", "-Duser.country=US")
     }
 }
+
+/**
+ * Macrobenchmark modulunun `minSdk`i. `:app` 24'ten baslar ama olcum API'leri
+ * 28 oncesinde guvenilir profil uretmez; ayrisma bilinclidir.
+ */
+internal const val MACROBENCHMARK_MIN_SDK = 28

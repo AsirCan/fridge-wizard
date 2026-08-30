@@ -33,6 +33,10 @@ gradlePlugin {
             id = "fridgewizard.android.application"
             implementationClass = "com.fridgewizard.buildlogic.AndroidApplicationConventionPlugin"
         }
+        register("androidTestModule") {
+            id = "fridgewizard.android.test"
+            implementationClass = "com.fridgewizard.buildlogic.AndroidTestModuleConventionPlugin"
+        }
         register("jvmLibrary") {
             id = "fridgewizard.jvm.library"
             implementationClass = "com.fridgewizard.buildlogic.JvmLibraryConventionPlugin"

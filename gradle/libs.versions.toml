@@ -11,6 +11,11 @@ appcompat = "1.8.0"
 lifecycle = "2.11.0"
 junit = "4.13.2"
 androidxJunit = "1.3.0"
+# Macrobenchmark + Baseline Profile (issue #13). Eklenti ve kutuphane ayni
+# surumden gelir; ayrisirlarsa profil uretimi sessizce bos cikar.
+benchmark = "1.5.0-rc02"
+uiautomator = "2.3.0"
+profileinstaller = "1.4.1"
 espressoCore = "3.7.0"
 coroutines = "1.11.0"
 ksp = "2.3.11"
@@ -112,6 +117,9 @@ logback-classic = { group = "ch.qos.logback", name = "logback-classic", version.
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxJunit" }
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
+androidx-benchmark-macro-junit4 = { group = "androidx.benchmark", name = "benchmark-macro-junit4", version.ref = "benchmark" }
+androidx-uiautomator = { group = "androidx.test.uiautomator", name = "uiautomator", version.ref = "uiautomator" }
+androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
 aboutlibraries-compose = { group = "com.mikepenz", name = "aboutlibraries-compose-m3", version.ref = "aboutlibraries" }
 roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", version.ref = "roborazzi" }
 roborazzi-compose = { group = "io.github.takahirom.roborazzi", name = "roborazzi-compose", version.ref = "roborazzi" }
@@ -129,6 +137,8 @@ kotlin-gradlePlugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-pl
 # `compileOnly` derler, yani plugin'in kendisi kök build'in classpath'inden
 # gelir (ADR-0017).
 android-application = { id = "com.android.application", version.ref = "agp" }
+android-test = { id = "com.android.test", version.ref = "agp" }
+androidx-baselineprofile = { id = "androidx.baselineprofile", version.ref = "benchmark" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

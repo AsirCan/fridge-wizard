@@ -81,6 +81,7 @@ jobs:
           :backend:test
           :core:model:test
           :core:common:test
+          :macrobenchmark:test
           :app:testDebugUnitTest
 
       - name: Unit test coverage raporu

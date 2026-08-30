@@ -24,6 +24,9 @@ plugins {
     // Görsel regresyon kapısı (issue #14): recordRoborazziDebug /
     // verifyRoborazziDebug / compareRoborazziDebug görevlerini kaydeder.
     alias(libs.plugins.roborazzi)
+    // Baseline Profile tuketici tarafi (issue #13): uretilen profili
+    // release yapisina gomer.
+    alias(libs.plugins.androidx.baselineprofile)
 }
 
 /**
@@ -226,6 +229,28 @@ val networkSecurityPolicies: Map<String, NetworkSecurityPolicy> = mapOf(
     "staging" to networkSecurityPolicy(stagingUrl, environmentPins("staging", stagingUrl)),
     "release" to networkSecurityPolicy(productionUrl, environmentPins("production", productionUrl)),
 )
+
+/**
+ * Baseline Profile eklentisi (issue #13) her release benzeri build type için
+ * iki türev üretir: `nonMinified…` (profil üretimi — R8 kapalı) ve `benchmark…`
+ * (ölçüm). Türev, taban build type'ın ağ politikasını **aynen** devralır:
+ * ölçüm yapısı üretimden farklı bir ağ davranışıyla derlenirse ölçülen sayı
+ * kullanıcının gördüğü sayı olmaz.
+ *
+ * Eşleme adla yapılır ama kapı açık kalır — tanınmayan bir build type hâlâ
+ * build'i durdurur (aşağıdaki `onVariants`).
+ */
+fun basePolicyBuildType(buildType: String?): String? = when {
+    buildType == null -> null
+
+    buildType.startsWith("nonMinified") ->
+        buildType.removePrefix("nonMinified").replaceFirstChar(Char::lowercaseChar)
+
+    buildType.startsWith("benchmark") ->
+        buildType.removePrefix("benchmark").replaceFirstChar(Char::lowercaseChar)
+
+    else -> buildType
+}
 
 /**
  * Pin yapılandırmasını çalışma zamanına taşır: OkHttp `CertificatePinner`
@@ -527,7 +552,7 @@ androidComponents {
     onVariants { variant ->
         // Politikası olmayan bir build type eklenirse build burada durur:
         // sessizce pinsiz ve cleartext politikası tanımsız bir sürüm çıkmasın.
-        val policy = networkSecurityPolicies[variant.buildType]
+        val policy = networkSecurityPolicies[basePolicyBuildType(variant.buildType)]
             ?: throw GradleException(
                 "'${variant.buildType}' build type'ı için ağ güvenliği politikası tanımlı değil " +
                     "(app/build.gradle.kts → networkSecurityPolicies, issue #37).",
@@ -604,6 +629,13 @@ dependencies {
     // Uygulama içi dil seçimi (per-app locale) API 24-32'de AppCompat ister.
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.core.ktx)
+    // Baseline Profile'i cihazda kurar (issue #13). Profil APK'ya gomulse bile
+    // bu kutuphane olmadan calisma zamaninda **uygulanmaz** — yani olculen
+    // kazanc kullaniciya hic ulasmazdi.
+    implementation(libs.androidx.profileinstaller)
+    // Profilin **kaynagi**: bu bagimlilik olmadan `generateReleaseBaselineProfile`
+    // sessizce hicbir sey yapmaz (eklenti yalnizca uyarir).
+    "baselineProfile"(project(":macrobenchmark"))
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.camera2)

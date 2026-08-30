@@ -32,6 +32,84 @@
 
 ## Son Durum
 
+### 30 Ağustos 2026 — Baseline Profile release'e gömüldü; görsel decode'da gerçek bir çökme yolu kapandı (Issue #13)
+
+`:macrobenchmark` modülü eklendi, Baseline Profile üretildi ve release APK'sına
+gömüldüğü **doğrulandı**. Yol boyunca ölçüm dışı bir bulgu çıktı ve düzeltildi.
+
+**Bulgu: `OutOfMemoryError` yakalanmıyordu**
+
+`AndroidImageEncoder.encodeForUpload` hataları `catch (_: Exception)` ile
+karşılıyordu. `OutOfMemoryError` bir `Error`'dır, `Exception` değil — yani
+decode sırasında bellek biterse **süreç çökerdi**. ROADMAP §16'da "görsel
+işleme OOM riski / Yüksek etki" olarak duran madde tam olarak buydu ve issue
+#13'ün kabul ölçütlerinden biri "OOM/ANR senaryolarında çökme yok" diyor.
+
+Örnekleme oranı tek başına yetmiyor: `inJustDecodeBounds` bozuk bir başlıkta
+küçük boyut bildirebilir, ayrıca düşük bellekli bir cihazda hesaplanmış oran
+bile ayrılamayabilir.
+
+**Testin ısırdığı ölçüldü.** `catch (_: OutOfMemoryError)` geçici olarak
+`catch (_: IllegalStateException)` ile değiştirildi:
+
+| Üretim kodu | `ImageEncoderOomTest` |
+|---|---|
+| `catch (OutOfMemoryError)` (düzeltme) | ✅ Yeşil |
+| Mutasyon (`IllegalStateException`) | ❌ **Kırmızı** |
+
+İkisi arasındaki fark testin değeridir. Mutasyon sonrası geri alındı.
+
+**Ne eklendi**
+
+| Değişiklik | Neden |
+|---|---|
+| `:macrobenchmark` modülü (`com.android.test`) | Ölçüm, `:app`'in kendi APK'sını **dışarıdan** çalıştırmalı; aynı modülden ölçmek ölçüleni test altyapısıyla birlikte derlemek olurdu |
+| `fridgewizard.android.test` convention plugin'i | SDK seviyeleri modül başına tekrar edilmez (ADR-0017 Karar 3). `minSdk` burada 28 ve ayrışma `MACROBENCHMARK_MIN_SDK` adıyla açık |
+| `profilePixel8` GMD (`aosp`, ATD değil) | Profil üretimi root'lanabilir imaj ister; nightly'nin `aosp-atd` imajı budanmıştır |
+| `basePolicyBuildType()` (`app/build.gradle.kts`) | Eklenti `nonMinified…`/`benchmark…` türevleri üretiyor; bunlar taban build type'ın ağ politikasını devralır. Kapı açık kaldı — tanınmayan build type hâlâ build'i durdurur (issue #37) |
+| `androidx.profileinstaller` + `baselineProfile(project(":macrobenchmark"))` | İlki olmadan profil çalışma zamanında **uygulanmaz**; ikincisi olmadan `generateReleaseBaselineProfile` sessizce hiçbir şey yapmaz (eklenti yalnız uyarır) |
+| `:macrobenchmark:test` → `pr-validation.yml` | `CiTestCoverageTest` her modülün CI'da koşmasını dayatıyor; kapı zayıflatılmadı |
+
+**Kabul ölçütleri**
+
+| Ölçüt | Durum |
+|---|---|
+| Baseline Profile release'e dahil ve doğrulanmış | ✅ `app/src/release/generated/baselineProfiles/` sürüm kontrolünde (16.578 satır, 680'i `fridgewizard` sınıfı). Release APK'sında `assets/dexopt/baseline.prof` (11.758 bayt) + `baseline.profm` — `unzip -l` ile doğrulandı |
+| OOM/ANR senaryolarında çökme yok | ✅ Yukarıdaki düzeltme + `ImageEncoderOomTest`; 50–108 MP girdilerde çözülen piksel bütçe altında kalıyor |
+| Macrobenchmark tekrarlanabilir | ⚠️ **Kısmen** — aşağıya bakınız |
+
+**Startup sayısı neden yok**
+
+`profilePixel8BenchmarkReleaseAndroidTest` emülatörde **bilerek** düşüyor:
+Macrobenchmark emülatör ölçümlerini reddediyor ("Emulator benchmark
+improvements might not carry over to a real user's experience"). Bu
+`androidx.benchmark.suppressErrors = EMULATOR` ile bastırılabilirdi ama aracın
+kendi uyarısı "her bastırılan hata doğruluğu bozar" diyor. **Bastırılmadı.**
+Bildiği yanıltıcı olan bir sayıyı buraya yazmak, sayı olmamasından kötüdür.
+
+Süreç hazır ve tek komutla tekrarlanabilir; eksik olan yalnız donanım:
+
+| Amaç | Komut | Nerede koşar |
+|---|---|---|
+| Profil üretimi | `gradlew.bat :macrobenchmark:profilePixel8NonMinifiedReleaseAndroidTest` | Emülatör ✅ |
+| Profili release'e işleme | `gradlew.bat :app:generateReleaseBaselineProfile` | Emülatör ✅ |
+| Startup ölçümü | `gradlew.bat :macrobenchmark:connectedBenchmarkReleaseAndroidTest` | **Fiziksel cihaz** — bekliyor |
+
+Issue #13 bu nedenle **açık kalıyor**: "pilot ölçümle eşik belirleme" ve
+"düşük/orta segment fiziksel cihaz matrisi" maddeleri cihaz gerektiriyor,
+"staging'e karşı p95 gecikme" ise BFF dağıtımını.
+
+**Doğrulama**
+
+| Kontrol | Sonuç |
+|---|---|
+| `gradlew.bat :app:testDebugUnitTest` | ✅ **444 test, 440 geçti, 4 atlandı, 0 başarısız** (taban 442 → +2) |
+| Atlanan 4 test | `StoreScreenshotGenerator` — bu işten bağımsız |
+| `gradlew.bat :app:lintDebug` | ✅ 0 hata |
+| `gradlew.bat :macrobenchmark:test` | ✅ (birim testi yok; CI kapısı için görev mevcut) |
+| `gradlew.bat :app:assembleRelease` | ✅ R8 + profil gömme birlikte çalışıyor |
+| Profil üretimi (emülatör) | ✅ `profilePixel8NonMinifiedReleaseAndroidTest` |
+
 ### 30 Ağustos 2026 — Uçtan uca zincir kapandı: malzeme → tarif → paylaş → kaydet → geçmiş (Issue #28)
 
 Issue #28'in kalan son maddesi. Mevcut e2e testi zincirin ilk yarısında
