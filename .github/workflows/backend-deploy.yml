@@ -44,6 +44,8 @@ jobs:
     name: backend-verify
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      deploy_configured: ${{ steps.secrets.outputs.deploy_configured }}
     # Kota sayacının Redis script'i dağıtımdan önce gerçek sunucuya karşı
     # koşar (issue #82); kırık bir script servisi degrade moda düşürür ve
     # etkin kota örnek sayısıyla çarpılır.
@@ -80,9 +82,34 @@ jobs:
           QUOTA_REDIS_TEST_URL: redis://127.0.0.1:6379
         run: ./gradlew :shared:test :backend:test
 
+      # Dağıtım sırları henüz kurulmadıysa `deploy` işi atlanır — ama sessizce
+      # değil, uyarı anotasyonuyla. ADR-0018 Karar 2'nin kalıbı: eksik
+      # yapılandırma çalışmayı durdurmaz, **görünür** olur.
+      #
+      # Kontrol burada yapılıyor çünkü `secrets` bağlamı `if:` içinde
+      # kullanılamaz (bkz. bu dosyadaki "Ortamı belirle" adımının notu); iş
+      # düzeyinde `needs.<job>.outputs` ise kullanılabilir.
+      - name: Dağıtım sırları yapılandırılmış mı
+        id: secrets
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+        run: |
+          set -euo pipefail
+          if [ -n "${GCP_WORKLOAD_IDENTITY_PROVIDER:-}" ]; then
+            echo "deploy_configured=true" >> "$GITHUB_OUTPUT"
+            echo "Dağıtım sırları mevcut; deploy işi koşacak."
+          else
+            echo "deploy_configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::GCP_WORKLOAD_IDENTITY_PROVIDER tanımlı değil; dağıtım atlandı." \
+                 "Backend testleri koştu ve geçti, ancak Cloud Run'a hiçbir şey gönderilmedi." \
+                 "Sırların kurulumu: docs/backend-secrets.md (ROADMAP Faz 4)."
+          fi
+
   deploy:
     name: backend-deploy
     needs: verify
+    # Sırlar yoksa iş atlanır; `verify` uyarı anotasyonunu zaten düşürdü.
+    if: needs.verify.outputs.deploy_configured == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: ${{ github.event.inputs.environment || 'staging' }}
