@@ -35,6 +35,18 @@ class AndroidImageEncoder(
             AppResult.success(Base64.encodeToString(jpegBytes, Base64.NO_WRAP))
         } catch (cancellation: CancellationException) {
             throw cancellation
+        } catch (_: OutOfMemoryError) {
+            // `OutOfMemoryError` bir `Error`, `Exception` değil — aşağıdaki blok
+            // onu **yakalamaz** ve süreç çökerdi (issue #13, ROADMAP §16 "görsel
+            // işleme OOM riski").
+            //
+            // Örnekleme oranı tek başına yetmiyor: `inJustDecodeBounds` bozuk
+            // bir başlıkta küçük boyut bildirebilir, ayrıca düşük bellekli bir
+            // cihazda hesaplanmış oran bile ayrılamayabilir. Bitmap decode,
+            // `Error` yakalamanın savunulabilir olduğu ender yerlerden biri:
+            // ayrılamayan şey tek bir büyük tampon, kurtarma gerçekçi ve
+            // kullanıcının gördüğü sonuç "fotoğraf okunamadı" — çökme değil.
+            AppResult.failure(AppError.ImageUnreadable)
         } catch (_: Exception) {
             AppResult.failure(AppError.ImageUnreadable)
         }

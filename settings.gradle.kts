@@ -38,3 +38,7 @@ include(":core:common")
 include(":shared")
 // ADR-0006: üretim backend-for-frontend'i (Ktor/JVM).
 include(":backend")
+
+// Startup olcumu ve Baseline Profile uretimi (issue #13). `com.android.test`
+// modulu: birim testi yoktur, olcumleri cihazda kosar.
+include(":macrobenchmark")
