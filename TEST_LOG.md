@@ -73,9 +73,21 @@ suspend kapsamındaydı; düzeltmenin küçük olmasının nedeni de bu.
 | `LlmRecipeGeneratorTest` | ✅ 3/3 — başarılı yanıt, repair akışı ve çift başarısızlıkta `AI_GENERATION_FAILED` |
 | Kontrat paritesi (yanıt gövdeleri, hata kodları) | ✅ `ContractParityTest` yeşil — dışarıdan gözlemlenen davranış değişmedi |
 | `RedisQuotaStoreIntegrationTest` | ⏭️ **10 test atlandı** — `REDIS_URL` tanımlı değil (`Assume.assumeTrue`). Bu koşuya özgü değil, ortam gereksinimi; koşulmamış test başarılı sayılmaz |
-| `grep -r "runBlocking" backend/src/main` | ✅ boş |
-| `grep -r "runBlocking" backend/src` | ⚠️ 59 eşleşme sürüyor — tamamı bu bulgunun dışındaki test dosyalarında (`RespRedisClientTest`, `InMemoryRateLimiterTest`, `SharedCounterRateLimiterTest`, `RedisQuotaStore*Test`). Suspend yardımcıları çağıran test gövdeleri; bilinçli olarak kapsam dışı bırakıldı |
+| `grep -rn "runBlocking" backend/src/main` — kabul ölçütü | ✅ boş |
 | `assembleRelease` | Koşulmadı — değişiklik yalnız `:backend`'de. `:app` APK'sına giren hiçbir modül (`:shared` dahil) değişmedi ve hiçbir modül `:backend`'e bağımlı değil; R8 yüzeyi yok |
+
+**Kabul ölçütünün kapsamı: yalnız üretim kodu.** Ölçüt "kod tabanında
+`runBlocking` kalmasın" değil, "**üretim kodunda** `runBlocking` kalmasın"dır —
+yani `backend/src/main`. `backend/src/test` altında 59 eşleşme sürüyor ve
+sürmesi doğru: hepsi `RespRedisClientTest`, `InMemoryRateLimiterTest`,
+`SharedCounterRateLimiterTest` ve `RedisQuotaStore*Test` içinde bloklayan I/O
+çağıran test gövdeleridir. `runTest`'e çevirmek kazanç değil churn olurdu —
+gerçek soket I/O'su `runTest` içinde de bloklanır. Bu bulgunun konusu Netty
+worker havuzuydu, testlerin JUnit iş parçacığı değil.
+
+CI'da bu ölçütü otomatikleştiren bir grep adımı **yok**; ölçüt elle uygulanır.
+Otomatikleştirilirse kapsam `backend/src/main` olmalıdır — `backend/src`
+kullanan bir kapı, yukarıdaki test gövdeleri yüzünden ilk günden kırmızı olur.
 
 ### 15 Ağustos 2026 — Kota yatay ölçeklemede kırılıyordu: sayaç paylaşılan depoya taşındı (Issue #82)
 
