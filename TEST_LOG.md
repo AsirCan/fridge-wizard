@@ -56,7 +56,7 @@ listelemesinin nedeni tam olarak bu.
 | `gradlew.bat assembleRelease` | ✅ BUILD SUCCESSFUL (8 dk 23 sn) — R8 + `isShrinkResources` yeni wrapper ve yeni Compose BOM ile temiz. CI bunu koşmaz |
 | `build-test-lint` (üç PR'da da) | ✅ — `verifyRoborazziDebug` görsel kapısı dahil |
 | `gitleaks` | ✅ |
-| `Device Tests` | ⏳ `workflow_dispatch` ile tetiklendi; sonucu ayrıca kaydedilecek. Koşulmamış test başarılı sayılmaz |
+| `Device Tests` | ✅ `workflow_dispatch` ile tetiklendi, `ciPixel8` üzerinde 56/56 yeşil (0 atlandı, 0 başarısız) ([koşu 33308455511](https://github.com/AsirCan/fridge-wizard/actions/runs/33308455511)). Nightly taban da son 5 koşudur yeşil |
 
 Sürüm tablosu (**Ortam ve Sabitlenen Sürümler**) bu üç merge'e göre güncellendi:
 Gradle Wrapper 9.7.1, Compose BOM 2026.08.00, Paging 3.5.1.
