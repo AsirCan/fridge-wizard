@@ -97,6 +97,14 @@ jobs:
 
       - name: Ortamı belirle
         id: env
+        # Kota adresleri buraya `env` ile alınır çünkü `secrets` bağlamı
+        # `if:` içinde **kullanılamaz** (GitHub bağlam erişilebilirlik tablosu).
+        # Aşağıdaki `quota_configured` çıktısı o yasağın etrafından dolaşmanın
+        # desteklenen yolu: sır burada okunur, dışarı yalnız bir bayrak çıkar —
+        # adresin kendisi hiçbir çıktıya yazılmaz.
+        env:
+          QUOTA_REDIS_URL_PROD: ${{ secrets.QUOTA_REDIS_URL_PROD }}
+          QUOTA_REDIS_URL_STAGING: ${{ secrets.QUOTA_REDIS_URL_STAGING }}
         run: |
           set -euo pipefail
           ENVIRONMENT="${{ github.event.inputs.environment || 'staging' }}"
@@ -104,12 +112,19 @@ jobs:
             echo "service=fridge-wizard-bff" >> "$GITHUB_OUTPUT"
             echo "min_instances=1" >> "$GITHUB_OUTPUT"
             echo "max_instances=10" >> "$GITHUB_OUTPUT"
+            QUOTA_URL="${QUOTA_REDIS_URL_PROD:-}"
           else
             echo "service=fridge-wizard-bff-staging" >> "$GITHUB_OUTPUT"
             echo "min_instances=0" >> "$GITHUB_OUTPUT"
             echo "max_instances=2" >> "$GITHUB_OUTPUT"
+            QUOTA_URL="${QUOTA_REDIS_URL_STAGING:-}"
           fi
           echo "environment=$ENVIRONMENT" >> "$GITHUB_OUTPUT"
+          if [ -n "$QUOTA_URL" ]; then
+            echo "quota_configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "quota_configured=false" >> "$GITHUB_OUTPUT"
+          fi
           echo "Dağıtım ortamı: $ENVIRONMENT"
 
       - name: Google Cloud kimlik doğrulama
@@ -228,9 +243,7 @@ jobs:
       # uygulanırdı (issue #82). Yanlış adres, kapalı port ve yanlış parola
       # burada yakalanır.
       - name: Smoke test — paylaşılan kota sayacı erişilebilir
-        if: >-
-          (steps.env.outputs.environment == 'production' && secrets.QUOTA_REDIS_URL_PROD != '')
-          || (steps.env.outputs.environment != 'production' && secrets.QUOTA_REDIS_URL_STAGING != '')
+        if: steps.env.outputs.quota_configured == 'true'
         run: |
           set -euo pipefail
           BODY=$(curl -sS --max-time 20 "${{ steps.deploy.outputs.url }}/health")
