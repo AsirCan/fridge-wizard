@@ -6,11 +6,11 @@ import com.fridgewizard.backend.contract.AuthTokenRequest
 import com.fridgewizard.backend.contract.AuthTokenResponse
 import com.fridgewizard.backend.contract.GenerateRecipeRequest
 import com.fridgewizard.backend.contract.HealthResponse
-import com.fridgewizard.backend.contract.IngredientCandidate
 import com.fridgewizard.backend.contract.RecognizeRequest
-import com.fridgewizard.backend.contract.RecognizeResponse
 import com.fridgewizard.backend.recipe.DeterministicRecipeGenerator
 import com.fridgewizard.backend.recipe.RecipeGenerator
+import com.fridgewizard.backend.recognition.IngredientRecognizer
+import com.fridgewizard.backend.recognition.RecognitionRequest
 import com.fridgewizard.backend.security.AuthCredentials
 import com.fridgewizard.backend.security.ClientAuthenticator
 import com.fridgewizard.backend.security.ClientIdentity
@@ -36,11 +36,9 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
-import java.time.Instant
 
 private const val MAX_JSON_BODY_BYTES = 100 * 1024
 private const val MAX_IMAGE_BYTES = 4 * 1024 * 1024
-private const val RECOGNITION_SCHEMA_VERSION = "recognition-v1"
 
 /** Gövde okuma parça boyutu. */
 private const val READ_CHUNK_BYTES = 8 * 1024
@@ -51,15 +49,13 @@ private const val READ_CHUNK_BYTES = 8 * 1024
  */
 private const val MAX_DRAIN_BYTES = 1024 * 1024
 
-/** Düşük güven eşiği; istemcinin kuralıyla aynı (ROADMAP §9.3.4). */
-private const val LOW_CONFIDENCE_THRESHOLD = 0.6
-
 private val bodyJson = Json { ignoreUnknownKeys = true }
 
 fun Application.configureRouting(
     authenticator: ClientAuthenticator,
     rateLimiter: RateLimiter,
     recipeGenerator: RecipeGenerator,
+    ingredientRecognizer: IngredientRecognizer,
     /**
      * Kısa ömürlü belirteç akışı (issue #1). `null` verildiğinde yalnız
      * paylaşılan anahtar modu çalışır ve `/auth/token` yayımlanmaz — QA
@@ -139,7 +135,9 @@ fun Application.configureRouting(
                 throw ApiException(ApiErrorCode.PAYLOAD_TOO_LARGE, "Decoded image exceeds the 4 MB limit.")
             }
             val language = if (body.language == "tr") "tr" else "en"
-            call.respond(recognitionResponse(language))
+            call.respond(
+                ingredientRecognizer.recognize(RecognitionRequest(imageBase64 = image, language = language)),
+            )
         }
     }
 }
@@ -242,37 +240,4 @@ private fun InputStream.drain() {
         if (read < 0) break
         drained += read
     }
-}
-
-/**
- * Deterministik tanıma yanıtı. Gerçek ML Kit + Gemini multimodal görev paylaşımı
- * issue #3'ün kapsamıdır; buradaki sabit aday listesi kontratın (güven skoru,
- * düşük güven işareti, saklama politikası) doğrulanabilmesi içindir.
- */
-private fun recognitionResponse(language: String): RecognizeResponse {
-    val candidates = listOf(
-        Triple("ing-tomato", "domates" to "tomato", "vegetable") to 0.94,
-        Triple("ing-egg", "yumurta" to "egg", "dairy-eggs") to 0.88,
-        Triple("ing-milk", "süt" to "milk", "dairy-eggs") to 0.71,
-        Triple("ing-parsley", "maydanoz" to "parsley", "herb") to 0.42,
-    ).map { (info, confidence) ->
-        val (id, names, category) = info
-        IngredientCandidate(
-            ingredientId = id,
-            displayName = if (language == "tr") names.first else names.second,
-            rawName = names.second,
-            category = category,
-            confidence = confidence,
-            lowConfidence = confidence < LOW_CONFIDENCE_THRESHOLD,
-            source = "image",
-            userVerified = false,
-        )
-    }
-    return RecognizeResponse(
-        candidates = candidates,
-        // Görsel sunucuda saklanmaz; gizlilik beyanının tel üzerindeki karşılığı.
-        imageRetention = "not-stored",
-        schemaVersion = RECOGNITION_SCHEMA_VERSION,
-        generatedAt = Instant.now().toString(),
-    )
 }

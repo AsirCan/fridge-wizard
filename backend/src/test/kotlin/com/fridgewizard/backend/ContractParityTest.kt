@@ -1,6 +1,9 @@
 package com.fridgewizard.backend
 
+import com.fridgewizard.backend.contract.RecognizeResponse
 import com.fridgewizard.backend.recipe.DeterministicRecipeGenerator
+import com.fridgewizard.backend.recognition.IngredientRecognizer
+import com.fridgewizard.backend.recognition.RecognitionRequest
 import com.fridgewizard.backend.security.FakeQuotaStore
 import com.fridgewizard.backend.security.InMemoryRateLimiter
 import com.fridgewizard.backend.security.QuotaKeyBuilder
@@ -409,10 +412,47 @@ class ContractParityTest {
         assertEquals(HttpStatusCode.OK, response.status)
         val body = response.body()
         assertEquals("not-stored", body["imageRetention"]!!.jsonPrimitive.content)
+        assertEquals("recognition-v1", body["schemaVersion"]!!.jsonPrimitive.content)
+        assertEquals("ok", body["outcome"]!!.jsonPrimitive.content)
         val candidates = body["candidates"]!!.jsonArray
+        assertEquals("ing-tomato", candidates[0].jsonObject["ingredientId"]!!.jsonPrimitive.content)
         assertEquals("domates", candidates[0].jsonObject["displayName"]!!.jsonPrimitive.content)
         // 0.42 < 0.6 esigi
         assertTrue(candidates[3].jsonObject["lowConfidence"]!!.jsonPrimitive.content.toBoolean())
+    }
+
+    /**
+     * Boş sonuç bir hata değildir: duvar fotoğrafı çeken kullanıcıya hata
+     * ekranı göstermek yanlış olurdu. Sunucu 200 ve `outcome` ile yanıtlar
+     * (issue #3).
+     */
+    @Test
+    fun `yiyecek bulunamadiginda 200 ve no-food doner`() = testApplication {
+        application {
+            bffModule(
+                authenticator = SharedKeyAuthenticator(apiKey),
+                rateLimiter = InMemoryRateLimiter(1_000, Duration.ofMinutes(1)),
+                recipeGenerator = DeterministicRecipeGenerator(),
+                ingredientRecognizer = object : IngredientRecognizer {
+                    override suspend fun recognize(request: RecognitionRequest) = RecognizeResponse(
+                        candidates = emptyList(),
+                        imageRetention = "not-stored",
+                        schemaVersion = "recognition-v1",
+                        generatedAt = "2026-08-15T12:00:00Z",
+                        outcome = "no-food",
+                    )
+                },
+            )
+        }
+        val response = client.post("/api/v1/ingredients/recognize") {
+            header("X-API-Key", apiKey)
+            contentType(ContentType.Application.Json)
+            setBody("""{"imageBase64":"aGVsbG8=","language":"tr"}""")
+        }
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals("no-food", response.body()["outcome"]!!.jsonPrimitive.content)
+        assertTrue(response.body()["candidates"]!!.jsonArray.isEmpty())
     }
 
     @Test

@@ -455,6 +455,10 @@ function handleRecognize(body, lang) {
     imageRetention: "not-stored",
     schemaVersion: "recognition-v1",
     generatedAt: new Date().toISOString(),
+    // Boş aday listesinin nedeni (issue #3). Fikstür her zaman aday
+    // ürettiği için burada sabit "ok"; gerçek servis "no-food" ve
+    // "unclear" de döndürebilir.
+    outcome: "ok",
   };
 }
 

@@ -1,13 +1,13 @@
 [versions]
 agp = "9.3.1"
 # gradle-wrapper.properties ile elle eşitlenir; Dependabot yalnız .properties'i günceller.
-gradle = "9.7.0"
+gradle = "9.7.1"
 jdk = "17"
 kotlin = "2.4.10"
-composeBom = "2026.06.01"
+composeBom = "2026.08.00"
 coreKtx = "1.19.0"
 activityCompose = "1.13.0"
-appcompat = "1.7.1"
+appcompat = "1.8.0"
 lifecycle = "2.11.0"
 junit = "4.13.2"
 androidxJunit = "1.3.0"
@@ -16,10 +16,10 @@ coroutines = "1.11.0"
 ksp = "2.3.11"
 hilt = "2.60.1"
 room = "2.8.4"
-paging = "3.5.0"
+paging = "3.5.1"
 datastore = "1.2.1"
 retrofit = "3.0.0"
-okhttp = "5.4.0"
+okhttp = "5.5.0"
 # Play Integrity: istemcinin "bu istek gerçek uygulamamızdan geliyor" kanıtını
 # üretmesi (issue #7, ADR-0006 Karar 4 / ADR-0008).
 playIntegrity = "1.6.0"
@@ -31,15 +31,15 @@ exifinterface = "1.4.2"
 camerax = "1.6.1"
 # Üretim BFF'i (ADR-0006). Yalnız :backend modülünde kullanılır.
 ktor = "3.5.2"
-logback = "1.6.1"
+logback = "1.6.3"
 # Android uygulamasında `...plugin.android` marker'ı uygulanır: base plugin
 # yalnız elle çağrılan task'ları (exportLibraryDefinitions) kaydeder, veriyi
 # build'e bağlamaz. 11.2.3'te bu ayrım yoktu ve AGP 9'un variant API'siyle
 # otomatik kayıt hiç çalışmıyordu (issue #19 takibi).
-aboutlibraries = "15.0.4"
+aboutlibraries = "15.1.0"
 # Görsel regresyon kapısı (issue #14, ADR-0012). Roborazzi JVM'de koşar:
 # ekran görüntüsü testleri emülatör istemez, `build-test-lint` içinde kapı olur.
-roborazzi = "1.71.0"
+roborazzi = "1.72.0"
 # Roborazzi'nin altında Android çalışma zamanını JVM'de canlandıran katman.
 robolectric = "4.16.1"
 

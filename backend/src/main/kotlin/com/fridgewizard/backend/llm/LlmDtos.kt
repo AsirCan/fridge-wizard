@@ -23,13 +23,43 @@ data class LlmContent(
 @Serializable
 data class LlmPart(
     val text: String? = null,
+    /**
+     * Satır içi ikili veri (görsel). Multimodal tanıma isteği görseli bu
+     * alanla taşır (issue #3); metin isteklerinde null kalır.
+     *
+     * **Null alanların tel üzerine yazılmaması gerekir** — istemcinin JSON
+     * yapılandırmasında `explicitNulls = false` bu yüzden var. Aksi halde her
+     * metin parçası `"inlineData": null` taşır ve sağlayıcılar bunu geçersiz
+     * parça sayabilir.
+     */
+    val inlineData: LlmInlineData? = null,
 )
 
+/** Base64 kodlu ikili içerik; Gemini `inline_data` karşılığı. */
+@Serializable
+data class LlmInlineData(
+    val mimeType: String,
+    val data: String,
+)
+
+/**
+ * **Alanların varsayılan değeri bilinçli olarak yok.**
+ *
+ * kotlinx.serialization varsayılan değere eşit alanları kodlamaz
+ * (`encodeDefaults = false`). `responseMimeType = "application/json"` bir
+ * varsayılan olduğu sürece tel üzerine **hiç yazılmıyordu**; Gemini ise
+ * `responseSchema`'yı ancak mime türü `application/json` olduğunda zorunlu
+ * kılıyor. Yani yapısal çıktı istenmiş gibi görünüp istenmiyordu.
+ *
+ * Tarif akışında bu fark edilmemişti çünkü doğrulayıcı + onarım (issue #2)
+ * hatayı yutuyor: model yine çoğunlukla JSON döndürdüğü için sonuç "çalışıyor"
+ * görünüyordu. Varsayılanları kaldırmak, alanları her zaman kodlanır yapar.
+ */
 @Serializable
 data class LlmGenerationConfig(
-    val responseMimeType: String? = "application/json",
-    val responseSchema: LlmJsonSchema? = null,
-    val temperature: Double? = 0.2,
+    val responseMimeType: String?,
+    val responseSchema: LlmJsonSchema?,
+    val temperature: Double?,
 )
 
 @Serializable
@@ -45,6 +75,16 @@ data class LlmJsonSchema(
 data class LlmGenerateResponse(
     val candidates: List<LlmCandidate>? = null,
     val usageMetadata: LlmUsageMetadata? = null,
+    /**
+     * Sağlayıcı isteği güvenlik nedeniyle **hiç işlemediyse** doldurulur.
+     * `candidates` boş gelir; nedeni yalnız buradan okunabilir (issue #3).
+     */
+    val promptFeedback: LlmPromptFeedback? = null,
+)
+
+@Serializable
+data class LlmPromptFeedback(
+    val blockReason: String? = null,
 )
 
 @Serializable

@@ -47,6 +47,7 @@ class RemoteIngredientRecognitionRepositoryTest {
 
     private lateinit var server: MockWebServer
     private lateinit var repository: RemoteIngredientRecognitionRepository
+    private lateinit var api: RecipeApiService
     private val json = Json { ignoreUnknownKeys = true }
 
     @Before
@@ -57,7 +58,7 @@ class RemoteIngredientRecognitionRepositoryTest {
             .connectTimeout(TEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(TEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .build()
-        val api = Retrofit.Builder()
+        api = Retrofit.Builder()
             .baseUrl(server.url("/"))
             .client(client)
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
@@ -157,4 +158,128 @@ class RemoteIngredientRecognitionRepositoryTest {
 
         assertEquals(AppResult.failure(AppError.InvalidResponse), result)
     }
+
+    // --- boş sonucun nedeni (issue #3) ---
+
+    /**
+     * Boş listeyi başarı olarak sunmak, kullanıcıya "buzdolabın boş" demek
+     * olurdu; oysa sorun fotoğrafta. Sunucunun bildirdiği neden, kullanıcının
+     * ne yapması gerektiğini söyleyen bir hataya çevrilir.
+     */
+    @Test
+    fun `no-food outcome maps to a dedicated error`() = runTest {
+        enqueue(200, """{"candidates":[],"imageRetention":"not-stored","schemaVersion":"recognition-v1","outcome":"no-food"}""")
+
+        val result = repository.recognize("aGVsbG8=", RecipeLanguage.TURKISH)
+
+        assertEquals(AppResult.failure(AppError.NoFoodInImage), result)
+    }
+
+    @Test
+    fun `unclear outcome maps to a dedicated error`() = runTest {
+        enqueue(200, """{"candidates":[],"imageRetention":"not-stored","schemaVersion":"recognition-v1","outcome":"unclear"}""")
+
+        val result = repository.recognize("aGVsbG8=", RecipeLanguage.TURKISH)
+
+        assertEquals(AppResult.failure(AppError.RecognitionUnclear), result)
+    }
+
+    /** Alanı tanımayan eski bir sunucu yanıtı çözümlenemez hale getirmemeli. */
+    @Test
+    fun `missing outcome field falls back to unclear`() = runTest {
+        enqueue(200, """{"candidates":[],"imageRetention":"not-stored","schemaVersion":"recognition-v1"}""")
+
+        val result = repository.recognize("aGVsbG8=", RecipeLanguage.TURKISH)
+
+        assertEquals(AppResult.failure(AppError.RecognitionUnclear), result)
+    }
+
+    // --- oturum içi görsel önbelleği (issue #3) ---
+
+    /**
+     * Her tanıma isteği ücretli bir AI çağrısıdır. Aynı fotoğraf ikinci kez
+     * gönderildiğinde yeni bilgi üretilmez ama aynı para harcanır.
+     */
+    @Test
+    fun `same image is not sent twice`() = runTest {
+        enqueue(200, singleCandidateBody())
+
+        val first = repository.recognize("aGVsbG8=", RecipeLanguage.TURKISH)
+        val second = repository.recognize("aGVsbG8=", RecipeLanguage.TURKISH)
+
+        assertEquals(first, second)
+        assertEquals("ikinci istek sunucuya gitmemeli", 1, server.requestCount)
+    }
+
+    @Test
+    fun `different image is sent again`() = runTest {
+        enqueue(200, singleCandidateBody())
+        enqueue(200, singleCandidateBody())
+
+        repository.recognize("aGVsbG8=", RecipeLanguage.TURKISH)
+        repository.recognize("d29ybGQ=", RecipeLanguage.TURKISH)
+
+        assertEquals(2, server.requestCount)
+    }
+
+    /** Aynı fotoğraf farklı dilde farklı görünen adlar döndürür. */
+    @Test
+    fun `same image in another language is sent again`() = runTest {
+        enqueue(200, singleCandidateBody())
+        enqueue(200, singleCandidateBody())
+
+        repository.recognize("aGVsbG8=", RecipeLanguage.TURKISH)
+        repository.recognize("aGVsbG8=", RecipeLanguage.ENGLISH)
+
+        assertEquals(2, server.requestCount)
+    }
+
+    /**
+     * Geçici bir kesinti kalıcı bir hataya dönüşmemeli: ağ hatası önbelleğe
+     * girmez, kullanıcı tekrar denediğinde istek gerçekten gider.
+     */
+    @Test
+    fun `transport failure is not cached`() = runTest {
+        enqueue(500, """{"error":{"code":"INTERNAL_ERROR","message":"boom"}}""")
+        enqueue(200, singleCandidateBody())
+
+        val failed = repository.recognize("aGVsbG8=", RecipeLanguage.TURKISH)
+        val retried = repository.recognize("aGVsbG8=", RecipeLanguage.TURKISH)
+
+        assertTrue(failed is AppResult.Failure)
+        assertTrue(retried is AppResult.Success)
+        assertEquals(2, server.requestCount)
+    }
+
+    /** Boş sonuç da önbelleğe girer: aynı duvar fotoğrafı ikinci kez para harcamamalı. */
+    @Test
+    fun `empty result is cached too`() = runTest {
+        enqueue(200, """{"candidates":[],"imageRetention":"not-stored","schemaVersion":"recognition-v1","outcome":"no-food"}""")
+
+        repository.recognize("aGVsbG8=", RecipeLanguage.TURKISH)
+        val second = repository.recognize("aGVsbG8=", RecipeLanguage.TURKISH)
+
+        assertEquals(AppResult.failure(AppError.NoFoodInImage), second)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `cache evicts the oldest image`() = runTest {
+        val small = RemoteIngredientRecognitionRepository(api, ApiErrorMapper(json), maxCachedImages = 1)
+        enqueue(200, singleCandidateBody())
+        enqueue(200, singleCandidateBody())
+        enqueue(200, singleCandidateBody())
+
+        small.recognize("aW1hZ2Ux", RecipeLanguage.TURKISH)
+        small.recognize("aW1hZ2Uy", RecipeLanguage.TURKISH)
+        small.recognize("aW1hZ2Ux", RecipeLanguage.TURKISH)
+
+        assertEquals("ilk gorsel dusmus olmali", 3, server.requestCount)
+    }
+
+    private fun singleCandidateBody(): String =
+        """{"candidates":[{"ingredientId":"ing-tomato","displayName":"domates","rawName":"tomato",
+           "category":"vegetable","confidence":0.9,"lowConfidence":false,
+           "source":"image","userVerified":false}],
+           "imageRetention":"not-stored","schemaVersion":"recognition-v1","outcome":"ok"}"""
 }

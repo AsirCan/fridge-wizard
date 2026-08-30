@@ -191,3 +191,42 @@ describe("mutfak (cuisine) tercihi (issue #23)", () => {
     assert.equal(json.error.code, "INVALID_CUISINE");
   });
 });
+
+/**
+ * Tanıma kontratı. Ktor karşılığı: `ContractParityTest` § tanima endpoint'i.
+ * İki fikstür aynı kanonik kimlikleri ve aynı `outcome` alanını üretmezse,
+ * mock ile çalışan istemci üretimde sessizce farklı davranır (issue #3).
+ */
+describe("tanıma kontratı (issue #3)", () => {
+  async function postRecognize(body) {
+    const res = await fetch(`${baseUrl}/api/v1/ingredients/recognize`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-API-Key": "dev-mock-key" },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, json: await res.json() };
+  }
+
+  it("kanonik kimlik, saklama beyanı ve outcome döner", async () => {
+    const { status, json } = await postRecognize({ imageBase64: "aGVsbG8=", language: "tr" });
+    assert.equal(status, 200);
+    assert.equal(json.imageRetention, "not-stored");
+    assert.equal(json.schemaVersion, "recognition-v1");
+    assert.equal(json.outcome, "ok");
+    assert.equal(json.candidates[0].ingredientId, "ing-tomato");
+    assert.equal(json.candidates[0].displayName, "domates");
+  });
+
+  it("düşük güvenli aday işaretlenir", async () => {
+    const { json } = await postRecognize({ imageBase64: "aGVsbG8=", language: "tr" });
+    // maydanoz 0.42 < 0.6 eşiği
+    assert.equal(json.candidates[3].lowConfidence, true);
+    assert.equal(json.candidates[0].lowConfidence, false);
+  });
+
+  it("aday hiçbir zaman doğrulanmış gelmez", async () => {
+    const { json } = await postRecognize({ imageBase64: "aGVsbG8=", language: "tr" });
+    assert.ok(json.candidates.every((c) => c.userVerified === false));
+    assert.ok(json.candidates.every((c) => c.source === "image"));
+  });
+});

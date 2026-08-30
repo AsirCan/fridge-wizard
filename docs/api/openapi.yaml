@@ -411,7 +411,7 @@ components:
 
     RecognizeResponse:
       type: object
-      required: [candidates, imageRetention, schemaVersion, generatedAt]
+      required: [candidates, imageRetention, schemaVersion, generatedAt, outcome]
       properties:
         candidates:
           type: array
@@ -422,6 +422,22 @@ components:
           description: Görselin sunucuda saklanmadığının tel üzerindeki beyanı.
         schemaVersion: { type: string }
         generatedAt: { type: string, format: date-time }
+        outcome:
+          type: string
+          enum: [ok, no-food, unclear]
+          description: |
+            Boş aday listesinin **nedeni** (issue #3).
+
+            - `ok`: en az bir aday bulundu.
+            - `no-food`: görselde yiyecek/içecek yok.
+            - `unclear`: yiyecek var ama ayırt edilemedi (bulanık, karanlık, uzak).
+
+            Boş liste tek başına anlamsızdır: kullanıcı "buzdolabımda hiçbir şey
+            yok mu?" ile "fotoğrafım mı kötü?" arasında kalırdı. İstemci bu alana
+            göre eyleme dönük farklı bir mesaj gösterir.
+
+            Sunucu, model `ok` dese bile aday üretilmediyse `ok` **döndürmez**;
+            iki sinyal çeliştiğinde gerçekte ne olduğu kazanır.
 
 # Varsayılan güvenlik: iki şemadan biri. Hangisinin geçerli olduğunu
 # `AUTH_MODE` belirler; ikisi aynı anda kabul edilmez (ADR-0008 Karar 1).
