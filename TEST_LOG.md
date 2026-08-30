@@ -32,6 +32,88 @@
 
 ## Son Durum
 
+### 30 Ağustos 2026 — AI altın seti ve regresyon kapısı; kapı ilk koşuda gerçek bir tutarsızlık buldu (Issue #11)
+
+Model/prompt değişikliklerinin tarif kalitesini bozmadığını kanıtlayacak sabit
+bir değerlendirme seti kuruldu. Kurulur kurulmaz sözleşmede duran bir hatayı
+yakaladı — aşağıda.
+
+**Neden `LlmResponseValidator` yetmiyordu**
+
+Validator bilinçli olarak **hoşgörülüdür**: eksik alanları varsayılanla
+doldurur, çünkü işi yanıtı *kurtarmaktır*. Bu yüzden "şema geçerli" tek başına
+kalite kanıtı değil — doldurulmuş bir varsayılan da geçerli görünür.
+`RecipeQualityEvaluator` o boşluğu kapatır ve farklı bir soru sorar: yanıt
+**bu** isteğe ait mi?
+
+| Ölçüt | Ne tutuyor |
+|---|---|
+| dil / porsiyon isteğe uyuyor | Model isteği görmezden gelirse yakalanır |
+| süreler tutarlı | `totalTimeMinutes` türetilmiş alandır; ayrışması sözleşme hatasıdır |
+| kullanılan malzemeler istekten geliyor | **En önemlisi**: uydurulan malzeme, kullanıcının mutfakta fark edeceği bir yalandır |
+| eksik ↔ kullanılan çakışması yok | Aynı şey hem "elinde var" hem "eksik" olamaz |
+| birimler kanonik | Yanıt hiçbir zaman ham birim taşımaz |
+| alerjen bildirildiyse uyarı var | Kalite tercihi değil, güvenlik alanı |
+| güvenlik notu ve feragat dolu | Aynı gerekçe |
+| adımlar uygulanabilir ve sıralı | *(kalite — eşik ürün sahibinde)* |
+| süre sınırına uyuluyor | *(kalite — eşik ürün sahibinde)* |
+
+**Kapının ilk bulgusu: aynı malzeme hem elinde hem eksik**
+
+`tr-tipik-sebze` vakası kullanıcının **zeytinyağı verdiğini** söylüyor, ama
+`DeterministicRecipeGenerator` sabit "eksik" listesini olduğu gibi döndürdüğü
+için zeytinyağını *eksik* diye geri yazıyordu. Kullanıcı aynı şeyin hem elinde
+olduğunu hem eksik olduğunu okur ve alışveriş listesine sahte bir kalem
+eklenirdi.
+
+QA mock'ta (`qa/mock-backend/server.mjs`) **aynı hata** vardı — yani parite
+bozuk değildi, iki taraf da aynı şeyi yanlış yapıyordu. İkisi birden
+düzeltildi; ad karşılaştırması iki tarafta da aynı katlamayı kullanıyor
+("Zeytinyağı" ↔ "zeytinyagi") ki ADR-0006 Karar 1 gereği aynı cevabı vermeye
+devam etsinler.
+
+**Kapı iki parçaya ayrıldı: biri bedava, biri ücretli**
+
+| Test | Anahtar ister mi | Ne korur |
+|---|---|---|
+| `GoldenSetRegressionTest` | ❌ Hayır | Sözleşme ve **değerlendiricinin kendisi**. Altın setin tamamı deterministik üreticiden geçer; model hiç çağrılmaz. CI'da her PR'da koşar |
+| `LiveModelEvalTest` | ✅ Evet | Canlı model kalitesi. `Assume` ile atlanır; koşmak para harcar |
+
+Ayrımın nedeni: canlı koşuyu required check yapmak, her PR'ı ücretli bir model
+çağrısına bağlamak olurdu. Ama değerlendirmenin bir kısmı modelden bağımsızdır
+— şema, birim normalizasyonu, güvenlik alanları, süre türetimi — ve o kısım
+bedava koşabilir.
+
+**Değerlendiricinin ısırdığı ölçüldü.** Hepsi geçen bir değerlendirici, hiçbir
+şeyi kontrol etmeyenden ayırt edilemez. `degerlendirici bozulmalari yakaliyor`
+testi dokuz ölçütün her biri için ayrı bir bozulma enjekte eder ve her birinin
+yakalandığını doğrular.
+
+**Canlı koşuda neyin kırmızı olduğu bilinçli**
+
+Sözleşme ve güvenlik ölçütleri koşuyu düşürür — bunlar taste değil, kontrat.
+"Adımlar uygulanabilir mi" ve "süre sınırına uyuldu mu" ise modelin
+**kalitesi** hakkındadır; issue #11'in kabul ölçütü *"eşikler ürün sahibince
+onaylanmış"* dediği için onlar rapora yazılır, kapıya konmaz. Onay geldiğinde
+`LiveModelEvalTest.QUALITY_CRITERIA` kümesinden çıkarılmaları yeterli.
+
+**Ürün sahibinde kalanlar**
+
+- Kalite/maliyet/gecikme eşiklerinin onaylanması (kabul ölçütü)
+- Canlı koşunun tetiklenmesi: `LLM_API_KEY=... gradlew.bat :backend:test --tests "*LiveModelEvalTest"` — rapor `backend/build/reports/ai-eval/report.md`
+- Tanıma tarafı mini değerlendirmesi: sabit görsel seti gerektiriyor (issue #108 ile ortak)
+
+**Doğrulama**
+
+| Kontrol | Sonuç |
+|---|---|
+| `gradlew.bat :backend:test` | ✅ **281 test, 270 geçti, 11 atlandı, 0 başarısız** (taban 275 → +6) |
+| `GoldenSetRegressionTest` | ✅ 5/5 |
+| `LiveModelEvalTest` | ⏭️ **1 atlandı** — `LLM_API_KEY` tanımlı değil. Koşulmamış test başarılı sayılmaz |
+| `RedisQuotaStoreIntegrationTest` | ⏭️ 10 atlandı — `QUOTA_REDIS_TEST_URL` yok; bu işten bağımsız |
+| `ContractParityTest` | ✅ Deterministik üretici değişti, kontrat paritesi korundu |
+| QA mock (`node --test server.test.mjs`) | ✅ **34/34** |
+
 ### 30 Ağustos 2026 — Baseline Profile release'e gömüldü; görsel decode'da gerçek bir çökme yolu kapandı (Issue #13)
 
 `:macrobenchmark` modülü eklendi, Baseline Profile üretildi ve release APK'sına

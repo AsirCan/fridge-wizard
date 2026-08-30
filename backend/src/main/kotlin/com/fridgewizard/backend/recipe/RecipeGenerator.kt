@@ -57,7 +57,13 @@ class DeterministicRecipeGenerator(
                     unit = ingredient.unit?.canonical,
                 )
             },
-            missingIngredients = texts.missing,
+            // Kullanıcının zaten verdiği bir malzeme "eksik" diye geri
+            // söylenmez (issue #11 altın seti bunu yakaladı): aynı şeyin hem
+            // elinde olduğunu hem eksik olduğunu okumak, alışveriş listesine
+            // sahte bir kalem eklerdi.
+            missingIngredients = texts.missing.filterNot { missing ->
+                request.ingredients.any { it.name.equalsIgnoringCaseAndAccents(missing.name) }
+            },
             steps = texts.steps(mainName).mapIndexed { index, text ->
                 RecipeStep(order = index + 1, text = text)
             },
@@ -82,3 +88,18 @@ class DeterministicRecipeGenerator(
         const val SCHEMA_VERSION = "recipe-v1"
     }
 }
+
+/**
+ * Malzeme adlarını karşılaştırır: büyük/küçük ve Türkçe aksan farkı aynı
+ * malzemeyi iki ayrı şey göstermesin ("Zeytinyağı" ↔ "zeytinyagi").
+ */
+private fun String.equalsIgnoringCaseAndAccents(other: String): Boolean =
+    foldForCompare() == other.foldForCompare()
+
+private fun String.foldForCompare(): String = trim().lowercase()
+    .replace('ı', 'i')
+    .replace('ş', 's')
+    .replace('ğ', 'g')
+    .replace('ü', 'u')
+    .replace('ö', 'o')
+    .replace('ç', 'c')

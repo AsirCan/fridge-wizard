@@ -156,6 +156,22 @@ function sanitizeEcho(text) {
   return text.replace(CONTROL_CHARS_ALL, " ").replace(/\s+/g, " ").trim();
 }
 
+// Malzeme adi karsilastirmasi: buyuk/kucuk ve Turkce aksan farki ayni
+// malzemeyi iki ayri sey gostermesin. Kotlin tarafindaki
+// `equalsIgnoringCaseAndAccents` ile ayni katlama (ADR-0006 Karar 1: iki
+// uygulama ayni cevabi vermek zorunda).
+function foldForCompare(text) {
+  return text
+    .trim()
+    .toLowerCase()
+    .replaceAll("ı", "i")
+    .replaceAll("ş", "s")
+    .replaceAll("ğ", "g")
+    .replaceAll("ü", "u")
+    .replaceAll("ö", "o")
+    .replaceAll("ç", "c");
+}
+
 // ---------- helpers ----------
 
 function sendJson(res, status, payload) {
@@ -403,7 +419,12 @@ function buildRecipe(body) {
       // Response always carries the canonical unit (normalization contract).
       unit: ing.unit !== undefined ? normalizeUnit(ing.unit) : null,
     })),
-    missingIngredients: texts.missing,
+    // Kullanicinin zaten verdigi bir malzeme "eksik" diye geri soylenmez
+    // (issue #11 altin seti bunu yakaladi). Kotlin tarafiyla ayni kural.
+    missingIngredients: texts.missing.filter(
+      (missing) =>
+        !body.ingredients.some((ing) => foldForCompare(ing.name) === foldForCompare(missing.name)),
+    ),
     steps: texts.steps(mainName).map((text, i) => ({ order: i + 1, text })),
     difficulty: "easy",
     // Tercih edilen mutfak yanıta yansıtılır (issue #23); yoksa dile göre

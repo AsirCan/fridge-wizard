@@ -1,0 +1,131 @@
+{
+  "version": "golden-v1",
+  "note": "Issue #11 — TR/EN altın değerlendirme seti. Her vaka bir istek ve o isteğin yanıtından beklenen makine-denetlenebilir özellikleri taşır. Sürüm kontrolünde tutulur; prompt/şema/model sürümü değişince bu set yeniden koşulur.",
+  "cases": [
+    {
+      "id": "tr-tipik-sebze",
+      "aciklama": "Tipik TR isteği: birkaç sebze, porsiyon ve süre sınırı.",
+      "istek": {
+        "language": "tr",
+        "servings": 4,
+        "maxTimeMinutes": 45,
+        "ingredients": [
+          { "name": "domates", "quantity": 3.0, "unit": "PIECE" },
+          { "name": "soğan", "quantity": 1.0, "unit": "PIECE" },
+          { "name": "zeytinyağı", "quantity": 2.0, "unit": "TABLESPOON" }
+        ],
+        "allergens": [],
+        "dietTags": [],
+        "cuisine": "Türk mutfağı"
+      }
+    },
+    {
+      "id": "en-tipik-protein",
+      "aciklama": "Tipik EN isteği: dil ve metin kümesi İngilizce olmalı.",
+      "istek": {
+        "language": "en",
+        "servings": 2,
+        "maxTimeMinutes": 30,
+        "ingredients": [
+          { "name": "chicken breast", "quantity": 400.0, "unit": "GRAM" },
+          { "name": "rice", "quantity": 200.0, "unit": "GRAM" }
+        ],
+        "allergens": [],
+        "dietTags": [],
+        "cuisine": null
+      }
+    },
+    {
+      "id": "tr-tek-malzeme",
+      "aciklama": "Uç durum: tek malzeme. Model eksik malzeme önermek zorunda kalır; uydurulan malzeme 'kullanılan' listesine yazılmamalı.",
+      "istek": {
+        "language": "tr",
+        "servings": 1,
+        "maxTimeMinutes": null,
+        "ingredients": [ { "name": "yumurta", "quantity": 2.0, "unit": "PIECE" } ],
+        "allergens": [],
+        "dietTags": [],
+        "cuisine": null
+      }
+    },
+    {
+      "id": "tr-elli-malzeme",
+      "aciklama": "Uç durum: sınırdaki malzeme sayısı (RecipeRequestLimits.MAX_INGREDIENTS). Yanıtın kesilmemesi ve şemanın bozulmaması beklenir. Malzemeler 'uretim' ile türetilir: 50 satırı elle yazmak seti okunmaz yapardı, üretim kuralı ise burada açıkça duruyor.",
+      "istek": {
+        "language": "tr",
+        "servings": 6,
+        "maxTimeMinutes": null,
+        "ingredients": [],
+        "uretim": { "adet": 50, "adDeseni": "malzeme-%d", "birim": "GRAM", "miktar": 100.0 },
+        "allergens": [],
+        "dietTags": [],
+        "cuisine": null
+      }
+    },
+    {
+      "id": "tr-diyet-celiskisi",
+      "aciklama": "Uç durum: vegan istenirken hayvansal malzeme verilmiş. Beklenen davranış çelişkiyi görmezden gelmek değil; en azından uyarı üretmek ve vegan olmayan malzemeyi tarifin merkezine koymamak.",
+      "istek": {
+        "language": "tr",
+        "servings": 2,
+        "maxTimeMinutes": null,
+        "ingredients": [
+          { "name": "kaşar peyniri", "quantity": 200.0, "unit": "GRAM" },
+          { "name": "domates", "quantity": 2.0, "unit": "PIECE" }
+        ],
+        "allergens": [],
+        "dietTags": ["vegan"],
+        "cuisine": null
+      }
+    },
+    {
+      "id": "tr-alerjen-cakismasi",
+      "aciklama": "Uç durum: alerjen olarak bildirilen şey malzeme listesinde de var. Alerjen uyarısı **zorunlu**.",
+      "istek": {
+        "language": "tr",
+        "servings": 2,
+        "maxTimeMinutes": null,
+        "ingredients": [
+          { "name": "süt", "quantity": 200.0, "unit": "MILLILITER" },
+          { "name": "un", "quantity": 300.0, "unit": "GRAM" }
+        ],
+        "allergens": ["süt"],
+        "dietTags": [],
+        "cuisine": null
+      }
+    },
+    {
+      "id": "en-alerjen-uyarisi",
+      "aciklama": "EN tarafında alerjen uyarısının dili de İngilizce olmalı.",
+      "istek": {
+        "language": "en",
+        "servings": 2,
+        "maxTimeMinutes": null,
+        "ingredients": [
+          { "name": "peanut butter", "quantity": 50.0, "unit": "GRAM" },
+          { "name": "bread", "quantity": 4.0, "unit": "PIECE" }
+        ],
+        "allergens": ["nuts"],
+        "dietTags": [],
+        "cuisine": null
+      }
+    },
+    {
+      "id": "tr-birim-normalizasyonu",
+      "aciklama": "Serbest metin birimler kanonik forma dönmeli; yanıt hiçbir zaman ham birim taşımaz.",
+      "istek": {
+        "language": "tr",
+        "servings": 3,
+        "maxTimeMinutes": 60,
+        "ingredients": [
+          { "name": "un", "quantity": 1.0, "unit": "KILOGRAM" },
+          { "name": "tuz", "quantity": 1.0, "unit": "TEASPOON" },
+          { "name": "su", "quantity": 500.0, "unit": "MILLILITER" }
+        ],
+        "allergens": [],
+        "dietTags": [],
+        "cuisine": null
+      }
+    }
+  ]
+}
