@@ -1,5 +1,6 @@
 package com.fridgewizard.app.domain.usecase
 
+import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
 import com.fridgewizard.app.domain.repository.ShoppingListRepository
@@ -19,12 +20,19 @@ class ClearAllUserDataUseCase(
     private val savedRecipes: SavedRecipeRepository,
     private val recipeHistory: RecipeHistoryRepository,
     private val shoppingList: ShoppingListRepository,
+    private val pantry: PantryRepository,
     private val userPreferences: UserPreferencesRepository,
 ) {
     suspend operator fun invoke() {
         savedRecipes.deleteAll()
         recipeHistory.clear()
         shoppingList.clearAll()
+        // Kiler, issue #18 kapandıktan sonra eklendi (issue #21) ve bu akışa
+        // bağlanmadı: `PantryDao.deleteAll()` "tüm verilerimi sil" için yazılmış
+        // olmasına rağmen çağrılmıyordu. Kısmi silme, Play politikasının
+        // "silme talebinde ilişkili kullanıcı verisi de silinir" şartını
+        // karşılamaz (issue #106).
+        pantry.clearAll()
         userPreferences.clear()
     }
 }

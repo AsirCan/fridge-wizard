@@ -1,5 +1,6 @@
 package com.fridgewizard.app.presentation.pantry
 
+import com.fridgewizard.app.testing.FakePantryRepository
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.model.PantryExpiryStatus
 import com.fridgewizard.app.core.model.PantryItem
@@ -45,27 +46,6 @@ class PantryViewModelTest {
     private val today = Instant.ofEpochMilli(fixedMillis)
         .atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
 
-    private class FakePantryRepository : PantryRepository {
-        val items = MutableStateFlow<List<PantryItem>>(emptyList())
-        var failNextWrite = false
-
-        override fun observeItems(): Flow<List<PantryItem>> = items
-        override suspend fun getItems(): List<PantryItem> = items.value
-
-        override suspend fun upsert(item: PantryItem) {
-            if (failNextWrite) error("yazma hatasi")
-            items.value = items.value.filterNot { it.id == item.id } + item
-        }
-
-        override suspend fun delete(itemId: String) {
-            if (failNextWrite) error("yazma hatasi")
-            items.value = items.value.filterNot { it.id == itemId }
-        }
-
-        override suspend fun clearAll() {
-            items.value = emptyList()
-        }
-    }
 
     private lateinit var repository: FakePantryRepository
 
@@ -219,7 +199,7 @@ class PantryViewModelTest {
     @Test
     fun `yazma hatasinda liste bozulmaz ve etki gonderilir`() = runTest(dispatcher) {
         val viewModel = viewModel()
-        repository.failNextWrite = true
+        repository.failOnWrite = true
         viewModel.onAction(PantryAction.NameChanged("tuz"))
         viewModel.onAction(PantryAction.Submit)
         advanceUntilIdle()

@@ -8,6 +8,7 @@ import com.fridgewizard.app.domain.usecase.ClearAllUserDataUseCase
 import com.fridgewizard.app.presentation.common.AppLocaleApplier
 import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
 import com.fridgewizard.app.testing.FakeSavedRecipeRepository
+import com.fridgewizard.app.testing.FakePantryRepository
 import com.fridgewizard.app.testing.FakeShoppingListRepository
 import com.fridgewizard.app.testing.FakeUserPreferencesRepository
 import com.fridgewizard.app.testing.sampleRecipe
@@ -52,6 +53,7 @@ class SettingsViewModelTest {
     private val savedRepo = FakeSavedRecipeRepository()
     private val historyRepo = FakeRecipeHistoryRepository()
     private val shoppingRepo = FakeShoppingListRepository()
+    private val pantryRepo = FakePantryRepository()
 
     private fun createViewModel(repository: FakeUserPreferencesRepository) = SettingsViewModel(
         userPreferences = repository,
@@ -59,7 +61,7 @@ class SettingsViewModelTest {
         localeApplier = localeApplier,
         // Aynı tercih deposu örneği use-case'e verilir; böylece silme sonrası
         // combine akışı VM durumunu gerçek uygulamadaki gibi sıfırlar.
-        clearAllUserData = ClearAllUserDataUseCase(savedRepo, historyRepo, shoppingRepo, repository),
+        clearAllUserData = ClearAllUserDataUseCase(savedRepo, historyRepo, shoppingRepo, pantryRepo, repository),
     )
 
     @Before

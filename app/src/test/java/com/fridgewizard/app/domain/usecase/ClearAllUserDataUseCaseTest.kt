@@ -1,8 +1,10 @@
 package com.fridgewizard.app.domain.usecase
 
 import com.fridgewizard.shared.measurement.MeasurementUnit
+import com.fridgewizard.app.core.model.PantryItem
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.ShoppingListItem
+import com.fridgewizard.app.testing.FakePantryRepository
 import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
 import com.fridgewizard.app.testing.FakeSavedRecipeRepository
 import com.fridgewizard.app.testing.FakeShoppingListRepository
@@ -20,12 +22,13 @@ class ClearAllUserDataUseCaseTest {
     private val saved = FakeSavedRecipeRepository()
     private val history = FakeRecipeHistoryRepository()
     private val shopping = FakeShoppingListRepository()
+    private val pantry = FakePantryRepository()
     private val prefs = FakeUserPreferencesRepository(
         initialLanguage = RecipeLanguage.ENGLISH,
         initialDietTags = setOf("vegan"),
         initialAllergens = listOf("fındık"),
     )
-    private val useCase = ClearAllUserDataUseCase(saved, history, shopping, prefs)
+    private val useCase = ClearAllUserDataUseCase(saved, history, shopping, pantry, prefs)
 
     @Test
     fun `invoke clears every local data source and resets preferences`() = runTest {
@@ -43,11 +46,26 @@ class ClearAllUserDataUseCaseTest {
             ),
         )
 
+        pantry.upsert(
+            PantryItem(
+                id = "pnt-1",
+                name = "süt",
+                quantity = 1.0,
+                unit = MeasurementUnit.LITER,
+                addedAtEpochMillis = 1L,
+            ),
+        )
+
         useCase()
 
         assertTrue("kayıtlı tarifler silinmeli", saved.saved.isEmpty())
         assertTrue("geçmiş silinmeli", history.entries.isEmpty())
         assertTrue("alışveriş listesi silinmeli", shopping.items.isEmpty())
+        // Kiler issue #18 kapandıktan sonra eklendi (issue #21) ve bu akışa
+        // bağlanmamıştı: `PantryDao.deleteAll()` "tüm verilerimi sil" için
+        // yazılmış olmasına rağmen çağrılmıyordu. Kısmi silme, Play
+        // politikasının silme şartını karşılamaz (issue #106).
+        assertTrue("kiler silinmeli", pantry.items.value.isEmpty())
         assertNull("dil tercihi varsayılana dönmeli", prefs.preferredRecipeLanguage.first())
         assertTrue("diyet etiketleri boşalmalı", prefs.dietTags.first().isEmpty())
         assertTrue("alerjenler boşalmalı", prefs.allergens.first().isEmpty())
