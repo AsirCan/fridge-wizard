@@ -9,11 +9,10 @@ import com.fridgewizard.backend.contract.RecognizeResponse
  * dayanıyor: uygulama modülü tanımanın nasıl yapıldığını bilmez, böylece
  * kontrat testleri gerçek bir model çağrısı olmadan koşabilir.
  *
- * `RecipeGenerator`'dan bir farkı var ve bilinçli: bu çağrı **askıya
- * alınabilir**. `LlmRecipeGenerator` bugün `runBlocking` ile çalışıyor, yani
- * model yanıtı beklerken bir Netty iş parçacığını tutuyor. Tanıma isteği daha
- * büyük bir yük (görsel) taşıdığı ve daha uzun sürdüğü için aynı borcu buraya
- * taşımıyoruz.
+ * `RecipeGenerator` ile aynı kalıp: bu çağrı **askıya alınabilir**. Tarif yolu
+ * bir süre bu borcu `runBlocking` ile taşıdı — model yanıtını beklerken bir
+ * Netty iş parçacığını tutuyordu — ve 30 Ağu 2026'da o da suspend'e taşındı.
+ * İki yol artık aynı kalıbı kullanıyor; ikinci bir kalıp öğrenmeye gerek yok.
  */
 interface IngredientRecognizer {
 
