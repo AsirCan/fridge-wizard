@@ -16,6 +16,7 @@ import com.fridgewizard.app.data.repository.ResilientRecipeRepository
 import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
 import com.fridgewizard.app.data.session.InMemoryRecognitionSessionRepository
 import com.fridgewizard.app.domain.repository.ImageEncoder
+import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.domain.repository.RecipeRepository
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.RecipeSessionRepository
@@ -95,9 +96,10 @@ object AppModule {
         savedRecipes: SavedRecipeRepository,
         recipeHistory: RecipeHistoryRepository,
         shoppingList: ShoppingListRepository,
+        pantry: PantryRepository,
         userPreferences: UserPreferencesRepository,
     ): ClearAllUserDataUseCase =
-        ClearAllUserDataUseCase(savedRecipes, recipeHistory, shoppingList, userPreferences)
+        ClearAllUserDataUseCase(savedRecipes, recipeHistory, shoppingList, pantry, userPreferences)
 
     @Provides
     fun provideRecipeLanguageProvider(impl: DeviceRecipeLanguageProvider): RecipeLanguageProvider = impl

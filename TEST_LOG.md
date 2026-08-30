@@ -32,6 +32,75 @@
 
 ## Son Durum
 
+### 30 Ağustos 2026 — "Tüm verilerimi sil" kileri silmiyordu (Issue #18 takibi, #106)
+
+`ClearAllUserDataUseCase` kayıtlı tarifleri, geçmişi, alışveriş listesini ve
+tercihleri siliyordu — **kileri değil**. Kullanıcı "tüm verilerimi sil" diyor,
+kiler cihazda kalıyordu.
+
+**Boşluk nasıl oluştu**
+
+`PantryDao.deleteAll()` zaten yazılmıştı ve yorumu birebir *"Tüm verilerimi sil
+akışı (issue #18)"* diyordu. `RoomPantryRepository.clearAll()` ve domain
+arayüzündeki `PantryRepository.clearAll()` de yerindeydi. Yani üç katman da
+hazırdı; yalnız **use-case'e bağlanmamıştı**.
+
+Sıra şuydu: issue #18 ("tüm verilerimi sil") kapandı → issue #21 ile kiler
+eklendi → yeni deponun silme akışına bağlanması unutuldu. Kapanmış bir
+issue'nun içinden sızan bir boşluk, çünkü onu koruyan hiçbir kapı yoktu.
+
+**Neden yalnızca satırı eklemek yetmez**
+
+Aynı kaza tekrar edebilir: bir sonraki depo da eklenip bağlanmayabilir.
+`UserDataDeletionCoverageTest` bu yüzden yazıldı — `domain/repository` altında
+toplu silme sunan her deponun silme akışında **çağrıldığını** denetler.
+
+Sessiz başarısızlık biçimi `CiTestCoverageTest`'inkiyle aynı: yeni bir şey
+eklenir, kendi testleri yeşildir, listeye eklenmesi unutulur ve hiçbir kapı
+görmez. Fark, bedelinin bir test boşluğu değil **yerine getirilmemiş bir silme
+talebi** olması.
+
+**Kapı ilk hâlinde yetersizdi ve bu ölçülerek görüldü**
+
+İlk sürüm yalnız "depo kurucuda anılıyor mu" diye bakıyordu. Mutasyon testi
+(`pantry.clearAll()` satırı geçici kaldırıldı) şunu gösterdi:
+
+| Test | Mutasyonla sonuç |
+|---|---|
+| `ClearAllUserDataUseCaseTest` | ❌ Kırmızı — davranışı görüyor |
+| `UserDataDeletionCoverageTest` (ilk hâli) | ✅ **Yeşil kaldı** — depo hâlâ kurucuda anılıyordu |
+| `UserDataDeletionCoverageTest` (sıkılaştırılmış) | ❌ Kırmızı — çağrının kendisini arıyor |
+
+Kapı, kurucudaki `private val <ad>: <Tip>` eşlemesini çıkarıp gövdede
+`<ad>.clearAll()` çağrısını arayacak biçimde düzeltildi. Enjekte edilip
+çağrılmayan bir depo artık yakalanıyor. Mutasyon sonrası her iki değişiklik de
+geri alındı.
+
+**Ne değişti**
+
+| Değişiklik | Neden |
+|---|---|
+| `ClearAllUserDataUseCase` → `PantryRepository` alır ve `clearAll()` çağırır | Asıl düzeltme |
+| `AppModule` sağlayıcısı güncellendi | DI zinciri |
+| `FakePantryRepository` paylaşılan `testing/` paketine çıkarıldı | `PantryViewModelTest` içinde private duruyordu; silme testi de aynı sahteyi kullanınca ikinci kopya iki testin farklı davranan iki kiler görmesi demek olurdu |
+| `UserDataDeletionCoverageTest` | Tekrarı önleyen kapı |
+
+**Kapsam dışı bırakılan**
+
+`OnboardingRepository` ve `FeatureFlagRepository` toplu silme sunmuyor; oturum
+içi bellek depoları (`InMemory*Session*`) kalıcı veri tutmuyor. Erişim
+belirteci yalnız bellekte ve 15 dk ömürlü (ADR-0008) — silme akışına
+bağlanması ayrı bir karar, #106 kapsamında değerlendirilmeli.
+
+**Doğrulama**
+
+| Kontrol | Sonuç |
+|---|---|
+| `gradlew.bat :app:testDebugUnitTest` | ✅ **446 test, 442 geçti, 4 atlandı, 0 başarısız** (taban 444 → +2) |
+| Atlanan 4 test | `StoreScreenshotGenerator` — bu işten bağımsız |
+| `gradlew.bat :app:lintDebug` | ✅ 0 hata |
+| Mutasyon (kiler çağrısı kaldırıldı) | ✅ İki test de kırmızıya döndü |
+
 ### 30 Ağustos 2026 — AI altın seti ve regresyon kapısı; kapı ilk koşuda gerçek bir tutarsızlık buldu (Issue #11)
 
 Model/prompt değişikliklerinin tarif kalitesini bozmadığını kanıtlayacak sabit
