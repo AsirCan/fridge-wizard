@@ -67,7 +67,7 @@ Uzun zincir tek başına kalsaydı bu ayrım kaybolurdu.
 | Kontrol | Sonuç |
 |---|---|
 | `gradlew.bat :app:ciPixel8DebugAndroidTest` (`MainActivityTest`) | ✅ **5/5** gerçek emülatörde — 4 mevcut + yeni zincir |
-| `Device Tests` (tam paket) | ✅ aşağıdaki koşuda kaydedildi |
+| `Device Tests` (tam paket, `workflow_dispatch`) | ✅ `ciPixel8` **58/58** ([koşu 33315869297](https://github.com/AsirCan/fridge-wizard/actions/runs/33315869297)). Taban 57'ydi; +1 zincir testi |
 | `:app:testDebugUnitTest` / `:app:lintDebug` | ✅ Değişiklik yalnız `androidTest` altında; birim testleri ve lint etkilenmedi |
 
 Bu kayıtla **issue #28'in kontrol listesi tamamlandı.** Kapsanamayan tek dal
