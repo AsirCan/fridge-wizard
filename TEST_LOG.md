@@ -97,12 +97,12 @@ suspend kapsamındaydı; düzeltmenin küçük olmasının nedeni de bu.
 
 | Kapsam | Sonuç |
 |---|---|
-| `gradlew.bat :backend:test` | ✅ 200 test, 0 başarısız, 0 hata |
+| `gradlew.bat :backend:test` | ✅ 275 test, 265 geçti, 10 atlandı, 0 başarısız, 0 hata (develop birleştirildikten sonra, yeni Gradle 9.7.1 + Compose BOM 2026.08.00 ile) |
 | `DeterministicRecipeGeneratorTest` | ✅ 8/8 |
 | `LlmRecipeGeneratorTest` | ✅ 3/3 — başarılı yanıt, repair akışı ve çift başarısızlıkta `AI_GENERATION_FAILED` |
 | Kontrat paritesi (yanıt gövdeleri, hata kodları) | ✅ `ContractParityTest` yeşil — dışarıdan gözlemlenen davranış değişmedi |
-| `RedisQuotaStoreIntegrationTest` | ⏭️ **10 test atlandı** — `REDIS_URL` tanımlı değil (`Assume.assumeTrue`). Bu koşuya özgü değil, ortam gereksinimi; koşulmamış test başarılı sayılmaz |
-| `grep -rn "runBlocking" backend/src/main` — kabul ölçütü | ✅ boş |
+| `RedisQuotaStoreIntegrationTest` | ⏭️ **10 test atlandı** — `QUOTA_REDIS_TEST_URL` tanımlı değil (`Assume.assumeTrue`). Bu koşuya özgü değil, ortam gereksinimi; koşulmamış test başarılı sayılmaz |
+| `grep -rn "runBlocking" backend/src/main` — kabul ölçütü | ✅ Çağrı yeri kalmadı. Tek eşleşme `IngredientRecognizer.kt:13`'te bir **yorum satırı**: tarif yolunun bu borcu bir süre taşıdığını anlatan tarihsel not, çalıştırılan kod değil |
 | `assembleRelease` | Koşulmadı — değişiklik yalnız `:backend`'de. `:app` APK'sına giren hiçbir modül (`:shared` dahil) değişmedi ve hiçbir modül `:backend`'e bağımlı değil; R8 yüzeyi yok |
 
 **Kabul ölçütünün kapsamı: yalnız üretim kodu.** Ölçüt "kod tabanında
