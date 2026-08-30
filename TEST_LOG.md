@@ -32,6 +32,74 @@
 
 ## Son Durum
 
+### 30 Ağustos 2026 — Gizlilik politikası TR/EN yazıldı ve koda bağlandı (Issue #9)
+
+Politika metni `docs/gizlilik-politikasi.md` ve `docs/privacy-policy.md` olarak
+yazıldı. Metin uydurulmadı: her iddia kod okunarak doğrulandı.
+
+**Metin nasıl doğrulandı**
+
+| Politikadaki iddia | Kaynak |
+|---|---|
+| Geçmişte en fazla 20 kayıt, eskiler otomatik düşer | `RecipeHistoryRepository.MAX_ENTRIES = 20`, `RecipeHistoryDao.pruneToMostRecent` |
+| Fotoğraf en uzun kenar 1280 px, yalnız bellekte | `AndroidImageEncoder.MAX_DIMENSION_PX = 1280`; dosya yazımı yok |
+| Oturum içi en fazla 8 tanıma sonucu, diske yazılmaz | `RemoteIngredientRecognitionRepository.DEFAULT_MAX_CACHED_IMAGES = 8` |
+| Erişim belirteci yalnız bellekte, 15 dk | ADR-0008, `AccessTokenManager` |
+| Kota anahtarı HMAC-SHA256, 60 sn pencere | `QuotaKeyBuilder`, ADR-0018 |
+| Cihaz kimliği opak | `PlayIntegrityVerifier.opaqueDeviceId` — belirtecin SHA-256'sı |
+| Logda sorgu dizesi yok; malzeme/görsel/prompt loglanmıyor | `RequestContext` — MDC yalnız requestId/method/path/status/durationMs |
+| Uygulamanın kendi istediği tek izin CAMERA | `AndroidManifest.xml` (INTERNET ve ACCESS_NETWORK_STATE kütüphanelerden birleşiyor) |
+| Reklam yok, analitik yok, çökme izleme yok | `app/build.gradle.kts` — böyle bir bağımlılık yok |
+| Sunucuda kalıcı kullanıcı verisi yok | Backend'de kullanıcı tablosu yok; Redis yalnız kota sayacı |
+
+**Politikayı yalan söylemekten koruyan kapı**
+
+Issue #9'un *"backend loglama/analitik eklendikçe politikanın güncel tutulma
+süreci"* maddesi bir hatırlatma olarak yazılsaydı ilk unutulduğunda işlevsiz
+kalırdı. `PrivacyPolicyClaimsTest` bunun teknik karşılığı:
+
+- Metindeki sayılar (20, 1280, 8) koddaki sabitlerle eşleşiyor mu
+- `AndroidManifest.xml` yalnız CAMERA mı beyan ediyor
+- `app/build.gradle.kts` içinde analitik/çökme/reklam kütüphanesi var mı
+- İki dilde de politika mevcut ve boş değil mi
+
+Bir sabit değişip metin değişmezse kapı kırmızıya döner. Crashlytics ya da
+Sentry eklendiği gün (issue #12) test düşer ve **önce politikanın**
+güncellenmesi gerektiğini söyler.
+
+**Kapının ısırdığı ölçüldü.** Politikadaki "20 kayıt" geçici olarak "25" yapıldı
+ve `politikadaki sayilar koddaki sabitlerle ayni` testi kırmızıya döndü.
+Mutasyon geri alındı.
+
+**Yol boyunca çıkan tuzak: `--rerun` olmadan görülmüyor**
+
+Mutasyon ilk denemede **yeşil geçti**. Sebep testin kendisi değil Gradle'ın
+görev girdileri: `docs/` altındaki dosyalar `:app:testDebugUnitTest`'in
+bilinen girdisi olmadığı için, yalnız politika metni değiştiğinde görev
+UP-TO-DATE kalıp hiç koşmuyor. Kapı ancak `--rerun` ile ya da kod da
+değiştiğinde çalışıyor.
+
+CI'da bu sorun yok — her koşu temiz bir çalışma dizininde başlar. Ama yerelde
+"politikayı düzelttim, testler yeşil" demek yanıltıcıdır. Aynı sınır
+`CiTestCoverageTest` için de geçerli (o da `settings.gradle.kts` ve workflow
+dosyalarını okuyor) ve deponun bilinen bir kabulü; burada yazıya döküldü.
+
+**Doldurulmadan yayımlanmamalı**
+
+Metinde bilinçli olarak yer tutucular var: `[VERİ SORUMLUSU]`, `[ADRES]`,
+`[E-POSTA]`, `[TARİH]`, `[BARINDIRMA BÖLGESİ]`. Bunlar ürün sahibinin bilgisi
+ve uydurulmadı. Politika hukuki bir belgedir; yayımlanmadan önce hukuki
+inceleme ürün sahibinin sorumluluğundadır.
+
+**Doğrulama**
+
+| Kontrol | Sonuç |
+|---|---|
+| `gradlew.bat :app:testDebugUnitTest` | ✅ **450 test, 446 geçti, 4 atlandı, 0 başarısız** (taban 446 → +4) |
+| Atlanan 4 test | `StoreScreenshotGenerator` — bu işten bağımsız |
+| `gradlew.bat :app:lintDebug` | ✅ 0 hata |
+| Mutasyon (politikadaki sayı bozuldu) | ✅ Kapı kırmızıya döndü (`--rerun` ile) |
+
 ### 30 Ağustos 2026 — "Tüm verilerimi sil" kileri silmiyordu (Issue #18 takibi, #106)
 
 `ClearAllUserDataUseCase` kayıtlı tarifleri, geçmişi, alışveriş listesini ve
