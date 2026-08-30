@@ -1,0 +1,158 @@
+package com.fridgewizard.app.presentation.settings
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.fridgewizard.app.core.model.DietTags
+import com.fridgewizard.app.core.model.RecipeLanguage
+import com.fridgewizard.app.ui.theme.FridgeWizardTheme
+import com.fridgewizard.app.ui.theme.LocalReduceMotion
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/**
+ * Ayarlar ekranının **etkileşim** testleri (issue #28).
+ *
+ * Buradaki asıl risk çizim değil **sıra**: "Tüm verilerimi sil" geri alınamaz
+ * bir işlemdir ve düğmeye dokunmak silmeyi başlatmamalı, yalnız onay
+ * diyaloğunu açmalıdır. Görsel kapı düğmeyi görür, dokunuşun neyi tetiklediğini
+ * görmez — kaza ile silme tam olarak bu boşluktan geçer (issue #18).
+ */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [34], qualifiers = "tr-rTR-w411dp-h891dp-xhdpi")
+class SettingsContentTest {
+
+    private fun content(
+        state: SettingsUiState,
+        onAction: (SettingsAction) -> Unit = {},
+    ): @Composable () -> Unit = {
+        FridgeWizardTheme {
+            CompositionLocalProvider(LocalReduceMotion provides true) {
+                SettingsContent(
+                    state = state,
+                    onAction = onAction,
+                    onNavigateToOnboarding = {},
+                    onNavigateToOssLicenses = {},
+                )
+            }
+        }
+    }
+
+    private fun loaded(
+        dietTags: Set<String> = emptySet(),
+        allergenDraft: String = "",
+        isAllergenLimitReached: Boolean = false,
+        isClearDataDialogVisible: Boolean = false,
+        isClearingData: Boolean = false,
+    ) = SettingsUiState(
+        isLoading = false,
+        dietTags = dietTags,
+        allergenDraft = allergenDraft,
+        isAllergenLimitReached = isAllergenLimitReached,
+        isClearDataDialogVisible = isClearDataDialogVisible,
+        isClearingData = isClearingData,
+    )
+
+    // ── Tercihler ───────────────────────────────────────────────────────────
+
+    @Test
+    fun `dil secimi aksiyonu verir`() = runComposeUiTest {
+        val actions = mutableListOf<SettingsAction>()
+        setContent(content(loaded(), actions::add))
+
+        onNodeWithTag("language_option_turkish").performScrollTo().performClick()
+
+        assertEquals(
+            listOf(SettingsAction.SetPreferredLanguage(RecipeLanguage.TURKISH)),
+            actions,
+        )
+    }
+
+    @Test
+    fun `diyet etiketi dokunusu toggle aksiyonu verir`() = runComposeUiTest {
+        val actions = mutableListOf<SettingsAction>()
+        val tag = DietTags.POPULAR.first()
+        setContent(content(loaded(), actions::add))
+
+        onNodeWithTag("diet_tag_$tag").performScrollTo().performClick()
+
+        assertEquals(listOf(SettingsAction.ToggleDietTag(tag)), actions)
+    }
+
+    /**
+     * Alerjen ekleme iki aşamalıdır: yazmak taslağı günceller, düğme onu
+     * listeye alır. Tek aşamalı olsaydı her tuş vuruşu bir alerjen eklerdi.
+     */
+    @Test
+    fun `alerjen ekleme dugmesi ayri bir aksiyon verir`() = runComposeUiTest {
+        val actions = mutableListOf<SettingsAction>()
+        setContent(content(loaded(allergenDraft = "fındık"), actions::add))
+
+        onNodeWithTag("allergen_add_button").performScrollTo().performClick()
+
+        assertEquals(listOf(SettingsAction.AddAllergen), actions)
+    }
+
+    @Test
+    fun `alerjen yazmak taslak aksiyonu verir`() = runComposeUiTest {
+        val actions = mutableListOf<SettingsAction>()
+        setContent(content(loaded(), actions::add))
+
+        onNodeWithTag("allergen_input").performScrollTo().performTextInput("süt")
+
+        assertEquals(listOf(SettingsAction.UpdateAllergenDraft("süt")), actions)
+    }
+
+    @Test
+    fun `alerjen siniri dolunca uyari gorunur`() = runComposeUiTest {
+        setContent(content(loaded(isAllergenLimitReached = true)))
+
+        onNodeWithTag("allergen_limit_text").performScrollTo().assertIsDisplayed()
+    }
+
+    // ── Geri alınamaz işlem: tüm verileri sil ───────────────────────────────
+
+    /**
+     * Silme düğmesi **silmez**, yalnız onay ister. Bu testin düşmesi, kaza ile
+     * kalıcı veri kaybı demektir.
+     */
+    @Test
+    fun `sil dugmesi dogrudan silmez once onay ister`() = runComposeUiTest {
+        val actions = mutableListOf<SettingsAction>()
+        setContent(content(loaded(), actions::add))
+
+        onNodeWithTag("delete_all_data_button").performScrollTo().performClick()
+
+        assertEquals(listOf(SettingsAction.RequestClearAllData), actions)
+    }
+
+    /** Diyalog kapalıyken onay düğmesi hiç bestelenmez. */
+    @Test
+    fun `diyalog kapaliyken onay dugmesi cizilmez`() = runComposeUiTest {
+        setContent(content(loaded()))
+
+        onNodeWithTag("delete_all_data_dialog").assertDoesNotExist()
+        onNodeWithTag("delete_all_data_confirm").assertDoesNotExist()
+    }
+
+    @Test
+    fun `diyalogda onaylamak silme aksiyonu verir`() = runComposeUiTest {
+        val actions = mutableListOf<SettingsAction>()
+        setContent(content(loaded(isClearDataDialogVisible = true), actions::add))
+
+        onNodeWithTag("delete_all_data_dialog").assertIsDisplayed()
+        onNodeWithTag("delete_all_data_confirm").performClick()
+
+        assertEquals(listOf(SettingsAction.ConfirmClearAllData), actions)
+    }
+}

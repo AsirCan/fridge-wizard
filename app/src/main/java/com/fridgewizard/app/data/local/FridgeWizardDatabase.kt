@@ -120,5 +120,23 @@ abstract class FridgeWizardDatabase : RoomDatabase() {
                 }
             }
         }
+
+        /**
+         * Kayıtlı tüm migration'lar, sürüm sırasıyla.
+         *
+         * Liste tek yerde tutulur çünkü iki ayrı yer onu bilmek zorunda: Room
+         * yapılandırması (`DataModule`) ve zincir testi. Ayrı ayrı sayıldığında
+         * yeni bir migration'ın yalnız birine eklenmesi mümkün olur — ve o
+         * hatanın bedeli yükseltmede çöken bir uygulamadır, hatayı ilk gören
+         * de cihazdaki kullanıcı olur.
+         */
+        val ALL_MIGRATIONS: Array<Migration>
+            get() = arrayOf(
+                MIGRATION_1_2,
+                MIGRATION_2_3,
+                MIGRATION_3_4,
+                MIGRATION_4_5,
+                MIGRATION_5_6,
+            )
     }
 }

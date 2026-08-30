@@ -287,6 +287,68 @@ class FridgeWizardMigrationTest {
         }
     }
 
+    /**
+     * **Tam zincir**: v1'de kurulmuş bir veritabanı, aradaki her adım sırayla
+     * uygulanarak bugünkü sürüme çıkar (issue #28).
+     *
+     * Adımların tek tek yeşil olması zincirin yeşil olduğunu göstermez: her
+     * test kendi başlangıç şemasını `createDatabase(n)` ile Room'a kurdurur,
+     * yani bir önceki migration'ın **gerçekte ürettiği** şemayı değil, Room'un
+     * o sürüm için beklediği şemayı görür. İkisi ayrışırsa — bir migration
+     * şemayı doğru ama farklı kurarsa — bunu yalnız zincir yakalar. Gerçek
+     * kullanıcı yolu da budur: v1'den kurup bugüne gelen cihaz.
+     */
+    @Test
+    fun migrate1To6_appliesEveryStepInOrder() {
+        helper.createDatabase(TEST_DB, 1).apply {
+            execSQL(
+                """
+                INSERT INTO saved_recipes (
+                    id, title, description, languageCode, servings,
+                    prepTimeMinutes, cookTimeMinutes, difficulty, cuisine,
+                    usedIngredientsJson, missingIngredientsJson, stepsJson,
+                    dietTagsJson, allergenWarningsJson, safetyNotesJson, savedAtEpochMillis
+                ) VALUES (
+                    'rcp-zincir', 'Sütlaç', 'Açıklama', 'tr', 2,
+                    10, 15, 'easy', 'Türk mutfağı',
+                    '[]', '[]', '[]',
+                    '[]', '[]', '[]', 1000
+                )
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB,
+            6,
+            true,
+            *FridgeWizardDatabase.ALL_MIGRATIONS,
+        )
+
+        // v1'deki satır altı sürüm sonra hâlâ yerinde.
+        db.query("SELECT title FROM saved_recipes WHERE id = 'rcp-zincir'").use { cursor ->
+            assertTrue("v1'de yazılan satır zincir sonunda kaybolmamalı", cursor.moveToFirst())
+            assertEquals("Sütlaç", cursor.getString(0))
+        }
+
+        // v6'nın denormalize sütunu zincir boyunca da dolduruluyor.
+        db.query(
+            "SELECT id FROM saved_recipes WHERE searchableText LIKE '%' || ? || '%'",
+            arrayOf(SearchText.fold("sutlac")),
+        ).use { cursor ->
+            assertTrue("aksansız arama zincir sonunda da eşleşmeli", cursor.moveToFirst())
+            assertEquals("rcp-zincir", cursor.getString(0))
+        }
+
+        // Yol boyunca eklenen tabloların hepsi ayakta.
+        listOf("shopping_list_items", "recipe_history", "pantry_items").forEach { table ->
+            db.query("SELECT COUNT(*) FROM $table").use { cursor ->
+                assertTrue("$table zincir sonunda var olmalı", cursor.moveToFirst())
+            }
+        }
+    }
+
     private companion object {
         const val TEST_DB = "migration-test.db"
     }

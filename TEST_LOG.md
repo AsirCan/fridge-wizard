@@ -32,6 +32,76 @@
 
 ## Son Durum
 
+### 30 Ağustos 2026 — Etkileşim testleri dört ekrana daha yayıldı; migration zinciri kapatıldı (Issue #28)
+
+14 Ağustos'ta tanıma ekranı için açılan boşluk — *"kapılar ekranı yalnız
+**çizer**; dokununca ne olduğunu görmezler"* — diğer ekranlarda duruyordu.
+`presentation/<ekran>/<Ekran>ContentTest` kalıbı tek örnekle kalmıştı.
+
+**Boşluk envanteri (issue #28 kontrol listesi)**
+
+| Madde | Durum |
+|---|---|
+| Tanıma akışı UI testi | ✅ 14 Ağu'da kapatıldı |
+| Testlerin CI'da koşması (GMD) | ✅ `device-tests.yml`, `ciPixel8` |
+| Tarif ekranı loading/content/error/retry | ➕ bu kayıtla |
+| Kayıtlılarda arama + favori filtre etkileşimi | ➕ bu kayıtla |
+| Alışveriş listesi işaretleme/temizleme | ➕ bu kayıtla |
+| Ayarlar tercihi değişimi | ➕ bu kayıtla |
+| Migration'ın tüm sürüm zinciri | ➕ bu kayıtla (v1→v6) |
+
+**Eklenen testler**
+
+| Sınıf | Test | Neyi tutuyor |
+|---|---:|---|
+| `RecipesContentTest` | 11 | Aşama makinesi (iskelet eşiği, hata, hazır) ve **pasiflik**: kaydedilmiş tarif ikinci kez kaydedilemez |
+| `SettingsContentTest` | 8 | Geri alınamaz işlemin sırası: sil düğmesi **silmez**, onay ister |
+| `SavedRecipesContentTest` | 7 | İki bölümün eylemlerinin birbirine karışmaması; favori sözleşmesi |
+| `ShoppingListContentTest` | 5 | İşaretlemenin satırın tamamında olması; temizle düğmesinin koşullu çizimi |
+
+**İki bulgu**
+
+*Favori aksiyonu tuzaklı adlandırılmış.* `ToggleFavorite(id, isFavorite)`
+alanı **mevcut** durumu taşıyor, hedefi değil; tersini alma işi ViewModel'de
+(`setFavorite(id, !isFavorite)`). Ad "hedef" gibi okunduğu için sözleşme
+`SavedRecipesContentTest` içinde açıkça sabitlendi — davranış değişmedi,
+yalnız yazıya döküldü.
+
+*Migration listesi iki yerde sayılıyordu.* `DataModule` migration'ları elle
+sıralıyordu; zincir testi de aynı listeye ihtiyaç duyunca üçüncü bir kopya
+çıkacaktı. Liste `FridgeWizardDatabase.ALL_MIGRATIONS` altında tek kaynağa
+alındı ve `DataModule` oradan besleniyor. Ayrı sayımın bedeli soyut değil:
+yeni bir migration yalnız birine eklenirse yükseltme çalışma zamanında çöker
+ve hatayı ilk gören cihazdaki kullanıcı olur.
+
+**Zincir testi neden ayrı bir şey söylüyor.** Adımların tek tek yeşil olması
+zincirin yeşil olduğunu göstermez: her adım testi başlangıç şemasını
+`createDatabase(n)` ile Room'a kurdurur, yani bir önceki migration'ın
+**gerçekte ürettiği** şemayı değil, Room'un o sürüm için beklediğini görür.
+İkisi ayrışırsa bunu yalnız zincir yakalar — ve gerçek kullanıcı yolu da budur.
+
+**Kapsanamayan dal — kayıt altına alınıyor**
+
+`SavedRecipesScreen`'deki `saved_no_results` dalı (kütüphane dolu ama arama
+sonuç vermiyor) bu kapsamda **test edilemedi**. Dal `recipes.loadState.refresh`
+`NotLoading`'e oturduğunda çiziliyor; `pagingItemsOf` yardımcısıyla kurulan
+Robolectric bestesinde bu durum 5 sn içinde oluşmuyor ve ekran `Loading`'de
+kalıyor. Testi "geçer görünsün" diye zorlamak yerine kaldırıldı; yerine
+ulaşılabilir ve ayrı bir kural olan **"hiç kayıt yokken arama alanı hiç
+çizilmez"** testi yazıldı. Kalan dal sayfalama yük durumlarıyla ilgilidir ve
+doğal yeri cihaz testi ya da `LazyPagingItems` yerine sahte `LoadState`
+enjekte eden bir kurulumdur. Koşulmamış test başarılı sayılmaz.
+
+**Doğrulama**
+
+| Kontrol | Sonuç |
+|---|---|
+| `gradlew.bat :app:testDebugUnitTest` | ✅ **442 test, 438 geçti, 4 atlandı, 0 başarısız** (develop tabanı 411/4 — **+31 test**, atlanan sayısı değişmedi) |
+| Atlanan 4 test | `StoreScreenshotGenerator` — bu işten bağımsız, 11 Ağustos kaydıyla aynı sebep |
+| `gradlew.bat :app:lintDebug` | ✅ 0 hata |
+| `gradlew.bat :app:ciPixel8DebugAndroidTest` (migration sınıfı) | ✅ **7/7** gerçek emülatörde — 6 mevcut adım + yeni zincir testi |
+| `RecipesContentTest` / `SettingsContentTest` / `SavedRecipesContentTest` / `ShoppingListContentTest` | ✅ 11 / 8 / 7 / 5 |
+
 ### 30 Ağustos 2026 — Bağımlılık yığını: üç Dependabot PR'ı (#110, #113, #112)
 
 Üçü sırayla ve ayrı prosedürlerle ele alındı; "yeşil CI yeterli kanıt değildir"
