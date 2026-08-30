@@ -100,6 +100,7 @@ enjekte eden bir kurulumdur. Koşulmamış test başarılı sayılmaz.
 | Atlanan 4 test | `StoreScreenshotGenerator` — bu işten bağımsız, 11 Ağustos kaydıyla aynı sebep |
 | `gradlew.bat :app:lintDebug` | ✅ 0 hata |
 | `gradlew.bat :app:ciPixel8DebugAndroidTest` (migration sınıfı) | ✅ **7/7** gerçek emülatörde — 6 mevcut adım + yeni zincir testi |
+| `Device Tests` (tam paket, `workflow_dispatch`) | ✅ `ciPixel8` **57/57** ([koşu 33312240111](https://github.com/AsirCan/fridge-wizard/actions/runs/33312240111)). Taban 56'ydı; +1 zincir testi. Üretim kodunda veritabanı kurulumu değiştiği için tam paket koşuldu, yalnız migration sınıfı değil |
 | `RecipesContentTest` / `SettingsContentTest` / `SavedRecipesContentTest` / `ShoppingListContentTest` | ✅ 11 / 8 / 7 / 5 |
 
 ### 30 Ağustos 2026 — Bağımlılık yığını: üç Dependabot PR'ı (#110, #113, #112)
