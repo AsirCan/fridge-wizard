@@ -653,10 +653,13 @@ Aşağıdaki kontrol listesi tamamlanmadan proje “production-ready” olarak i
 - [x] Sertifika pinning altyapısı kurulu: SPKI pin-set + zorunlu yedek pin + rotasyon runbook'u; adres yapılandırıldığında pinsiz üretim derlemesi **üretilemiyor** (12 Ağustos 2026, issue #37). Pin **değerleri** servis dağıtıldığında girilir (docs/pin-rotasyon-runbook.md § go-live).
 - [x] Güvenlik açığı bildirim politikası tanımlı: kapsam, kanal, 72 saatlik ilk yanıt SLA'i, sorumlu ifşa ve müdahale runbook'u (14 Ağustos 2026, issue #20 — `SECURITY.md`).
 - [ ] GitHub Private Vulnerability Reporting anahtarı açık — **depo herkese açılana kadar açılamaz**; özellik yalnız public depolarda var (issue #20, `SECURITY.md` § açılış kontrol listesi).
-- [ ] Görsel saklama/silme politikası uygulama davranışıyla aynı.
+- [x] Görsel saklama/silme politikası uygulama davranışıyla aynı: politika "fotoğraf yalnız işlem süresince bellekte, saklanmıyor" diyor ve kod bunu yapıyor (30 Ağustos 2026, issue #9 — [`docs/gizlilik-politikasi.md`](docs/gizlilik-politikasi.md) § 3.2).
 - [x] Loglarda token, görsel, prompt veya kişisel veri bulunmuyor (17 Temmuz 2026: uygulama kodunda hiç log çağrısı yok; mock yalnız metot+yol+durum loglar).
 - [x] Yedekleme ve yerel hassas veri politikası gözden geçirildi (17 Temmuz 2026: açık allowlist — yalnız Room DB + DataStore tercihi; istemcide sır yok).
-- [ ] Gizlilik politikası ve Play Data Safety formu gerçek veri akışını yansıtıyor.
+- [x] Gizlilik politikası metni TR/EN yazıldı ve **koda bağlandı**: `PrivacyPolicyClaimsTest` metindeki sayıların (geçmiş sınırı, önbellek boyutu, görsel kenarı), izin listesinin ve "analitik yok" taahhüdünün kodla uyumunu her koşuda denetler (30 Ağustos 2026, issue #9 — [`docs/gizlilik-politikasi.md`](docs/gizlilik-politikasi.md) / [`docs/privacy-policy.md`](docs/privacy-policy.md)).
+- [ ] Gizlilik politikası **yayında**: künye alanları (`[VERİ SORUMLUSU]`, `[E-POSTA]`, `[TARİH]`, `[BARINDIRMA BÖLGESİ]`) dolduruldu, herkese açık kalıcı URL alındı ve Play Console'a girildi (issue #9, #8).
+- [ ] Uygulama içinden politikaya tek dokunuşla erişim — URL alınana kadar bağlanamaz (issue #9).
+- [ ] Play Data Safety formu politikayla çapraz kontrol edildi (issue #8).
 
 ### Release ve operasyon
 

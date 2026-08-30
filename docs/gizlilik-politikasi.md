@@ -1,0 +1,218 @@
+# Buzdolabı Sihirbazı — Gizlilik Politikası
+
+**Yürürlük tarihi:** `[TARİH]`
+**Son güncelleme:** `[TARİH]`
+**English version:** [privacy-policy.md](privacy-policy.md)
+
+> **Doldurulacak alanlar:** `[VERİ SORUMLUSU]`, `[ADRES]`, `[E-POSTA]`, `[TARİH]`,
+> `[BARINDIRMA BÖLGESİ]`. Bu alanlar doldurulmadan politika yayımlanmamalıdır.
+
+---
+
+## Kısaca
+
+Buzdolabı Sihirbazı, elinizdeki malzemelerden tarif öneren bir Android
+uygulamasıdır.
+
+- **Hesap açmanız gerekmez.** Ad, e-posta, telefon veya konum toplamıyoruz.
+- **Reklam yok, analitik yok, çökme izleme yok.** Uygulamada üçüncü taraf
+  reklam veya analitik yazılımı bulunmuyor.
+- **Kaydettikleriniz cihazınızda kalır.** Tarifler, alışveriş listesi, kiler ve
+  tercihler yalnızca telefonunuzda saklanır; sunucularımızda kopyası yoktur.
+- **Fotoğraflar saklanmaz.** Çektiğiniz fotoğraf yalnızca o analiz süresince
+  işlenir; ne cihazda ne sunucuda kaydedilir.
+- **Her şeyi tek dokunuşla silebilirsiniz.** Ayarlar → "Tüm verilerimi sil".
+
+---
+
+## 1. Veri sorumlusu
+
+| | |
+|---|---|
+| Veri sorumlusu | `[VERİ SORUMLUSU]` |
+| Adres | `[ADRES]` |
+| İletişim | `[E-POSTA]` |
+
+KVKK kapsamında "veri sorumlusu", GDPR kapsamında "controller" sıfatıyla
+hareket edilmektedir.
+
+## 2. Cihazınızda kalan veriler
+
+Aşağıdakiler **yalnızca telefonunuzda** saklanır. Sunucularımıza gönderilmez ve
+bizde kopyası bulunmaz.
+
+| Veri | Nerede | Ne kadar |
+|---|---|---|
+| Kaydettiğiniz tarifler | Uygulama veritabanı (Room) | Siz silene kadar |
+| Tarif geçmişi | Uygulama veritabanı | **En fazla 20 kayıt**; daha eskiler otomatik düşer |
+| Alışveriş listesi | Uygulama veritabanı | Siz silene kadar |
+| Kiler (malzemeler ve son kullanma tarihleri) | Uygulama veritabanı | Siz silene kadar |
+| Tercihleriniz: tarif dili, diyet etiketleri, alerjenler, tercih edilen mutfak | Uygulama tercihleri (DataStore) | Siz silene kadar |
+| Tanıtım ekranını gördüğünüz bilgisi | Uygulama tercihleri | Siz silene kadar |
+
+Uygulamayı kaldırdığınızda bu verilerin tamamı silinir.
+
+## 3. Sunucularımıza gönderilen veriler
+
+Tarif üretmek ve fotoğraftaki malzemeleri tanımak için bazı bilgiler
+sunucumuza (BFF) gönderilir. **Sunucuda kalıcı kullanıcı verisi tutulmaz.**
+
+### 3.1 Tarif üretirken
+
+Gönderilen: malzeme adları, miktarlar ve birimler; tarif dili; porsiyon sayısı;
+varsa süre sınırı, alerjenleriniz, diyet etiketleriniz ve tercih ettiğiniz
+mutfak.
+
+Bu bilgiler tarifi üretmek için kullanılır ve **isteğin sonunda düşer**;
+veritabanına yazılmaz.
+
+### 3.2 Fotoğraftan malzeme tanırken
+
+Gönderilen: fotoğrafın kendisi ve tarif dili.
+
+Fotoğrafın işlenişi:
+
+1. Telefonunuzda küçültülür (en uzun kenar en fazla 1280 piksel) ve JPEG olarak
+   sıkıştırılır. Bu işlem **yalnızca bellekte** yapılır; dosya olarak
+   kaydedilmez.
+2. Şifreli bağlantı üzerinden sunucuya, oradan da yapay zekâ sağlayıcısına
+   iletilir.
+3. Yanıt döndüğünde bellekten düşer.
+
+Aynı fotoğrafı arka arkaya iki kez göndermemek için uygulama, o oturum boyunca
+en fazla **8 sonucu** telefonun belleğinde tutar. Bu önbellek diske yazılmaz ve
+uygulamayı kapattığınızda kaybolur.
+
+**Fotoğrafınız hiçbir aşamada kaydedilmez.** Ne cihazda, ne sunucumuzda.
+Yapay zekâ sağlayıcısının saklama politikası için bölüm 5'e bakınız.
+
+### 3.3 Kötüye kullanımı önlemek için
+
+| Veri | Amaç | Saklama |
+|---|---|---|
+| Uygulama bütünlük belirteci (Google Play Integrity) | İsteğin gerçekten bu uygulamadan geldiğini doğrulamak | Doğrulama anında kullanılır, saklanmaz |
+| Belirteçten türetilen **opak** cihaz kimliği | Kota takibi | Yalnızca istek sırasında; kalıcı kayıt yok |
+| Erişim belirteci | Oturum doğrulaması | **Yalnızca telefon belleğinde**, 15 dakika. Diske yazılmaz |
+| Kota sayacı anahtarı | Aşırı kullanımı sınırlamak | Anahtar HMAC-SHA256 ile geri döndürülemez biçime çevrilir; sayaç **60 saniyelik pencere** kadar yaşar ve kendiliğinden düşer |
+
+Kota sayacında IP adresiniz veya cihaz kimliğiniz **düz hâliyle tutulmaz**;
+yalnızca gizli bir anahtarla üretilmiş, geri çevrilemeyen bir özet tutulur ve o
+da bir dakika içinde silinir.
+
+### 3.4 Sunucu kayıtları (log)
+
+Her istek için şunlar kaydedilir: istek kimliği, HTTP metodu, **yol** (sorgu
+dizesi olmadan), yanıt kodu ve süre.
+
+Kaydedilmeyenler: malzeme adlarınız, fotoğraflarınız, tarif içerikleri, yapay
+zekâya gönderilen metinler ve yapay zekâdan gelen yanıtlar.
+
+## 4. Toplamadığımız veriler
+
+- Ad, soyad, e-posta, telefon numarası
+- Konum
+- Rehber, takvim, dosya veya diğer uygulamalara ait veriler
+- Reklam kimliği (uygulamada reklam yoktur)
+- Analitik veya kullanım istatistikleri
+- Çökme raporları
+
+## 5. Üçüncü taraflar
+
+| Taraf | Ne alıyor | Neden |
+|---|---|---|
+| **Google — Gemini (yapay zekâ)** | Malzeme listeniz ve tercihleriniz; malzeme tanıma kullanıyorsanız fotoğraf | Tarif üretimi ve fotoğraf analizi |
+| **Google — Play Integrity** | Uygulama bütünlük belirteci | İsteğin gerçek uygulamadan geldiğini doğrulamak |
+| **Barındırma sağlayıcısı** | Sunucu isteklerinin taşınması | Servisin çalışması. Bölge: `[BARINDIRMA BÖLGESİ]` |
+
+Verileriniz **satılmaz**, reklam amacıyla paylaşılmaz ve bu tablodakiler dışında
+hiçbir tarafa aktarılmaz.
+
+Yapay zekâ sağlayıcısına gönderilen veriler, sağlayıcının kendi işleme ve
+saklama koşullarına tabidir. Gönderilen istekler hesabınıza değil, anonim bir
+kota kimliğine bağlıdır; sağlayıcı sizi bizim üzerimizden kimliklendiremez.
+
+## 6. Yapay zekâ kullanımı hakkında
+
+Tarifler bir yapay zekâ modeli tarafından üretilir. Bu şu anlama gelir:
+
+- Tarifler **hata içerebilir**; miktarlar, süreler ve pişirme sıcaklıkları her
+  zaman doğru olmayabilir.
+- Uygulama **tıbbi veya diyetetik tavsiye vermez**. Alerji, kronik hastalık veya
+  özel beslenme durumlarında bir uzmana danışın.
+- Bildirdiğiniz alerjenler için uyarı üretilmeye çalışılır, ancak bu **güvenlik
+  garantisi değildir**. Malzeme etiketlerini her zaman kendiniz kontrol edin.
+- Gıda güvenliği notları genel bilgidir; çiğ et, yumurta ve süt ürünlerinde
+  yerel gıda güvenliği kurallarına uyun.
+
+## 7. Verilerinizi silme
+
+**Uygulama içinden:** Ayarlar → **"Tüm verilerimi sil"**. Bu işlem kaydettiğiniz
+tarifleri, tarif geçmişini, alışveriş listesini, kileri ve tercihlerinizi siler.
+İşlem **geri alınamaz**.
+
+**Uygulamayı kaldırarak:** Cihazdaki tüm uygulama verisi silinir.
+
+**Sunucu tarafında:** Silinecek kalıcı bir kaydınız yoktur — sunucuda hesabınız
+veya veri kopyanız tutulmaz. Kota sayacı kayıtları en geç bir dakika içinde
+kendiliğinden düşer.
+
+**Talep yoluyla:** `[E-POSTA]` adresine yazarak talepte bulunabilirsiniz.
+Talepler en geç 30 gün içinde yanıtlanır.
+
+## 8. Haklarınız
+
+KVKK (Türkiye) ve GDPR (AB) kapsamında; verilerinize erişme, düzeltilmesini
+veya silinmesini isteme, işlemenin sınırlandırılmasını talep etme, işlemeye
+itiraz etme ve verilerinizin taşınmasını isteme haklarına sahipsiniz.
+
+Uygulamada hesap bulunmadığı ve kişisel veriler cihazınızda kaldığı için bu
+hakların çoğunu **doğrudan uygulama içinden** kullanabilirsiniz (bölüm 7).
+
+Başvuru: `[E-POSTA]`. Türkiye'de Kişisel Verileri Koruma Kurumu'na, AB'de
+bulunduğunuz ülkenin veri koruma otoritesine şikâyet hakkınız saklıdır.
+
+## 9. Hukuki dayanak (GDPR)
+
+| İşleme | Dayanak |
+|---|---|
+| Tarif üretimi ve malzeme tanıma | Sözleşmenin ifası (Md. 6/1-b) — talep ettiğiniz hizmetin sunulması |
+| Kötüye kullanım ve kota koruması | Meşru menfaat (Md. 6/1-f) — servisin ayakta ve maliyetin sürdürülebilir kalması |
+
+## 10. Çocukların gizliliği
+
+Uygulama 13 yaşın altındaki çocuklara yönelik değildir ve bilerek onlardan veri
+toplamaz.
+
+## 11. Güvenlik
+
+- Tüm ağ trafiği **TLS ile şifrelenir**; şifresiz (HTTP) bağlantı uygulama
+  tarafından reddedilir.
+- Sunucu sertifikası **pinlenir**: sahte bir sertifikayla araya girme girişimi
+  bağlantıyı keser.
+- Erişim belirteçleri diske yazılmaz ve 15 dakikada geçersiz olur.
+- Sunucuda kalıcı kullanıcı verisi tutulmadığı için sızabilecek bir veri
+  yığını yoktur.
+
+Hiçbir sistem tümüyle güvenli değildir; güvenlik açığı bildirimi için
+[SECURITY.md](../SECURITY.md) belgesine bakınız.
+
+## 12. İzinler
+
+Uygulamanın kendi talep ettiği tek izin **kameradır** ve yalnızca malzeme
+fotoğrafı çekmek içindir. İzni vermeden malzemeleri elle de girebilirsiniz.
+Ağ erişimi (internet ve ağ durumu), kullanılan kütüphaneler aracılığıyla
+sağlanır.
+
+## 13. Politikadaki değişiklikler
+
+Bu politika, uygulamanın gerçek davranışıyla birebir tutulur. Veri akışını
+değiştiren her özellik — analitik, çökme izleme, hesap, bulut senkronu veya
+abonelik eklenmesi dâhil — yayımlanmadan **önce** bu belgeye işlenir ve Play
+Console'daki Veri Güvenliği (Data Safety) formuyla eşitlenir.
+
+Önemli değişikliklerde uygulama içinde bilgilendirme yapılır ve yukarıdaki
+"son güncelleme" tarihi değişir.
+
+## 14. İletişim
+
+Gizlilikle ilgili tüm sorular ve talepler: `[E-POSTA]`
