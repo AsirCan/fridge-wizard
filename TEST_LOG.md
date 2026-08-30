@@ -17,12 +17,12 @@
 | Bileşen | Sürüm |
 |---|---:|
 | Android Gradle Plugin | 9.3.1 — IDE sync için Android Studio Quail 2 (2026.1.2) veya üstü şart |
-| Gradle Wrapper | 9.7.0 |
+| Gradle Wrapper | 9.7.1 |
 | JDK runtime / bytecode hedefi | Temurin 17.0.19 / Java 17 |
 | Kotlin / Compose Compiler | 2.4.10 |
 | KSP | 2.3.11 — Kotlin 2.4.x destekli (KSP, Kotlin ile lockstep değildir) |
-| Compose BOM | 2026.06.01 |
-| Paging | 3.5.0 — `paging-runtime-ktx`, `paging-compose`, `room-paging`, `paging-testing` (issue #34) |
+| Compose BOM | 2026.08.00 |
+| Paging | 3.5.1 — `paging-runtime-ktx`, `paging-compose`, `room-paging`, `paging-testing` (issue #34) |
 | CameraX | 1.6.1 |
 | Compile / target / minimum SDK | 37 / 37 / 24 |
 | Kota sayacı testi Redis'i | `redis:7-alpine` — CI'da servis konteyneri, yerelde Docker (issue #82, ADR-0018) |
@@ -31,6 +31,35 @@
 | AndroidX Core | 1.19.0 |
 
 ## Son Durum
+
+### 30 Ağustos 2026 — Bağımlılık yığını: üç Dependabot PR'ı (#110, #113, #112)
+
+Üçü sırayla ve ayrı prosedürlerle ele alındı; "yeşil CI yeterli kanıt değildir"
+kuralı her biri için ayrı uygulandı.
+
+| PR | İçerik | Sınıf | Uygulanan ek kontrol |
+|---|---|---|---|
+| #110 | `google-github-actions/auth` v2→v3 | **Major** | Changelog okundu: `retries`/`backoff`/`backoff_limit` kaldırılmış, çalışma zamanı node20→node24. `backend-deploy.yml:116` yalnız `workload_identity_provider` + `service_account` veriyor; ikisi de v3'te duruyor. Kaldırılan input kullanılmıyor |
+| #113 | 7 kütüphane (Compose BOM, appcompat, paging, okhttp, logback, aboutlibraries, roborazzi) | Sıradan | §1 kontrolü: `libs.versions.toml` içinde toolchain girdisi yok → grup yapılandırması sağlam. Compose BOM iki minor atladığı için altın görüntü riski vardı; `verifyRoborazziDebug` Linux CI'da yeşil |
+| #112 | Gradle wrapper 9.7.0→9.7.1 | **Toolchain** | `libs.versions.toml` elle eşitlendi + `assembleRelease` koşuldu (aşağıda) |
+
+**Elle eşitlenen girdi.** Dependabot #112'de yalnız
+`gradle-wrapper.properties`'i güncelledi; `[versions] gradle` satırı `9.7.0`'da
+kalmıştı. Satırın kendi yorumu bunu zaten söylüyor. Eşitlenmeseydi belge
+wrapper'dan farklı bir sürüm iddia edecekti — CLAUDE.md'nin bu girdiyi ayrıca
+listelemesinin nedeni tam olarak bu.
+
+**Son durum**
+
+| Kapsam | Sonuç |
+|---|---|
+| `gradlew.bat assembleRelease` | ✅ BUILD SUCCESSFUL (8 dk 23 sn) — R8 + `isShrinkResources` yeni wrapper ve yeni Compose BOM ile temiz. CI bunu koşmaz |
+| `build-test-lint` (üç PR'da da) | ✅ — `verifyRoborazziDebug` görsel kapısı dahil |
+| `gitleaks` | ✅ |
+| `Device Tests` | ⏳ `workflow_dispatch` ile tetiklendi; sonucu ayrıca kaydedilecek. Koşulmamış test başarılı sayılmaz |
+
+Sürüm tablosu (**Ortam ve Sabitlenen Sürümler**) bu üç merge'e göre güncellendi:
+Gradle Wrapper 9.7.1, Compose BOM 2026.08.00, Paging 3.5.1.
 
 ### 15 Ağustos 2026 — Malzeme tanıma gerçekten fotoğrafa bakıyor (Issue #3)
 
