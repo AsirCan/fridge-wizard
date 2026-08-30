@@ -61,6 +61,63 @@ listelemesinin nedeni tam olarak bu.
 Sürüm tablosu (**Ortam ve Sabitlenen Sürümler**) bu üç merge'e göre güncellendi:
 Gradle Wrapper 9.7.1, Compose BOM 2026.08.00, Paging 3.5.1.
 
+### 30 Ağustos 2026 — Netty worker'ı `runBlocking` ile bloke ediliyordu: tarif üretimi suspend'e taşındı (P1 bulgusu)
+
+`RecipeGenerator.generate` suspend değildi; canlı uygulama `LlmRecipeGenerator`
+bu imzayı `runBlocking { }` ile karşılayıp içeride saniyeler süren LLM çağrısını
+yapıyordu. Rota lambdası zaten suspend kapsamında olduğu için sarmalayıcı hiçbir
+şeyi mümkün kılmıyor, yalnızca Netty worker iş parçacığını çağrı boyunca bloke
+ediyordu. İlk yanıt doğrulamadan düşerse ikinci bir onarım turu daha var —
+blokaj süresi ikiye katlanıyordu.
+
+**Neden dağıtım engelleyici**
+
+| Etki | Açıklama |
+|---|---|
+| Worker havuzu tükenmesi | Netty havuzu çekirdek sayısıyla orantılı; ADR-0009'un hedeflediği Cloud Run 1 vCPU'da fiilen 1–2 worker. Birkaç eşzamanlı tarif isteği `/health` dahil her rotayı yanıtsız bırakır |
+| İptal körlüğü | `runBlocking` bekleyişi istemci kopuşunu gözlemez; kullanıcı vazgeçse bile LLM çağrısı sürer ve token, kimseye ulaşmayacak bir yanıt için ödenir |
+| Yatay ölçekleme verimsizliği | Issue #82'nin paylaşılan kota sayacıyla hazırladığı senaryoda her örnek, taşıyabileceğinden çok daha az istekle tıkanır |
+
+**Ne değişti**
+
+| Değişiklik | Neden |
+|---|---|
+| `RecipeGenerator.generate` → `suspend` | Blokajın kaynağı imzanın kendisiydi; uygulamalar `runBlocking`'e mecburdu |
+| `DeterministicRecipeGenerator.generate` → `suspend` | Gövde saf hesaplama; yalnızca arayüze uyum, davranış aynı |
+| `LlmRecipeGenerator.generate` → `suspend`, `runBlocking { }` kaldırıldı (`return@runBlocking` → `return`) | `client.post(...)` artık rota coroutine'inde await ediliyor; iptal aşağı akar |
+| `generate()` çağıran testler `runTest { }` içine alındı | Suspend imzaya gerekli tek uyum; iddia satırları değişmedi |
+
+`withContext(Dispatchers.IO)` reddedildi: yalnızca hangi havuzun bloke olduğunu
+değiştirir, iptal körlüğünü ve boşa harcanan LLM maliyetini olduğu gibi bırakır.
+
+`Routing.kt` **değişmedi** — `post("/api/v1/recipes/generate")` lambdası zaten
+suspend kapsamındaydı; düzeltmenin küçük olmasının nedeni de bu.
+
+**Son durum**
+
+| Kapsam | Sonuç |
+|---|---|
+| `gradlew.bat :backend:test` | ✅ 275 test, 265 geçti, 10 atlandı, 0 başarısız, 0 hata (develop birleştirildikten sonra, yeni Gradle 9.7.1 + Compose BOM 2026.08.00 ile) |
+| `DeterministicRecipeGeneratorTest` | ✅ 8/8 |
+| `LlmRecipeGeneratorTest` | ✅ 3/3 — başarılı yanıt, repair akışı ve çift başarısızlıkta `AI_GENERATION_FAILED` |
+| Kontrat paritesi (yanıt gövdeleri, hata kodları) | ✅ `ContractParityTest` yeşil — dışarıdan gözlemlenen davranış değişmedi |
+| `RedisQuotaStoreIntegrationTest` | ⏭️ **10 test atlandı** — `QUOTA_REDIS_TEST_URL` tanımlı değil (`Assume.assumeTrue`). Bu koşuya özgü değil, ortam gereksinimi; koşulmamış test başarılı sayılmaz |
+| `grep -rn "runBlocking" backend/src/main` — kabul ölçütü | ✅ Çağrı yeri kalmadı. Tek eşleşme `IngredientRecognizer.kt:13`'te bir **yorum satırı**: tarif yolunun bu borcu bir süre taşıdığını anlatan tarihsel not, çalıştırılan kod değil |
+| `assembleRelease` | Koşulmadı — değişiklik yalnız `:backend`'de. `:app` APK'sına giren hiçbir modül (`:shared` dahil) değişmedi ve hiçbir modül `:backend`'e bağımlı değil; R8 yüzeyi yok |
+
+**Kabul ölçütünün kapsamı: yalnız üretim kodu.** Ölçüt "kod tabanında
+`runBlocking` kalmasın" değil, "**üretim kodunda** `runBlocking` kalmasın"dır —
+yani `backend/src/main`. `backend/src/test` altında 59 eşleşme sürüyor ve
+sürmesi doğru: hepsi `RespRedisClientTest`, `InMemoryRateLimiterTest`,
+`SharedCounterRateLimiterTest` ve `RedisQuotaStore*Test` içinde bloklayan I/O
+çağıran test gövdeleridir. `runTest`'e çevirmek kazanç değil churn olurdu —
+gerçek soket I/O'su `runTest` içinde de bloklanır. Bu bulgunun konusu Netty
+worker havuzuydu, testlerin JUnit iş parçacığı değil.
+
+CI'da bu ölçütü otomatikleştiren bir grep adımı **yok**; ölçüt elle uygulanır.
+Otomatikleştirilirse kapsam `backend/src/main` olmalıdır — `backend/src`
+kullanan bir kapı, yukarıdaki test gövdeleri yüzünden ilk günden kırmızı olur.
+
 ### 15 Ağustos 2026 — Malzeme tanıma gerçekten fotoğrafa bakıyor (Issue #3)
 
 `/api/v1/ingredients/recognize` görsele **hiç bakmadan** sabit dört aday

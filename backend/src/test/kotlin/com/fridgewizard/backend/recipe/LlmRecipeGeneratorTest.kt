@@ -13,6 +13,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
@@ -31,7 +32,7 @@ class LlmRecipeGeneratorTest {
     )
 
     @Test
-    fun `successful LLM response returns RecipeResponse`() {
+    fun `successful LLM response returns RecipeResponse`() = runTest {
         val mockEngine = MockEngine { _ ->
             respond(
                 content = """
@@ -68,7 +69,7 @@ class LlmRecipeGeneratorTest {
     }
 
     @Test
-    fun `repair flow triggers when first response fails schema validation`() {
+    fun `repair flow triggers when first response fails schema validation`() = runTest {
         var callCount = 0
         val mockEngine = MockEngine { _ ->
             callCount++
@@ -117,7 +118,7 @@ class LlmRecipeGeneratorTest {
     }
 
     @Test
-    fun `throws ApiException when both initial and repair calls fail`() {
+    fun `throws ApiException when both initial and repair calls fail`() = runTest {
         val mockEngine = MockEngine { _ ->
             respond(
                 content = """{ "candidates": [{ "content": { "parts": [{ "text": "{ broken json" }] } }] }""",

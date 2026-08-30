@@ -17,7 +17,6 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
-import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
 import java.time.Instant
 
@@ -40,7 +39,7 @@ class LlmRecipeGenerator(
 
     private val logger = LoggerFactory.getLogger(LlmRecipeGenerator::class.java)
 
-    override fun generate(request: ValidatedRecipeRequest): RecipeResponse = runBlocking {
+    override suspend fun generate(request: ValidatedRecipeRequest): RecipeResponse {
         val systemInstruction = LlmPromptBuilder.buildSystemInstruction()
         val userContent = LlmPromptBuilder.buildUserContent(request)
         val schema = LlmRecipeSchema.buildSchema()
@@ -80,7 +79,7 @@ class LlmRecipeGenerator(
 
         // 1. Doğrulama adımı
         when (val result = LlmResponseValidator.validateAndMap(firstResponseText, modelName, PROMPT_VERSION, clock)) {
-            is LlmResponseValidator.ValidationResult.Success -> return@runBlocking result.response
+            is LlmResponseValidator.ValidationResult.Success -> return result.response
             is LlmResponseValidator.ValidationResult.Failure -> {
                 logger.warn("İlk LLM yanıtı doğrulamadan geçemedi: ${result.reason}. Repair isteği atılıyor...")
 
@@ -113,7 +112,7 @@ class LlmRecipeGenerator(
                 }
 
                 when (val secondResult = LlmResponseValidator.validateAndMap(secondResponseText, modelName, PROMPT_VERSION, clock)) {
-                    is LlmResponseValidator.ValidationResult.Success -> return@runBlocking secondResult.response
+                    is LlmResponseValidator.ValidationResult.Success -> return secondResult.response
                     is LlmResponseValidator.ValidationResult.Failure -> {
                         logger.error("LLM Repair yanıtı da doğrulamadan geçemedi: ${secondResult.reason}")
                         throw ApiException(ApiErrorCode.AI_GENERATION_FAILED, "LLM Repair yanıtı da doğrulamadan geçemedi: ${secondResult.reason}")
