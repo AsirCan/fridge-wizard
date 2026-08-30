@@ -4,11 +4,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fridgewizard.app.BuildConfig
 import com.fridgewizard.app.MainActivity
@@ -153,5 +155,64 @@ class MainActivityTest {
 
         composeRule.onNodeWithTag("input_error_text").assertIsDisplayed()
         composeRule.onNodeWithText(expectedError).assertIsDisplayed()
+    }
+    /**
+     * Uçtan uca zincir: **malzeme → tarif → paylaş → kaydet → geçmiş** (issue #28).
+     *
+     * Halkaların her biri ayrı ayrı testliydi; bu test **aralarındaki dikişi**
+     * koşar. Tek tek yeşil olan iki uç, arada bir devir bozulduğunda da yeşil
+     * kalır — kullanıcının gördüğü kopukluk tam orada oluşur.
+     *
+     * Paylaşımda yalnız uygulamanın kendi sayfası açılır ve doğrulanır; seçenek
+     * düğmesine dokunmak sistem paylaşım penceresini açar, yani uygulamadan
+     * çıkar ve koşuyu asardı. Test edilebilir sınır uygulamanın bittiği yerdir.
+     */
+    @Test
+    fun ingredientToRecipeSaveShareAndHistoryEndToEnd() {
+        enqueueRecipe()
+
+        composeRule.onNodeWithTag("ingredient_name_input").performTextInput("domates")
+        composeRule.onNodeWithTag("add_ingredient_button").performClick()
+        composeRule.onNodeWithTag("continue_button").performScrollTo().performClick()
+
+        composeRule.waitUntil(timeoutMillis = 10_000) { isDisplayed("recipe_content") }
+        composeRule.onNodeWithTag("recipe_content").assertIsDisplayed()
+
+        // ── Paylaş: uygulamanın kendi sayfası açılıyor mu ──
+        composeRule.onNodeWithTag("share_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { isDisplayed("recipe_share_bottom_sheet") }
+        composeRule.onNodeWithTag("share_as_text_option").assertIsDisplayed()
+        Espresso.pressBack()
+        composeRule.waitUntil(timeoutMillis = 5_000) { !isDisplayed("recipe_share_bottom_sheet") }
+
+        // ── Kaydet ──
+        composeRule.onNodeWithTag("save_button").performScrollTo().performClick()
+        // Kaydedilince etiket değişir ve düğme pasifleşir; çift dokunuş çift
+        // kayıt üretirdi. Etiket beklenir çünkü kullanıcının gördüğü kanıt odur.
+        val savedLabel = composeRule.activity.getString(R.string.recipe_saved_label)
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText(savedLabel).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("save_button").assertIsNotEnabled()
+
+        // ── Kayıtlılar: tarif listede mi ──
+        composeRule.onNodeWithTag("back_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) { isDisplayed("nav_saved_button") }
+        composeRule.onNodeWithTag("nav_saved_button").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText(RECIPE_TITLE).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(RECIPE_TITLE).assertIsDisplayed()
+
+        // ── Geçmiş: üretim anında kaydedilen giriş görünüyor mu ──
+        composeRule.onNodeWithTag("saved_section_history").performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) { isDisplayed("history_clear_button") }
+        composeRule.onNodeWithText(RECIPE_TITLE).assertIsDisplayed()
+    }
+
+    private companion object {
+        /** [enqueueRecipe] gövdesindeki başlık; iki yerde ayrışmasın diye sabit. */
+        const val RECIPE_TITLE = "Pratik domates Tava"
     }
 }
