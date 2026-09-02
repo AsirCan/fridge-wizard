@@ -32,6 +32,48 @@
 
 ## Son Durum
 
+### 2 Eylül 2026 — Yayın kanalları runbook'u; otomatikleştirilebilir olanın sınırı (Issue #17)
+
+`docs/yayin-kanallari.md` yazıldı: internal → closed → üretim zinciri,
+pre-launch report triage süreci, aşamalı dağıtım adımları, durdurma/geri dönüş
+sırası, go/no-go karar şablonu ve go-live kontrol listesi.
+
+**Bu belgede test edilebilir bir şey yok — ve bu bilinçli**
+
+Issue #17'nin kapsamı Play Console'da yapılan işler: kanal kurulumu, AAB
+yükleme, testçi şartları, rollout yüzdeleri. Depodan tetiklenebilecek bir kapı
+yok. Yazılabilecek olan **sıra** ve **kimin neye karar verdiği**; yazıldı.
+
+Belgeye bir "otomatik Play yüklemesi" adımı eklenmedi. `release.yml` imzalı
+AAB'yi üretip GitHub Release'e koyuyor, oradan Play'e taşımak insan kararı.
+Otomatikleştirilseydi bir `git tag` push'u kullanıcıya ulaşan bir sürüm
+başlatırdı.
+
+**Yol boyunca yazıya dökülen üç sınır**
+
+| Sınır | Nerede görünür |
+|---|---|
+| Pin'lemenin NSC katmanı **hiç doğrulanmadı** — gerçek pinlenmiş konak gerekiyor; doğrulanan katman yalnız OkHttp pinleyicisi (issue #37 devir notu, ADR-0016) | İlk internal test dağıtımı bu boşluğu kapatabilecek ilk fırsat |
+| `API_URL_PRODUCTION` tanımlanıp pinler tanımlanmazsa release build **yapılandırma aşamasında kırılır** | Go-live listesinde pin üretimi AAB dağıtımından **önce** |
+| Temel akış tamamlama oranı **ölçülemiyor** — uygulamada analitik yok (ADR-0020) | Closed testing'de testçilere sorularak toplanır; sayı yerine "kim nerede takıldı" yazılır |
+
+Üçüncüsü kapsam maddesinin ("beta başarı eşikleri: … temel akış tamamlama
+oranı") karşılanamayan kısmı ve belgede öyle yazılı. Ölçemediğimiz bir sayıyı
+eşik tablosuna koymak, kapıyı boş çalıştırmak olurdu.
+
+**Go/No-Go şablonunun üçüncü seçeneği**
+
+Şablonda GO ve NO-GO'nun yanında **"VERİ YETERSİZ"** var. Ölçemediğimiz bir
+şeyi "kaldı" diye kaydetmek de "geçti" diye kaydetmek kadar yanlış; iki
+seçenekli bir şablon değerlendiriciyi ikisinden birine zorlardı.
+
+**Koşulanlar**
+
+| Koşu | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | 455/455 yeşil (belge değişikliği; kod değişmedi) |
+| `:app:lintDebug` | 0 hata |
+
 ### 2 Eylül 2026 — Çökme/ANR izleme kararı ve "SDK yok" kapısının kör noktası (Issue #12)
 
 Araç kararı [ADR-0020](docs/adr/0020-cokme-anr-izleme-araci.md) ile alındı:

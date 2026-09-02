@@ -784,6 +784,10 @@ Kritik iş kurallarında yüksek kapsama hedeflenir; toplam coverage yüzdesi te
 
 #### 7.5 Test kanalları ve yayın
 
+> Kanal zinciri, pre-launch report triage süreci, go/no-go karar şablonu ve
+> go-live kontrol listesi: [docs/yayin-kanallari.md](docs/yayin-kanallari.md)
+> (issue #17).
+
 1. Yerel release build ve imzalı AAB smoke testi.
 2. Google Play Internal Testing.
 3. Pre-launch report ve otomatik cihaz testlerinin incelenmesi.
@@ -791,7 +795,7 @@ Kritik iş kurallarında yüksek kapsama hedeflenir; toplam coverage yüzdesi te
 5. Gerekirse Open Testing.
 6. Üretime aşamalı dağıtım: öneri `%5 → %20 → %50 → %100`.
 7. Her adımda crash, ANR, rating, API hata oranı ve maliyet kontrolü — ölçütler ve eşikler [docs/rollout-izleme.md](docs/rollout-izleme.md) Go/No-Go tablosunda; adımlar arası en az 24 saat (vitals gerçek zamanlı değil).
-8. Kritik sorunda rollout durdurma, feature flag kapatma veya önceki güvenli sürüme dönüş planı.
+8. Kritik sorunda rollout durdurma, feature flag kapatma veya önceki güvenli sürüme dönüş planı — sıra ve gerekçesi [docs/yayin-kanallari.md](docs/yayin-kanallari.md) § "Durdurma ve geri dönüş"te. Sunucu revizyonuna dönüş bilinçli olarak istemci sürümünden **önce** gelir: biri dakikalar, diğeri günler sürer.
 
 #### 7.6 Yayın sonrası operasyon
 
