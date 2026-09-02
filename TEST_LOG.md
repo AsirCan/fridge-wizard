@@ -16,7 +16,7 @@
 
 | Bileşen | Sürüm |
 |---|---:|
-| Android Gradle Plugin | 9.3.1 — IDE sync için Android Studio Quail 2 (2026.1.2) veya üstü şart |
+| Android Gradle Plugin | 9.3.2 — IDE sync için Android Studio Quail 2 (2026.1.2) veya üstü şart |
 | Gradle Wrapper | 9.7.1 |
 | JDK runtime / bytecode hedefi | Temurin 17.0.19 / Java 17 |
 | Kotlin / Compose Compiler | 2.4.10 |
@@ -31,6 +31,70 @@
 | AndroidX Core | 1.19.0 |
 
 ## Son Durum
+
+### 3 Eylül 2026 — Bağımlılık turu ve "bilinen boşluklar"ın gerçekle eşitlenmesi
+
+**Merge edilen üç Dependabot PR'ı**
+
+| PR | İçerik | Nasıl doğrulandı |
+|---|---|---|
+| #124 | `actions/setup-java` 5 → **6** (major) | Changelog okundu. Kırıcı üç değişiklikten hiçbiri bu depoya değmiyor: kaldırılan legacy Adopt dağıtımları (beş workflow da `temurin`), `jdkFile` → `jdk-file` (kullanılmıyor), cache ayrımı (setup-java'nın `cache` girdisi hiç verilmiyor; cache `gradle/actions/setup-gradle` + `cache-provider: basic` üzerinden) |
+| #123 | AGP 9.3.1 → **9.3.2** (toolchain) | `gradlew.bat assembleRelease` **BUILD SUCCESSFUL** (2m 22s) · `Device Tests` elle tetiklendi, **58/58 yeşil**, 0 atlandı |
+| #125 | `uiautomator` 2.4.0, `navigation-compose` 2.10.0, `roborazzi` 1.73.0, `aboutlibraries` 15.1.1 | Üçü için changelog okundu (aşağıda) · `Device Tests` elle tetiklendi, **58/58 yeşil** · görsel kapı `build-test-lint` içinde yeşil |
+
+**#125 neden sıradan bir kütüphane PR'ı değildi**
+
+Grup yapılandırması sağlamdı — içinde `com.android.*`, `kotlin*`, `ksp*` ya da
+wrapper yok. Ama dördünden üçü CI'nın **doğrudan göremediği** yerlere dokunuyor:
+
+| Bağımlılık | Riskli olan | Sonuç |
+|---|---|---|
+| `uiautomator` 2.4.0 | API yüzeyi yenilendi; `startActivity` artık pencereyi bekliyor, `setKeyInjectionDelay` deprecated (metin tuş basışıyla değil doğrudan enjekte ediliyor) | Eski `UiDevice`/`UiObject2` API'si çalışıyor; cihazda 58/58 |
+| `navigation-compose` 2.10.0 | **minSdk 23 → 24 yükseldi**; `handleDeepLink` artık yalnız tanınan deep link'leri işliyor | Depo zaten minSdk 24; deep link bilinçli olarak yok (ADR-0014 Karar 6) — ikisi de değmiyor |
+| `roborazzi` 1.73.0 | Görsel kapının kendisi | Değişiklikler yalnız performans/cache; üretilen görüntü bit olarak aynı, altın yenilemesi gerekmedi |
+
+**PR'ın eski yeşili kanıt sayılmadı.** #125'in ilk koşusu 31 Ağustos'taydı;
+o tarihten sonra #126 dört ekranın altınlarını değiştirdi. Rebase edilip kapı
+yeniden koşturuldu — yoksa "yeşil" başka bir kod tabanına ait olurdu.
+
+AGP satırı yukarıdaki **"Ortam ve Sabitlenen Sürümler"** tablosunda 9.3.2 olarak
+güncellendi. Dependabot o tabloyu bilmez; her toolchain bump'ında elle eşitlenir.
+
+**Toolchain PR'ında CI'nın bakmadığı iki şey** koşuldu ve ikisi de yeşil:
+`assembleRelease` (release'te `isMinifyEnabled`/`isShrinkResources` açık; R8
+kırılmaları yalnız orada görünür) ve cihaz testleri (`Device Tests` nightly'dir
+ve merge'i bloklamaz). Grup yapılandırması da doğruydu: PR'ın içinde yalnız
+`com.android.*` girdileri vardı, `minor-and-patch`'e sızma yok.
+
+**Coverage yeniden ölçüldü**
+
+`gradlew.bat createDebugUnitTestCoverageReport` → line **%25,9**, branch **%32,0**,
+instruction %22. 19 Temmuz 2026'daki ölçüm %32,2 / %39,9'du.
+
+Oran düştü ama test sayısı 195'ten 455'e çıktı; ikisi çelişmiyor. Aradaki farkta
+payda paydan hızlı büyüdü — Faz 5b UI yenilemesi, kiler, onboarding, adaptif
+düzen ve kamera akışı Compose kodu ekledi, JaCoCo da Compose'un ürettiği kodu
+sayıyor. O kod birim testiyle değil ekran kapılarıyla (görsel + erişilebilirlik
++ adaptif) doğrulanıyor; kapı geçse bile satır "çalıştırılmadı" görünüyor.
+
+Bu yüzden **toplam oran bu depoda kalite göstergesi değil**; anlamlı olan katman
+kırılımı: `domain.usecase` %99 instruction / %96 branch.
+
+**"Bilinen Test Boşlukları" yeniden yazıldı**
+
+Bölüm 19 Temmuz 2026'da kalmıştı ve **üç maddesinin ikisi artık yanlıştı**:
+
+| Eski madde | Gerçek |
+|---|---|
+| "son koşu 19 Temmuz, Pixel_8 AVD üzerinde 13/13" | Cihaz testleri **58**, nightly `ciPixel8` GMD'de koşuyor, son yeşil 2 Eylül |
+| "Projede henüz iş kuralı bulunmadığından domain coverage ölçümü uygulanabilir değildir" | `domain.usecase` **%99 / %96** ölçülüyor |
+| "Instrumented testler çalıştırıldığında cihaz coverage verisi ayrıca kaydedilecek" | Hâlâ kaydedilmiyor — doğru kalan tek madde; nedeniyle korundu |
+
+Bir belge yanlış olduğunu söylemeden eskirse, okuyan onu doğru sanır. Bölüm
+artık **bilerek doğrulanmamış olanın tek listesi**: nightly'nin merge'i
+bloklamaması, `assembleRelease`'in CI'da olmaması, görsel kapının Windows'ta
+koşmaması, `docs/` değişikliklerinin testi tetiklememesi, ve cihaz ya da insan
+gerektiren sekiz maddenin her biri hangi issue'da izlendiğiyle birlikte yazılı.
 
 ### 3 Eylül 2026 — Tasarım iş akışı belgelendi (Issue #31)
 
@@ -3113,11 +3177,76 @@ Konsolide rapor: `testsprite_tests/testsprite-mcp-test-report.md`. Kredi kullan�
 | 14 Temmuz 2026 | Faz 2 iskelet + dikey dilim (20 test) | %62,3 | %43,3 | `app/build/reports/coverage/test/debug/index.html` |
 | 14 Temmuz 2026 | Faz 2 tamamlama: Hilt/Room/DataStore/ağ (35 test) | %42,9 | %44,0 | `app/build/reports/coverage/test/debug/index.html` |
 | 19 Temmuz 2026 | CI kurulumu anındaki tam kod tabanı (195 test) | %32,2 | %39,9 | CI artefaktı `unit-test-coverage-report` + yerel aynı yol |
+| 3 Eylül 2026 | Tam kod tabanı (455 test) | %25,9 | %32,0 | `gradlew.bat createDebugUnitTestCoverageReport` → `app/build/reports/coverage/test/debug/index.html` |
 
-Ek metrik: instruction coverage `%49`. Mevcut toplam oran, henüz cihazda çalıştırılamayan Activity/Compose UI yollarını da paydada içerir.
+Ek metrik (3 Eylül 2026): instruction coverage `%22` (41.594 / 53.880 ıskalandı),
+sınıf kapsamı 207/453.
+
+**Oran düştü ama test sayısı ikiye katlandı — ikisi çelişmiyor.** 19 Temmuz'da
+195 test vardı, bugün 455. Aradaki farkta payda paydan hızlı büyüdü: Faz 5b'nin
+UI yenilemesi, kiler (#21), onboarding (#22), adaptif düzen (#26), kamera akışı
+ve paylaşım kartı Compose kodu ekledi. JaCoCo Compose'un ürettiği kodu da sayar
+ve o kod birim testiyle değil, ekran kapılarıyla (görsel + erişilebilirlik +
+adaptif) doğrulanır — kapılar geçse bile satırların çoğu "çalıştırılmadı"
+görünür.
+
+Bu yüzden **toplam oran bu depoda kalite göstergesi değildir.** Anlamlı olan
+katman kırılımıdır; iş kuralının yaşadığı yer bugün şöyle:
+
+| Paket | Instruction | Branch |
+|---|---:|---:|
+| `com.fridgewizard.app.domain.usecase` | %99 | %96 |
+| `com.fridgewizard.app.data.session` | %100 | n/a |
 
 ## Bilinen Test Boşlukları
 
-- Instrumented ve Compose UI testleri çalışan bir emülatör/fiziksel cihaz gerektirir (son koşu: 19 Temmuz 2026, Pixel_8 AVD üzerinde 13/13; e2e test için `adb reverse tcp:8090 tcp:8090` + çalışan mock backend önkoşuldur).
-- Projede henüz iş kuralı bulunmadığından domain coverage ölçümü uygulanabilir değildir.
-- Instrumented testler çalıştırıldığında cihaz coverage verisi ayrıca kaydedilecek ve birleşik raporlama ihtiyacı yeniden değerlendirilecektir.
+> Bu bölüm, **bilerek doğrulanmamış** olanın tek listesidir. "Çalıştırılmamış
+> test başarılı sayılmaz" kuralının (bkz. Test Politikası) karşılığı: bir şey
+> koşulamıyorsa burada, nedeniyle durur.
+>
+> Son gözden geçirme: 3 Eylül 2026. Bundan önceki hâli 19 Temmuz 2026'da
+> kalmıştı ve üç maddesi de artık doğru değildi — cihaz testleri o gün 13'tü,
+> bugün 58 ve nightly koşuyor; "domain coverage ölçülemez" maddesi ise
+> `domain.usecase` %99 ölçülürken hâlâ orada duruyordu.
+
+### Otomatikleştirilmiş ama merge'i bloklamayan
+
+- **Cihaz testleri** (`Device Tests`, `ciPixel8` GMD): **58 test**, son yeşil
+  koşu 2 Eylül 2026. Nightly çalışır ve **required check değildir** — kırmızıya
+  döndüğünde hiçbir şeyi bloklamaz, yalnız e-posta atar. Cihaz davranışına
+  dokunan bir işe başlarken son koşuya bakılır
+  (`gh run list --workflow device-tests.yml`). Bu boşluk 26–27 Temmuz 2026'da
+  somut bir maliyet üretti: 18 testin 3'ü günlerce düşüyordu ve fark
+  edilmemişti.
+- **`assembleRelease` (R8)**: CI yalnız `assembleDebug` yapar. Release'te
+  `isMinifyEnabled`/`isShrinkResources` açık ve R8 kırılmaları **yalnız orada**
+  görünür; toolchain değişikliklerinde elle koşulur.
+
+### Ölçüm aracının göremediği
+
+- **Cihaz coverage'ı birleşik rapora girmiyor.** `createDebugUnitTestCoverageReport`
+  yalnız JVM tarafını ölçer; 58 cihaz testinin dokunduğu satırlar yukarıdaki
+  oranlarda **yok**. Birleştirme ihtiyacı, oran bir kapıya bağlanmadığı sürece
+  ertelenmiş durumda.
+- **Görsel kapı yerelde Windows'ta koşmaz.** `verifyRoborazziDebug` ortam
+  farkından toptan kırmızıya döner; altınlar `screenshot-record` workflow'u ile
+  Linux'ta üretilir. Yerelde kaydedip **gözle** incelemek mümkündür, karşılaştırma
+  değil.
+- **`docs/` ve `gradle/` değişiklikleri testi tetiklemez.** `PrivacyPolicyClaimsTest`
+  ve `CiTestCoverageTest` depo dosyalarını okur ama bu dosyalar
+  `:app:testDebugUnitTest`'in bilinen girdisi değildir; yalnız onlar değiştiğinde
+  görev UP-TO-DATE kalır. Yerelde `--rerun` gerekir. CI'da sorun yok — her koşu
+  temiz dizinde başlar.
+
+### İnsan ya da gerçek donanım gerektiren
+
+| Boşluk | Neden otomatikleşemiyor | İzlendiği yer |
+|---|---|---|
+| Accessibility Scanner taraması, TalkBack ile uçtan uca yürüme, odak sırasının **mantık** denetimi | Kapı adın var olduğunu görür, yerinde olduğunu değil ("Düğme 7" geçerli bir addır) | Issue #15 |
+| "Don't keep activities" ile gerçek süreç ölümü; predictive back önizleme animasyonu | `ActivityScenario.recreate()` yapılandırma değişikliği düzeyindedir, süreç ölümünü taklit etmez | Issue #16 |
+| Startup ölçümü ve düşük/orta segment cihaz matrisi | Macrobenchmark emülatör ölçümlerini bilerek reddediyor; bastırmak yanıltıcı sayı üretirdi | Issue #13 |
+| Canlı model kalite koşusu (ücretli) | Required check yapmak her PR'ı ücretli bir model çağrısına bağlardı; anahtar yokken `Assume` ile atlanır | Issue #11 |
+| Tanıma doğruluk ölçümü (precision/recall) | Etiketli, temsilî buzdolabı görsel seti gerekiyor | Issue #3, #108 |
+| Android vitals uçtan uca doğrulama | Play Console + internal testing kanalı gerektiriyor | Issue #12, `docs/rollout-izleme.md` |
+| Sertifika pinlemesinin **NSC katmanı** | Gerçek pinlenmiş bir konak gerekiyor; doğrulanan katman yalnız OkHttp pinleyicisi | Issue #37 → #17, ADR-0016 |
+| Temel akış tamamlama oranı | Uygulamada analitik yok (ADR-0020); closed testing'de testçilere sorularak toplanır | Issue #17 |
