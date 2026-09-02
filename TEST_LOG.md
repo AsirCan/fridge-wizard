@@ -32,6 +32,86 @@
 
 ## Son Durum
 
+### 3 Eylül 2026 — Compose derleyici metrikleri: ölçüldü, taban kaydedildi, iyileştirme **yapılmadı** (Issue #13)
+
+Issue #13'ün açık maddelerinden biri *"Compose recomposition denetimi (compiler
+metrics) — ayrı ve bağımsız bir iş"*. Ölçüm yapıldı; sonucu bir iyileştirme
+değil, **bir iyileştirmenin bugün gereksiz olduğunun kanıtı**.
+
+**Bayrak, kapı değil.** `composeMetrics` Gradle özelliği eklendi; varsayılan
+kapalı, çünkü rapor üretimi her Kotlin derlemesine ek iş ekliyor:
+
+```
+gradlew.bat :app:compileDebugKotlin -PcomposeMetrics=true --rerun-tasks
+```
+
+`--rerun-tasks` **zorunlu ve bu bir tuzak.** Raporu derleyici yazar; Kotlin
+derlemesi UP-TO-DATE kalırsa build yeşil biter ve `compose-reports/` hiç
+oluşmaz. Bayrağın ilk denemesinde tam olarak bu oldu: `assembleDebug` 1m 56s
+koştu, **BUILD SUCCESSFUL** dedi ve hiçbir rapor üretmedi. Sessizce başarılı
+görünen bir ölçüm, ölçüm yapmamaktan kötüdür; not derleme dosyasına yazıldı.
+
+**Ölçülen taban (3 Eylül 2026)**
+
+| Ölçüm | Değer |
+|---|---:|
+| Toplam `@Composable` | 84 |
+| Bunlardan restartable | 68 |
+| **Restartable ama atlanamayan (unskippable)** | **0** |
+| En az bir kararsız parametre alan composable | 18 |
+| Analiz edilen sınıf | 172 (146 stable / 26 unstable) |
+
+**"0 unskippable" tesadüf değil — strong skipping açık.** Kanıt raporun
+içinde: `CameraPreviewContent` `unstable context: Context` alıyor ve yine de
+`restartable skippable`; aynı durum 18 composable'da var. Strong skipping
+modunda kararsız parametreler `equals()` yerine **örnek kimliğiyle**
+karşılaştırılır, yani atlanabilirlik korunur.
+
+**26 kararsız sınıfın 22'si UI'ye hiç değmiyor:** DAO implementasyonları,
+ViewModel'ler, `Application`, `MainActivity`, mapper'lar ve repository'ler —
+hiçbiri composable parametresi değil. Bir composable'a girenler yalnız dördü:
+
+| Sınıf | Neden kararsız |
+|---|---|
+| `RecipesUiState` | `unstable val recipe: Recipe?` |
+| `RecipeStage.Ready` | `unstable val recipe: Recipe` |
+| `SavedRecipeDetailUiState` | `unstable val recipe: SavedRecipe?` |
+| `TopLevelDestination` | `unstable val route: Any` |
+
+Dördünün de kökü aynı: `Recipe` ve `SavedRecipe` `:core:model` modülünde
+yaşıyor ve o modül **Compose derleyicisiyle derlenmiyor** (ADR-0017 — saf
+Kotlin/JVM; Android plugin'i uygulanırsa build kırılır). Derleyici başka
+modülden gelen, işaretlenmemiş tipi kararsız varsayar.
+
+**Karar: stability yapılandırması eklenmedi.** Üç gerekçe:
+
+1. **Kazanç ölçülemiyor.** Strong skipping atlanabilirliği zaten sağlıyor;
+   geriye kalan fark yalnız "aynı içerikli yeni örnek" durumunda ortaya çıkar
+   ve etkisi ancak Macrobenchmark ile görülür — o da fiziksel cihaz bekliyor
+   (issue #13'ün kendi açık maddesi).
+2. **Bedeli var.** `Recipe` `List<…>` alanları taşıyor. "Stable" demek, "içerik
+   değişmediyse yeniden çizme" sözü vermektir; o listelerden biri bir gün
+   mutasyona uğrarsa UI sessizce güncellenmez. Bugün böyle bir kullanım yok ama
+   söz, gelecekteki her katkıyı da bağlar.
+3. **Deponun kendi kuralı.** ADR-0017'nin ölçüm bölümü: *"bugün hız gerekçesiyle
+   satılırsa, sonraki adım gösteremediği bir sözü devralır."*
+
+Yapılacak olsaydı yol belli: `:core:model`'e `@Immutable` **eklenmez** (Compose
+bağımlılığını saf Kotlin modülüne sokardı), bunun yerine derleyiciye
+`stabilityConfigurationFile` verilir. Cihaz ölçümü mümkün olduğunda önce
+ölçülür, sonra karar verilir.
+
+**Koşulanlar**
+
+| Koşu | Sonuç |
+|---|---|
+| `:app:compileDebugKotlin -PcomposeMetrics=true --rerun-tasks` | Rapor üretildi (19 sn) |
+| `:app:testDebugUnitTest` | 455/455 yeşil |
+| `:app:lintDebug` | 0 hata |
+
+Raporlar `build/` altına yazılır, sürüm kontrolüne girmez; ölçüm tekrarlanabilir
+olduğu için sayıları burada dondurmak yeterli.
+
 ### 3 Eylül 2026 — Bağımlılık turu ve "bilinen boşluklar"ın gerçekle eşitlenmesi
 
 **Merge edilen üç Dependabot PR'ı**

@@ -617,6 +617,33 @@ aboutLibraries {
     }
 }
 
+// Compose derleyici metrikleri (issue #13).
+//
+// Derleyici, her `@Composable` için "atlanabilir mi" (skippable) ve her
+// parametre tipi için "kararlı mı" (stable) bilgisini üretebilir. Kararsız bir
+// parametre, değeri değişmemiş olsa bile fonksiyonun her recomposition'da
+// yeniden çalışması demektir — sessiz bir performans sızıntısı.
+//
+// **Varsayılan olarak kapalı, bilinçli.** Rapor üretimi her Kotlin derlemesine
+// ek iş ekler ve çıktısı `build/` altına yazılır; her PR'da koşacak bir kapı
+// değil, ölçüm istendiğinde açılan bir mercek:
+//
+//     gradlew.bat :app:compileDebugKotlin -PcomposeMetrics=true --rerun-tasks
+//
+// `--rerun-tasks` **zorunlu.** Rapor derleyici tarafından yazılır; Kotlin
+// derlemesi UP-TO-DATE kalırsa build yeşil biter ve `compose-reports/` hiç
+// oluşmaz. Bayrağı ilk açtığımızda tam olarak bu oldu: `assembleDebug` 1m56s
+// koştu, hiçbir rapor üretmedi ve sessizce başarılı göründü.
+//
+// Çıktı: `app/build/compose-metrics/` ve `app/build/compose-reports/`.
+// Okuma yöntemi ve ölçülen taban değerler `TEST_LOG.md`'de.
+composeCompiler {
+    if (providers.gradleProperty("composeMetrics").orNull == "true") {
+        metricsDestination = layout.buildDirectory.dir("compose-metrics")
+        reportsDestination = layout.buildDirectory.dir("compose-reports")
+    }
+}
+
 dependencies {
     // ADR-0006: istemci ile üretim backend'inin ortak sözleşmesi (ölçü birimleri).
     implementation(project(":shared"))
