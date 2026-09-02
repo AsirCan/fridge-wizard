@@ -16,7 +16,8 @@ uygulamasıdır.
 
 - **Hesap açmanız gerekmez.** Ad, e-posta, telefon veya konum toplamıyoruz.
 - **Reklam yok, analitik yok, çökme izleme yok.** Uygulamada üçüncü taraf
-  reklam veya analitik yazılımı bulunmuyor.
+  reklam, analitik veya çökme izleme yazılımı bulunmuyor. (Play üzerinden
+  kurulumda işletim sisteminin ilettiği çökme bilgisi için bkz. § 4.)
 - **Kaydettikleriniz cihazınızda kalır.** Tarifler, alışveriş listesi, kiler ve
   tercihler yalnızca telefonunuzda saklanır; sunucularımızda kopyası yoktur.
 - **Fotoğraflar saklanmaz.** Çektiğiniz fotoğraf yalnızca o analiz süresince
@@ -115,6 +116,15 @@ zekâya gönderilen metinler ve yapay zekâdan gelen yanıtlar.
 - Reklam kimliği (uygulamada reklam yoktur)
 - Analitik veya kullanım istatistikleri
 - Çökme raporları
+
+> **Çökme ve donma (ANR) hakkında bir açıklık.** Uygulama kendi içinde çökme
+> raporu toplamaz; bunun için hiçbir yazılım kütüphanesi içermez. Ancak
+> uygulamayı Google Play üzerinden kurduysanız, **cihazınızın işletim sistemi**
+> çökme ve donma bilgisini Google'a iletebilir ve biz bu bilgiyi Play
+> Console'da toplu istatistik ve teknik hata kaydı olarak görürüz. Bu veriyi
+> uygulama toplamaz, biz yönlendirmeyiz ve içinde tarifleriniz, malzemeleriniz,
+> fotoğraflarınız veya sizi tanımlayan bir bilgi bulunmaz. Bu aktarım
+> cihazınızın Google hesap ve Play ayarlarındaki tercihlerinize tabidir.
 
 ## 5. Üçüncü taraflar
 

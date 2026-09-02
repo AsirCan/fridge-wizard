@@ -92,6 +92,7 @@ kararlar birbirinden bağımsız olarak numaralanır ve ayrı ayrı okunabilir.
 | [0017](0017-kademeli-modulerlesme-ve-convention-pluginleri.md) | Kademeli Modülerleşme: `build-logic` Convention Plugin'leri ve İlk Çekirdek Modüller (ADR-0001 Karar 1'i günceller) | Kabul edildi | 15 Ağustos 2026 |
 | [0018](0018-paylasilan-kota-sayaci.md) | Kota Sayacı Paylaşılan Bir Depoya Taşınır (ADR-0009'un `max-instances` notunu kapatır) | Kabul edildi | 15 Ağustos 2026 |
 | [0019](0019-gorsel-tanima-stratejisi.md) | Görsel Tanıma: Sunucu Tarafı Multimodal Model, Kural Tabanlı Kanonikleştirme ve Cihaz Üstü Ön Kapı | Kabul edildi | 15 Ağustos 2026 |
+| [0020](0020-cokme-anr-izleme-araci.md) | Çökme/ANR İzleme SDK'sız Yapılır: Play Console Vitals, Rıza Gerekmemesi ve Yeniden Değerlendirme Koşulu | Kabul edildi | 2 Eylül 2026 |
 
 İlgili süreç belgeleri: [CONTRIBUTING.md](../../CONTRIBUTING.md) ·
 [docs/ci-cd.md](../ci-cd.md) · [ROADMAP §18](../../ROADMAP.md)
