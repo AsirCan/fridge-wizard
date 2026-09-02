@@ -669,9 +669,9 @@ Aşağıdaki kontrol listesi tamamlanmadan proje “production-ready” olarak i
 - [ ] İmzalı release AAB smoke testten geçti.
 - [ ] Store listing, ikon, feature graphic ve ekran görüntüleri hazır.
 - [x] Crash/ANR ve backend gözlemlenebilirliği gizlilik değerlendirmesiyle **karara bağlandı** (2 Eylül 2026; ADR-0020, docs/rollout-izleme.md). Araç SDK'sız: Play Console vitals. Kalan tek adım ürün sahibinde: internal testing kanalında vitals doğrulama koşusu.
-- [ ] Rollout durdurma, feature flag ve incident sorumluluğu tanımlandı.
+- [x] Rollout durdurma, feature flag ve incident sorumluluğu **yazılı** (2 Eylül 2026; docs/yayin-kanallari.md § "Durdurma ve geri dönüş", docs/rollout-izleme.md § "Geri alma tetikleyicileri", SECURITY.md).
 - [ ] Internal/closed testing ve Play pre-launch kritik bulguları tamamlandı.
-- [ ] Yazılı go/no-go onayı alındı.
+- [ ] Yazılı go/no-go onayı alındı (şablon hazır: docs/yayin-kanallari.md § "Go/No-Go karar şablonu").
 
 ## Güvenlik ve gizlilik
 
