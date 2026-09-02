@@ -65,7 +65,7 @@ jobs:
           echo "Tag ve versionName tutarlı: $TAG"
 
       - name: JDK 17 kur
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
