@@ -10,6 +10,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import com.fridgewizard.app.ui.theme.FridgeWizardTheme
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
@@ -22,14 +24,21 @@ import com.fridgewizard.app.ui.theme.LocalReduceMotion
  * iki ayrı düğümdür ve her ikisi de kendi başına kusursuz görünür; kullanıcının
  * duyduğu şeyin eksik olduğu ancak birleştirilmiş ağaçta ortaya çıkar.
  *
- * Kapı üç kural uygular; hepsi de elle denetimle yakalanması pahalı, regresyona
+ * Kapı beş kural uygular; hepsi de elle denetimle yakalanması pahalı, regresyona
  * ise fazlasıyla açık şeyler:
  *
- * | Kural | Ne arar |
- * |---|---|
- * | [Rule.NAME] | Etkileşimli her düğümün boş olmayan bir erişilebilir adı var mı |
- * | [Rule.TOUCH_TARGET] | Dokunma sınırı en az [MIN_TOUCH_TARGET_DP] dp mi |
- * | [Rule.STATE] | Açılır/seçilir düğüm durumunu duyuruyor mu |
+ * | Kural | Ne arar | Hangi ağaç |
+ * |---|---|---|
+ * | [Rule.NAME] | Etkileşimli her düğümün boş olmayan bir erişilebilir adı var mı | birleştirilmiş |
+ * | [Rule.TOUCH_TARGET] | Dokunma sınırı en az [A11yAudit.MIN_TOUCH_TARGET_DP] dp mi | birleştirilmiş |
+ * | [Rule.STATE] | Açılır/seçilir düğüm durumunu duyuruyor mu | birleştirilmiş |
+ * | [Rule.TEXT_TRUNCATED] | Metin kullanıcıya hiçbir işaret vermeden kırpılıyor mu | ayrık |
+ * | [Rule.TEXT_MID_WORD_WRAP] | Satır sonu bir kelimenin **ortasına** düşüyor mu | ayrık |
+ *
+ * Son iki kural neden **ayrık** ağaçta koşuyor: metin yerleşimi
+ * `SemanticsActions.GetTextLayoutResult` ile okunur ve bu eylem birleştirmede
+ * çoğaltılmaz — birleştirilmiş bir kartta yalnız tek bir yerleşim görünür.
+ * Tanıma kartında aday adının yerleşimini gören tek ağaç ayrık olandır.
  *
  * Kapsamadığı şey de açıkça yazılmalı: bu kapı **anlamı** denetleyemez.
  * "Düğme 7" geçerli bir addır ama işe yaramaz; odak sırasının mantıklı olup
@@ -51,12 +60,29 @@ internal object A11yAudit {
      * sıkışır ve hedefler orada küçülür.
      */
     val FONT_SCALES = listOf(1f, 2f)
+
+    /**
+     * Bir metin sütununun taşıması beklenen en az karakter sayısı.
+     *
+     * [Rule.TEXT_MID_WORD_WRAP] kuralının eşiği. Kelime ortasından kırılmanın
+     * kendisi bir kusur değildir: yeterince uzun bir kelime — bileşik bir ad ya
+     * da bir URL — her sütunda kırılır ve yerleşimin yapabileceği bir şey yoktur.
+     * Kusur, sütunun **kelimeye yer bırakmayacak kadar** daralmasıdır.
+     *
+     * Sekiz karakter, sütunun bir kelimeyi taşıma iddiasını koruduğu alt sınır
+     * olarak seçildi: bu ölçünün altında satır artık kelime değil hece, çoğu
+     * zaman harf taşır. Tanıma kartında bulunan kusurda sütun ×2 ölçekte tek
+     * karakter genişliğine düşüyordu.
+     */
+    const val MIN_CHARS_PER_LINE = 8
 }
 
 internal enum class Rule(val label: String) {
     NAME("etiketsiz"),
     TOUCH_TARGET("küçük dokunma hedefi"),
     STATE("durum duyurulmuyor"),
+    TEXT_TRUNCATED("metin sessizce kırpıldı"),
+    TEXT_MID_WORD_WRAP("kelime ortasından sarılıyor"),
 }
 
 internal data class A11yViolation(
@@ -96,10 +122,16 @@ internal fun auditScreen(content: @Composable () -> Unit): List<A11yViolation> =
                 }
             }
 
-            val nodes = mutableListOf<SemanticsNode>()
-            collectNodes(onRoot().fetchSemanticsNode(), nodes)
-            nodes.forEach { node ->
+            val merged = mutableListOf<SemanticsNode>()
+            collectNodes(onRoot().fetchSemanticsNode(), merged)
+            merged.forEach { node ->
                 found += node.violations(fontScale, densityPx)
+            }
+
+            val unmerged = mutableListOf<SemanticsNode>()
+            collectNodes(onRoot(useUnmergedTree = true).fetchSemanticsNode(), unmerged)
+            unmerged.forEach { node ->
+                found += node.textViolations(fontScale)
             }
         }
         found
@@ -162,6 +194,137 @@ private fun SemanticsNode.violations(fontScale: Float, densityPx: Float): List<A
     }
 
     return violations
+}
+
+/**
+ * Metin yerleşimi kuralları — %200 yazı ölçeği bulguları (issue #15).
+ *
+ * Bu iki kusur ne görsel kapıya ne adaptif kapıya görünür:
+ *
+ * - **Sessiz kırpılma** düğümün ölçülen boyutunu değiştirmez; `Modifier.height`
+ *   ile sabitlenmiş bir düğmenin ikinci satırı çizim sırasında düşer. Adaptif
+ *   kapının aradığı "ölçülen > görünen" farkı oluşmaz.
+ * - **Kelime ortasından sarılma** hiçbir şeyi kırpmaz; metin tamamen oradadır,
+ *   yalnız harf harf dizilir. Ölçülen genişlik ile görünen genişlik eşit kalır.
+ *
+ * İkisi de yalnız metnin kendi yerleşim sonucuna bakılarak görülebilir.
+ *
+ * `boundsInRoot` bilinçli olarak **kullanılmaz**. Kaydırılabilir bir ekranda
+ * görüş alanının altında kalan düğümün sınırı sıfırdır; sütunu sıfır genişliğe
+ * ezilmiş bir metnin sınırı da sıfırdır. İkisi sınırdan ayırt edilemez, oysa
+ * biri normal, diğeri tam olarak aranan kusurdur. Yargı bu yüzden yalnız
+ * yerleşim sonucuna dayanır — o, düğüm nerede olursa olsun doğrudur.
+ */
+private fun SemanticsNode.textViolations(fontScale: Float): List<A11yViolation> {
+    val violations = mutableListOf<A11yViolation>()
+    textLayouts().forEach { layout ->
+        val text = layout.layoutInput.text.text
+        if (layout.lineCount == 0 || text.isEmpty()) return@forEach
+        val label = text.singleLine()
+
+        // Yalnız **sessiz** kırpılma bildirilir. `TextOverflow.Ellipsis` ile
+        // kısaltılan metin bilinçli bir tasarım kararıdır ve kullanıcı üç nokta
+        // ile eksiğin farkına varır; `Clip` hiçbir işaret bırakmaz.
+        //
+        // Yalnız dikey eksen ölçülür. `didOverflowWidth` denendi ve kullanılamaz
+        // çıktı: `size.width < multiParagraph.width` karşılaştırması tek satırlık
+        // hemen her metin için doğru dönüyor (kapının ilk koşusunda 14 ekranın
+        // 14'ünde, ×1 ölçekte bile). Her zaman doğru olan bir işaret hiçbir şey
+        // söylemez. Bulunan gerçek kusur zaten dikey eksende: yüksekliği
+        // `Modifier.height` ile sabitlenmiş bir düğmede etiket ikinci satıra
+        // sarılır ve o satır çizimde düşer.
+        val silentlyClipped = layout.layoutInput.overflow == TextOverflow.Clip &&
+            layout.didOverflowHeight
+        if (silentlyClipped) {
+            violations += A11yViolation(
+                rule = Rule.TEXT_TRUNCATED,
+                fontScale = fontScale,
+                node = label,
+                detail = "dikey taşma, ${layout.lineCount} satır çizildi, " +
+                    "işaret yok (overflow=Clip)",
+            )
+        }
+
+        midWordBreak(layout, text)?.let { detail ->
+            violations += A11yViolation(
+                rule = Rule.TEXT_MID_WORD_WRAP,
+                fontScale = fontScale,
+                node = label,
+                detail = detail,
+            )
+        }
+    }
+    return violations
+}
+
+/**
+ * Satır sonlarını dolaşır ve bir kelimenin ortasına düşen ilk kırılmayı döndürür.
+ *
+ * Kırılmanın kendisi yeterli işaret değildir; ölçülen şey **sütunun darlığı**.
+ * İlk yazılan hâli "kelime satıra sığıyor mu" diye soruyordu ve tam da yakalaması
+ * gereken kusuru eliyordu: sütun tek karakter genişliğine düştüğünde hiçbir kelime
+ * sığmaz, yani kırılma "zorunlu" görünür. Doğru soru tersidir — sütun bir kelime
+ * taşıyabilecek genişlikte mi (bkz. [A11yAudit.MIN_CHARS_PER_LINE]).
+ */
+private fun midWordBreak(layout: TextLayoutResult, text: String): String? {
+    for (line in 1 until layout.lineCount) {
+        val start = layout.getLineStart(line)
+        if (start <= 0 || start >= text.length) continue
+        if (!text[start - 1].isWordChar() || !text[start].isWordChar()) continue
+
+        val wordStart = text.wordStartAt(start)
+        val wordEnd = text.wordEndAt(start)
+        val word = text.substring(wordStart, wordEnd)
+        val charWidth = layout.widthOf(wordStart, wordEnd) / (wordEnd - wordStart)
+        val lineWidth = layout.multiParagraph.width
+        val capacity = if (charWidth > 0f) lineWidth / charWidth else Float.MAX_VALUE
+        if (capacity < A11yAudit.MIN_CHARS_PER_LINE) {
+            return "\"%s\" %d. satırda bölündü; sütun ≈%.1f karakter genişliğinde".format(
+                word,
+                line + 1,
+                capacity,
+            )
+        }
+    }
+    return null
+}
+
+/**
+ * Kelimenin genişliği yerleşimin **kendi** ölçümünden toplanır: aynı yazı tipi,
+ * aynı ölçek. Yeniden ölçmek başka bir tipografiyle karşılaştırmak olurdu.
+ */
+private fun TextLayoutResult.widthOf(startIndex: Int, endIndex: Int): Float {
+    var width = 0f
+    for (index in startIndex until endIndex) {
+        width += getBoundingBox(index).width
+    }
+    return width
+}
+
+private fun Char.isWordChar(): Boolean = isLetterOrDigit()
+
+private fun String.wordStartAt(offset: Int): Int {
+    var index = offset
+    while (index > 0 && this[index - 1].isWordChar()) index--
+    return index
+}
+
+private fun String.wordEndAt(offset: Int): Int {
+    var index = offset
+    while (index < length && this[index].isWordChar()) index++
+    return index
+}
+
+private fun SemanticsNode.textLayouts(): List<TextLayoutResult> {
+    val action = config.getOrNull(SemanticsActions.GetTextLayoutResult) ?: return emptyList()
+    val results = mutableListOf<TextLayoutResult>()
+    val invoked = action.action?.invoke(results) ?: false
+    return if (invoked) results else emptyList()
+}
+
+private fun String.singleLine(): String {
+    val flat = replace('\n', ' ').trim()
+    return if (flat.length <= 40) flat else flat.take(39) + "…"
 }
 
 /**

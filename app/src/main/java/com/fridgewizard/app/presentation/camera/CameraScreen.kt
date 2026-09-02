@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -353,7 +353,7 @@ private fun CameraPermissionDeniedContent(
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp)
+                .heightIn(min = 48.dp)
                 .testTag("open_settings_button"),
         ) {
             Text(text = stringResource(R.string.camera_permission_open_settings))
@@ -380,7 +380,7 @@ private fun CameraUnavailableContent(
         )
         OutlinedButton(
             onClick = onNavigateBack,
-            modifier = Modifier.height(48.dp),
+            modifier = Modifier.heightIn(min = 48.dp),
         ) {
             Text(text = stringResource(R.string.onboarding_back))
         }

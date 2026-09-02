@@ -22,6 +22,7 @@ import com.fridgewizard.app.screenshot.pagingItemsOf
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Adaptif düzen kapısı — ekran başına denetim (issue #26, ADR-0015).
@@ -33,9 +34,18 @@ import org.robolectric.annotation.Config
  *
  * `@Config` yalnız dili ve SDK'yı sabitler; **ölçüler profil başına**
  * [AdaptiveMatrix] tarafından değiştirilir.
+ *
+ * `@GraphicsMode(NATIVE)` bu kapının da şartıdır. Kuralların tamamı genişlik
+ * ölçer; varsayılan LEGACY modda Robolectric metni gerçekten dizmez ve her
+ * glif sıfıra yakın ölçülür. O modda "hiçbir şey kırpılmadı" sonucu düzenin
+ * sağlamlığını değil, metnin genişliğinin olmadığını gösterirdi. Kusur
+ * erişilebilirlik kapısında bulundu (issue #15, 2 Eylül 2026); aynı körlük
+ * burada da vardı. Mod açıldığında kapı yeşil kaldı — yani gerçek ölçülerle de
+ * bir taşma yok, ama artık yeşil bir şey söylüyor.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "tr-rTR")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AdaptiveLayoutTest {
 
     // ── Malzemeler ──────────────────────────────────────────────────────────

@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -158,7 +158,7 @@ internal fun RecognitionContent(
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .heightIn(min = 52.dp)
                         .testTag("take_photo_button"),
                 ) {
                     Text(text = stringResource(R.string.camera_emoji), fontSize = 18.sp)
@@ -176,7 +176,7 @@ internal fun RecognitionContent(
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .heightIn(min = 52.dp)
                     .testTag("pick_photo_button"),
             ) {
                 Text(
@@ -242,7 +242,7 @@ internal fun RecognitionContent(
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .heightIn(min = 52.dp)
                         .testTag("confirm_selection_button"),
                 ) {
                     Text(
@@ -313,6 +313,7 @@ private fun CandidateCard(
                 modifier = Modifier
                     .weight(1f)
                     .padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
                     text = candidate.name,
@@ -329,18 +330,25 @@ private fun CandidateCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-            if (candidate.isLowConfidence) {
-                Surface(
-                    shape = MaterialTheme.shapes.extraSmall,
-                    color = MaterialTheme.colorScheme.errorContainer,
-                ) {
-                    Text(
-                        text = stringResource(R.string.recognition_low_confidence),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
+                // Rozet satırın yanında değil, adın **altında** (issue #15).
+                // Yanındayken ağırlıksız bir kardeşti: kendi doğal genişliğini
+                // önce alıyor, adın sütunu artan yere sıkışıyordu. %200 yazı
+                // ölçeğinde artan yer sıfıra düştü ve "Patlıcan" harf harf alt
+                // alta dizildi. Sütunun içinde rozet aynı genişliği paylaşır,
+                // kimseyi ezmez; TalkBack sırası da doğru okur:
+                // ad → güven → uyarı.
+                if (candidate.isLowConfidence) {
+                    Surface(
+                        shape = MaterialTheme.shapes.extraSmall,
+                        color = MaterialTheme.colorScheme.errorContainer,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.recognition_low_confidence),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
                 }
             }
         }

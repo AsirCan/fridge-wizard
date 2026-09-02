@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,7 +65,7 @@ fun CameraPermissionRationaleSheet(
                     onClick = onDismissClick,
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("camera_rationale_deny_button"),
                 ) {
                     Text(text = stringResource(R.string.camera_permission_deny_button))
@@ -75,7 +75,7 @@ fun CameraPermissionRationaleSheet(
                     onClick = onGrantClick,
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("camera_rationale_grant_button"),
                 ) {
                     Text(text = stringResource(R.string.camera_permission_grant_button))
