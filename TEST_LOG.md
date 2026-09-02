@@ -32,6 +32,42 @@
 
 ## Son Durum
 
+### 3 Eylül 2026 — Tasarım iş akışı belgelendi (Issue #31)
+
+`docs/design/workflow.md` yazıldı: varyant üretimi, onay adımı, uygulama kuralı,
+üç görsel kapı ve altın yenileme.
+
+**Belgenin çözdüğü şey bir maliyet dengesizliği.** D1–D2 turlarında varyantlar
+doğrudan Compose'da üretiliyordu; bir tasarımı görmek için önce onu yazmak,
+derlemek ve emülatörde açmak gerekiyordu. Reddedilen her varyant bir derleme
+kadar pahalı olduğunda üretilen varyant sayısı düşer. Akış varyantı ucuz bir
+yüzeye alıyor, Compose yalnız onaylanana yazılıyor.
+
+**Belgeye giren iki uyarı, ikisi de ölçülmüş kusurlardan**
+
+| Uyarı | Dayanağı |
+|---|---|
+| Mockup metinleri gerçek ve TR olmalı; "Test 1" ile üretilen mockup %200 ölçekte ne olacağını gizler | Issue #15'in iki bulgusu tam olarak orada çıktı |
+| Material Theme Builder çıktısı **doğrudan kopyalanmaz** | `Color.kt`'teki birincil yeşil araç çıktısı değil, ölçülmüş bir kontrast düzeltmesi (`#2E7D32` → `#2A6E2E`); kopyalama onu sessizce geri alır |
+
+İkincisi belgenin en somut faydası: araç "doğru" bir palet üretir ve o palet
+`ThemeColorSchemeTest`'in kalıcı kuralını bozar.
+
+**Akışın kapsamadığı üç şey** de yazılı: anlam (kapı "etiket var mı" der,
+"doğru mu" demez), hareket (mockup'ta görünmez) ve gerçek cihazda his (48dp
+ölçülür, parmakla rahat olup olmadığı ölçülmez).
+
+**Pilot koşulmadı.** Akış henüz uçtan uca bir ekranda yürütülmedi ve belge bunu
+açıkça söylüyor; issue #31'in ikinci kabul ölçütü açık kalıyor. Pilotun zaten
+tasarlanmış bir ekranda yapılması adımların işe yaradığını göstermezdi.
+
+**Koşulanlar**
+
+| Koşu | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | 455/455 yeşil (kod değişmedi) |
+| `:app:lintDebug` | 0 hata |
+
 ### 2 Eylül 2026 — Yayın kanalları runbook'u; otomatikleştirilebilir olanın sınırı (Issue #17)
 
 `docs/yayin-kanallari.md` yazıldı: internal → closed → üretim zinciri,

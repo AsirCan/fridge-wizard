@@ -425,6 +425,7 @@ BuzdolabiSihirbazi/
 ├── shared/                      # İstemci ↔ backend ortak sözleşmesi (ADR-0006)
 ├── backend/                     # Üretim BFF'i (Ktor)
 ├── docs/adr/                    # Architecture Decision Records
+├── docs/design/                 # Tasarımcısız tasarım iş akışı (issue #31)
 ├── qa/mock-backend/             # Ürün kodu olmayan kontrat QA fikstürü
 ├── testsprite_tests/             # TestSprite plan ve raporları
 ├── ROADMAP.md                    # Ayrıntılı ürün ve teslimat planı

@@ -500,6 +500,9 @@ Backend yaklaşımı, model seçimi, tarif şeması, ürün güvenliği metinler
 Onaylanan UI/UX kararlarını Material 3 ve Compose ile erişilebilir, tutarlı ve uçtan uca çalışan deneyime dönüştürmek.
 
 > Bu fazın temel kuralı: Ekranların görsel tasarımı ve kullanıcı deneyimi proje sahibiyle ekran ekran belirlenecek; onaylanmamış tasarım kararları kalıcı ürün kararı gibi uygulanmayacaktır.
+>
+> Bu kuralın nasıl işletildiği: [docs/design/workflow.md](docs/design/workflow.md)
+> (issue #31) — varyant üretimi, onay adımı, üç görsel kapı ve altın yenileme.
 
 ### Planlanan ekran/akış envanteri
 
