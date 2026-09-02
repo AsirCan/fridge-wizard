@@ -76,22 +76,52 @@ class PrivacyPolicyClaimsTest {
      * Politika "reklam yok, analitik yok, çökme izleme yok" diyor. Bir gün
      * eklenirse (issue #12) bu test kırmızıya döner ve politikanın önce
      * güncellenmesi gerektiğini hatırlatır.
+     *
+     * ADR-0020'nin bütün gerekçesi bu cümlenin doğru kalmasına dayanıyor:
+     * çökme izleme SDK'sız yapılıyor, çünkü SDK yokken *"kişisel veri rapora
+     * girmez"* kuralı bir disiplin değil **yapısal** bir gerçek.
+     *
+     * Kapının ilk hâli yalnız `app/build.gradle.kts`'ye bakıyordu ve bir
+     * kütüphane sürüm kataloğuna ya da başka bir modülün derleme dosyasına
+     * eklendiğinde sessiz kalırdı. Kendi kör noktası olan bir kapı, kararı bir
+     * sonraki bağımlılık eklemesinde sessizce geçersizleştirir; tarama tüm
+     * Gradle derleme dosyalarını ve sürüm kataloğunu kapsar (ADR-0020 Karar 4).
      */
     @Test
     fun `analitik reklam veya cokme izleme bagimliligi yok`() {
-        val buildFile = repoRoot.resolve("app/build.gradle.kts")
-        assertTrue("app/build.gradle.kts bulunamadı", buildFile.isFile)
-        val text = buildFile.readText().lowercase()
+        val scanned = dependencyDeclarationFiles()
+        assertTrue(
+            "Taranacak derleme dosyası bulunamadı; kapı hiçbir şey ölçmüyor demektir.",
+            scanned.size >= 4,
+        )
 
-        val found = TRACKING_LIBRARIES.filter { text.contains(it) }
+        val found = scanned.flatMap { file ->
+            val text = file.readText().lowercase()
+            TRACKING_LIBRARIES.filter { text.contains(it) }.map { file.path to it }
+        }
 
         assertTrue(
             "Politika 'reklam yok, analitik yok, çökme izleme yok' diyor ama şu " +
-                "bağımlılıklar bulundu: $found.\nÖnce gizlilik politikası ve Play Veri " +
-                "Güvenliği formu güncellenmeli (issue #9, #12, #8), sonra bu liste.",
+                "bağımlılıklar bulundu: $found.\nÖnce gizlilik politikası, ADR-0020 ve " +
+                "Play Veri Güvenliği formu güncellenmeli (issue #9, #12, #8), sonra bu " +
+                "liste.\nTaranan dosyalar: ${scanned.map { it.path }}",
             found.isEmpty(),
         )
     }
+
+    /**
+     * Bağımlılık beyan eden her dosya: sürüm kataloğu ve tüm `*.gradle.kts`.
+     *
+     * `build/` ve `.gradle/` dışarıda — orada üretilmiş kopyalar bulunur ve
+     * kapı kendi çıktısını tarayarak gürültü üretirdi.
+     */
+    private fun dependencyDeclarationFiles(): List<File> =
+        repoRoot.walkTopDown()
+            .onEnter { it.name !in GENERATED_DIRECTORIES }
+            .filter { it.isFile }
+            .filter { it.name == "libs.versions.toml" || it.name.endsWith(".gradle.kts") }
+            .sortedBy { it.path }
+            .toList()
 
     /**
      * Politika "uygulamanın kendi talep ettiği tek izin kameradır" diyor.
@@ -124,6 +154,9 @@ class PrivacyPolicyClaimsTest {
 
     private companion object {
         val PERMISSION = Regex("""<uses-permission android:name="([^"]+)"""")
+
+        /** Üretilmiş kopyaların bulunduğu, taramanın girmemesi gereken dizinler. */
+        val GENERATED_DIRECTORIES = setOf("build", ".gradle", ".git", ".idea", ".kotlin")
 
         /** Adı geçtiğinde politikanın yalanlanacağı kütüphaneler. */
         val TRACKING_LIBRARIES = listOf(

@@ -17,7 +17,8 @@ already have.
 - **No account needed.** We do not collect your name, email, phone number or
   location.
 - **No ads, no analytics, no crash reporting.** The app contains no third-party
-  advertising or analytics software.
+  advertising, analytics or crash-reporting software. (For crash information
+  sent by the operating system on Play installs, see § 4.)
 - **What you save stays on your device.** Recipes, shopping list, pantry and
   preferences live only on your phone; we keep no copy.
 - **Photos are never stored.** A photo you take is processed only for that
@@ -116,6 +117,15 @@ sent to the AI, or the AI's responses.
 - Advertising identifier (the app has no ads)
 - Analytics or usage statistics
 - Crash reports
+
+> **A clarification about crashes and freezes (ANRs).** The app collects no
+> crash reports of its own; it contains no library for that purpose. However,
+> if you installed the app from Google Play, **your device's operating system**
+> may send crash and freeze information to Google, and we see it in the Play
+> Console as aggregate statistics and technical error records. The app does not
+> collect this data, we do not direct it, and it contains none of your recipes,
+> ingredients, photos, or anything identifying you. This transfer is subject to
+> your Google account and Play settings on your device.
 
 ## 5. Third parties
 

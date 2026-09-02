@@ -668,7 +668,7 @@ Aşağıdaki kontrol listesi tamamlanmadan proje “production-ready” olarak i
 - [x] R8, minification ve resource shrinking etkin ve testli (17 Temmuz 2026; cihazda smoke doğrulaması TEST_LOG'da).
 - [ ] İmzalı release AAB smoke testten geçti.
 - [ ] Store listing, ikon, feature graphic ve ekran görüntüleri hazır.
-- [ ] Crash/ANR ve backend gözlemlenebilirliği gizlilik değerlendirmesiyle kuruldu.
+- [x] Crash/ANR ve backend gözlemlenebilirliği gizlilik değerlendirmesiyle **karara bağlandı** (2 Eylül 2026; ADR-0020, docs/rollout-izleme.md). Araç SDK'sız: Play Console vitals. Kalan tek adım ürün sahibinde: internal testing kanalında vitals doğrulama koşusu.
 - [ ] Rollout durdurma, feature flag ve incident sorumluluğu tanımlandı.
 - [ ] Internal/closed testing ve Play pre-launch kritik bulguları tamamlandı.
 - [ ] Yazılı go/no-go onayı alındı.
@@ -750,7 +750,7 @@ Alfa/beta verisiyle hedef değerleri kesinleştirilecek metrikler:
 - Fiyat eşleştirme kapsamı ve veri güncelliği.
 - Crash-free users, ANR oranı ve başlangıç süresi.
 
-Analitik aracı ve rıza modeli ayrı ürün/gizlilik onayı gerektirir.
+Crash/ANR izleme aracı karara bağlandı: SDK yok, Play Console vitals (ADR-0020) — rıza adımı gerekmiyor, Data Safety beyanına yeni veri türü eklenmiyor. **Analitik** aracı hâlâ ayrı ürün/gizlilik onayı gerektirir.
 
 ## README bakım rehberi
 

@@ -790,12 +790,12 @@ Kritik iş kurallarında yüksek kapsama hedeflenir; toplam coverage yüzdesi te
 4. Closed Testing; Play'in geçerli hesap/süre gereksinimlerinin uygulanması.
 5. Gerekirse Open Testing.
 6. Üretime aşamalı dağıtım: öneri `%5 → %20 → %50 → %100`.
-7. Her adımda crash, ANR, rating, API hata oranı ve maliyet kontrolü.
+7. Her adımda crash, ANR, rating, API hata oranı ve maliyet kontrolü — ölçütler ve eşikler [docs/rollout-izleme.md](docs/rollout-izleme.md) Go/No-Go tablosunda; adımlar arası en az 24 saat (vitals gerçek zamanlı değil).
 8. Kritik sorunda rollout durdurma, feature flag kapatma veya önceki güvenli sürüme dönüş planı.
 
 #### 7.6 Yayın sonrası operasyon
 
-- Crash ve ANR izleme; kullanılacak servis için açık rıza/Data Safety değerlendirmesi.
+- Crash ve ANR izleme **SDK'sız**: Play Console vitals (ADR-0020, issue #12). Rıza adımı gerekmiyor — veriyi uygulama değil işletim sistemi topluyor; Data Safety beyanına yeni veri türü eklenmiyor. Eşikler ve go/no-go: [docs/rollout-izleme.md](docs/rollout-izleme.md).
 - Backend uptime, p95 latency, AI hata oranı, token maliyeti ve market sağlayıcı sağlığı.
 - Kullanıcı destek kanalı ve geri bildirim sınıflandırma.
 - Haftalık ilk sürüm triage; kritik güvenlik sorunları için acil düzeltme prosedürü — **hazır** (14 Ağustos 2026, issue #20): bildirim politikası `SECURITY.md`, müdahale ve hotfix adımları `docs/guvenlik-mudahale-runbook.md`.
@@ -818,7 +818,7 @@ Kritik iş kurallarında yüksek kapsama hedeflenir; toplam coverage yüzdesi te
 - Kritik uçtan uca akışlarda açık blocker/critical hata yoktur.
 - Release build ve AAB doğrulanmıştır; R8 sonrası temel akışlar çalışır.
 - Play pre-launch report'taki kritik bulgular kapatılmış veya belgeli olarak kabul edilmiştir.
-- Crash-free ve ANR hedefleri kapalı testte karşılanır; kesin eşikler test hacmine göre yayın toplantısında belirlenir.
+- Crash-free ve ANR hedefleri kapalı testte karşılanır: çökme oranı < %0,5 ve ANR oranı < %0,25, en az 1.000 oturumluk bir pencerede (ADR-0020 Karar 2). Hacim yetersizse karar "veri yetersiz"dir, "geçti" değil.
 - TR/EN içerikler, erişilebilirlik ve mağaza varlıkları onaylanmıştır.
 - Gizlilik politikası, Data Safety formu ve uygulamanın gerçek veri davranışı tutarlıdır.
 - Backend, rate limit, bütçe alarmı ve incident sorumluluğu hazırdır.
@@ -931,7 +931,7 @@ Geliştirme sırasında aşağıdaki kararlar açık onay gerektirir:
 5. Her ekranın wireframe'i ve görsel tasarımı.
 6. Kullanıcı hesabı/senkronizasyonun MVP kapsamına girip girmemesi.
 7. İlk ülke, şehir, market ve fiyat veri sağlayıcısı.
-8. Analitik/crash reporting aracı ve rıza modeli.
+8. ~~Analitik/crash reporting aracı ve rıza modeli.~~ **Karara bağlandı** — ADR-0020: SDK yok, Play Console vitals, rıza adımı gerekmiyor. Analitik hâlâ açık.
 9. Beta başarı eşikleri ve üretim rollout yüzdeleri.
 
 ## 20. Onay Sonrası İlk Uygulama Sırası

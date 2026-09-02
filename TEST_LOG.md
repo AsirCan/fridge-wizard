@@ -32,6 +32,91 @@
 
 ## Son Durum
 
+### 2 Eylül 2026 — Çökme/ANR izleme kararı ve "SDK yok" kapısının kör noktası (Issue #12)
+
+Araç kararı [ADR-0020](docs/adr/0020-cokme-anr-izleme-araci.md) ile alındı:
+**SDK eklenmiyor**, izleme Play Console vitals ile yapılıyor. Rıza akışı
+gerekmiyor çünkü veriyi uygulama değil işletim sistemi topluyor; Veri Güvenliği
+formuna yeni bir veri türü girmiyor.
+
+**Kararın asıl dayanağı test edilebilir bir cümle**
+
+Issue #12'nin *"kişisel veri, görsel, ham prompt ve tarif içeriği asla rapora
+girmez"* kuralı SDK varken bir **disiplin** meselesi: özel anahtarlar,
+breadcrumb'lar ve otomatik yakalanan loglar her biri ayrı bir kaçak yolu ve her
+yeni ekranda yeniden gözden geçirilmesi gerekir. SDK yokken aynı kural
+**yapısal**: rapora girecek kanal yok. Yani karar, "SDK yok" cümlesinin doğru
+kalmasına dayanıyor.
+
+**Kapının kör noktası vardı**
+
+`PrivacyPolicyClaimsTest.analitik reklam veya cokme izleme bagimliligi yok`
+yalnız `app/build.gradle.kts`'yi tarıyordu. Bir izleme kütüphanesi
+`gradle/libs.versions.toml`'a ya da başka bir modülün derleme dosyasına
+eklendiğinde kapı sessiz kalırdı — tam da bugünlerde `:backend`, `:shared`,
+`:core:*` ve `:macrobenchmark` modülleri varken.
+
+Tarama tüm `*.gradle.kts` dosyalarını ve sürüm kataloğunu kapsayacak biçimde
+genişletildi (`build/`, `.gradle/` hariç — orada üretilmiş kopyalar var).
+
+**Kapının ısırdığı ölçüldü.** `gradle/libs.versions.toml`'un `[libraries]`
+bölümüne geçici olarak şu satır eklendi:
+
+```toml
+firebase-crashlytics = { module = "com.google.firebase:firebase-crashlytics", version = "20.0.0" }
+```
+
+Test kırmızıya döndü ve dosya yolunu bildirdi. **Eski kapı bu mutasyonu
+göremezdi** — satır `app/build.gradle.kts`'de değil. Mutasyon geri alındı.
+
+Kapı ayrıca kendi zeminini de denetliyor: taranan dosya sayısı 4'ün altına
+düşerse test düşer. Yoksa bir yol değişikliğinde kapı hiçbir dosya bulamayıp
+sessizce yeşil kalabilirdi.
+
+**Gizlilik politikası araç seçimiyle güncellendi**
+
+Politika § 4 "çökme raporları toplanmıyor" diyordu. Bu uygulama için doğru ama
+**eksik**: Play üzerinden kurulumda işletim sistemi çökme/ANR bilgisini
+Google'a iletiyor ve biz onu Play Console'da görüyoruz. İki dile de bir açıklık
+notu eklendi — verinin uygulama tarafından toplanmadığı, içinde tarif/malzeme/
+fotoğraf bulunmadığı ve aktarımın kullanıcının Play ayarlarına tabi olduğu
+yazılı. Bir şeyi "toplamıyoruz" diye yazıp Play Console'da bakıyor olmak,
+politikayı teknik olarak doğru ama pratikte yanıltıcı yapardı.
+
+**Eşikler bir sayıya bağlandı**
+
+| Sinyal | Play'in kötü davranış eşiği | Hedef |
+|---|---:|---:|
+| Kullanıcı algılı çökme oranı | %1,09 | < %0,5 |
+| Kullanıcı algılı ANR oranı | %0,47 | < %0,25 |
+
+Go/No-Go tablosu, geri alma tetikleyicileri ve adım aralığı gerekçesi
+[docs/rollout-izleme.md](docs/rollout-izleme.md)'de. Tabloda bir satır
+**kapı olarak** duruyor: değerlendirme penceresinde 1.000 oturum yoksa karar
+"veri yetersiz"dir, "geçti" değil — 50 kullanıcılı bir testte tek bir çökme
+oranı %2 yapar ve o sayı hiçbir şey söylemez.
+
+**Koşulanlar**
+
+| Koşu | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest --tests "*PrivacyPolicyClaimsTest" --rerun` | 4/4 yeşil |
+| Mutasyon (sürüm kataloğuna Crashlytics) | Kapı **kırmızıya döndü** — beklenen |
+| `:app:testDebugUnitTest` | 455/455 yeşil |
+| `:app:lintDebug` | 0 hata |
+
+**Koşul(a)mayanlar — nedeniyle**
+
+| Koşu | Neden |
+|---|---|
+| Vitals uçtan uca doğrulama | Play Console ve internal testing kanalı gerektiriyor; depodan tetiklenemez. Adımlar `docs/rollout-izleme.md` § "Vitals doğrulama koşusu"nda, ürün sahibinde |
+| `Device Tests` | Ürün kodu değişmedi; yalnız test, belge ve politika metni |
+
+**Bilinçli olarak yazılmayan kod:** depoya bir "çökme tetikle" düğmesi
+eklenmedi. Kullanıcının erişebileceği bir çökme yolu, yayınlanmış üründe
+düzeltilmesi gereken bir kusurdur; doğrulama koşusu `adb shell am crash` ile
+yapılır.
+
 ### 2 Eylül 2026 — Erişilebilirlik kapısı sıfır genişlikte metin ölçüyormuş (Issue #15)
 
 Issue #15'e düşülen iki %200 yazı ölçeği bulgusu (tanıma ekranında aday adının
