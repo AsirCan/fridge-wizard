@@ -24,7 +24,7 @@ import com.fridgewizard.app.ui.theme.LocalReduceMotion
  * iki ayrı düğümdür ve her ikisi de kendi başına kusursuz görünür; kullanıcının
  * duyduğu şeyin eksik olduğu ancak birleştirilmiş ağaçta ortaya çıkar.
  *
- * Kapı beş kural uygular; hepsi de elle denetimle yakalanması pahalı, regresyona
+ * Kapı altı kural uygular; hepsi de elle denetimle yakalanması pahalı, regresyona
  * ise fazlasıyla açık şeyler:
  *
  * | Kural | Ne arar | Hangi ağaç |
@@ -32,8 +32,12 @@ import com.fridgewizard.app.ui.theme.LocalReduceMotion
  * | [Rule.NAME] | Etkileşimli her düğümün boş olmayan bir erişilebilir adı var mı | birleştirilmiş |
  * | [Rule.TOUCH_TARGET] | Dokunma sınırı en az [A11yAudit.MIN_TOUCH_TARGET_DP] dp mi | birleştirilmiş |
  * | [Rule.STATE] | Açılır/seçilir düğüm durumunu duyuruyor mu | birleştirilmiş |
+ * | [Rule.DUPLICATE_NAME] | Aynı ad birden çok etkileşimli düğümde tekrarlıyor mu | birleştirilmiş |
  * | [Rule.TEXT_TRUNCATED] | Metin kullanıcıya hiçbir işaret vermeden kırpılıyor mu | ayrık |
  * | [Rule.TEXT_MID_WORD_WRAP] | Satır sonu bir kelimenin **ortasına** düşüyor mu | ayrık |
+ *
+ * [Rule.DUPLICATE_NAME] diğerlerinden farklı olarak **ekranın tamamına** bakar;
+ * kusur tek bir düğümde değil, ikisinin arasındadır.
  *
  * Son iki kural neden **ayrık** ağaçta koşuyor: metin yerleşimi
  * `SemanticsActions.GetTextLayoutResult` ile okunur ve bu eylem birleştirmede
@@ -83,6 +87,7 @@ internal enum class Rule(val label: String) {
     STATE("durum duyurulmuyor"),
     TEXT_TRUNCATED("metin sessizce kırpıldı"),
     TEXT_MID_WORD_WRAP("kelime ortasından sarılıyor"),
+    DUPLICATE_NAME("aynı ad birden çok yerde"),
 }
 
 internal data class A11yViolation(
@@ -127,6 +132,7 @@ internal fun auditScreen(content: @Composable () -> Unit): List<A11yViolation> =
             merged.forEach { node ->
                 found += node.violations(fontScale, densityPx)
             }
+            found += duplicateNameViolations(merged, fontScale)
 
             val unmerged = mutableListOf<SemanticsNode>()
             collectNodes(onRoot(useUnmergedTree = true).fetchSemanticsNode(), unmerged)
@@ -141,6 +147,47 @@ private fun collectNodes(node: SemanticsNode, out: MutableList<SemanticsNode>) {
     out += node
     node.children.forEach { collectNodes(it, out) }
 }
+
+/**
+ * Aynı ekranda aynı adı taşıyan etkileşimli düğümleri bildirir (issue #15).
+ *
+ * Diğer kurallar tek bir düğüme bakar; bu kural **ekranın tamamına** bakmak
+ * zorunda, çünkü kusur düğümün kendisinde değil ikisinin arasında: "Sil" tek
+ * başına kusursuz bir addır, ekranda üç tane varsa TalkBack kullanıcısı hangi
+ * satırı sildiğini duyamaz.
+ *
+ * Deponun bunu doğru yaptığı yerler var — `SavedRecipesScreen`'deki silme
+ * düğmesi adını tarif başlığıyla üretiyor. Kural o alışkanlığı denetime
+ * çeviriyor: bir sonraki liste ekranı aynı özeni göstermezse kapı görür.
+ *
+ * **Sayfalama sınırı:** yalnız gerçekten bestelenmiş düğümler denetlenir.
+ * Görüş alanı dışındaki liste kalemleri hiç oluşmaz, dolayısıyla bir listenin
+ * "kaçıncı kalemden sonra tekrar başladığı" bu kapıdan görünmez.
+ */
+private fun duplicateNameViolations(
+    nodes: List<SemanticsNode>,
+    fontScale: Float,
+): List<A11yViolation> = nodes
+    .filter { it.isInteractive() && it.isPlaced() }
+    .groupBy { it.accessibleName().trim() }
+    .filter { (name, group) -> name.isNotBlank() && group.size > 1 }
+    .map { (name, group) ->
+        A11yViolation(
+            rule = Rule.DUPLICATE_NAME,
+            fontScale = fontScale,
+            node = name,
+            detail = "${group.size} etkileşimli düğüm aynı adı taşıyor; " +
+                "TalkBack'te ayırt edilemezler",
+        )
+    }
+
+private fun SemanticsNode.isInteractive(): Boolean =
+    config.contains(SemanticsActions.OnClick) ||
+        config.getOrNull(SemanticsProperties.ToggleableState) != null ||
+        config.getOrNull(SemanticsProperties.Selected) != null
+
+private fun SemanticsNode.isPlaced(): Boolean =
+    touchBoundsInRoot.width > 0f && touchBoundsInRoot.height > 0f
 
 private fun SemanticsNode.violations(fontScale: Float, densityPx: Float): List<A11yViolation> {
     val config = config
