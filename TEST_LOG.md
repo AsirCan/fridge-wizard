@@ -32,6 +32,58 @@
 
 ## Son Durum
 
+### 3 Eylül 2026 — CI'da release derlemesi (Issue #132)
+
+`build-test-lint` yalnız `assembleDebug` yapıyordu. Release'te açık olan üç şey
+orada **hiç çalışmıyor**: R8 kod küçültme (`isMinifyEnabled`), kaynak kırpma
+(`isShrinkResources`) ve yalnız release varyantında koşan `lintVitalRelease`.
+Yani R8 kaynaklı bir kırılmanın ilk görüleceği an, bir `v*` tag'inin atıldığı
+andı.
+
+**Boşluk gösterildi, varsayılmadı.** `app/proguard-rules.pro`'ya bozuk bir
+`-keep` satırı eklendi:
+
+```
+-keep class com.fridgewizard.app.** { *** ***(***
+```
+
+| Görev | Sonuç |
+|---|---|
+| `gradlew.bat :app:assembleDebug` | **BUILD SUCCESSFUL** (31 sn) |
+| `gradlew.bat :app:assembleRelease` | **FAILED** — `minifyReleaseWithR8` (26 sn) |
+
+Aynı commit, iki farklı cevap. Mutasyon geri alındı ve `assembleRelease`
+yeniden yeşile döndü (1m 13s).
+
+**Çözüm nightly'ye eklendi, PR'a değil.** `device-tests.yml`'e `release-build`
+job'ı: emülatör gerektirmediği için GMD job'ıyla **paralel** koşar, nightly'nin
+toplam süresini uzatmaz ve PR süresine hiç dokunmaz.
+
+İmzalama secret'ı gerekmiyor — `-PrequireReleaseSigning=true` verilmediğinde AGP
+imzasız release çıktısı üretir, R8 ve shrinker yine tam koşar. Derleme dosyası
+bu durumu zaten öngörmüş: *"R8/shrinker doğrulaması için koşulan
+`assembleRelease` keystore olmadan da çalışabilmeli."*
+
+**Kabul edilen sınır:** nightly **required check değildir**; kırmızıya
+döndüğünde merge'i bloklamaz. Kazanç, kırılmanın yayın gününde değil en geç 24
+saat içinde görülmesi. Required check'e taşımanın bedeli her PR'a ~4–6 dakika ve
+depo private (Actions dakikası ücretli) — karar issue #132'de ürün sahibinde.
+
+`CLAUDE.md` § "Yeşil CI doğrulandı demek değildir" tablosu ve TEST_LOG'un
+"Bilinen Test Boşlukları" bölümü bu yeni duruma göre güncellendi.
+
+**Koşulanlar**
+
+| Koşu | Sonuç |
+|---|---|
+| Mutasyon: bozuk `-keep` ile `assembleDebug` / `assembleRelease` | Yeşil / **Kırmızı** — boşluk kanıtlandı |
+| `gradlew.bat :app:assembleRelease` (temiz) | BUILD SUCCESSFUL |
+| `device-tests.yml` `workflow_dispatch` ile dalda tetiklendi | `release-build` job'ı koştu — workflow ayrıştırma doğrulandı |
+
+Workflow değişikliği PR doğrulamasında **görünmez** (`device-tests.yml` PR
+olayında tetiklenmiyor), bu yüzden merge'den önce dalda elle tetiklendi. Yoksa
+bozuk bir YAML sessizce nightly'yi kırardı.
+
 ### 3 Eylül 2026 — Compose derleyici metrikleri: ölçüldü, taban kaydedildi, iyileştirme **yapılmadı** (Issue #13)
 
 Issue #13'ün açık maddelerinden biri *"Compose recomposition denetimi (compiler
@@ -3298,9 +3350,12 @@ katman kırılımıdır; iş kuralının yaşadığı yer bugün şöyle:
   (`gh run list --workflow device-tests.yml`). Bu boşluk 26–27 Temmuz 2026'da
   somut bir maliyet üretti: 18 testin 3'ü günlerce düşüyordu ve fark
   edilmemişti.
-- **`assembleRelease` (R8)**: CI yalnız `assembleDebug` yapar. Release'te
-  `isMinifyEnabled`/`isShrinkResources` açık ve R8 kırılmaları **yalnız orada**
-  görünür; toolchain değişikliklerinde elle koşulur.
+- **`assembleRelease` (R8)**: PR doğrulaması yalnız `assembleDebug` yapar.
+  Release'te `isMinifyEnabled`/`isShrinkResources` açık ve `lintVitalRelease`
+  yalnız orada koşar; R8 kırılmaları başka hiçbir yerde görünmez.
+  **3 Eylül 2026'dan beri nightly'de var** (`Device Tests` → `release-build`,
+  issue #132) ama nightly required check değildir — yani merge'i hâlâ
+  bloklamaz. Toolchain değişikliklerinde elle koşulmaya devam edilir.
 
 ### Ölçüm aracının göremediği
 
