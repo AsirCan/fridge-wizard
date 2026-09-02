@@ -4,7 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,7 +47,15 @@ fun RecipeContent(
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // `FlowRow`, `Row` değil (issue #15): rozetler ağırlıksızdır ve düz
+            // bir satırda hepsi kendi doğal genişliğini ister. %200 yazı
+            // ölçeğinde üç rozet 411dp'ye sığmıyordu; satır onları sıkıştırıp
+            // "Porsiyon" ve "Türk" kelimelerini harf harf sarıyordu. Sarma
+            // sığmayanı alt satıra taşır, kimseyi ezmez.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 InfoChip(text = stringResource(R.string.recipe_servings, recipe.servings))
                 InfoChip(text = stringResource(R.string.recipe_total_time, recipe.totalTimeMinutes))
                 // Mutfak rozeti (issue #23): tercih/ürün mutfağı yerelleştirilmiş gösterilir.
@@ -57,7 +67,10 @@ fun RecipeContent(
                 }
             }
             if (recipe.dietTags.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     recipe.dietTags.forEach { tag -> DietChip(text = dietTagLabel(tag)) }
                 }
             }
@@ -90,9 +103,14 @@ fun RecipeContent(
                     verticalAlignment = Alignment.Top,
                 ) {
                     Box(
+                        // Sabit `size` değil en küçük ölçü (issue #15): %200 yazı
+                        // ölçeğinde 28dp'lik daireye sığmayan basamak sessizce
+                        // kırpılıyordu. Alt sınır normal ölçekteki daireyi aynen
+                        // korur, büyük ölçekte rozet basamağa göre büyür.
                         modifier = Modifier
-                            .size(28.dp)
-                            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                            .defaultMinSize(minWidth = 28.dp, minHeight = 28.dp)
+                            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+                            .padding(horizontal = 6.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(

@@ -4,6 +4,7 @@ import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -382,7 +383,10 @@ private fun SavedRecipeCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(text = recipe.title, style = MaterialTheme.typography.titleMedium)
-                Row(
+                // `FlowRow` (issue #15): iki bilgi de ağırlıksız. %200 yazı
+                // ölçeğinde ikisi yan yana sığmıyor ve ikincisi iki karakter
+                // genişliğine eziliyordu. Sarma sığmayanı alt satıra alır.
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.padding(top = 4.dp),
                 ) {

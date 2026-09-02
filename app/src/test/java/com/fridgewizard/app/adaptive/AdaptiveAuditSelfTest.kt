@@ -13,6 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Kapının kendi kapısı (issue #26, ADR-0015 Karar 5).
@@ -27,6 +28,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "tr-rTR")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AdaptiveAuditSelfTest {
 
     /**

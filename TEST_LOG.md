@@ -32,6 +32,95 @@
 
 ## Son Durum
 
+### 2 Eylül 2026 — Erişilebilirlik kapısı sıfır genişlikte metin ölçüyormuş (Issue #15)
+
+Issue #15'e düşülen iki %200 yazı ölçeği bulgusu (tanıma ekranında aday adının
+harf harf sarılması, kamera düğmesi etiketinin kırpılması) düzeltildi. Asıl
+bulgu düzeltmelerin kendisi değil, **kapının neden sessiz kaldığıydı.**
+
+**Kapı ölçtüğünü sanıyordu**
+
+`ScreenA11yTest` Robolectric'in varsayılan LEGACY grafik modunda koşuyordu. O
+modda metin gerçekten dizilmez: her glif sıfıra yakın genişlikte ölçülür.
+Ölçülen değerler:
+
+| Metin | LEGACY | NATIVE |
+|---|---:|---:|
+| "Domates" (bodyLarge, ×2) | 8 px | 240 px |
+| "Kırmızı biber" (×2) | 14 px | 339 px |
+| "Patlıcan" satır sayısı (×2) | 1 | 8 |
+
+Yani kapı 14 ekranı yeşil geçiyordu çünkü **hiçbir metnin genişliği yoktu** —
+%200 ölçekte hiçbir şey sıkışamazdı. Görsel kapı (`ScreenScreenshotTest`)
+baştan beri `@GraphicsMode(NATIVE)` ile koşuyor; iki kapı aynı ekranı aynı
+fikstürle çiziyor ama farklı bir metin motoru kullanıyordu. Altın görüntülerde
+görünen kusur bu yüzden erişilebilirlik kapısına hiç görünmedi.
+
+`@GraphicsMode(NATIVE)` açıldığında ilk koşuda **14 gerçek ihlal** çıktı.
+Mevcut üç kural (etiket, dokunma hedefi, durum) tek bir yeni ihlal üretmedi;
+demek ki onlar zaten sağlamdı, körlük yalnız genişliğe dayanan ölçümlerdeydi.
+
+Aynı körlük adaptif kapıda (`AdaptiveLayoutTest`, issue #26) da vardı —
+kurallarının tamamı genişlik ölçüyor. Mod orada da açıldı; kapı yeşil kaldı,
+ama artık yeşili bir şey söylüyor.
+
+**Eklenen iki kural**
+
+| Kural | Ne arar | Neden diğer kapılar göremiyor |
+|---|---|---|
+| `TEXT_TRUNCATED` | `didOverflowHeight` **ve** `overflow == Clip` | Ölçülen boyut değişmez; adaptif kapının aradığı "ölçülen > görünen" farkı oluşmaz |
+| `TEXT_MID_WORD_WRAP` | Satır sonu kelime ortasına düşüyor **ve** sütun 8 karakterden dar | Hiçbir şey kırpılmaz; metin tamamen oradadır, yalnız harf harf dizilir |
+
+İkisi de **ayrık** semantik ağaçta koşar: `GetTextLayoutResult` birleştirmede
+çoğaltılmaz, birleştirilmiş bir kartta yalnız tek bir yerleşim görünür.
+
+**Elenen ölçüt.** `didOverflowWidth` da denendi ve kullanılamaz çıktı:
+`size.width < multiParagraph.width` karşılaştırması tek satırlık hemen her
+metin için doğru dönüyor — ilk koşuda 14 ekranın 14'ünde, ×1 ölçekte bile.
+Her zaman doğru olan bir işaret hiçbir şey söylemez, kural dikey eksene
+indirildi.
+
+**Yanlış kurulan ilk eşik.** `TEXT_MID_WORD_WRAP`'in ilk hâli "kelime satıra
+sığıyor mu" diye soruyordu; sığmıyorsa kırılma zorunlu sayılıp bildirilmiyordu.
+Bu tam olarak yakalaması gereken kusuru eliyordu: sütun sıfır genişliğe
+düştüğünde hiçbir kelime sığmaz, yani her kırılma "zorunlu" görünür. Doğru
+soru tersiydi — sütun bir kelime taşıyabilecek genişlikte mi
+(`MIN_CHARS_PER_LINE = 8`).
+
+**Kapının ısırdığı gösterildi.** `A11yAuditSelfTest` (5 test) kasıtlı bozuk
+yerleşimler verip kırmızıya döndüğünü doğruluyor; ayrıca **gereksiz yere
+ısırmadığını**: `TextOverflow.Ellipsis` ile kısaltılan metin ve geniş sütunda
+zorunlu kırılan uzun bir URL bildirilmiyor.
+
+**Düzeltilen kusurlar**
+
+| Kusur | Yer | Düzeltme |
+|---|---|---|
+| Etiketin ikinci satırı çizimde düşüyor | 10 düğme (tanıma, tarif, malzemeler, kamera, geçmiş detayı) | `Modifier.height(N.dp)` → `heightIn(min = N.dp)` |
+| Adım numarası 28dp'lik daireye sığmıyor | `RecipeContent` | `size(28.dp)` → `defaultMinSize(28.dp, 28.dp)` + yatay pay |
+| Rozet satırı ağırlıksız kardeşleri eziyor | `RecipeContent` bilgi/diyet rozetleri, `SavedRecipesScreen` kart alt satırı | `Row` → `FlowRow` |
+| Düşük güven rozeti aday adının sütununu yiyor | `RecognitionScreen.CandidateCard` | Rozet adın **altına** alındı; TalkBack sırası da düzeldi (ad → güven → uyarı) |
+
+**Koşulanlar**
+
+| Koşu | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | **455/455 yeşil** (öncesinde 450; +5 `A11yAuditSelfTest`) |
+| `:app:lintDebug` | 0 hata |
+| `ScreenA11yTest` (NATIVE) | 14/14 yeşil |
+| `AdaptiveLayoutTest` (NATIVE) | 14/14 yeşil |
+
+**Koşul(a)mayanlar — nedeniyle**
+
+| Koşu | Neden |
+|---|---|
+| `:app:verifyRoborazziDebug` | Windows'ta ortam farkından toptan kırmızı; altınlar Linux'ta üretilir (`screenshot-record` workflow'u). Yerelde kaydedilip **yalnız gözle** incelendi, sonra atıldı — düzeltmeler iki ekranda da doğrulandı |
+| `Device Tests` | Cihaz davranışına dokunulmadı; nightly koşusuna bırakıldı |
+
+**Altın görüntüler yenilenmeli.** Dört ekranın yerleşimi bilinçli olarak
+değişti (tanıma adayları, tarif, kayıtlı liste, malzemeler). Görsel kapı
+merge'den önce `screenshot-record` ile bu dalda yenilenecek.
+
 ### 30 Ağustos 2026 — Gizlilik politikası TR/EN yazıldı ve koda bağlandı (Issue #9)
 
 Politika metni `docs/gizlilik-politikasi.md` ve `docs/privacy-policy.md` olarak

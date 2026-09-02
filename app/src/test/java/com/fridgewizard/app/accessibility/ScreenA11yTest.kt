@@ -22,6 +22,7 @@ import com.fridgewizard.app.screenshot.pagingItemsOf
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Erişilebilirlik kapısı — ekran başına denetim (issue #15, ADR-0013).
@@ -35,9 +36,20 @@ import org.robolectric.annotation.Config
  *
  * `qualifiers`: gerçek bir telefon yüzeyi (411×891dp, xhdpi) — görsel kapıyla
  * aynı cihaz. `sdk = [34]` Robolectric'in çizim yaptığı sürümü sabitler.
+ *
+ * `@GraphicsMode(NATIVE)` **kapının doğru ölçtüğünün şartıdır.** Varsayılan
+ * LEGACY modda Robolectric metni gerçekten dizmez: her glif sıfıra yakın
+ * genişlikte ölçülür ve "Domates" 411dp'lik bir telefonda 4dp yer kaplar.
+ * Kapı bu modda 14 ekranı yeşil geçiyordu, çünkü ölçtüğü genişlikler
+ * uydurmaydı — %200 yazı ölçeğinde hiçbir şey sıkışmıyordu, zira metnin
+ * genişliği yoktu. Görsel kapı (`ScreenScreenshotTest`) baştan beri NATIVE
+ * modda koşuyor; ikisi aynı ekranı aynı fikstürle çizdiği hâlde farklı bir
+ * metin motoru kullanıyordu ve fark tam olarak burada, %200 ölçekte açığa
+ * çıktı (issue #15, 2 Eylül 2026 bulguları).
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "tr-rTR-w411dp-h891dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ScreenA11yTest {
 
     // ── Malzemeler ──────────────────────────────────────────────────────────
