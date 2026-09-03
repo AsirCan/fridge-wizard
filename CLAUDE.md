@@ -41,8 +41,13 @@ yalnız `testDebugUnitTest` + `lintDebug` + `assembleDebug` koşar. Koşmadıkla
 
 | Koşmayan | Neden önemli | Nasıl doğrulanır |
 |---|---|---|
-| `assembleRelease` | Release'te `isMinifyEnabled`/`isShrinkResources` açık; R8 kırılmaları yalnız burada görünür | `gradlew.bat assembleRelease` |
+| `assembleRelease` | Release'te `isMinifyEnabled`/`isShrinkResources` açık ve `lintVitalRelease` yalnız orada koşar; R8 kırılmaları başka hiçbir yerde görünmez. **Nightly'de var** (`Device Tests` → `release-build`, issue #132) ama nightly required check değildir | `gradlew.bat assembleRelease` |
 | `Device Tests` | Nightly, **required check değil** — merge'i bloklamaz | `gh workflow run device-tests.yml --ref <dal>` |
+
+Ölçüldü, uydurulmadı: `app/proguard-rules.pro`'ya bozuk bir `-keep` satırı
+eklendiğinde `assembleDebug` **BUILD SUCCESSFUL** verirken `assembleRelease`
+`minifyReleaseWithR8` görevinde düşüyor (3 Eylül 2026, issue #132). Aynı commit,
+iki farklı cevap.
 
 ### 3. Nightly `Device Tests` kırmızıysa fark et
 

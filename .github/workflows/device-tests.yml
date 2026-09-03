@@ -123,3 +123,61 @@ jobs:
           path: app/build/reports/androidTests/
           if-no-files-found: warn
           retention-days: 14
+
+  # Release derlemesi (issue #132).
+  #
+  # `build-test-lint` yalnız `assembleDebug` yapar; release'te açık olan üç şey
+  # orada hiç çalışmaz: R8 kod küçültme (`isMinifyEnabled`), kaynak kırpma
+  # (`isShrinkResources`) ve yalnız release varyantında koşan `lintVitalRelease`.
+  # Bu job eklenene kadar R8 kaynaklı bir kırılmanın ilk görüleceği an, bir `v*`
+  # tag'inin atıldığı andı.
+  #
+  # Neden bu workflow'un içinde: emülatör gerektirmediği için GMD job'ıyla
+  # **paralel** koşar ve nightly'nin toplam süresini uzatmaz. PR süresine de
+  # etkisi yoktur.
+  #
+  # Bilinen sınır: nightly required check **değildir**, yani kırmızıya
+  # döndüğünde merge'i bloklamaz. Kazanç, kırılmanın yayın gününde değil en geç
+  # 24 saat içinde görülmesidir. Required check'e taşımanın bedeli her PR'a
+  # ~4-6 dakikadır ve bu depo private (Actions dakikası ücretli) — karar issue
+  # #132'de ürün sahibine bırakıldı.
+  #
+  # İmzalama secret'ı **gerekmiyor**: `-PrequireReleaseSigning=true` verilmediği
+  # için AGP imzasız release çıktısı üretir, R8 ve shrinker yine tam koşar.
+  # Aranan şey imza değil, derlemenin kendisi.
+  release-build:
+    name: release-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: JDK 17 kur
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Gradle kur (cache ile)
+        uses: gradle/actions/setup-gradle@v6.3.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+
+      - name: Release derleme (R8 + kaynak kırpma + lintVitalRelease)
+        run: ./gradlew :app:assembleRelease
+
+      - name: R8 raporlarını yükle
+        # Kırılma hâlinde asıl bilgi burada: R8'in yapılandırma hatası ya da
+        # `lintVitalRelease` raporu. Log satırından okumak yerine indirilebilir
+        # olsun.
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-build-reports
+          path: |
+            app/build/outputs/mapping/release/
+            app/build/reports/lint-results-*.html
+          if-no-files-found: warn
+          retention-days: 14
