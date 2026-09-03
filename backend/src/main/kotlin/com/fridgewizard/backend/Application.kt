@@ -24,6 +24,7 @@ import com.fridgewizard.backend.security.SharedKeyAuthenticator
 import com.fridgewizard.backend.security.TokenIssuer
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
@@ -156,12 +157,35 @@ data class ServerConfig(
     }
 }
 
+/**
+ * LLM isteği için zaman aşımı. Düşünen modeller tek bir tarif için 15 saniyeyi
+ * rahatça aşıyor; Ktor CIO'nun varsayılanı ise tam olarak 15 saniye.
+ */
+private const val LLM_REQUEST_TIMEOUT_MILLIS = 120_000L
+private const val LLM_CONNECT_TIMEOUT_MILLIS = 15_000L
+
 fun main() {
     val logger = LoggerFactory.getLogger("ApplicationMain")
     val config = ServerConfig.fromEnvironment()
     val rateLimiter = buildRateLimiter(config, logger)
 
     val httpClient = HttpClient(CIO) {
+        // Ktor CIO'nun varsayılan istek zaman aşımı **15 saniyedir** ve bu
+        // depoda hiç yapılandırılmamıştı. Düşünen bir model (gemini-3.x) tek
+        // bir tarif için bundan uzun sürüyor: canlı koşuda sekiz vakanın
+        // sekizi de 15,2 sn'de "Request timeout has expired" ile düştü
+        // (issue #11, 3 Eylül 2026). Yani üretimde her tarif isteği zaman
+        // aşımına uğrardı.
+        //
+        // Süre cömert tutuldu: buradaki sınırın işi modelin yavaşlığını
+        // kesmek değil, bir isteğin sonsuza kadar asılı kalmasını önlemek.
+        // Kullanıcıya görünen gecikme hedefi ayrı bir konu ve
+        // docs/backend-monitoring.md'deki p95 alarmıyla izleniyor.
+        install(HttpTimeout) {
+            requestTimeoutMillis = LLM_REQUEST_TIMEOUT_MILLIS
+            socketTimeoutMillis = LLM_REQUEST_TIMEOUT_MILLIS
+            connectTimeoutMillis = LLM_CONNECT_TIMEOUT_MILLIS
+        }
         install(ContentNegotiation) {
             json(
                 Json {

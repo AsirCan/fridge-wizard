@@ -3,11 +3,13 @@ package com.fridgewizard.backend.eval
 import com.fridgewizard.backend.recipe.LlmRecipeGenerator
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
 import java.io.File
 import java.time.Instant
 import kotlin.system.measureTimeMillis
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assume
@@ -37,7 +39,11 @@ import org.junit.Test
 class LiveModelEvalTest {
 
     @Test
-    fun `altin set canli modelde degerlendirilir`() = runTest {
+    // `runTest`'in varsayılan zaman aşımı 1 dakikadır ve bu koşu için **yetmez**:
+    // sekiz vaka sırayla gerçek modele gidiyor, üstelik düşünen bir model.
+    // Varsayılanla bırakıldığında koşu hiçbir zaman tamamlanamıyordu — yani
+    // canlı değerlendirme hiç sonuç üretemezdi (issue #11).
+    fun `altin set canli modelde degerlendirilir`() = runTest(timeout = LIVE_RUN_TIMEOUT) {
         val apiKey = System.getenv(API_KEY_ENV) ?: System.getenv(FALLBACK_KEY_ENV)
         Assume.assumeTrue(
             "$API_KEY_ENV tanımlı değil; canlı model değerlendirmesi atlandı " +
@@ -46,9 +52,25 @@ class LiveModelEvalTest {
         )
 
         val client = HttpClient(CIO) {
+            // Üretimdeki ile aynı gerekçe: düşünen model 15 sn'lik CIO
+            // varsayılanını aşıyor (Application.kt).
+            install(HttpTimeout) {
+                requestTimeoutMillis = 120_000
+                socketTimeoutMillis = 120_000
+            }
             install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
         }
-        val generator = LlmRecipeGenerator(apiKey = apiKey!!, client = client)
+        // Model, üretimdeki gibi ortamdan okunur (Application.kt aynı sırayı
+        // kullanıyor): bir model kullanımdan kaldırıldığında değerlendirme
+        // koşusu kod değişikliği beklemeden yeni modele çevrilebilmeli.
+        val modelName = System.getenv(MODEL_ENV)
+            ?: System.getenv(FALLBACK_MODEL_ENV)
+            ?: LlmRecipeGenerator.DEFAULT_MODEL
+        val generator = LlmRecipeGenerator(
+            apiKey = apiKey!!,
+            modelName = modelName,
+            client = client,
+        )
         val goldenSet = GoldenSetLoader.load()
 
         val results = goldenSet.cases.map { case ->
@@ -140,9 +162,14 @@ class LiveModelEvalTest {
         return file
     }
 
-    private companion object {
+    internal companion object {
         const val API_KEY_ENV = "LLM_API_KEY"
         const val FALLBACK_KEY_ENV = "GEMINI_API_KEY"
+        /** Sekiz vaka × düşünen model; ölçülen koşu ~1,5 dk sürüyor. */
+        val LIVE_RUN_TIMEOUT = 10.minutes
+
+        const val MODEL_ENV = "LLM_MODEL"
+        const val FALLBACK_MODEL_ENV = "GEMINI_MODEL"
 
         /**
          * Modelin **kalitesi** hakkındaki ölçütler: raporlanır, koşuyu
