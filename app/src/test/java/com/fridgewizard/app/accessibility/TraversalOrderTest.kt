@@ -1,0 +1,294 @@
+package com.fridgewizard.app.accessibility
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.fridgewizard.app.adaptive.AdaptiveMatrix
+import com.fridgewizard.app.presentation.navigation.AppNavigationScaffold
+import com.fridgewizard.app.presentation.navigation.topLevelDestinations
+import com.fridgewizard.app.ui.theme.FridgeWizardTheme
+import com.fridgewizard.app.ui.theme.LocalReduceMotion
+import kotlin.math.max
+import kotlin.math.min
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Gezinme sırası kapısı — geniş pencerede ray ile içerik (issue #15, ADR-0013).
+ *
+ * ## Neden ayrı bir kapı
+ *
+ * Erişilebilirlik kapısı ([ScreenA11yTest]) düğümlere **tek tek** bakar: adı
+ * var mı, hedefi 48dp mi, durumu duyuruluyor mu. Odak **sırası** oradan
+ * görünmez, çünkü kusur hiçbir düğümün içinde değildir.
+ *
+ * ## Ölçülen şey neden ağaç sırası değil
+ *
+ * İlk yazılan hâli semantik ağaç sırasını okuma sırası sanıyordu ve beş ekranı
+ * kırmızıya boyadı: "Geri dön" düğmesi ekranın en üstünde duruyor ama ağaçta en
+ * sonda geliyordu. Kod kusursuzdu — `Scaffold(topBar = { TopAppBar(...) })`.
+ *
+ * Sebep Compose'un kendi kaynağında: `SemanticsSort.kt`
+ * (`subtreeSortedByGeometryGrouping` → `sortByGeometryGroupings`) düğümleri
+ * erişilebilirlik hizmetine vermeden önce **coğrafi olarak** sıralar. Dikey
+ * örtüşen düğümler bir "satır bandına" toplanır, bantlar yukarıdan aşağı,
+ * bant içi soldan sağa dizilir. Yani ağaç sırası TalkBack'in gezme sırası
+ * **değildir** ve tek sütunlu bir telefon düzeninde denetlenecek bir şey de
+ * yoktur: sırayı Compose zaten garanti eder.
+ *
+ * Ölçüldü, uydurulmadı: kapı ağaç sırasına bakan hâliyle 14 ekranın 5'inde
+ * ihlal bildiriyordu ve ihlallerin **tamamı** yanlış pozitifti.
+ *
+ * ## Geriye kalan gerçek risk
+ *
+ * Coğrafi sıralamanın bozulduğu tek yer **yan yana sütunlardır**. Bantlama
+ * dikey örtüşmeye baktığı için, solda bir gezinme rayı ve sağda içerik varken
+ * ray ögeleriyle içerik satırları aynı banda düşer ve soldan sağa dizilir:
+ * kullanıcı "Malzemeler sekmesi → içerik satırı → Tarifler sekmesi → içerik
+ * satırı" diye zikzak gezer. Rayın bir bütün olduğu duyulmaz.
+ *
+ * `isTraversalGroup` tam olarak bunun için var: kap olarak işaretlenen bir alt
+ * ağaç kendi içinde sıralanır ve **blok hâlinde** yerleştirilir.
+ *
+ * [AppNavigationScaffold] geniş pencerede `Row(NavigationRail, içerik)` kuruyor
+ * ve deponun **kendi** kodunda hiçbir yerde `isTraversalGroup` geçmiyor. Buna
+ * rağmen kapı yeşil: işareti Material3 koyuyor — `NavigationRail.kt`, rayın
+ * kökünde `.semantics { isTraversalGroup = true }`. Yani ölçüt bugün sağlanıyor
+ * ama **bizim bir kararımız sayesinde değil**, kullandığımız bileşenin
+ * içindeki bir ayrıntı sayesinde.
+ *
+ * Kapının varlık sebebi tam olarak bu: ray elle yazılmış bir `Column`'la
+ * değiştirilirse, içerik başka bir kapsayıcıya sarılırsa ya da Material3 bu
+ * işareti bırakırsa hiçbir şey kırmızıya dönmezdi — ekran görüntüsü aynı, her
+ * düğümün adı yerinde, yalnız ray okuma sırasında içeriğe karışırdı.
+ * Doğrulandı: [accessibilityTraversalOrder] içindeki kap tanıma kapatıldığında
+ * kapı beş pencerenin beşinde de kırmızıya dönüyor.
+ *
+ * ## Kapsamadığı
+ *
+ * Yalnız bestelenmiş ve yerleştirilmiş düğümler sıraya girer; görüş alanı
+ * dışındaki liste kalemleri hiç oluşmadığı için buradan görünmez. Sıranın
+ * **anlamlı** olup olmadığını da bilemez — yalnız rayın bölünmediğini bilir.
+ * TalkBack ile elle yürüme hâlâ gerekli (TEST_LOG, issue #15).
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [34], qualifiers = "tr-rTR")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class TraversalOrderTest {
+
+    @Test
+    fun navigationRailIsTraversedAsOneBlock() {
+        val railTags = topLevelDestinations.map { it.testTag }.toSet()
+        val failures = mutableListOf<String>()
+
+        AdaptiveMatrix.PROFILES
+            // Ray yalnız Compact olmayan genişlikte çizilir; dar telefonda
+            // gezinme alt çubuktadır ve yan yana sütun hiç oluşmaz.
+            .filter { it.widthDp >= RAIL_MIN_WIDTH_DP }
+            .forEach { profile ->
+                RuntimeEnvironment.setQualifiers(profile.qualifiers)
+                val order = traversalOrderOfShell(profile.fontScale)
+                val positions = order.withIndex()
+                    .filter { (_, node) -> node.testTag() in railTags }
+                    .map { (index, _) -> index }
+
+                if (positions.size != railTags.size) {
+                    failures += "${profile.label}: rayın ${railTags.size} hedefinden " +
+                        "${positions.size} tanesi sırada bulundu"
+                    return@forEach
+                }
+
+                val contiguous = positions.last() - positions.first() + 1 == positions.size
+                if (!contiguous) {
+                    val intruders = order
+                        .subList(positions.first(), positions.last() + 1)
+                        .filter { it.testTag() !in railTags }
+                        .joinToString(", ") { "\"${it.accessibleName().take(30)}\"" }
+                    failures += "${profile.label}: ray ögeleri ${positions.first()}–" +
+                        "${positions.last()} aralığına dağılmış; aralarına şunlar " +
+                        "giriyor: $intruders"
+                }
+            }
+
+        assertTrue(
+            buildString {
+                appendLine(
+                    "Gezinme rayı okuma sırasında bölünüyor (issue #15, ADR-0013). " +
+                        "Ray ve içerik `Modifier.semantics { isTraversalGroup = true }` " +
+                        "ile kap olarak işaretlenmeli:",
+                )
+                failures.forEach { appendLine("  $it") }
+            },
+            failures.isEmpty(),
+        )
+    }
+
+    /**
+     * Kabuğu verilen pencerede çizer ve Compose'un erişilebilirlik sırasını
+     * döndürür. İçerik bilinçli olarak yapaydır: kusur ekranda değil kabukta,
+     * gerçek bir ekranın fikstürü burada yalnız gürültü olurdu. İçeriğin tek
+     * şartı **rayın dikey açıklığını kaplaması** — örtüşme olmazsa bantlar
+     * zaten karışmaz ve kapı hiçbir şey ölçmemiş olurdu.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    private fun traversalOrderOfShell(fontScale: Float): List<SemanticsNode> {
+        var order: List<SemanticsNode> = emptyList()
+        runComposeUiTest {
+            setContent {
+                val base = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(base.density, fontScale),
+                ) {
+                    FridgeWizardTheme {
+                        CompositionLocalProvider(LocalReduceMotion provides true) {
+                            AppNavigationScaffold(
+                                selected = topLevelDestinations.first(),
+                                onSelect = {},
+                                content = { TallContent() },
+                            )
+                        }
+                    }
+                }
+            }
+            order = onRoot().fetchSemanticsNode().accessibilityTraversalOrder()
+        }
+        return order
+    }
+
+    private companion object {
+        /** `WindowWidthSizeClass.Compact` sınırı; bkz. `usesNavigationRail`. */
+        const val RAIL_MIN_WIDTH_DP = 600
+    }
+}
+
+@Composable
+private fun TallContent() {
+    Column(modifier = Modifier.fillMaxSize()) {
+        repeat(CONTENT_ROWS) { index ->
+            Button(
+                onClick = {},
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(CONTENT_ROW_HEIGHT)
+                    .testTag("icerik_$index"),
+            ) {
+                Text(text = "İçerik satırı ${index + 1}")
+            }
+        }
+    }
+}
+
+private const val CONTENT_ROWS = 6
+private val CONTENT_ROW_HEIGHT = 96.dp
+
+/**
+ * Compose'un erişilebilirlik gezme sırasını yeniden üretir.
+ *
+ * Uyarlanan kaynak `androidx.compose.ui.semantics.SemanticsSort.kt`
+ * (`sortByGeometryGroupings` + `placedEntryRowOverlaps`): düğümler dikey
+ * örtüşmeye göre satır bantlarına toplanır, bant dikdörtgeni her eklemede
+ * **kesişimle** daraltılır, bantlar yukarıdan aşağı ve bant içi soldan sağa
+ * sıralanır. `isTraversalGroup` taşıyan düğüm bir **kap**tır: kendi içinde
+ * sıralanır ve çocukları kabın hemen ardına blok hâlinde eklenir.
+ *
+ * Yeniden üretmenin sebebi: Compose bu sırayı dışarıya açmıyor, test API'si de
+ * vermiyor. Sırayı ölçmenin başka yolu gerçek bir TalkBack oturumu.
+ */
+internal fun SemanticsNode.accessibilityTraversalOrder(): List<SemanticsNode> {
+    val flat = mutableListOf<SemanticsNode>()
+    val groupChildren = mutableMapOf<Int, List<SemanticsNode>>()
+
+    fun visit(node: SemanticsNode) {
+        node.children.forEach { child ->
+            when {
+                child.isTraversalGroup() -> {
+                    flat += child
+                    groupChildren[child.id] = child.accessibilityTraversalOrder()
+                }
+
+                child.isFocusStop() -> flat += child
+                else -> visit(child)
+            }
+        }
+    }
+    visit(this)
+
+    val bands = mutableListOf<RowBand>()
+    flat.forEach { node ->
+        val bounds = node.boundsInRoot
+        if (bounds.top >= bounds.bottom) return@forEach
+        val band = bands.firstOrNull { band ->
+            band.bounds.top < band.bounds.bottom &&
+                max(bounds.top, band.bounds.top) < min(bounds.bottom, band.bounds.bottom)
+        }
+        if (band == null) {
+            bands += RowBand(bounds, mutableListOf(node))
+        } else {
+            band.bounds = Rect(
+                left = band.bounds.left,
+                top = max(band.bounds.top, bounds.top),
+                right = band.bounds.right,
+                bottom = min(band.bounds.bottom, bounds.bottom),
+            )
+            band.nodes += node
+        }
+    }
+
+    bands.sortWith(compareBy({ it.bounds.top }, { it.bounds.bottom }))
+
+    return bands.flatMap { band ->
+        band.nodes.sortWith(compareBy({ it.boundsInRoot.left }, { it.boundsInRoot.right }))
+        band.nodes.flatMap { node ->
+            listOf(node) + groupChildren[node.id].orEmpty()
+        }
+    }
+}
+
+private class RowBand(var bounds: Rect, val nodes: MutableList<SemanticsNode>)
+
+/**
+ * TalkBack'in gerçekten **durduğu** düğümler: adlandırma hiyerarşisinin
+ * yaprakları. Adı olup içinde yine adı olan düğüm barındıran kapsayıcılar
+ * sıraya girmez — sınırları çocuklarını kapsadığı için her bantla örtüşür ve
+ * bantlamayı anlamsızlaştırırlardı.
+ */
+private fun SemanticsNode.isFocusStop(): Boolean {
+    if (accessibleName().isBlank()) return false
+    val bounds = boundsInRoot
+    if (bounds.width <= 0f || bounds.height <= 0f) return false
+    return children.none { it.accessibleName().isNotBlank() }
+}
+
+private fun SemanticsNode.isTraversalGroup(): Boolean =
+    config.getOrNull(SemanticsProperties.IsTraversalGroup) == true
+
+private fun SemanticsNode.testTag(): String? =
+    config.getOrNull(SemanticsProperties.TestTag)
+
+private fun SemanticsNode.accessibleName(): String {
+    val descriptions = config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+    val texts = config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+    return (descriptions + texts).joinToString(" ").trim()
+}

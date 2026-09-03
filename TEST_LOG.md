@@ -32,6 +32,99 @@
 
 ## Son Durum
 
+### 3 Eylül 2026 — Odak sırası ve "yalnız renk" maddeleri: iki hipotez de ölçümle çürüdü (Issue #15)
+
+Issue #15'in cihaz istemeyen son iki kabul ölçütü ele alındı: **odak/gezinme
+sırası** ve **bilginin yalnız renkle verilmemesi**. İkisinde de ilk kurulan
+hipotez yanlış çıktı ve ikisi de kod değiştirilerek değil, **ölçülerek** kapandı.
+
+#### 1. Odak sırası — ağaç sırası okuma sırası değil
+
+İlk yazılan kural semantik ağaç sırasını TalkBack'in gezme sırası sandı. 14
+ekranın 5'i anında kırmızıya döndü: "Geri dön" düğmesi ekranın en üstünde
+duruyor ama ağaçta en sonda geliyordu. Kod ise kusursuzdu —
+`Scaffold(topBar = { TopAppBar(navigationIcon = { IconButton(...) }) })`.
+
+Sebep Compose'un kendi kaynağında bulundu: `SemanticsSort.kt`
+(`subtreeSortedByGeometryGrouping` → `sortByGeometryGroupings`) düğümleri
+erişilebilirlik hizmetine vermeden önce **coğrafi olarak** sıralıyor — dikey
+örtüşen düğümler bir satır bandına toplanıyor, bantlar yukarıdan aşağı, bant
+içi soldan sağa diziliyor.
+
+**Sonuç:** tek sütunlu telefon düzeninde denetlenecek bir şey yok; sırayı
+Compose garanti ediyor. On bulgunun **onu da** yanlış pozitifti ve kural
+olduğu gibi atıldı.
+
+#### 2. İkinci hipotez: yan yana sütunlar
+
+Coğrafi sıralamanın bozulabildiği tek yer yan yana sütunlar. `AppNavigationScaffold`
+geniş pencerede (≥600dp — yatay telefon dahil) `Row(NavigationRail, içerik)`
+kuruyor ve deponun **kendi** kodunda `isTraversalGroup` hiçbir yerde geçmiyor.
+Beklenen kusur: ray ögeleriyle içerik satırları aynı banda düşer ve kullanıcı
+"Malzemeler sekmesi → içerik satırı → Tarifler sekmesi → …" diye zikzak gezer.
+
+Ölçüm bunu da çürüttü: işareti **Material3 koyuyor** — `NavigationRail.kt`
+rayın kökünde `.semantics { isTraversalGroup = true }` veriyor. Ray bugün blok
+hâlinde okunuyor.
+
+Yani ölçüt sağlanıyor ama **bizim bir kararımız sayesinde değil**, kullandığımız
+bileşenin içindeki bir ayrıntı sayesinde. Kapı tam olarak bunun için yazıldı:
+ray elle yazılmış bir `Column`'la değiştirilirse ya da Material3 bu işareti
+bırakırsa, ekran görüntüsü aynı kalır, her düğümün adı yerinde durur ve
+**hiçbir mevcut kapı kırmızıya dönmez.**
+
+#### 3. Yalnız renkle bilgi
+
+Renk taşıyan her yer tek tek denetlendi. Rengin **durum** taşıdığı tek yer
+tarif ekranının malzeme bölümleri: eldekiler `primary`, eksikler `secondary`
+renkli 8dp'lik bir madde işaretiyle. İşaretin semantiği yok — olmamalı da.
+Ayrımı **bölüm başlığı** taşıyor ("Elinizdeki malzemeler" / "Eksik malzemeler").
+
+Diğer adaylar da kontrol edildi ve hiçbiri renk-tek-başına değil:
+
+| Yer | Rengin yanında ne var |
+|---|---|
+| `FavoriteToggleButton` | İkon biçimi değişiyor (`Favorite`/`FavoriteBorder`) **ve** `contentDescription` durum başına ayrı |
+| `ShoppingListScreen` işaretli kalem | `Role.Checkbox` + `Checkbox` durumu + `TextDecoration.LineThrough` |
+| `PantryScreen` / `SettingsScreen` / `CameraScreen` hata metinleri | Rengin altında zaten metnin kendisi var |
+
+Kapı, başlığın ekranda **bulunmasını** değil **sırasını** ölçüyor: başlık kendi
+malzemelerinden sonra okunsaydı metin yine orada olurdu ama kullanıcı "Kekik"i
+eldekilerden sayardı.
+
+#### Kapıların ısırdığı gösterildi
+
+Bu depoda "hiç ihlal bulmayan kural" tek başına yeterli değil. İkisi de
+mutasyonla kırmızıya döndürüldü:
+
+| Mutasyon | Sonuç |
+|---|---|
+| `accessibilityTraversalOrder` içinde kap tanıma kapatıldı | **Kırmızı** — ray beş pencerenin beşinde de içeriğe karışıyor |
+| `IngredientSection`'dan bölüm başlığı kaldırıldı | **Kırmızı** — başlıklar okuma sırasında bulunamıyor |
+
+#### Koşulanlar
+
+| Koşu | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | **486/486 yeşil** (öncesinde 484; +2 yeni kapı) |
+| `:app:lintDebug` | 0 hata |
+| `TraversalOrderTest` | 5 geniş pencere profili (≥600dp), yeşil |
+| `ColorIsNotTheOnlySignalTest` | Yeşil |
+
+**Koşulmayanlar:** `StoreScreenshotGenerator`'ın 4 testi atlandı — bunlar
+`roborazzi.test.record=true` verilmedikçe `assumeTrue` ile atlanan üretici
+testler, bu değişiklikle ilgisi yok ve önceden de atlanıyordu.
+
+#### Issue #15'te açık kalan
+
+Yalnız **insan** gerektiren iki madde kaldı; ikisi de otomatikleştirilemez:
+
+- TalkBack ile kritik akışın uçtan uca elle yürünmesi
+- Accessibility Scanner taraması (gerçek cihaz)
+
+Kapılar bunların yerine geçmez: hiçbiri odak sırasının **anlamlı** olup
+olmadığını bilemez. "Düğme 7" geçerli bir addır ama işe yaramaz.
+
 ### 3 Eylül 2026 — İlk canlı model koşusu: beş üretim kusuru ortaya çıktı (Issue #11)
 
 Ürün sahibi bir Gemini anahtarı sağladı ve canlı değerlendirme **ilk kez**
