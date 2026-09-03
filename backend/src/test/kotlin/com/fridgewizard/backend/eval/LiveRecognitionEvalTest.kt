@@ -2,6 +2,7 @@ package com.fridgewizard.backend.eval
 
 import com.fridgewizard.backend.recognition.LlmIngredientRecognizer
 import com.fridgewizard.backend.recognition.RecognitionRequest
+import com.fridgewizard.backend.recognition.RecognitionResponseValidator
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
@@ -16,6 +17,9 @@ import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Assume
 import org.junit.Test
 
@@ -100,6 +104,63 @@ class LiveRecognitionEvalTest {
                     "miktar=${candidate.estimatedQuantity} ${candidate.estimatedUnit})",
             )
         }
+
+        assertContract(response)
+    }
+
+    /**
+     * Fotoğraftan **bağımsız** sözleşme ölçütleri.
+     *
+     * Yalnız yazdıran bir test hiç düşmez; bu depoda kapının dişi olması kuralı
+     * var. Buradaki savların hiçbiri "modelin domatesi bulması" gibi bir kalite
+     * savı değil — hangi fotoğraf verilirse verilsin **sözleşmenin** tutması
+     * gereken şeyler. Kalite ölçümü etiketli set ister (issue #3, #11).
+     */
+    private fun assertContract(response: com.fridgewizard.backend.contract.RecognizeResponse) {
+        assertTrue(
+            "outcome sözleşme dışı: ${response.outcome}",
+            response.outcome in VALID_OUTCOMES,
+        )
+        assertNotNull("generatedAt boş", response.generatedAt)
+
+        // Gizlilik savı, canlı yanıtta doğrulanıyor: gizlilik politikası ve Data
+        // Safety formu görselin saklanmadığını söylüyor (issue #9). Sunucu bunu
+        // her yanıtta beyan ediyor; beyanın canlı koşuda da geldiğini burası tutar.
+        assertEquals("not-stored", response.imageRetention)
+
+        // "no-food" ve boş aday listesi tutarlı olmalı: biri varken diğeri
+        // olmazsa istemci kesin sonuç gibi bir şey gösterir.
+        if (response.outcome == "no-food") {
+            assertTrue("no-food ama aday var", response.candidates.isEmpty())
+        }
+
+        response.candidates.forEach { candidate ->
+            assertTrue(
+                "güven [0,1] dışında: ${candidate.confidence}",
+                candidate.confidence in 0.0..1.0,
+            )
+            assertTrue("displayName boş", candidate.displayName.isNotBlank())
+            assertTrue("ingredientId boş", candidate.ingredientId.isNotBlank())
+
+            // Düşük güven bayrağı eşikle tutarlı olmalı; istemci bu bayrağa
+            // bakarak sonucu "kesin" göstermiyor.
+            assertEquals(
+                "lowConfidence eşikle tutarsız: ${candidate.displayName}",
+                candidate.confidence < RecognitionResponseValidator.LOW_CONFIDENCE_THRESHOLD,
+                candidate.lowConfidence,
+            )
+        }
+
+        // Gerçek skor dağılımı issue #3'ün açık ölçütü: eşik 0.6 canlı skorlarla
+        // yeniden doğrulanacak. Tek fotoğraf bunu yapmaz ama dağılımı **kaydeder**;
+        // birikince eşik tartışması veriyle yapılabilir.
+        if (response.candidates.isNotEmpty()) {
+            val scores = response.candidates.map { it.confidence }
+            println(
+                "[tanıma] güven dağılımı: min=${scores.min()} maks=${scores.max()} " +
+                    "eşik(0.6) altı=${scores.count { it < RecognitionResponseValidator.LOW_CONFIDENCE_THRESHOLD }}",
+            )
+        }
     }
 
     /**
@@ -136,6 +197,9 @@ class LiveRecognitionEvalTest {
 
     private companion object {
         const val IMAGE_ENV = "RECOGNITION_TEST_IMAGE"
+
+        /** `RecognizeResponse.outcome` icin sozlesmedeki tum degerler. */
+        val VALID_OUTCOMES = setOf("ok", "no-food", "unclear")
 
         /** `AndroidImageEncoder.MAX_DIMENSION_PX` ile aynı olmalı. */
         const val MAX_DIMENSION_PX = 1280

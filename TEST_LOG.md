@@ -186,6 +186,26 @@ Kaçırdıkları: poşetteki yeşillik, reçel kavanozları, makarna paketi.
 > görsel tutulmuyor — hem lisans hem de ölçüm dürüstlüğü nedeniyle. Etiketli set
 > hâlâ issue #3 ve #11'in konusu.
 
+**Test yalnız yazdırmıyor, artık bir kapı.** `assertContract` fotoğraftan
+bağımsız sözleşme savları koşuyor: `outcome` sözleşme değerlerinden biri,
+`imageRetention="not-stored"` (issue #9 gizlilik beyanı canlı yanıtta da geliyor),
+güven `[0,1]` aralığında, `lowConfidence` bayrağı 0.6 eşiğiyle tutarlı,
+`no-food` ile boş aday listesi tutarlı. Bunların hiçbiri kalite savı değil.
+
+> **Dürüstlük notu:** `assertContract` eklendikten sonra canlı koşu **yeniden
+> tamamlanamadı** — sağlayıcı aynı gün ağır yük altındaydı ve altı ardışık istek
+> 120 sn'de zaman aşımına uğradı (503'lerle aynı kök neden). Savlar bu yüzden
+> üç yolla doğrulandı: (1) MockEngine tabanlı `LlmIngredientRecognizerTest` ile
+> birebir aynı sözleşme, (2) yukarıdaki başarılı koşunun çıktısı her savı
+> sağlıyor, (3) `imageRetention`/`lowConfidence` modelden değil doğrulayıcıdan
+> geliyor, yani deterministik. Savların canlı modelin **beğenisiyle** koşulu yok.
+
+> **Zaman aşımı yeniden denenmiyor — ve bu doğru.** `postJson` yalnız HTTP 5xx
+> deniyor; `HttpRequestTimeoutException` bir durum kodu değil, doğrudan hataya
+> düşüyor. Altı ardışık 120 sn zaman aşımı gösterdi ki yeniden deneme yalnız
+> kullanıcıyı bir 120 sn daha bekletirdi. Ağır yük hızlı 503 veya yavaş asılma
+> olarak gelebiliyor; ikincisini yeniden denemek UX'i kötüleştirir.
+
 **Yeniden denemenin kanıtı — mutasyon**
 
 | Mutasyon | Düşen test |
