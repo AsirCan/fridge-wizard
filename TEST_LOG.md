@@ -32,6 +32,87 @@
 
 ## Son Durum
 
+### 3 Eylül 2026 — Toolchain sürümlerinin üç yerde aynı kaldığı kapıya bağlandı
+
+Sürüm gerçeği `gradle/libs.versions.toml`'da. İki kopyası daha var ve ikisi de
+Dependabot'un göremediği yerlerde:
+
+| Kopya | Neden ayrışır |
+|---|---|
+| `gradle/wrapper/gradle-wrapper.properties` | Dependabot **yalnız** bu dosyayı günceller, TOML'daki bilgi satırını değil |
+| Bu belgenin "Ortam ve Sabitlenen Sürümler" tablosu | Dependabot bu tabloyu hiç bilmez |
+
+`CLAUDE.md` ikisini de yazıyor — *"TOML'daki bilgi satırı elle eşitlenmezse
+belgeler yalan söyler"*, *"Dependabot bu tabloyu bilmez; her toolchain
+bump'ında elle güncellenir"* — ama **kural olarak, kapı olarak değil.**
+
+**Ve kural fiilen atlandı.** AGP 9.3.1 → 9.3.2 bump'ında (PR #123) bu belgenin
+tablosu 9.3.1'de kaldı; bugün elle düzeltildi. Yani bu, varsayılan bir risk
+değil, aynı oturumda gerçekleşmiş bir kaçak.
+
+Neden sessiz: tablo yanlış olduğunda **derleme yine geçer**. Yalnız belgeyi
+okuyan yanılır — ve bu tablo deponun hangi sürümlerle çalıştığını söyleyen tek
+yer.
+
+**İki mutasyonla da doğrulandı**
+
+| Mutasyon | Sonuç |
+|---|---|
+| Tablodaki AGP satırı 9.3.1'e geri alındı (bugünkü kaçağın aynısı) | Kırmızı: *"Android Gradle Plugin: TEST_LOG=9.3.1, katalog=9.3.2"* |
+| Wrapper `distributionUrl` 9.7.0'a düşürüldü | Kırmızı: wrapper ↔ katalog kuralı |
+
+Kapı yalnız **katalogdan türetilebilen** satırları denetliyor: AGP, Gradle,
+Kotlin/Compose derleyicisi, KSP, Compose BOM. JDK, SDK seviyeleri ve Redis
+imajı gibi satırların kaynağı başka yerlerde; onları buradan doğrulamak yanlış
+bir kesinlik verirdi. Ayrıştırıcıların çalıştığı ayrıca denetleniyor — bozulsa
+iki testin ikisi de "her ikisi de null" diyerek yeşil kalırdı.
+
+**Koşulanlar**
+
+| Koşu | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | **482/482 yeşil** (öncesinde 479; +3) |
+| İki mutasyon | İkisi de **kırmızıya döndü** |
+| `:app:lintDebug` | 0 hata |
+
+### 3 Eylül 2026 — Üç ekran kapısının aynı listeyi denetlediği kapıya bağlandı
+
+Görsel (#14), erişilebilirlik (#15) ve adaptif (#26) kapıları aynı ekranları
+aynı fikstürlerle çiziyor; her biri farklı bir soru soruyor. Üçünün de sınıf
+açıklamasında aynı cümle yazılı:
+
+> Üç kapının ekran listesi aynı kalmalı: ayrışırsa biri diğerinin görmediği bir
+> durumu denetler hâle gelir ve hangisinin eksik olduğu belli olmaz.
+
+`CONTRIBUTING.md` aynı şeyi kontrol listesi maddesi olarak istiyordu. **İkisi de
+yazıydı, kapı değildi.** Bir ekran iki listeye eklenip üçüncüsünde unutulsa
+hiçbir şey kırmızıya dönmez, eksiklik o ekranda o kapının göreceği ilk kusur
+çıkana kadar görünmezdi.
+
+**Bugün ayrışma yok** — üç liste de aynı 14 ekranı taşıyor. Yani bu bir hata
+düzeltmesi değil, bu depoda **iki kez gerçekleşmiş** bir hata biçiminin
+önlenmesi: kiler ekranı hem silme akışına hem süreç ölümü kararına eklenmeyi
+atlamıştı (`UserDataDeletionCoverageTest`, `ProcessDeathCoverageTest`). Yeni bir
+şey eklenir, kendi testleri yeşildir, listeye girmesi unutulur.
+
+**Kapının ısırdığı ölçüldü.** `AdaptiveLayoutTest`'te `pantryList` testinin adı
+geçici olarak değiştirildi; kapı kırmızıya döndü ve ayrışanı adıyla bildirdi:
+*"Eksik: [pantryList]"*.
+
+Kapı kendi kör noktasını da denetliyor: her listede en az 10 ekran bulunmalı.
+Ayrıştırıcı bozulsaydı üç boş kümeyi eşit bulup yeşil kalırdı.
+
+**Kapsamadığı şey** açıkça yazılı: testin *içeriği*. Aynı ada sahip iki test
+farklı fikstür kullanıyor olabilir; kapı yalnız listelerin aynı olduğunu görür.
+
+**Koşulanlar**
+
+| Koşu | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | **479/479 yeşil** (öncesinde 477; +2) |
+| Mutasyon (adaptif kapıdan bir ekran düşürüldü) | Kapı **kırmızıya döndü**, ekranı adıyla bildirdi |
+| `:app:lintDebug` | 0 hata |
+
 ### 3 Eylül 2026 — Ön kapının değeri ölçülemiyordu (Issue #108)
 
 Issue #108 cihaz üstü ML Kit ön kapısı öneriyor ve kendi notunda şunu şart

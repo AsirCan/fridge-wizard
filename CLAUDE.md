@@ -120,7 +120,7 @@ Dependabot bazı bağlı girdileri göremez:
 
 | Girdi | Kural |
 |---|---|
-| `[versions] gradle` ↔ `gradle-wrapper.properties` | Dependabot yalnız `.properties`'i günceller; TOML'daki bilgi satırı elle eşitlenmezse belgeler yalan söyler. |
+| `[versions] gradle` ↔ `gradle-wrapper.properties` | Dependabot yalnız `.properties`'i günceller; TOML'daki bilgi satırı elle eşitlenmezse belgeler yalan söyler. **Artık kapıya bağlı:** `ToolchainVersionConsistencyTest`. |
 | `kotlin` ↔ Compose derleyici plugin'i | İkisi de `version.ref = "kotlin"` — tek girdi, ayrışamaz. |
 | `kotlin` ↔ `ksp` | **Lockstep değildir.** KSP kendi hattında sürümlenir (ör. KSP 2.3.10, Kotlin 2.4.x'i destekler). Kotlin yükseldiğinde KSP'yi refleksle bump etme; [KSP release notlarından](https://github.com/google/ksp/releases) hedef Kotlin sürümünü **doğrula**. |
 | `agp` ↔ `gradle` | AGP'nin gerektirdiği minimum Gradle sürümü sağlanmalı. |
@@ -129,6 +129,9 @@ Dependabot bazı bağlı girdileri göremez:
 
 - `TEST_LOG.md` → **"Ortam ve Sabitlenen Sürümler"** tablosunu güncelle.
   Dependabot bu tabloyu bilmez; her toolchain bump'ında elle güncellenir.
+  **Artık kapıya bağlı:** `ToolchainVersionConsistencyTest` tabloyu katalogla
+  karşılaştırır. Kural buradaydı ama yalnız yazıydı ve 3 Eyl 2026'da atlandı —
+  AGP 9.3.2'ye çıktı, tablo 9.3.1'de kaldı.
 - Koşulan ve koşul(a)mayan testleri TEST_LOG disiplinine göre kaydet —
   koşulmamış test başarılı sayılmaz.
 
