@@ -132,6 +132,11 @@ Yeni ekran eklerken `ScreenA11yTest`'e de bir test ekleyin. Üç kapının
 diğerinin görmediği bir durumu denetler hâle gelir ve hangisinin eksik olduğu
 belli olmaz.
 
+Bu kural **artık kapıya bağlı**: `ScreenGateCoverageTest` üç listeyi karşılaştırır
+ve ayrışan ekranı adıyla bildirir. Daha önce yalnız bu paragraf ve sınıf
+açıklamaları söylüyordu — yani bir ekran iki listeye eklenip üçüncüsünde
+unutulsa hiçbir şey kırmızıya dönmezdi.
+
 **Kapının ölçmediği şey:** anlam. "Düğme 7" geçerli bir addır ve hiçbir işe
 yaramaz. Odak sırasının mantıklı olup olmadığını da bilemez. TalkBack ile elle
 yürüme ve Accessibility Scanner bu yüzden hâlâ gerekli (issue #15).

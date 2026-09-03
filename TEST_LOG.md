@@ -32,6 +32,44 @@
 
 ## Son Durum
 
+### 3 Eylül 2026 — Üç ekran kapısının aynı listeyi denetlediği kapıya bağlandı
+
+Görsel (#14), erişilebilirlik (#15) ve adaptif (#26) kapıları aynı ekranları
+aynı fikstürlerle çiziyor; her biri farklı bir soru soruyor. Üçünün de sınıf
+açıklamasında aynı cümle yazılı:
+
+> Üç kapının ekran listesi aynı kalmalı: ayrışırsa biri diğerinin görmediği bir
+> durumu denetler hâle gelir ve hangisinin eksik olduğu belli olmaz.
+
+`CONTRIBUTING.md` aynı şeyi kontrol listesi maddesi olarak istiyordu. **İkisi de
+yazıydı, kapı değildi.** Bir ekran iki listeye eklenip üçüncüsünde unutulsa
+hiçbir şey kırmızıya dönmez, eksiklik o ekranda o kapının göreceği ilk kusur
+çıkana kadar görünmezdi.
+
+**Bugün ayrışma yok** — üç liste de aynı 14 ekranı taşıyor. Yani bu bir hata
+düzeltmesi değil, bu depoda **iki kez gerçekleşmiş** bir hata biçiminin
+önlenmesi: kiler ekranı hem silme akışına hem süreç ölümü kararına eklenmeyi
+atlamıştı (`UserDataDeletionCoverageTest`, `ProcessDeathCoverageTest`). Yeni bir
+şey eklenir, kendi testleri yeşildir, listeye girmesi unutulur.
+
+**Kapının ısırdığı ölçüldü.** `AdaptiveLayoutTest`'te `pantryList` testinin adı
+geçici olarak değiştirildi; kapı kırmızıya döndü ve ayrışanı adıyla bildirdi:
+*"Eksik: [pantryList]"*.
+
+Kapı kendi kör noktasını da denetliyor: her listede en az 10 ekran bulunmalı.
+Ayrıştırıcı bozulsaydı üç boş kümeyi eşit bulup yeşil kalırdı.
+
+**Kapsamadığı şey** açıkça yazılı: testin *içeriği*. Aynı ada sahip iki test
+farklı fikstür kullanıyor olabilir; kapı yalnız listelerin aynı olduğunu görür.
+
+**Koşulanlar**
+
+| Koşu | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | **479/479 yeşil** (öncesinde 477; +2) |
+| Mutasyon (adaptif kapıdan bir ekran düşürüldü) | Kapı **kırmızıya döndü**, ekranı adıyla bildirdi |
+| `:app:lintDebug` | 0 hata |
+
 ### 3 Eylül 2026 — Ön kapının değeri ölçülemiyordu (Issue #108)
 
 Issue #108 cihaz üstü ML Kit ön kapısı öneriyor ve kendi notunda şunu şart
