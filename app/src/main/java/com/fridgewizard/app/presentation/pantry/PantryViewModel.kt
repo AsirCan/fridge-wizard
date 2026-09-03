@@ -1,5 +1,6 @@
 package com.fridgewizard.app.presentation.pantry
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.common.EpochClock
@@ -23,13 +24,22 @@ import kotlinx.coroutines.launch
  *
  * SKT karşılaştırması **yerel** güne göre yapılır: kullanıcı için "bugün"
  * cihazının takvim günüdür, UTC günü değil.
+ *
+ * Yarım kalan form süreç ölümünden sağ çıkar (issue #16, ADR-0014). Bu ekran
+ * kileri #16'dan **sonra** eklendi (issue #21) ve o işin düzelttiği kusuru
+ * aynen tekrarlıyordu: kullanıcı ad, miktar, birim ve son kullanma tarihini
+ * yazarken süreç ölürse hepsi sessizce kayboluyordu. `ProcessDeathCoverageTest`
+ * aynı şeyin bir sonraki ekranda tekrarlanmasını engelliyor.
  */
 @HiltViewModel
 class PantryViewModel @Inject constructor(
     private val pantryRepository: PantryRepository,
     private val dispatchers: DispatcherProvider,
     private val clock: EpochClock,
-) : MviViewModel<PantryUiState, PantryAction, PantryEffect>(PantryUiState()) {
+    private val savedState: SavedStateHandle,
+) : MviViewModel<PantryUiState, PantryAction, PantryEffect>(
+    savedState.restoredPantryState(),
+) {
 
     init {
         setState { copy(todayEpochDay = todayEpochDay()) }
@@ -189,4 +199,48 @@ class PantryViewModel @Inject constructor(
             onSuccess()
         }
     }
+
+    /**
+     * Korunan alanlar tek noktadan yazılır (bkz. [MviViewModel.onStateChanged]).
+     *
+     * Korunanlar yalnız kullanıcının **yazdığı** şeyler: yarım kalan form ve
+     * hangi kalemin düzenlendiği. Hepsi Bundle'a sığan ilkel tipler; vekil
+     * modele gerek yok (ADR-0014 Karar 3).
+     *
+     * Bilinçli olarak **korunmayanlar**:
+     * - [PantryUiState.items]: Room'dan gelir, açılışta yeniden akar.
+     * - [PantryUiState.isLoading]: süreçle birlikte o akış da öldü; `true` geri
+     *   yüklenseydi ekran hiç bitmeyecek bir iskeletle açılırdı (Karar 2).
+     * - [PantryUiState.inputError]: anlık geri bildirim. Kullanıcı geri
+     *   döndüğünde yapmadığı bir hatanın kalıntısını görmemeli (Karar 2).
+     * - [PantryUiState.todayEpochDay]: saatten türer, `init` yeniden hesaplar —
+     *   üstelik ertesi gün dönülürse eski değer **yanlış** olurdu.
+     */
+    override fun onStateChanged(state: PantryUiState) {
+        savedState[KEY_NAME_DRAFT] = state.nameDraft
+        savedState[KEY_QUANTITY_DRAFT] = state.quantityDraft
+        savedState[KEY_UNIT_DRAFT] = state.unitDraft
+        savedState[KEY_EXPIRY_DRAFT] = state.expiryDraft
+        savedState[KEY_EDITING_ITEM_ID] = state.editingItemId
+    }
 }
+
+private const val KEY_NAME_DRAFT = "pantry_name_draft"
+private const val KEY_QUANTITY_DRAFT = "pantry_quantity_draft"
+private const val KEY_UNIT_DRAFT = "pantry_unit_draft"
+private const val KEY_EXPIRY_DRAFT = "pantry_expiry_draft"
+private const val KEY_EDITING_ITEM_ID = "pantry_editing_item_id"
+
+/**
+ * Süreç ölümünden sonra formu geri yükler.
+ *
+ * `items` ve `isLoading` bilinçli olarak varsayılanda bırakılır: liste Room'dan
+ * yeniden akar ve o akış gelene kadar ekran yüklenme hâlinde olmalıdır.
+ */
+private fun SavedStateHandle.restoredPantryState(): PantryUiState = PantryUiState(
+    nameDraft = get<String>(KEY_NAME_DRAFT).orEmpty(),
+    quantityDraft = get<String>(KEY_QUANTITY_DRAFT).orEmpty(),
+    unitDraft = get<String>(KEY_UNIT_DRAFT).orEmpty(),
+    expiryDraft = get<Long>(KEY_EXPIRY_DRAFT),
+    editingItemId = get<String>(KEY_EDITING_ITEM_ID),
+)

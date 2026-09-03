@@ -52,7 +52,7 @@ Conventional Commits: `feat|fix|test|docs|chore|refactor(scope): kısa özet`
 - [ ] TR/EN kaynaklar eksiksiz; kullanıcıya görünen hard-coded metin yok
 - [ ] Loading / error / empty / offline durumları ele alındı; erişilebilirlik kapısı yeşil (aşağıya bakın)
 - [ ] Adaptif düzen kapısı yeşil; yeni ekran eklendiyse `AdaptiveLayoutTest`'e de bir test eklendi
-- [ ] Yeni bir ekran/ViewModel eklendiyse: süreç ölümünde hangi alanın korunacağı kararlaştırıldı (ADR-0014) ve `afterProcessDeath()` senaryosu yazıldı
+- [ ] Yeni bir ekran/ViewModel eklendiyse: süreç ölümünde hangi alanın korunacağı kararlaştırıldı (ADR-0014) ve `afterProcessDeath()` senaryosu yazıldı — **artık kapıya bağlı**: `ProcessDeathCoverageTest`, karar taşımayan bir ViewModel'de kırmızıya döner (bu madde bir kontrol listesi satırıyken atlandı ve kiler ekranı süreç ölümünde kullanıcının yazdığını kaybediyordu)
 - [ ] Katman kapısı yeşil: yeni bir üst düzey paket açıldıysa `LayerDependencyTest`'teki katman haritasına yönüyle eklendi (ADR-0017)
 - [ ] `TEST_LOG.md` güncellendi; gerekiyorsa README / ROADMAP / ADR de
 - [ ] Gizli bilgi (anahtar, token, kişisel veri) commit'lenmedi
