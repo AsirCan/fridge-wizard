@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- AppCompat teması: uygulama içi dil seçimi AppCompatActivity gerektirir. -->
     <style name="Theme.BuzdolabiSihirbazi" parent="Theme.AppCompat.NoActionBar">
         <item name="android:fontFamily">sans</item>
@@ -10,5 +10,9 @@
 
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowNoTitle">true</item>
+
+        <!-- Android 12+ sistem açılış ekranı (koyu tema). Varlık launcher ikonuyla aynı. -->
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="s">@mipmap/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="s">@color/neutral_background_dark</item>
     </style>
 </resources>

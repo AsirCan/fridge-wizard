@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?><!--
+    Başlatıcı ikonunun tek renkli (themed icon) katmanı — Android 13+.
+
+    Sistem bu katmanın YALNIZ ALFA KANALINI kullanır ve tek bir tema rengiyle
+    doldurur; renkli bir varlık verilirse ikon dolu bir siluete düşer ve
+    buzdolabı okunmaz olur. Bu yüzden renkli `ic_launcher_foreground` yerine
+    ayrı, negatif alanla çizilmiş bu vektör bağlanır.
+
+    Güvenli alan: içerik 108dp tuvalin merkezinden 33dp yarıçapın içinde kalır
+    (adaptive icon dairesel maskesi bu yarıçapı garanti eder).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Dondurucu bölmesi; kulp deliği evenOdd ile oyuluyor -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M44,38 L64,38 A4,4 0 0 1 68,42 L68,54 L40,54 L40,42 A4,4 0 0 1 44,38 Z M62,44 L64,44 L64,50 L62,50 Z" />
+
+    <!-- Soğutucu bölmesi; kulp deliği evenOdd ile oyuluyor -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M40,57 L68,57 L68,72 A4,4 0 0 1 64,76 L44,76 A4,4 0 0 1 40,72 Z M62,60 L64,60 L64,68 L62,68 Z" />
+
+    <!-- Sihir kıvılcımı -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M71,28.5 L72.6,31.4 L75.5,33 L72.6,34.6 L71,37.5 L69.4,34.6 L66.5,33 L69.4,31.4 Z" />
+
+</vector>

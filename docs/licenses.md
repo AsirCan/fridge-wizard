@@ -116,19 +116,37 @@ Karar o gün ADR olarak kaydedilir.
 
 | Varlık | Kaynak | Lisans |
 |---|---|---|
-| `ic_launcher_foreground.xml`, `ic_launcher_background.xml` | Proje için özel çizildi (buzdolabı silueti + kıvılcım, Faz 5b) | Projenin MIT lisansı |
-| `mipmap-*/ic_launcher*.webp` | Yukarıdaki vektörlerden üretildi | Projenin MIT lisansı |
+| `ic_launcher_background.xml`, `ic_launcher_monochrome.xml` | Proje için özel çizildi (vektör) | Projenin MIT lisansı |
+| `docs/images/fridge_wizard_*.png` ve bunlardan üretilen `mipmap-*/ic_launcher*.webp` — launcher ikonu **ve** sistem splash'i aynı varlığı kullanır | **AI görsel üreticisiyle** proje için üretildi (3 Eyl 2026) | Üçüncü taraf telifi taşımıyor; alttaki nota bakın |
 | Uygulama içi ikonlar | `androidx.compose.material.icons` (Material Symbols) | Apache-2.0 |
 | Fontlar | Yok — sistem/Compose varsayılan tipografisi kullanılır | — |
 | Fotoğraf / stok görsel | Yok | — |
 
-- Depoda üçüncü taraf kaynaklı **hiçbir** görsel, font veya ses varlığı yoktur.
+- Depoda **üçüncü taraf kaynaklı** görsel, font veya ses varlığı yoktur: varlıklar
+  ya proje için çizildi ya da proje için AI ile üretildi.
 - Launcher ikonu Android Studio şablon ikonu **değildir**; şablon ikonuyla
   yayımlamak hem Play listeleme kalitesi hem de Android robot markası açısından
   sorun olurdu.
 - İleride stok görsel veya font eklenirse bu tabloya kaynak ve lisans satırı
   eklenir; atıf gerektiren lisanslar (ör. CC-BY, OFL) uygulama içi bildirim
   ekranına da yansıtılır.
+
+### AI ile üretilen görseller — açık kalan iki nokta
+
+Marka ikonu bir AI görsel üreticisinin çıktısından türetildi. Bu, üçüncü taraf
+telif riski getirmez ama iki şeyi **kapatmaz**; ikisi de Play yayınından
+(issue #8) önce karara bağlanmalı:
+
+1. **Üreticinin kullanım koşulları.** Ticari kullanım ve marka olarak tescil
+   hakkı, çıktının değil aracın sözleşmesinin konusudur. Kullanılan aracın adı
+   ve o günkü ToS bağlantısı buraya yazılmalı — şu an kayıt altında değil.
+2. **Telif korumasının kapsamı.** Bazı yargı bölgelerinde yalnız istemle
+   üretilmiş görseller telif korumasına girmez; bu, üçüncü bir tarafın aynı
+   ikonu kullanmasını engelleyememek anlamına gelebilir. Marka artık tek bir
+   raster çizimden geliyor: ikonun da splash'in de kaynağı doğrudan araç
+   çıktısıdır, arada elle yazılmış bir türev yok.
+
+> Bu iki madde bir uyarıdır, bir engel değil: ikon bugün dağıtılabilir.
 
 ## 4. Uygulama içi bildirim ekranı
 
