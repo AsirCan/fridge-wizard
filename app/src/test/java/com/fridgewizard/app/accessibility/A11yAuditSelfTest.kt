@@ -1,10 +1,12 @@
 package com.fridgewizard.app.accessibility
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -116,6 +118,53 @@ class A11yAuditSelfTest {
         assertTrue(
             "Geniş sütunda zorunlu kırılma kusur sayıldı. Bulunan: $violations",
             violations.none { it.rule == Rule.TEXT_MID_WORD_WRAP },
+        )
+    }
+
+    /**
+     * Aynı adı taşıyan iki düğme: her biri tek başına kusursuz, ikisi bir arada
+     * TalkBack kullanıcısı için ayırt edilemez.
+     *
+     * Bu kural mevcut 14 ekranın hiçbirinde ihlal bulmuyor — depo bugün bunu
+     * doğru yapıyor (`SavedRecipesScreen`'deki silme düğmesi adını tarif
+     * başlığıyla üretiyor). Kuralın **ısırabildiği** bu yüzden ayrıca
+     * gösterilmek zorunda: hiçbir zaman kırmızıya dönmediği gösterilmemiş bir
+     * kural, yeşil olduğunda hiçbir şey söylemez (bkz. `AdaptiveAudit`'te
+     * elenen dokunma hedefi kuralı).
+     */
+    @Test
+    fun `yinelenen erisilebilir ad yakalanir`() {
+        val violations = auditScreen {
+            Column {
+                Button(onClick = {}) { Text(text = "Sil") }
+                Button(onClick = {}) { Text(text = "Sil") }
+            }
+        }
+
+        assertTrue(
+            "Aynı adı taşıyan iki düğme bildirilmedi. Bulunan: $violations",
+            violations.any { it.rule == Rule.DUPLICATE_NAME && it.node == "Sil" },
+        )
+    }
+
+    /**
+     * Tekrar eden **metin** kusur değil: yalnız etkileşimli düğümler denetlenir.
+     * Aynı başlık iki kartta geçebilir ve TalkBack onu okur geçer; ayırt etmesi
+     * gereken bir eylem yoktur.
+     */
+    @Test
+    fun `etkilesimsiz tekrar bildirilmez`() {
+        val violations = auditScreen {
+            Column {
+                Text(text = "Malzemeler")
+                Text(text = "Malzemeler")
+                Button(onClick = {}) { Text(text = "Ekle") }
+            }
+        }
+
+        assertTrue(
+            "Etkileşimsiz metin tekrarı kusur sayıldı. Bulunan: $violations",
+            violations.none { it.rule == Rule.DUPLICATE_NAME },
         )
     }
 

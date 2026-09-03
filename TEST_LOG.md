@@ -32,6 +32,47 @@
 
 ## Son Durum
 
+### 3 Eylül 2026 — Erişilebilirlik kapısına yinelenen ad kuralı (Issue #15)
+
+Issue #15'in açık kalan üç maddesinden biri *"TalkBack ile kritik akışın uçtan
+uca yürünmesi"*. Bu madde bütünüyle otomatikleşemez ama içindeki bir kusur
+sınıfı otomatikleşir: **aynı ekranda aynı adı taşıyan iki eylem.**
+
+"Sil" tek başına kusursuz bir addır. Ekranda üç tane varsa TalkBack kullanıcısı
+hangi satırı sildiğini duyamaz. Kusur düğümün kendisinde değil, **ikisinin
+arasında** — bu yüzden [Rule.DUPLICATE_NAME] diğer kuralların aksine tek düğüme
+değil ekranın tamamına bakıyor.
+
+**Kural bugün hiçbir ekranda ihlal bulmuyor** ve bu iyi haber: depo bunu zaten
+doğru yapıyor. `SavedRecipesScreen`'deki silme düğmesi adını tarif başlığıyla
+üretiyor, yani her satırın adı benzersiz.
+
+Ama "hiç ihlal bulmayan kural" bu depoda tek başına yeterli değil: `AdaptiveAudit`
+dokunma hedefi kuralını **tam olarak bu yüzden eledi** — hiçbir kurguyla
+kırmızıya döndürülemeyen bir kural, yeşil olduğunda hiçbir şey söylemez. Kuralın
+ısırdığı bu yüzden `A11yAuditSelfTest`'te iki testle gösterildi:
+
+| Self-test | Beklenen |
+|---|---|
+| Aynı etiketli iki düğme | **Kırmızı** — kural ısırıyor |
+| Aynı metnin etkileşimsiz iki kez geçmesi | Yeşil — tekrar eden metin kusur değil, ayırt edilmesi gereken bir eylem yok |
+
+İkincisi kuralın kapsamını da tanımlıyor: yalnız **etkileşimli** düğümler
+denetleniyor. Aynı başlık iki kartta geçebilir; TalkBack onu okur geçer.
+
+**Kapının bilinen sınırı** kural açıklamasına yazıldı: yalnız gerçekten
+bestelenmiş düğümler görülür. Görüş alanı dışındaki liste kalemleri hiç oluşmaz,
+dolayısıyla uzun bir listenin "kaçıncı kalemden sonra tekrara düştüğü" bu
+kapıdan görünmez.
+
+**Koşulanlar**
+
+| Koşu | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | **457/457 yeşil** (öncesinde 455; +2 self-test) |
+| `ScreenA11yTest` | 14/14 yeşil — yeni kural mevcut ekranlarda ihlal üretmedi |
+| `:app:lintDebug` | 0 hata |
+
 ### 3 Eylül 2026 — CI'da release derlemesi (Issue #132)
 
 `build-test-lint` yalnız `assembleDebug` yapıyordu. Release'te açık olan üç şey
@@ -78,7 +119,7 @@ depo private (Actions dakikası ücretli) — karar issue #132'de ürün sahibin
 |---|---|
 | Mutasyon: bozuk `-keep` ile `assembleDebug` / `assembleRelease` | Yeşil / **Kırmızı** — boşluk kanıtlandı |
 | `gradlew.bat :app:assembleRelease` (temiz) | BUILD SUCCESSFUL |
-| `device-tests.yml` `workflow_dispatch` ile dalda tetiklendi | `release-build` job'ı koştu — workflow ayrıştırma doğrulandı |
+| `device-tests.yml` `workflow_dispatch` ile dalda tetiklendi | `release-build` **11m23s yeşil**, `gmd-android-test` ile paralel koştu |
 
 Workflow değişikliği PR doğrulamasında **görünmez** (`device-tests.yml` PR
 olayında tetiklenmiyor), bu yüzden merge'den önce dalda elle tetiklendi. Yoksa
