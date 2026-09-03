@@ -62,7 +62,7 @@ class ProcessDeathCoverageTest {
     @Test
     fun `her ViewModel ya durumunu koruyor ya da gerekcesiyle muaf`() {
         val undecided = viewModels
-            .filterNot { it.readText().contains("SavedStateHandle") }
+            .filterNot { it.readText().contains(SAVE_HOOK) }
             .map { it.nameWithoutExtension }
             .filterNot { it in EXEMPT }
 
@@ -94,7 +94,45 @@ class ProcessDeathCoverageTest {
         )
     }
 
+    /**
+     * Muafiyet listesi **yalnız gerçekten muaf olanları** taşımalı.
+     *
+     * Durumunu koruyan bir ViewModel listede kalırsa satır iki yönden birden
+     * yanlış olur: hiçbir işe yaramaz (kapı onu zaten muaf saymaz) ve okuyana
+     * *"bu ekranda korunacak bir şey yok"* der — oysa korunuyor.
+     */
+    @Test
+    fun `muafiyet listesinde gereksiz satir yok`() {
+        val redundant = EXEMPT.keys.filter { name ->
+            viewModels.firstOrNull { it.nameWithoutExtension == name }
+                ?.readText()
+                ?.contains(SAVE_HOOK) == true
+        }
+
+        assertEquals(
+            "Şu ViewModel'ler durumunu koruyor ama muafiyet listesinde: $redundant. " +
+                "Satır hem işlevsiz hem yanıltıcı; silinmeli.",
+            emptyList<String>(),
+            redundant,
+        )
+    }
+
     private companion object {
+        /**
+         * Durumun korunduğunun **tek kanıtı**: `onStateChanged` ezmesi.
+         *
+         * İlk hâl yalnız `SavedStateHandle` adının geçmesine bakıyordu ve **çok
+         * gevşekti**: Hilt gezinme argümanlarını da `SavedStateHandle` ile
+         * veriyor, yani bir kimlik parametresi alan her ViewModel "karar
+         * verilmiş" sayılıyordu. `SavedRecipeDetailViewModel` tam olarak
+         * böyleydi — handle'ı yalnız tarif kimliği için alıyor, hiçbir durumu
+         * korumuyor, ama kapıdan geçiyordu (3 Eylül 2026 öz denetimi).
+         *
+         * ADR-0014 Karar 1 kaydetmenin **tek noktadan** geçtiğini söylüyor:
+         * `MviViewModel.onStateChanged`. Kapının araması gereken işaret de o.
+         */
+        const val SAVE_HOOK = "override fun onStateChanged"
+
         /**
          * Süreç ölümünde korunacak durumu **olmayan** ViewModel'ler.
          *

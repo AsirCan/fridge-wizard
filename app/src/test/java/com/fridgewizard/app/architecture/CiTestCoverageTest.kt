@@ -22,6 +22,10 @@ class CiTestCoverageTest {
     private companion object {
         /** `:app` Android modülü; unit testleri varyant görevi ile koşulur. */
         const val ANDROID_APP_TASK = ":app:testDebugUnitTest"
+
+        /** Unit test adımının başladığı ve bittiği çapalar. */
+        const val STEP_START = "- name: Unit testler"
+        const val STEP_END = "- name: Unit test coverage"
     }
 
     private val repoRoot = File("..")
@@ -38,9 +42,27 @@ class CiTestCoverageTest {
     private val unitTestStep: String by lazy {
         val workflow = repoRoot.resolve(".github/workflows/pr-validation.yml")
         assertTrue("pr-validation.yml bulunamadı: ${workflow.absolutePath}", workflow.exists())
-        workflow.readText()
-            .substringAfter("- name: Unit testler")
-            .substringBefore("- name: Unit test coverage")
+        val text = workflow.readText()
+
+        // Çapaların **gerçekten bulunduğu** doğrulanır. `substringAfter`
+        // ayraç yoksa dizenin tamamını döndürür (`missingDelimiterValue = this`),
+        // yani adım adı değiştiğinde kapı sessizce **bütün workflow dosyasını**
+        // taramaya başlar. Ölçüldü: adım "Birim testler" olarak yeniden
+        // adlandırıldığında kapı yeşil kaldı — kapsamı değişmiş, kendisi bunu
+        // hiç söylememişti (3 Eylül 2026).
+        //
+        // Kapsamı sessizce genişleyen bir kapı, dar olduğunu sandığınız için
+        // güvendiğiniz kapıdır.
+        listOf(STEP_START, STEP_END).forEach { anchor ->
+            assertTrue(
+                "pr-validation.yml içinde '$anchor' adımı bulunamadı. Adım adı " +
+                    "değiştiyse bu testteki çapa da güncellenmeli; yoksa kapı " +
+                    "yanlış bölümü tarar ve sessizce yeşil kalır.",
+                text.contains(anchor),
+            )
+        }
+
+        text.substringAfter(STEP_START).substringBefore(STEP_END)
     }
 
     @Test
