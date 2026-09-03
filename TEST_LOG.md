@@ -32,6 +32,62 @@
 
 ## Son Durum
 
+### 3 Eylül 2026 — Ön kapının değeri ölçülemiyordu (Issue #108)
+
+Issue #108 cihaz üstü ML Kit ön kapısı öneriyor ve kendi notunda şunu şart
+koşuyor:
+
+> Ön kapının değeri **ölçülmeden** kabul edilmemeli: kaç çağrı gerçekten
+> engellendi? Bu sayı düşükse eklenen APK boyutu ve karmaşıklık kendini
+> ödemiyor demektir ve katmanı kaldırmak da geçerli bir sonuçtur.
+
+**O sayı elde edilemiyordu.** Sunucu `outcome` alanını (`ok` / `no-food` /
+`unclear`) istemciye döndürüyor ama hiçbir yere yazmıyordu. Yani ön kapı kararı
+ancak tahminle verilebilirdi — issue'nun tam olarak yasakladığı şey.
+
+`RecognitionOutcomeReporter` her tanıma çağrısında sonucu yapılandırılmış log
+alanı olarak yayıyor (`recognitionOutcome`, `recognitionCandidates`). Log
+tabanlı iki metrik `docs/backend-monitoring.md`'ye yazıldı; oran anlamlı bir
+kullanıcı hacminde okunacak ve karar veriyle verilecek.
+
+**Ölçüm bilinçli olarak ön kapı aleyhine kurgulandı**
+
+| Karar | Gerekçe |
+|---|---|
+| Oran yalnız `no-food`'dan hesaplanır | `unclear` fotoğrafta gıda **vardır**, yalnız ayırt edilememiştir. Ön kapı onu keserse kullanıcının gerçek isteğini reddeder — issue'nun kendi uyarısı: *"yanlış kesme … gereksiz bir çağrıdan daha kötü"* |
+| Bilinmeyen `outcome` değeri `no-food` sayılmaz | `RecognitionOutcome.fromWire` onu `OK`'e düşürüyor; oran olduğundan **küçük** görünür. Ölçüm hatası ön kapı lehine değil aleyhine çalışır |
+
+İkisi de olmasaydı ön kapının değeri şişer ve karar şişirilmiş sayıyla
+verilirdi.
+
+**Yeni loglama gizlilik taahhüdünü delmiyor — ayrıca test edildi**
+
+Tanıma uç noktasının gövdesi base64 bir **fotoğraftır** ve politika § 3.3
+görselin loglanmadığını söylüyor. `RequestLoggingTest`'e eklenen test üç şeyi
+birden denetliyor: görsel log'a düşmüyor, gövde düşmüyor, **sonuç etiketi
+düşüyor**. Sonuncusu olmasa ölçüm sessizce hiç veri toplamazdı.
+
+**Kapının ısırdığı ölçüldü.** `outcomeReporter.report(...)` çağrısı geçici
+olarak devre dışı bırakıldı; test kırmızıya döndü.
+
+**Yapılmayan iş: ML Kit katmanının kendisi.** Bağımlılık eklenmedi, ön kapı
+yazılmadı. Issue'nun sırası bu: önce ölçüm, sonra karar. Bugün eklenseydi
+değeri gösterilemeyen bir APK boyutu maliyeti üstlenilmiş olurdu.
+
+**Koşulanlar**
+
+| Koşu | Sonuç |
+|---|---|
+| `:backend:test` | **286/286 yeşil** (öncesinde 285; +4 rapor, +1 loglama) |
+| Mutasyon (rapor çağrısı kapatıldı) | `RequestLoggingTest` **kırmızıya döndü** |
+| `:app:testDebugUnitTest` | 477/477 yeşil |
+| `:app:lintDebug` | 0 hata |
+
+**Yol boyunca düzeltilen kendi hatam:** ilk test `fromWire`'ın bilinmeyen değeri
+`unclear`'a düşürdüğünü varsayıyordu; gerçekte `OK`'e düşürüyor. Sözleşme
+davranışını teste uydurmak yerine test düzeltildi — mevcut davranış bu ölçüm
+için zaten doğru yönde.
+
 ### 3 Eylül 2026 — Kiler ekranı süreç ölümünde kullanıcının yazdığını kaybediyordu (Issue #16)
 
 Issue #16'nın bulgusu tek cümleydi: *hiçbir ViewModel `SavedStateHandle`

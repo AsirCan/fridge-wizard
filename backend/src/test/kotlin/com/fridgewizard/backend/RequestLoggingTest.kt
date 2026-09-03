@@ -201,4 +201,36 @@ class RequestLoggingTest {
 
         assertEquals(64, response.headers[REQUEST_ID_HEADER]!!.length)
     }
+
+    /**
+     * Tanıma sonucu ölçümü (issue #108) log'a **yeni alanlar** ekliyor. Bu
+     * eklemenin gizlilik taahhüdünü delmediği ayrıca doğrulanır: politikanın
+     * § 3.3'ü görsel ve malzeme adının loglanmadığını söylüyor ve tanıma
+     * uç noktasının gövdesi base64 bir **fotoğraftır**.
+     *
+     * Ölçüm alanlarının kendisi de kontrol ediliyor: sonuç etiketi düşmeli,
+     * yoksa ön kapı kararı için gereken sayı hiç toplanmaz.
+     */
+    @Test
+    fun `tanima sonucu loglanir ama gorsel loglanmaz`() = testApplication {
+        installServer()
+
+        // Geçerli base64, kısa bir "görsel". Deterministik tanıyıcı içeriğe
+        // bakmaz; burada önemli olan gövdenin log'a düşüp düşmediği.
+        val imageBase64 = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo="
+        val response = client.post("/api/v1/ingredients/recognize") {
+            header("X-API-Key", "test-key")
+            contentType(ContentType.Application.Json)
+            setBody("""{"imageBase64":"$imageBase64","language":"tr"}""")
+        }
+        assertEquals(HttpStatusCode.OK, response.status)
+
+        val logged = loggedText()
+        assertFalse("görsel log'a düştü:\n$logged", logged.contains(imageBase64))
+        assertFalse("istek gövdesi log'a düştü:\n$logged", logged.contains("imageBase64"))
+        assertTrue(
+            "tanıma sonucu loglanmadı; ön kapı ölçümü (issue #108) veri toplayamaz:\n$logged",
+            logged.contains("recognitionOutcome"),
+        )
+    }
 }

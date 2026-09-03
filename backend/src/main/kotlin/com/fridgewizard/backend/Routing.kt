@@ -10,6 +10,8 @@ import com.fridgewizard.backend.contract.RecognizeRequest
 import com.fridgewizard.backend.recipe.DeterministicRecipeGenerator
 import com.fridgewizard.backend.recipe.RecipeGenerator
 import com.fridgewizard.backend.recognition.IngredientRecognizer
+import com.fridgewizard.backend.recognition.RecognitionOutcome
+import com.fridgewizard.backend.recognition.RecognitionOutcomeReporter
 import com.fridgewizard.backend.recognition.RecognitionRequest
 import com.fridgewizard.backend.security.AuthCredentials
 import com.fridgewizard.backend.security.ClientAuthenticator
@@ -62,6 +64,12 @@ fun Application.configureRouting(
      * fikstürü ve mevcut kontrat testleri bu yolla kırılmadan koşar.
      */
     tokenIssuer: TokenIssuer? = null,
+    /**
+     * Tanıma sonucu dağılımını yayar (issue #108). Varsayılan örnek verilir:
+     * ölçüm her dağıtımda açık olmalı, yoksa ön kapı kararı yine tahminle
+     * verilir.
+     */
+    outcomeReporter: RecognitionOutcomeReporter = RecognitionOutcomeReporter(),
 ) {
     routing {
         get("/health") {
@@ -135,9 +143,16 @@ fun Application.configureRouting(
                 throw ApiException(ApiErrorCode.PAYLOAD_TOO_LARGE, "Decoded image exceeds the 4 MB limit.")
             }
             val language = if (body.language == "tr") "tr" else "en"
-            call.respond(
-                ingredientRecognizer.recognize(RecognitionRequest(imageBase64 = image, language = language)),
+            val response =
+                ingredientRecognizer.recognize(RecognitionRequest(imageBase64 = image, language = language))
+            // Sonuç dağılımı ölçülmeden cihaz üstü ön kapı kararı verilemez
+            // (issue #108). Yalnız sonuç etiketi ve aday sayısı yazılır;
+            // görsel, malzeme adı ve güven skoru loglanmaz.
+            outcomeReporter.report(
+                RecognitionOutcome.fromWire(response.outcome),
+                response.candidates.size,
             )
+            call.respond(response)
         }
     }
 }
