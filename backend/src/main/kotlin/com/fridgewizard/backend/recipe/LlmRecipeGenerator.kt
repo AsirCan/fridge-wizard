@@ -3,6 +3,7 @@ package com.fridgewizard.backend.recipe
 import com.fridgewizard.backend.contract.ApiErrorCode
 import com.fridgewizard.backend.contract.ApiException
 import com.fridgewizard.backend.contract.RecipeResponse
+import com.fridgewizard.backend.llm.LlmHttp
 import com.fridgewizard.backend.llm.LlmCostReporter
 import com.fridgewizard.backend.llm.LlmGenerateRequest
 import com.fridgewizard.backend.llm.LlmGenerateResponse
@@ -13,6 +14,7 @@ import com.fridgewizard.backend.validation.LlmResponseValidator
 import com.fridgewizard.backend.validation.ValidatedRecipeRequest
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
@@ -56,13 +58,20 @@ class LlmRecipeGenerator(
             generationConfig = generationConfig,
         )
 
-        val endpoint = "$BASE_URL/models/$modelName:generateContent?key=$apiKey"
+        // Anahtar sorgu dizesinde değil başlıkta: sorgu dizesindeki bir sır
+        // Ktor istisna mesajlarına ve yığın izlerine düşebilir (issue #11).
+        val endpoint = "$BASE_URL/models/$modelName:generateContent"
 
         val firstResponseText = try {
             val httpResponse = client.post(endpoint) {
+                header(LlmHttp.API_KEY_HEADER, apiKey)
                 contentType(ContentType.Application.Json)
                 setBody(llmRequest)
             }
+            // Hata durumu burada yakalanmazsa sağlayıcının hata gövdesi
+            // `LlmGenerateResponse` olarak çözülür, `candidates` null çıkar ve
+            // her HTTP hatası "boş yanıt" diye raporlanır (issue #11).
+            LlmHttp.ensureSuccess(httpResponse, "LLM tarif üretimi")
             val body = httpResponse.body<LlmGenerateResponse>()
             val text = body.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
             costReporter.report(body.usageMetadata, attempt = 1, succeeded = !text.isNullOrBlank())
@@ -93,9 +102,11 @@ class LlmRecipeGenerator(
 
                 val secondResponseText = try {
                     val httpResponse = client.post(endpoint) {
+                        header(LlmHttp.API_KEY_HEADER, apiKey)
                         contentType(ContentType.Application.Json)
                         setBody(repairRequest)
                     }
+                    LlmHttp.ensureSuccess(httpResponse, "LLM onarım isteği")
                     val body = httpResponse.body<LlmGenerateResponse>()
                     val text = body.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
                     // Onarım denemesi maliyeti ikiye katlar; ayrı raporlanır ki
@@ -123,7 +134,21 @@ class LlmRecipeGenerator(
     }
 
     companion object {
-        const val DEFAULT_MODEL = "gemini-2.5-flash"
+        /**
+         * Google 3 Eylül 2026 itibarıyla `gemini-2.5-flash`'i **yeni anahtarlara
+         * kapattı**: üretim çağrısı 404 ile *"no longer available to new users…
+         * use models/gemini-3.6-flash"* döndürüyor. Model listesinde hâlâ
+         * görünüyor, yani `models` uç noktasına bakan bir sağlık kontrolü bunu
+         * fark etmez (issue #11).
+         *
+         * Sürüm `LLM_MODEL` / `GEMINI_MODEL` ile ezilebilir; bir sonraki
+         * kaldırmada kod değişikliği gerekmesin diye.
+         *
+         * **Maliyet notu:** model değişikliği token fiyatını değiştirir;
+         * `LLM_PRICE_INPUT_PER_MTOK` / `LLM_PRICE_OUTPUT_PER_MTOK` güncel fiyat
+         * tablosuna göre gözden geçirilmeli (docs/backend-monitoring.md).
+         */
+        const val DEFAULT_MODEL = "gemini-3.6-flash"
         const val PROMPT_VERSION = "prompt-v1.0"
         private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
     }

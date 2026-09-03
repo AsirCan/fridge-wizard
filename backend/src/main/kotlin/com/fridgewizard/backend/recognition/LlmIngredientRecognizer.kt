@@ -3,12 +3,14 @@ package com.fridgewizard.backend.recognition
 import com.fridgewizard.backend.contract.ApiErrorCode
 import com.fridgewizard.backend.contract.ApiException
 import com.fridgewizard.backend.contract.RecognizeResponse
+import com.fridgewizard.backend.llm.LlmHttp
 import com.fridgewizard.backend.llm.LlmCostReporter
 import com.fridgewizard.backend.llm.LlmGenerateRequest
 import com.fridgewizard.backend.llm.LlmGenerateResponse
 import com.fridgewizard.backend.llm.LlmGenerationConfig
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
@@ -102,10 +104,15 @@ class LlmIngredientRecognizer(
 
     private suspend fun call(request: LlmGenerateRequest, attempt: Int): String {
         val body = try {
-            client.post("$BASE_URL/models/$modelName:generateContent?key=$apiKey") {
+            // Anahtar başlıkta taşınır; sorgu dizesindeki bir sır hata
+            // mesajlarına düşebilir (issue #11).
+            val httpResponse = client.post("$BASE_URL/models/$modelName:generateContent") {
+                header(LlmHttp.API_KEY_HEADER, apiKey)
                 contentType(ContentType.Application.Json)
                 setBody(request)
-            }.body<LlmGenerateResponse>()
+            }
+            LlmHttp.ensureSuccess(httpResponse, "Tanıma isteği")
+            httpResponse.body<LlmGenerateResponse>()
         } catch (cause: ApiException) {
             throw cause
         } catch (cause: Exception) {
@@ -138,7 +145,7 @@ class LlmIngredientRecognizer(
 
     companion object {
         /** Görsel girdiyi destekleyen ve maliyeti kabul edilebilir model. */
-        const val DEFAULT_MODEL = "gemini-2.5-flash"
+        const val DEFAULT_MODEL = "gemini-3.6-flash"
 
         private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
         private const val FINISH_REASON_SAFETY = "SAFETY"

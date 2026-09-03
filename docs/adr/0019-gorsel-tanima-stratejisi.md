@@ -20,7 +20,7 @@ yoluydu. Yani yalnız "eksik" değil, **yanlış yerde** duruyordu.
 
 ## Karar 1 — Malzeme tanıma sunucu tarafında, multimodal bir modelle yapılır
 
-Görsel, BFF üzerinden multimodal modele (`gemini-2.5-flash`) gönderilir;
+Görsel, BFF üzerinden multimodal modele (varsayılan `gemini-3.6-flash`; 3 Eylül 2026'da `gemini-2.5-flash` yeni anahtarlara kapatıldığı için değişti, `LLM_MODEL` ile ezilebilir) gönderilir;
 Structured Outputs (`recognition-v1`) ile sabit biçimde yanıt istenir.
 
 ### Gerekçe

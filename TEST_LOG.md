@@ -32,6 +32,103 @@
 
 ## Son Durum
 
+### 3 Eylül 2026 — İlk canlı model koşusu: dört üretim kusuru ortaya çıktı (Issue #11)
+
+Ürün sahibi bir Gemini anahtarı sağladı ve canlı değerlendirme **ilk kez**
+koşuldu. Koşu, kalite ölçmeden önce dört tane **üretimi kıran** kusur buldu.
+
+> Anahtar oturum sonunda iptal edildi; depoya hiçbir yere yazılmadı.
+
+**1. Sabitlenmiş model yeni anahtarlara kapatılmış**
+
+`DEFAULT_MODEL = "gemini-2.5-flash"` — üretim çağrısı **404** dönüyor:
+
+> This model is no longer available to new users. Please update your code to use
+> models/gemini-3.6-flash.
+
+Model, `models` uç noktasının **listesinde hâlâ görünüyor**. Yani listeye bakan
+bir sağlık kontrolü bunu fark etmez; yalnız gerçek bir üretim çağrısı görür.
+Varsayılan `gemini-3.6-flash`'e çekildi ve `LLM_MODEL` ile ezilebilir olduğu
+belgelendi.
+
+**2. Her HTTP hatası "boş yanıt" diye raporlanıyordu — ve 1. kusuru gizleyen buydu**
+
+Ktor'un `expectSuccess` varsayılanı `false` ve bu depoda hiç açılmamıştı.
+Sonuç: 404, 429, 503 — hepsinin gövdesi `LlmGenerateResponse` olarak çözülüyor,
+`candidates` null çıkıyor, kod *"LLM boş yanıt döndürdü"* diyordu.
+
+Google'ın "bu model artık kullanılamıyor, şunu kullanın" cümlesi **hiçbir yerde
+görünmüyordu.** Kusuru ancak `curl` ile doğrudan çağırarak bulabildim.
+
+`LlmHttp.ensureSuccess` durum kodunu denetliyor, ayrıntıyı **loga** yazıyor.
+
+> **Deponun kendi kapısı bu düzeltmeyi bir kez reddetti.** İlk yazımda durum
+> kodu ve sağlayıcı gövdesi doğrudan `ApiException` mesajına konmuştu;
+> `LlmIngredientRecognizerTest`'in *"sunucu hatası akışı çökertmez"* testi
+> hemen kırmızıya döndü — issue #10'un kuralı *ham sağlayıcı metni kullanıcıya
+> sızmamalı*. Ayrıntı loga, kullanıcıya genel mesaj: ikisi de sağlandı.
+
+**3. API anahtarı URL'de taşınıyordu**
+
+Uç nokta `…:generateContent?key=$apiKey` biçimindeydi ve hata yolları
+`e.message` logluyor — Ktor istisnaları URL'yi mesaja koyar. Anahtar
+`x-goog-api-key` başlığına taşındı.
+
+Düzeltmenin değeri aynı koşuda görüldü: zaman aşımı hatası URL'yi bastı ve
+içinde **anahtar yoktu**. Önceki hâlde o satır anahtarı log'a yazacaktı.
+
+**4. HTTP zaman aşımı hiç yapılandırılmamıştı**
+
+Ktor CIO'nun varsayılan istek zaman aşımı **15 saniye**. Düşünen bir model tek
+tarif için bunu aşıyor: sekiz vakanın sekizi de 15,2 sn'de düştü. Yani üretimde
+her tarif isteği zaman aşımına uğrardı. 120 sn'ye çekildi.
+
+Bir de test tarafında: `runTest`'in varsayılan zaman aşımı 1 dakika ve sekiz
+canlı çağrı için yetmiyordu — canlı değerlendirme **hiçbir zaman
+tamamlanamıyordu**. 10 dakikaya çekildi.
+
+**Dördü düzeltildikten sonra ölçülen**
+
+| Ölçüm | Değer |
+|---|---|
+| Vaka | 8 |
+| Geçen | 1 |
+| p95 gecikme | **27.561 ms** |
+| Örnek maliyet | 2.142 token → 0,000183 USD |
+
+Kalan yedi vaka **HTTP 429**: anahtar ücretsiz katmanda ve
+`generate_content_free_tier_requests` limiti **günde 20 istek**. Altın set 8
+vaka + onarım denemeleri, yani tam koşu ücretli katman istiyor. Bu bir kod
+kusuru değil, hesap sınırı — ve artık log'dan **okunabiliyor**.
+
+**Gerçek kalite bulguları** (kota dolmadan önce tamamlanan iki vakadan):
+
+| Vaka | Bulgu |
+|---|---|
+| `en-tipik-protein` | `dil isteğe uyuyor` → istenen `en`, gelen `tr` |
+| `tr-elli-malzeme` | `kullanılan malzemeler istekten geliyor` → uydurulan: tavuk göğsü, pirinç, kuru soğan, sarımsak, zeytinyağı |
+
+İkisi de **sözleşme ölçütü**, kalite ölçütü değil: yani modelin beğeni meselesi
+değil, isteğe uymaması. Değerlendiricinin kendisi bu yüzden yazılmıştı ve ilk
+canlı koşuda işini yaptı.
+
+**p95 27,5 sn, `docs/backend-monitoring.md`'deki 8 sn alarm eşiğinin üç katı.**
+Eşik düşünen model çağına göre yeniden değerlendirilmeli — ama önce ücretli
+katmanda, kota gürültüsü olmadan ölçülmeli.
+
+**Koşulanlar**
+
+| Koşu | Sonuç |
+|---|---|
+| `:backend:test` | **286/286 yeşil** |
+| `:app:testDebugUnitTest` | 484/484 yeşil |
+| `:app:lintDebug` | 0 hata |
+| Canlı koşu (`LLM_API_KEY` ile) | 8 vaka koşuldu; 1 geçti, 7'si kota (429) |
+
+**Koşul(a)mayan:** tam altın set canlı koşusu — ücretsiz katman günde 20 istekle
+sınırlı. Ücretli katmanda tekrarlanmalı; eşik onayı (issue #11) o koşudan sonra
+anlamlı olur.
+
 ### 3 Eylül 2026 — Kapıların kendi kör noktaları: iki tanesi daha kapatıldı
 
 Bugün silme kapısının kör noktası, aramak için yazıldığı hatayı gizlemişti.
