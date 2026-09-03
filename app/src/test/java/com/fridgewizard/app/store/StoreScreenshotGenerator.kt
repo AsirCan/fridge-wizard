@@ -100,12 +100,40 @@ class StoreScreenshotGenerator {
     }
 }
 
-/** Play'in istediği iki tablet sınıfı. */
-private data class StoreDevice(val tag: String, val qualifiers: String)
+/**
+ * Play'in istediği cihaz sınıfları ve ürettikleri piksel boyutları.
+ *
+ * Boyut **hesaplanır, seçilmez**: Robolectric içeriği `dp × yoğunluk`
+ * çözünürlüğünde çizer, yani niteleyici doğrudan mağazaya gidecek dosyanın
+ * boyutunu belirler. Play'in sınırları [StoreAssetSpec]'te yazılı ve
+ * `StoreAssetSpecTest` bu matrisi onlara karşı denetliyor.
+ *
+ * | Profil | dp | Yoğunluk | Piksel |
+ * |---|---|---|---|
+ * | `phone` | 360×640 | xxhdpi (×3) | 1080×1920 — tam 9:16 |
+ * | `tablet7` | 600×960 | xhdpi (×2) | 1200×1920 |
+ * | `tablet10` | 1280×800 | xhdpi (×2) | 2560×1600 |
+ *
+ * **`phone` eksikti.** Play yayın için "farklı cihaz türlerinden en az iki
+ * ekran görüntüsü" istiyor ve öneri listelerinde görünmek için dört telefon
+ * görüntüsünü 1080×1920'de şart koşuyor; üretici yalnız tablet çiziyordu.
+ *
+ * **`tablet7` yoğunluğu hdpi'ydi ve ürettiği görüntü kurallara uymuyordu:**
+ * 600dp × 1,5 = **900 piksel**, Play'in tablet alt sınırı olan 1080'in altında.
+ * Dosya üretiliyor, yükleme reddediliyordu — üretici bunu göremezdi çünkü
+ * hiçbir şeyi doğrulamıyor.
+ */
+internal data class StoreDevice(
+    val tag: String,
+    val qualifiers: String,
+    val widthPx: Int,
+    val heightPx: Int,
+)
 
-private val STORE_DEVICES = listOf(
-    StoreDevice("tablet7", "w600dp-h960dp-hdpi"),
-    StoreDevice("tablet10", "w1280dp-h800dp-xhdpi"),
+internal val STORE_DEVICES = listOf(
+    StoreDevice("phone", "w360dp-h640dp-xxhdpi", widthPx = 1080, heightPx = 1920),
+    StoreDevice("tablet7", "w600dp-h960dp-xhdpi", widthPx = 1200, heightPx = 1920),
+    StoreDevice("tablet10", "w1280dp-h800dp-xhdpi", widthPx = 2560, heightPx = 1600),
 )
 
 /** Mağaza kaydı iki dilde açılıyor (issue #27). */

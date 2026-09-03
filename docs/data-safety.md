@@ -1,0 +1,119 @@
+# Play Veri Güvenliği Formu — Cevaplar ve Dayanakları
+
+> Kuruluş: 3 Eylül 2026 (issue #8).
+> Gizlilik politikası: [gizlilik-politikasi.md](gizlilik-politikasi.md) ·
+> [privacy-policy.md](privacy-policy.md).
+> Silme akışı: issue #106. Çökme izleme kararı: [ADR-0020](adr/0020-cokme-anr-izleme-araci.md).
+
+Bu belge formun **bugünkü** doğru cevaplarını, her biri hangi koda dayandığıyla
+birlikte tutar. Amaç tek: form doldurulurken hiçbir satır hatırlanarak
+cevaplanmasın.
+
+> [!CAUTION]
+> **Yanlış beyan edilmiş bir Veri Güvenliği formu, düzeltilmesi uygulama
+> incelemesine takılan bir hatadır.** Form ile uygulamanın gerçek davranışı
+> arasındaki her fark, Play tarafında politika ihlali sayılır.
+
+## Özet cevap
+
+**Uygulama kullanıcı verisi toplamıyor ve paylaşmıyor.**
+
+Bu cümle bugün doğrudur ve üç yerde birden denetlenir: gizlilik politikası
+metni, `PrivacyPolicyClaimsTest` ve bu belge.
+
+## Veri türü türü tablosu
+
+Play formu her veri türü için üç soru sorar: *toplanıyor mu, paylaşılıyor mu,
+zorunlu mu.*
+
+| Play veri türü | Toplanıyor? | Dayanak |
+|---|---|---|
+| Ad, e-posta, telefon, adres | **Hayır** | Uygulamada hesap kavramı yok (ADR-0006 Karar 4). Manifest'te ilgili izin yok |
+| Konum (yaklaşık/kesin) | **Hayır** | Konum izni beyan edilmiyor; `PrivacyPolicyClaimsTest` beyan edilen tek iznin CAMERA olduğunu denetliyor |
+| Kişiler, takvim, SMS, telefon kaydı | **Hayır** | İlgili izinlerin hiçbiri yok |
+| Fotoğraflar ve videolar | **Hayır** — işleniyor ama toplanmıyor | Aşağıda ayrı bölüm |
+| Uygulama içi arama geçmişi | **Hayır** | Arama sorgusu yalnız bellekte; loglanmıyor (`RequestContext` MDC alanları: requestId/method/path/status/durationMs) |
+| Kurulu uygulamalar, cihaz kimliği, reklam kimliği | **Hayır** | Reklam SDK'sı yok; cihaz kimliği yalnız **opak** biçimde (Play Integrity belirtecinin SHA-256'sı) sunucuya gidiyor ve kalıcı saklanmıyor |
+| Satın alma geçmişi | **Hayır** | Uygulama içi satın alma yok (#105 ile gelecek) |
+| Çökme günlükleri, tanılama | **Hayır** — uygulama toplamıyor | Aşağıda ayrı bölüm |
+| Sağlık ve fitness | **Hayır** | Beslenme tercihi kullanıcı tarafından girilir ve **cihazda kalır**; sunucuya yalnız tarif üretimi anında gider, saklanmaz |
+
+## Ayrı açıklama gereken üç kalem
+
+### 1. Fotoğraf — "işleniyor" ile "toplanıyor" farkı
+
+Kullanıcı bir fotoğraf seçtiğinde ya da çektiğinde görsel:
+
+- cihazda en uzun kenarı **1280 piksele** indirilir (`AndroidImageEncoder.MAX_DIMENSION_PX`),
+- tanıma isteğiyle birlikte sunucuya gönderilir,
+- yanıt döndükten sonra **diske hiç yazılmadan** bellekten düşer.
+
+Play'in tanımında **"toplama"**, verinin uygulamanın sunucusuna gönderilip
+**saklanmasıdır**. Buradaki kullanım geçici işlemedir ve Play'in kendi
+istisnası kapsamındadır: veri yalnız kullanıcının istediği işlemi
+gerçekleştirmek için, o işlem süresince kullanılıyor.
+
+> [!NOTE]
+> Bu istisnaya güvenilerek "hayır" denmiyor; ayrıca **beyan ediliyor**.
+> Uygulamanın gizlilik politikası § 3.2 fotoğrafın saklanmadığını açıkça yazar
+> ve uygulama içinde tanıma ekranında da aynı cümle görünür ("Fotoğraf yalnızca
+> bu analiz için kullanılır ve saklanmaz").
+
+### 2. Çökme günlükleri — işletim sistemi topluyor, uygulama değil
+
+Uygulamada çökme izleme SDK'sı **yok** (ADR-0020). Play üzerinden kurulumda
+işletim sistemi çökme ve ANR bilgisini Google'a iletir ve biz onu Play
+Console'da toplu istatistik olarak görürüz.
+
+**Form açısından:** bu veriyi uygulama toplamıyor, dolayısıyla "Çökme
+günlükleri" **hayır** olarak işaretlenir. Android vitals, Play'in kendi
+altyapısıdır ve uygulamanın veri toplaması olarak beyan edilmez.
+
+Bu ayrım gizlilik politikasının § 4'ünde kullanıcıya da açıklandı — teknik
+olarak doğru ama eksik bir cümlenin yanıltıcı olmaması için.
+
+### 3. Malzemeler ve tarif tercihleri — sunucuya gidiyor, saklanmıyor
+
+Tarif üretiminde malzeme listesi, porsiyon, süre sınırı, diyet tercihi ve
+alerjen bilgisi sunucuya gider. Sunucu bunları **kalıcı olarak saklamaz**:
+backend'de kullanıcı tablosu yoktur, Redis yalnız kota sayacı tutar ve o da
+60 saniyelik pencerede HMAC'lı bir anahtardır (ADR-0018).
+
+Log satırlarına gövde yazılmaz; bu `RequestLoggingTest` ile sabitlenmiştir.
+
+**Form açısından:** "Uygulama etkinliği" altında toplanan bir veri yok.
+
+## Güvenlik uygulamaları bölümü
+
+| Soru | Cevap | Dayanak |
+|---|---|---|
+| Veri aktarımda şifreleniyor mu? | **Evet** | Yalnız `https://` adres kabul edilir; cleartext release'te kapalı; sertifika pinlemesi (ADR-0016) |
+| Kullanıcı verisinin silinmesini isteyebilir mi? | **Evet** — uygulama içinden | Ayarlar → "Tüm verilerimi sil"; `UserDataDeletionCoverageTest` her deponun silme akışında çağrıldığını denetliyor |
+| Veri silme URL'si | **Bugün gerekli değil** | Play bu alanı hesap açan uygulamalardan istiyor; hesap kavramı yok. #103 ile hesap geldiği anda **zorunlu** olur (issue #106) |
+| Bağımsız güvenlik denetimi | Hayır | Yapılmadı; beyan edilmeyecek |
+
+## Hesap, senkron ve abonelik geldiğinde ne değişir
+
+> [!IMPORTANT]
+> Aşağıdakiler **bugünün cevabı değildir.** #103, #104 ve #105 yayına
+> girdiğinde bu formun yeniden doldurulması gerekir; bugünkü "veri toplanmıyor"
+> beyanı o gün **geçersiz** olur.
+
+| Alan | Yeni durum |
+|---|---|
+| Kişisel bilgi | e-posta ve hesap kimliği **toplanır** (#103) |
+| Uygulama etkinliği | senkronlanan tarif, kiler ve liste **toplanır** (#104) |
+| Satın alma geçmişi | abonelik durumu **toplanır** (#105) |
+| Veri paylaşımı | Play Billing tarafında Google ile ilişkilendirme |
+| Durağan halde şifreleme | Sunucuda düz metin mi, uçtan uca mı — **#104'te ADR'ye bağlanacak**; karar verilmeden form doldurulamaz |
+| **Silme URL'si** | **Zorunlu olur** — Play, hesap açan uygulamalarda uygulama içi *ve* web üzerinden silme yolu istiyor (issue #106) |
+| İki kullanım kipi | Girişsiz kullanıcıda veri cihazda kalıyor; form bunu ayırt edebiliyorsa ayrılmalı |
+
+## Kontrol listesi (ürün sahibi)
+
+- [ ] Form yukarıdaki tabloya göre dolduruldu
+- [ ] Gizlilik politikası URL'si girildi (#9)
+- [ ] Form ↔ gizlilik politikası ↔ uygulamanın gerçek davranışı çapraz okundu
+- [ ] Uygulama içi feragat metinleri ile mağaza metni tutarlı
+      ([store-listing.md](store-listing.md))
+- [ ] #103/#104/#105 yayına girdiğinde form **yeniden** dolduruldu

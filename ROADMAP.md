@@ -776,10 +776,10 @@ Kritik iş kurallarında yüksek kapsama hedeflenir; toplam coverage yüzdesi te
 - Benzersiz uygulama adı, package kimliği ve marka varlıklarının son kontrolü.
 - Play App Signing ve güvenli upload key prosedürü.
 - Release AAB üretimi, imza ve sürümleme (`versionCode`/`versionName`) politikası.
-- TR/EN mağaza başlığı, kısa açıklama ve uzun açıklama.
-- Uygulama ikonu, feature graphic, telefon/tablet ekran görüntüleri ve gerekirse tanıtım videosu.
+- TR/EN mağaza başlığı, kısa açıklama ve uzun açıklama — **yazıldı**: [docs/store-listing.md](docs/store-listing.md); karakter sınırları `StoreListingTest` ile denetleniyor (issue #8).
+- Uygulama ikonu, feature graphic, telefon/tablet ekran görüntüleri ve gerekirse tanıtım videosu — ekran görüntüleri `StoreScreenshotGenerator` ile tek komutta üretiliyor (telefon + 7"/10" tablet × TR/EN); ikon ve feature graphic ürün sahibinde.
 - Gizlilik politikası için herkese açık URL.
-- Data Safety formu: görüntüler, uygulama etkinliği, konum, cihaz kimlikleri ve üçüncü taraf paylaşımı gerçek entegrasyonlara göre doldurulur.
+- Data Safety formu: görüntüler, uygulama etkinliği, konum, cihaz kimlikleri ve üçüncü taraf paylaşımı gerçek entegrasyonlara göre doldurulur — **bugünkü cevaplar dayanaklarıyla** [docs/data-safety.md](docs/data-safety.md)'de; #103/#104/#105 sonrası neyin değişeceği aynı belgede ayrı bölümde.
 - Content Rating, target audience, ads declaration ve app access alanları.
 - Kamera/konum gibi hassas izinler için Play beyanlarının hazırlanması.
 - AI-generated content ve kullanıcı güvenliğiyle ilgili güncel Play politikalarının yayın tarihinde yeniden kontrolü.
