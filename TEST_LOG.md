@@ -32,6 +32,71 @@
 
 ## Son Durum
 
+### 3 Eylül 2026 — Kiler ekranı süreç ölümünde kullanıcının yazdığını kaybediyordu (Issue #16)
+
+Issue #16'nın bulgusu tek cümleydi: *hiçbir ViewModel `SavedStateHandle`
+kullanmıyordu*. Dört ekran düzeltildi. Sonra kiler eklendi (issue #21) ve
+**aynı kusuru aynen tekrarladı**.
+
+`PantryViewModel` kullanıcının yazdığı dört alanı tutuyor — `nameDraft`,
+`quantityDraft`, `unitDraft`, `expiryDraft` — ve düzenlenen kalemin kimliğini
+(`editingItemId`). Hiçbiri korunmuyordu. Kullanıcı kilere kalem eklerken
+uygulama arka planda öldürülürse yazdığı her şey sessizce yok oluyordu.
+
+**Kiler aynı yoldan iki kez geçti.** `UserDataDeletionCoverageTest`'in doğduğu
+kaza da buydu: issue #18 "tüm verilerimi sil" akışını yazdı, sonra kiler
+eklendi ve listeye eklenmesi unutuldu. Aynı ekran, aynı sessiz başarısızlık
+biçimi, iki farklı kapı.
+
+**`editingItemId`'nin kaybı ayrı bir kusurdu.** Kullanıcı bir kalemi
+düzenlerken süreç ölürse form (düzeltmeden sonra) dolu geliyor ama kimlik
+kaybolsaydı kaydetme **yeni bir kalem** yaratırdı — sessiz bir çift kayıt.
+Ayrı testle bağlandı.
+
+**Neden yeni bir kapı gerekiyordu**
+
+`CONTRIBUTING.md` bunu zaten istiyordu: *"Yeni bir ekran/ViewModel eklendiyse:
+süreç ölümünde hangi alanın korunacağı kararlaştırıldı (ADR-0014)."* Atlanan tam
+olarak oydu — bir kontrol listesi satırı olarak duruyordu.
+
+`ProcessDeathCoverageTest` kuralı şu: `presentation` altındaki her ViewModel ya
+`SavedStateHandle` kullanır ya da **gerekçesiyle** muafiyet listesinde yer alır.
+Kapı gerekçenin doğruluğunu denetleyemez; denetlediği şey kararın **verilmiş**
+olması. Üçüncü bir kural da muafiyet listesinin kendi bakımını denetliyor:
+listede olup artık var olmayan bir ViewModel, gerekçesi unutulmuş ölü bir
+satırdır.
+
+Bugünkü muafiyetler (yedi ViewModel) tek tek okunarak yazıldı; en ilginci
+`SettingsViewModel`: `allergenDraft` uçucu bir alan ama tek kelimelik bir giriş
+ve ekran listeyi zaten gösteriyor — yeniden yazmanın maliyeti Bundle bütçesini
+harcamaya değmez (ADR-0014 Karar 3).
+
+**Her iki kapı da mutasyonla doğrulandı**
+
+| Mutasyon | Sonuç |
+|---|---|
+| Muafiyet listesinden `ShoppingListViewModel` çıkarıldı | İki kural birden kırmızı: *"karar taşımıyor: [ShoppingListViewModel]"* ve *"var olmayan ViewModel'ler var: [ShoppingListViewModelXX]"* |
+| `PantryViewModel` ad taslağını kaydetmeyi bıraktı | `yarim kalan form surec olumunden sag cikar` kırmızı |
+
+İkincisi önemli: bu, **düzeltmeden önceki durumdur.** Yani yeni test, bulunan
+kusuru gerçekten yakalıyor.
+
+**Koşulanlar**
+
+| Koşu | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | **477/477 yeşil** (öncesinde 471; +3 kapı, +3 kiler süreç ölümü) |
+| `:app:lintDebug` | 0 hata |
+
+**Koşul(a)mayanlar — nedeniyle**
+
+| Koşu | Neden |
+|---|---|
+| "Don't keep activities" ile gerçek süreç ölümü | `afterProcessDeath()` handle'ın Bundle turunu taklit eder, sistemin o turu **ne zaman** tetiklediğini değil. Cihazda elle taranır; issue #16 bu madde için açık kalır |
+
+Altın görüntüler etkilenmedi: `PantryContent` durumsuzdur ve görsel kapı onu
+fikstürle çizer; değişen yalnız ViewModel.
+
 ### 3 Eylül 2026 — Politika ↔ Veri Güvenliği çapraz tutarlılık kapısı (Issue #9)
 
 Issue #9'un kapsam maddelerinden *"Data Safety formu ile çapraz tutarlılık

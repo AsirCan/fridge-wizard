@@ -1,0 +1,130 @@
+package com.fridgewizard.app.architecture
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Süreç ölümünde korunacak durumun **karara bağlandığını** denetler
+ * (issue #16, ADR-0014).
+ *
+ * Bu kapı da somut bir kazadan doğdu — ve kaza iki kez oldu.
+ *
+ * Issue #16'nın bulgusu tek cümleydi: *hiçbir ViewModel `SavedStateHandle`
+ * kullanmıyordu*, yani arka planda öldürülen bir süreçte kullanıcının yazdığı
+ * her şey sessizce yok oluyordu. Dört ekran düzeltildi. Sonra kiler eklendi
+ * (issue #21) ve **aynı kusuru aynen tekrarladı**: `PantryViewModel` ad,
+ * miktar, birim ve son kullanma tarihi taslaklarını tutuyor, hiçbirini
+ * korumuyordu.
+ *
+ * Aynı sessiz başarısızlık biçimi `UserDataDeletionCoverageTest`'inkiyle
+ * birebir: yeni bir ekran eklenir, kendi testleri yeşildir, **karar verilmesi
+ * unutulur** ve hiçbir kapı bunu görmez. Kiler her iki listeye de aynı yoldan
+ * girmeyi başardı.
+ *
+ * `CONTRIBUTING.md` bunu zaten istiyordu — *"Yeni bir ekran/ViewModel
+ * eklendiyse: süreç ölümünde hangi alanın korunacağı kararlaştırıldı"* — ama
+ * bir kontrol listesi maddesi olarak. Atlanan da tam olarak oydu.
+ *
+ * **Kural:** `presentation` altındaki her ViewModel ya `SavedStateHandle`
+ * kullanır ya da [EXEMPT] listesinde **gerekçesiyle** yer alır. Kapı gerekçenin
+ * doğruluğunu denetleyemez; denetlediği şey kararın **verilmiş** olması.
+ */
+class ProcessDeathCoverageTest {
+
+    private val repoRoot = File("..")
+
+    private val presentationDir =
+        repoRoot.resolve("app/src/main/java/com/fridgewizard/app/presentation")
+
+    private val viewModels: List<File> by lazy {
+        assertTrue("presentation dizini yok: ${presentationDir.absolutePath}", presentationDir.isDirectory)
+        presentationDir.walkTopDown()
+            .filter { it.isFile && it.name.endsWith("ViewModel.kt") }
+            .sortedBy { it.name }
+            .toList()
+    }
+
+    @Test
+    fun `tarayici bozulmadi`() {
+        // Ayrıştırıcı bozulursa aşağıdaki test boş listeyle yeşil kalırdı.
+        assertTrue(
+            "Hiç ViewModel bulunamadı; tarama deseni değişmiş olabilir.",
+            viewModels.size >= 10,
+        )
+        assertTrue(
+            "PantryViewModel taranan listede olmalı: ${viewModels.map { it.name }}",
+            viewModels.any { it.name == "PantryViewModel.kt" },
+        )
+    }
+
+    @Test
+    fun `her ViewModel ya durumunu koruyor ya da gerekcesiyle muaf`() {
+        val undecided = viewModels
+            .filterNot { it.readText().contains("SavedStateHandle") }
+            .map { it.nameWithoutExtension }
+            .filterNot { it in EXEMPT }
+
+        assertEquals(
+            "Şu ViewModel'ler süreç ölümünde ne olacağına dair bir karar taşımıyor: " +
+                "$undecided.\nYa SavedStateHandle ile korunacak alan yazılmalı " +
+                "(bkz. IngredientsViewModel, PantryViewModel) ya da bu testteki " +
+                "EXEMPT listesine gerekçesiyle eklenmeli (ADR-0014, issue #16).",
+            emptyList<String>(),
+            undecided,
+        )
+    }
+
+    /**
+     * Muafiyet listesi **daralmalı, genişlememeli**. Listede olup artık var
+     * olmayan bir ViewModel, gerekçesi unutulmuş ölü bir satırdır; kapının
+     * kendi bakımını da denetlemesi gerekir.
+     */
+    @Test
+    fun `muafiyet listesinde olmayan ViewModel yok`() {
+        val known = viewModels.map { it.nameWithoutExtension }.toSet()
+        val stale = EXEMPT.keys.filterNot { it in known }
+
+        assertEquals(
+            "Muafiyet listesinde artık var olmayan ViewModel'ler var: $stale. " +
+                "Satır silinmeli.",
+            emptyList<String>(),
+            stale,
+        )
+    }
+
+    private companion object {
+        /**
+         * Süreç ölümünde korunacak durumu **olmayan** ViewModel'ler.
+         *
+         * Her satır bir karardır, bir muafiyet değil: durumun neden korunmaya
+         * değmediği yazılı. Yeni bir ekran buraya eklenmeden önce ADR-0014
+         * Karar 2 okunmalı — "korunmayacak" da açıkça yazılan bir karardır.
+         */
+        val EXEMPT = mapOf(
+            "AppStartViewModel" to
+                "Açılışta başlangıç hedefini bir kez belirler; kullanıcının " +
+                    "düzenlediği bir durumu yok.",
+            "CameraViewModel" to
+                "Durumun tamamı geçici: izin durumu sistemden yeniden okunur, " +
+                    "isCapturing süreçle birlikte ölen işe aittir (ADR-0014 Karar 2).",
+            "HistoryRecipeDetailViewModel" to
+                "Tarif kimliğe göre Room'dan okunur; kimlik gezinme argümanıdır " +
+                    "ve platform tarafından zaten korunur.",
+            "OnboardingViewModel" to
+                "Tek alanı isCompleting; bayrak yazılırken düğmeyi kilitler ve " +
+                    "süreçle birlikte ölmesi doğru davranıştır.",
+            "SavedRecipeDetailViewModel" to
+                "Tarif kimliğe göre Room'dan okunur; kullanıcı bu ekranda metin " +
+                    "girmez.",
+            "SettingsViewModel" to
+                "Tercihler DataStore'da kalıcı. Tek uçucu alan allergenDraft: " +
+                    "tek kelimelik bir giriş ve ekran listeyi zaten gösteriyor, " +
+                    "yeniden yazmanın maliyeti Bundle bütçesini harcamaya değmez " +
+                    "(ADR-0014 Karar 3).",
+            "ShoppingListViewModel" to
+                "Liste Room'dan akar; ekranda kullanıcının yazdığı bir alan yok.",
+        )
+    }
+}

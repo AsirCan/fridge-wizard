@@ -1,6 +1,8 @@
 package com.fridgewizard.app.presentation.pantry
 
+import androidx.lifecycle.SavedStateHandle
 import com.fridgewizard.app.testing.FakePantryRepository
+import com.fridgewizard.app.testing.afterProcessDeath
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.model.PantryExpiryStatus
 import com.fridgewizard.app.core.model.PantryItem
@@ -49,7 +51,7 @@ class PantryViewModelTest {
 
     private lateinit var repository: FakePantryRepository
 
-    private fun viewModel() = PantryViewModel(
+    private fun viewModel(savedState: SavedStateHandle = SavedStateHandle()) = PantryViewModel(
         pantryRepository = repository,
         dispatchers = object : DispatcherProvider {
             override val io: CoroutineDispatcher = dispatcher
@@ -57,6 +59,7 @@ class PantryViewModelTest {
             override val main: CoroutineDispatcher = dispatcher
         },
         clock = { fixedMillis },
+        savedState = savedState,
     )
 
     @Before
@@ -219,5 +222,83 @@ class PantryViewModelTest {
         advanceUntilIdle()
 
         assertTrue(repository.items.value.isEmpty())
+    }
+    /**
+     * Yarım kalan form süreç ölümünden sağ çıkmalı (issue #16, ADR-0014).
+     *
+     * Kiler ekranı #16'dan **sonra** eklendi (issue #21) ve o işin düzelttiği
+     * kusuru aynen tekrarlıyordu: kullanıcı yazarken süreç ölürse ad, miktar,
+     * birim ve son kullanma tarihi sessizce kayboluyordu.
+     */
+    @Test
+    fun `yarim kalan form surec olumunden sag cikar`() = runTest(dispatcher) {
+        val savedState = SavedStateHandle()
+        val viewModel = viewModel(savedState)
+        advanceUntilIdle()
+
+        viewModel.onAction(PantryAction.NameChanged("Zeytinyağı"))
+        viewModel.onAction(PantryAction.QuantityChanged("2"))
+        viewModel.onAction(PantryAction.UnitChanged("l"))
+        viewModel.onAction(PantryAction.ExpiryChanged(today + 30))
+        advanceUntilIdle()
+
+        val restored = viewModel(savedState.afterProcessDeath())
+        advanceUntilIdle()
+
+        val state = restored.state.value
+        assertEquals("Zeytinyağı", state.nameDraft)
+        assertEquals("2", state.quantityDraft)
+        assertEquals("l", state.unitDraft)
+        assertEquals(today + 30, state.expiryDraft)
+    }
+
+    /**
+     * Düzenlenen kalemin kimliği de korunur; yoksa kullanıcı geri döndüğünde
+     * form dolu görünür ama kaydettiğinde **yeni bir kalem** oluşurdu — sessiz
+     * bir çift kayıt.
+     */
+    @Test
+    fun `duzenlenen kalem kimligi surec olumunden sag cikar`() = runTest(dispatcher) {
+        repository.items.value = listOf(
+            PantryItem(
+                id = "zeytinyagi",
+                name = "Zeytinyağı",
+                quantity = 1.0,
+                unit = MeasurementUnit.LITER,
+                expiryEpochDay = null,
+                addedAtEpochMillis = fixedMillis,
+            ),
+        )
+        val savedState = SavedStateHandle()
+        val viewModel = viewModel(savedState)
+        advanceUntilIdle()
+
+        viewModel.onAction(PantryAction.StartEditing("zeytinyagi"))
+        advanceUntilIdle()
+
+        val restored = viewModel(savedState.afterProcessDeath())
+        advanceUntilIdle()
+
+        assertEquals("zeytinyagi", restored.state.value.editingItemId)
+    }
+
+    /**
+     * Liste ve yükleme durumu bilinçli olarak korunmaz: liste Room'dan yeniden
+     * akar, `isLoading = true` geri yüklenseydi ekran hiç bitmeyecek bir
+     * iskeletle açılırdı (ADR-0014 Karar 2).
+     */
+    @Test
+    fun `liste ve yukleme durumu korunmaz`() = runTest(dispatcher) {
+        val savedState = SavedStateHandle()
+        val viewModel = viewModel(savedState)
+        advanceUntilIdle()
+        viewModel.onAction(PantryAction.NameChanged("Tuz"))
+        advanceUntilIdle()
+
+        val keys = savedState.keys()
+        assertTrue(
+            "Liste ya da yükleme durumu handle'a yazılmış: $keys",
+            keys.none { it.contains("items") || it.contains("loading") },
+        )
     }
 }
