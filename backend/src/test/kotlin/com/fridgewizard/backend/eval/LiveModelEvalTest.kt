@@ -162,7 +162,7 @@ class LiveModelEvalTest {
         return file
     }
 
-    private companion object {
+    internal companion object {
         const val API_KEY_ENV = "LLM_API_KEY"
         const val FALLBACK_KEY_ENV = "GEMINI_API_KEY"
         /** Sekiz vaka × düşünen model; ölçülen koşu ~1,5 dk sürüyor. */

@@ -32,12 +32,12 @@
 
 ## Son Durum
 
-### 3 Eylül 2026 — İlk canlı model koşusu: dört üretim kusuru ortaya çıktı (Issue #11)
+### 3 Eylül 2026 — İlk canlı model koşusu: beş üretim kusuru ortaya çıktı (Issue #11)
 
 Ürün sahibi bir Gemini anahtarı sağladı ve canlı değerlendirme **ilk kez**
-koşuldu. Koşu, kalite ölçmeden önce dört tane **üretimi kıran** kusur buldu.
+koşuldu. Koşu, kalite ölçmeden önce beş tane **üretimi kıran** kusur buldu.
 
-> Anahtar oturum sonunda iptal edildi; depoya hiçbir yere yazılmadı.
+> Anahtarlar oturum sonunda iptal edildi; depoya hiçbir yere yazılmadı.
 
 **1. Sabitlenmiş model yeni anahtarlara kapatılmış**
 
@@ -48,8 +48,13 @@ koşuldu. Koşu, kalite ölçmeden önce dört tane **üretimi kıran** kusur bu
 
 Model, `models` uç noktasının **listesinde hâlâ görünüyor**. Yani listeye bakan
 bir sağlık kontrolü bunu fark etmez; yalnız gerçek bir üretim çağrısı görür.
-Varsayılan `gemini-3.6-flash`'e çekildi ve `LLM_MODEL` ile ezilebilir olduğu
-belgelendi.
+Varsayılan `LLM_MODEL` ile ezilebilir olduğu belgelendi.
+
+> **Google'ın önerdiği sürüm de güncel değildi.** 404 gövdesi `gemini-3.6-flash`
+> diyor ama o metin yayınlandığı günde donmuş. Canlı ölçüldü:
+> `gemini-3.8-flash` çalışıyor, 3.6'dan hızlı, ve 3.6 aynı gün kotasını 429 ile
+> doldurdu. Varsayılan **3.8**'e çekildi. Ders: sağlayıcının hata metni bir
+> kaynak değil, bir ipucu.
 
 **2. Her HTTP hatası "boş yanıt" diye raporlanıyordu — ve 1. kusuru gizleyen buydu**
 
@@ -87,7 +92,27 @@ Bir de test tarafında: `runTest`'in varsayılan zaman aşımı 1 dakika ve seki
 canlı çağrı için yetmiyordu — canlı değerlendirme **hiçbir zaman
 tamamlanamıyordu**. 10 dakikaya çekildi.
 
-**Dördü düzeltildikten sonra ölçülen**
+**5. Geçici sağlayıcı arızası yeniden denenmiyordu**
+
+Bu kusur tanıma koşusunda çıktı (aşağıya bakın) ve ölçümü net: **beş denemenin
+dördü HTTP 503** aldı. Kodda hiçbir yeniden deneme yoktu. Yani kullanıcı
+"tara"ya bastığında — fotoğrafı, isteği, anahtarı kusursuzken — sağlayıcı o an
+yoğunsa doğrudan hata ekranı görüyordu.
+
+`LlmHttp.postJson` geldi: 500/502/503/504'te toplam 3 denemeye kadar, 500 ms ve
+1000 ms geri çekilmeyle. Üç çağrı yeri (tarif, onarım, tanıma) buna bağlandı.
+
+**429 kasten dışarıda.** Bu depoda görülen 429 günlük kota aşımıydı ve kota
+saniyeler içinde açılmaz; onu yeniden denemek kullanıcıyı aynı hataya doğru
+bekletmekten başka bir şey yapmaz.
+
+Yanında ikinci bir kusur: `LlmRecipeGenerator`'ın `catch (e: Exception)` dalı
+`ensureSuccess`'in tipli hatasını yakalayıp `e.message` ile bir kez daha
+sarıyordu — kullanıcıya *"…başarısız oldu: …başarısız."* çıkıyordu. Tanıyıcıda
+bunu önleyen `catch (ApiException) { throw cause }` vardı, üreticide yoktu;
+iki çağrı yerine eklendi.
+
+**Dördü düzeltildikten sonra ölçülen** (tarif hattı)
 
 | Ölçüm | Değer |
 |---|---|
@@ -116,18 +141,91 @@ canlı koşuda işini yaptı.
 Eşik düşünen model çağına göre yeniden değerlendirilmeli — ama önce ücretli
 katmanda, kota gürültüsü olmadan ölçülmeli.
 
+#### Tanıma hattı ilk kez canlı koştu — gerçek bir buzdolabı fotoğrafıyla
+
+Yukarıdaki her şey **tarif** hattıydı. Altın setin sekiz vakasının sekizi de
+metin malzeme listesi (`"ingredients"` ×8, sıfır `"imageBase64"`), yani
+**görselden tanıma yolu canlı hiç koşmamıştı** — issue #3'ün kendi notu da bunu
+söylüyordu: *"Anahtar olmadığı için canlı model çağrısı bu PR'da hiç koşulmadı."*
+
+Ürün sahibi kendi buzdolabının fotoğrafını verdi. `LiveRecognitionEvalTest`
+onu istemcinin yaptığı ön işlemeden geçiriyor (en uzun kenar 1280 px,
+`AndroidImageEncoder.MAX_DIMENSION_PX` ile aynı) ve gerçek
+`LlmIngredientRecognizer`'a veriyor.
+
+`gemini-3.8-flash`, `outcome=ok`, 10 aday:
+
+| Model | Güven | Fotoğrafta | |
+|---|---|---|---|
+| yumurta, 8 adet | 0,98 | kapak rafındaki yumurtalar | ✅ |
+| üzüm | 0,95 | kâsedeki yeşil üzüm | ✅ |
+| salça, 1 kutu | 0,95 | "Domates Salçası" tenekesi | ✅ |
+| margarin, 1 paket | 0,92 | Ülker **T-Krem** kutusu | ⚠️ krema |
+| kola, 1 şişe | 0,90 | Coca-Cola şişesi | ✅ |
+| yoğurt, 1 kova | 0,88 | büyük beyaz kova | ✅ |
+| turşu, 1 kavanoz | 0,86 | sarı kapaklı kavanoz | ✅ |
+| biber | 0,85 | sebzelikteki yeşil biber | ✅ |
+| zeytin | 0,83 | koyu taneler | ✅ |
+| süt | 0,80 | arkadaki beyaz şişe | ✅ |
+
+Kaçırdıkları: poşetteki yeşillik, reçel kavanozları, makarna paketi.
+
+Üç şey ayrıca öğrenildi:
+
+- **Türkçe ambalaj metnini okuyor.** "Domates Salçası" tenekesinden `salça`
+  çıkardı — katalogdaki kanonik ada eşledi.
+- **Fotoğraf 90° yan** (EXIF döndürülmemiş; `ImageIO` yönelimi düzeltmiyor) ve
+  model yine doğru okudu. İstemci tarafındaki EXIF düzeltmesinin bir doğruluk
+  gereği değil, bir görüntü kalitesi tercihi olduğu anlaşıldı.
+- **`IngredientNormalizer`'ın bilinmeyen-malzeme yolu ilk kez canlı koştu.**
+  `margarin` ve `kola` katalogda yok; reddedilmediler, `ing-x-` önekiyle
+  döndüler. Tasarım niyeti gerçek veriyle doğrulandı.
+
+> **Bu bir duman testi, doğruluk ölçümü değil.** Tek fotoğraf precision/recall
+> vermez. Fikstür yolu ortamdan okunuyor (`RECOGNITION_TEST_IMAGE`); depoda
+> görsel tutulmuyor — hem lisans hem de ölçüm dürüstlüğü nedeniyle. Etiketli set
+> hâlâ issue #3 ve #11'in konusu.
+
+**Yeniden denemenin kanıtı — mutasyon**
+
+| Mutasyon | Düşen test |
+|---|---|
+| `RETRYABLE_STATUSES` → `setOf<Int>()` (yeniden deneme kapalı) | 4 |
+| `MAX_ATTEMPTS` 3 → 99 (sınır kaçtı) | 2 |
+| `BACKOFF_MILLIS * attempt` → `* 0` (geri çekilme sıfırlandı) | 1 |
+| 429 yeniden denenenlere eklendi | 1 |
+| `status !in …` → `status in …` (koşul tersine) | 8 |
+| *(mutasyonsuz)* | 0 |
+
+> **Harness'in kendi kör noktası çıktı.** İlk mutasyon `emptySet()` yazılarak
+> denendi; tip çıkarımı yüzünden **derlenmedi**, gradle düştü, harness bir
+> önceki koşunun bayat XML'ini okuyup *"failures=0"* dedi — yani geçersiz bir
+> mutasyonu "yakalanmadı" diye raporladı. Derleme hatasını ayırt eden bir kontrol
+> eklendikten sonra aynı mutasyon 4 test düşürdü. Mutasyon testinin kendisi de
+> yeşil-boyanabilir.
+
 **Koşulanlar**
 
 | Koşu | Sonuç |
 |---|---|
-| `:backend:test` | **286/286 yeşil** |
+| `:backend:test` | **296/296 yeşil** (12 atlanan, aşağıda) |
 | `:app:testDebugUnitTest` | 484/484 yeşil |
 | `:app:lintDebug` | 0 hata |
-| Canlı koşu (`LLM_API_KEY` ile) | 8 vaka koşuldu; 1 geçti, 7'si kota (429) |
+| Canlı tarif koşusu | 8 vaka; 1 geçti, 7'si kota (429) |
+| Canlı tanıma koşusu | 1 fotoğraf, `outcome=ok`, 10 aday — 5. denemede (4× 503) |
+| `LlmHttpTest` mutasyonu | 5 mutasyon, 5'i yakalandı |
+
+**Atlanan 12 test** (koşulmamış test başarılı sayılmaz):
+
+| Test | Neden |
+|---|---|
+| `LiveModelEvalTest` | `LLM_API_KEY` yok; anahtar iptal edildi |
+| `LiveRecognitionEvalTest` | `RECOGNITION_TEST_IMAGE` yok; görsel depoya konmuyor |
+| `RedisQuotaStoreIntegrationTest` | Redis örneği yok |
 
 **Koşul(a)mayan:** tam altın set canlı koşusu — ücretsiz katman günde 20 istekle
 sınırlı. Ücretli katmanda tekrarlanmalı; eşik onayı (issue #11) o koşudan sonra
-anlamlı olur.
+anlamlı olur. Etiketli tanıma seti de aynı şekilde bekliyor.
 
 ### 3 Eylül 2026 — Kapıların kendi kör noktaları: iki tanesi daha kapatıldı
 

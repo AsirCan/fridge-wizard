@@ -14,11 +14,6 @@ import com.fridgewizard.backend.validation.LlmResponseValidator
 import com.fridgewizard.backend.validation.ValidatedRecipeRequest
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
-import io.ktor.client.request.header
-import io.ktor.client.request.post
-import io.ktor.client.request.setBody
-import io.ktor.http.ContentType
-import io.ktor.http.contentType
 import org.slf4j.LoggerFactory
 import java.time.Instant
 
@@ -63,19 +58,26 @@ class LlmRecipeGenerator(
         val endpoint = "$BASE_URL/models/$modelName:generateContent"
 
         val firstResponseText = try {
-            val httpResponse = client.post(endpoint) {
-                header(LlmHttp.API_KEY_HEADER, apiKey)
-                contentType(ContentType.Application.Json)
-                setBody(llmRequest)
-            }
-            // Hata durumu burada yakalanmazsa sağlayıcının hata gövdesi
+            // Hata durumu yakalanmazsa sağlayıcının hata gövdesi
             // `LlmGenerateResponse` olarak çözülür, `candidates` null çıkar ve
             // her HTTP hatası "boş yanıt" diye raporlanır (issue #11).
-            LlmHttp.ensureSuccess(httpResponse, "LLM tarif üretimi")
+            // Geçici 5xx burada yeniden denenir.
+            val httpResponse = LlmHttp.postJson(
+                client = client,
+                url = endpoint,
+                apiKey = apiKey,
+                body = llmRequest,
+                context = "LLM tarif üretimi",
+            )
             val body = httpResponse.body<LlmGenerateResponse>()
             val text = body.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
             costReporter.report(body.usageMetadata, attempt = 1, succeeded = !text.isNullOrBlank())
             text
+        } catch (cause: ApiException) {
+            // `postJson` zaten kullanıcıya uygun, sağlayıcı metni taşımayan bir
+            // mesaj üretti. Aşağıdaki genel dala düşerse `e.message` ile bir kez
+            // daha sarılır ve "başarısız oldu: … başarısız." çıkar.
+            throw cause
         } catch (e: Exception) {
             logger.error("LLM API isteği başarısız oldu", e)
             throw ApiException(ApiErrorCode.AI_GENERATION_FAILED, "LLM API isteği başarısız oldu: ${e.message}")
@@ -101,18 +103,21 @@ class LlmRecipeGenerator(
                 )
 
                 val secondResponseText = try {
-                    val httpResponse = client.post(endpoint) {
-                        header(LlmHttp.API_KEY_HEADER, apiKey)
-                        contentType(ContentType.Application.Json)
-                        setBody(repairRequest)
-                    }
-                    LlmHttp.ensureSuccess(httpResponse, "LLM onarım isteği")
+                    val httpResponse = LlmHttp.postJson(
+                        client = client,
+                        url = endpoint,
+                        apiKey = apiKey,
+                        body = repairRequest,
+                        context = "LLM onarım isteği",
+                    )
                     val body = httpResponse.body<LlmGenerateResponse>()
                     val text = body.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
                     // Onarım denemesi maliyeti ikiye katlar; ayrı raporlanır ki
                     // onarım oranı tek başına izlenebilsin.
                     costReporter.report(body.usageMetadata, attempt = 2, succeeded = !text.isNullOrBlank())
                     text
+                } catch (cause: ApiException) {
+                    throw cause
                 } catch (e: Exception) {
                     logger.error("LLM Repair isteği başarısız oldu", e)
                     throw ApiException(ApiErrorCode.AI_GENERATION_FAILED, "LLM Repair isteği başarısız oldu: ${e.message}")
@@ -144,11 +149,17 @@ class LlmRecipeGenerator(
          * Sürüm `LLM_MODEL` / `GEMINI_MODEL` ile ezilebilir; bir sonraki
          * kaldırmada kod değişikliği gerekmesin diye.
          *
+         * **Neden 3.6 değil 3.8:** Google'ın 404 gövdesi 3.6'yı öneriyor ama o
+         * metin yayınlandığı günde donmuş. 3 Eylül 2026'da canlı ölçüldü —
+         * `gemini-3.8-flash` çalışıyor ve 3.6'dan hızlı; ayrıca 3.6 aynı gün
+         * kotasını 429 ile doldurdu. Sağlayıcının hata metni bir kaynak değil,
+         * bir ipucu.
+         *
          * **Maliyet notu:** model değişikliği token fiyatını değiştirir;
          * `LLM_PRICE_INPUT_PER_MTOK` / `LLM_PRICE_OUTPUT_PER_MTOK` güncel fiyat
          * tablosuna göre gözden geçirilmeli (docs/backend-monitoring.md).
          */
-        const val DEFAULT_MODEL = "gemini-3.6-flash"
+        const val DEFAULT_MODEL = "gemini-3.8-flash"
         const val PROMPT_VERSION = "prompt-v1.0"
         private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
     }

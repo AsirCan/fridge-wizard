@@ -10,11 +10,6 @@ import com.fridgewizard.backend.llm.LlmGenerateResponse
 import com.fridgewizard.backend.llm.LlmGenerationConfig
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
-import io.ktor.client.request.header
-import io.ktor.client.request.post
-import io.ktor.client.request.setBody
-import io.ktor.http.ContentType
-import io.ktor.http.contentType
 import org.slf4j.LoggerFactory
 import java.time.Instant
 
@@ -106,12 +101,13 @@ class LlmIngredientRecognizer(
         val body = try {
             // Anahtar başlıkta taşınır; sorgu dizesindeki bir sır hata
             // mesajlarına düşebilir (issue #11).
-            val httpResponse = client.post("$BASE_URL/models/$modelName:generateContent") {
-                header(LlmHttp.API_KEY_HEADER, apiKey)
-                contentType(ContentType.Application.Json)
-                setBody(request)
-            }
-            LlmHttp.ensureSuccess(httpResponse, "Tanıma isteği")
+            val httpResponse = LlmHttp.postJson(
+                client = client,
+                url = "$BASE_URL/models/$modelName:generateContent",
+                apiKey = apiKey,
+                body = request,
+                context = "Tanıma isteği",
+            )
             httpResponse.body<LlmGenerateResponse>()
         } catch (cause: ApiException) {
             throw cause
@@ -145,7 +141,7 @@ class LlmIngredientRecognizer(
 
     companion object {
         /** Görsel girdiyi destekleyen ve maliyeti kabul edilebilir model. */
-        const val DEFAULT_MODEL = "gemini-3.6-flash"
+        const val DEFAULT_MODEL = "gemini-3.8-flash"
 
         private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
         private const val FINISH_REASON_SAFETY = "SAFETY"
