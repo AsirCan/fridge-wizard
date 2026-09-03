@@ -32,6 +32,49 @@
 
 ## Son Durum
 
+### 3 Eylül 2026 — Toolchain sürümlerinin üç yerde aynı kaldığı kapıya bağlandı
+
+Sürüm gerçeği `gradle/libs.versions.toml`'da. İki kopyası daha var ve ikisi de
+Dependabot'un göremediği yerlerde:
+
+| Kopya | Neden ayrışır |
+|---|---|
+| `gradle/wrapper/gradle-wrapper.properties` | Dependabot **yalnız** bu dosyayı günceller, TOML'daki bilgi satırını değil |
+| Bu belgenin "Ortam ve Sabitlenen Sürümler" tablosu | Dependabot bu tabloyu hiç bilmez |
+
+`CLAUDE.md` ikisini de yazıyor — *"TOML'daki bilgi satırı elle eşitlenmezse
+belgeler yalan söyler"*, *"Dependabot bu tabloyu bilmez; her toolchain
+bump'ında elle güncellenir"* — ama **kural olarak, kapı olarak değil.**
+
+**Ve kural fiilen atlandı.** AGP 9.3.1 → 9.3.2 bump'ında (PR #123) bu belgenin
+tablosu 9.3.1'de kaldı; bugün elle düzeltildi. Yani bu, varsayılan bir risk
+değil, aynı oturumda gerçekleşmiş bir kaçak.
+
+Neden sessiz: tablo yanlış olduğunda **derleme yine geçer**. Yalnız belgeyi
+okuyan yanılır — ve bu tablo deponun hangi sürümlerle çalıştığını söyleyen tek
+yer.
+
+**İki mutasyonla da doğrulandı**
+
+| Mutasyon | Sonuç |
+|---|---|
+| Tablodaki AGP satırı 9.3.1'e geri alındı (bugünkü kaçağın aynısı) | Kırmızı: *"Android Gradle Plugin: TEST_LOG=9.3.1, katalog=9.3.2"* |
+| Wrapper `distributionUrl` 9.7.0'a düşürüldü | Kırmızı: wrapper ↔ katalog kuralı |
+
+Kapı yalnız **katalogdan türetilebilen** satırları denetliyor: AGP, Gradle,
+Kotlin/Compose derleyicisi, KSP, Compose BOM. JDK, SDK seviyeleri ve Redis
+imajı gibi satırların kaynağı başka yerlerde; onları buradan doğrulamak yanlış
+bir kesinlik verirdi. Ayrıştırıcıların çalıştığı ayrıca denetleniyor — bozulsa
+iki testin ikisi de "her ikisi de null" diyerek yeşil kalırdı.
+
+**Koşulanlar**
+
+| Koşu | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | **482/482 yeşil** (öncesinde 479; +3) |
+| İki mutasyon | İkisi de **kırmızıya döndü** |
+| `:app:lintDebug` | 0 hata |
+
 ### 3 Eylül 2026 — Üç ekran kapısının aynı listeyi denetlediği kapıya bağlandı
 
 Görsel (#14), erişilebilirlik (#15) ve adaptif (#26) kapıları aynı ekranları
