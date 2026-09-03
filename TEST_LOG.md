@@ -1,7 +1,7 @@
 # Buzdolabı Sihirbazı — Test Günlüğü
 
 > Bu belge; her kod, kütüphane entegrasyonu ve özellik değişikliğiyle birlikte güncellenir.  
-> Son güncelleme: 15 Ağustos 2026
+> Son güncelleme: 3 Eylül 2026
 
 ## Test Politikası
 
@@ -31,6 +31,78 @@
 | AndroidX Core | 1.19.0 |
 
 ## Son Durum
+
+### 3 Eylül 2026 — Marka ikonu güvenli alanı ve splash kırpılması: dördü de ölçümle bulundu (Issue #8)
+
+**Tetikleyici:** Yeni AI üretimi marka ikonu `develop` üzerinde commit'lenmemiş
+duruyordu ve gözle "olmuş" görünüyordu. `assembleDebug` **ve** `assembleRelease`
+ikisi de yeşildi. Buna rağmen dört ayrı kusur vardı; **hiçbiri derlemede
+görünmüyordu**, dördü de ancak piksel ölçülerek bulundu.
+
+#### 1. Adaptive icon güvenli alanını taşıyordu
+
+Foreground'un en uzak opak pikseli, 432px'lik tuvalin merkezinden **153,7px**
+uzaktaydı. Adaptive icon'un dairesel maskesinin garanti ettiği yarıçap ise
+108dp tuvalde 33dp — yani **132px**. Opak piksellerin **%6,8'i** bu dairenin
+dışındaydı; Pixel'in dairesel maskesinde buzdolabının alt köşeleri traşlanırdı.
+
+Sanat eseri korunarak içerik **0,859 ölçekle** küçültüldü ve beş yoğunluk
+`ic_launcher_foreground` yeniden üretildi. Ölçüm sonrası: en uzak opak piksel
+**132,1px** (kalan 0,1px kenar yumuşatmasıdır), güvenli daire dışında **tek
+piksel** kaldı.
+
+#### 2. `monochrome` renkli bir raster'a bağlıydı
+
+`mipmap-anydpi-v26/ic_launcher*.xml`, themed icon katmanı olarak renkli
+`@mipmap/ic_launcher_foreground` PNG'sini gösteriyordu. Android 13+ bu katmanın
+**yalnız alfa kanalını** kullanır ve tek renkle doldurur — yani raflar, kapı
+ayrımı ve amber iç kaybolur, geriye buzdolabı silüetinin dolu bir blob'u kalır.
+
+Ayrı bir vektör yazıldı: `drawable/ic_launcher_monochrome.xml`. Kulplar
+`fillType="evenOdd"` ile negatif alan olarak oyuldu, iki bölme arasına boşluk
+bırakıldı; böylece tek renkte de buzdolabı olarak okunuyor.
+
+#### 3. Düzenlenen dosya APK'ya hiç girmiyordu
+
+`drawable/ic_launcher_foreground.xml` baştan aşağı yeniden yazılmıştı ama
+adaptive icon artık `@mipmap/` altındaki raster'ı gösterdiği için dosyaya
+**hiçbir referans kalmamıştı**. Derleme bunu bildirmez; ölü kaynak sessizce
+taşınır. Dosya silindi.
+
+#### 4. Splash logosu dairesel maskede kırpılacaktı
+
+Tema `windowSplashScreenAnimatedIcon` olarak doğrudan `ic_logo`'yu gösteriyordu.
+`ic_logo` bir marka varlığıdır ve dolgusuzdur: içeriğin en uzak noktası 128
+birimlik tuvalin merkezinden **57,2** birim uzakta, yani yarıçapın **%89'unda**.
+Android splash ikonu dairesel maske uygular ve içeriğin tuvalin **iç 2/3'üne**
+sığmasını bekler — buzdolabının sol alt köşesi kesilirdi.
+
+Logo kopyalanmadı; `drawable/ic_splash_logo.xml` `ic_logo`'yu saran bir
+`<inset android:inset="27dp">`. 128dp + 2×27dp = 182dp tuval → içerik oranı
+**%70**, en uzak nokta yarıçapın **%63'ünde**. Tek kaynak korundu: `ic_logo`
+değişince splash da değişir, "senkronda tutun" notu gerekmiyor.
+
+#### Yan kazanç — APK boyutu
+
+Yeni ikonlar PNG olarak gelmişti: 15 dosya, **300 KB**. Aynı dosyalar
+**kayıpsız** WebP'ye çevrildi (`ffmpeg -c:v libwebp -lossless 1`), boyutlar ve
+alfa kanalı `ffprobe` ile doğrulandı: **144 KB**. Piksel kaybı yok, −156 KB.
+
+**Çalıştırma sonuçları:** `assembleDebug` ✅ · `lintDebug` **0 hata** ✅ ·
+`testDebugUnitTest` **482/482 geçti, 4 atlandı** (`StoreScreenshotGenerator` —
+Play mağaza görseli üreticisi, bayrakla kapalı; bu değişiklikle ilgisiz) ·
+`assembleRelease` (R8 + `lintVitalRelease`) ✅.
+
+**Koşul(a)mayan — "yeşil" derken bunlar dışarıdadır:**
+
+| Koşulmayan | Neden | Ne zaman kapanır |
+|---|---|---|
+| Cihazda splash ve themed icon göz doğrulaması | Launcher ikonu ve sistem splash'i Compose ağacının dışındadır; birim testi ve Roborazzi kapısı bunları **hiç görmez**. Ölçüm geometriyi kanıtlar, görünüşü kanıtlamaz | Emülatörde tek koşu: uygulamayı kur, açılışı ve Ayarlar → Temalı ikonlar'ı görüntüle |
+| Roborazzi görsel kapısı | Değişiklik uygulama içi hiçbir ekrana dokunmuyor; altınların değişmemesi **beklenir** ama Windows'ta kapı ortam farkından toptan kırmızı döner, bu yüzden koşulmadı | Linux CI'da `build-test-lint` |
+
+**Açık kalan:** ikonun kaynağı bir AI görsel üreticisidir; kullanılan aracın adı
+ve kullanım koşulları kayıt altında değil. `docs/licenses.md` §3'e iki maddelik
+bir not olarak yazıldı ve Play yayınından (issue #8) önce kapatılmalı.
 
 ### 3 Eylül 2026 — Odak sırası ve "yalnız renk" maddeleri: iki hipotez de ölçümle çürüdü (Issue #15)
 
@@ -3916,6 +3988,12 @@ Konsolide rapor: `testsprite_tests/testsprite-mcp-test-report.md`. Kredi kullan�
 3. **Ana ekran:** Durum çubuğunun altına akan degrade hero (selamlama + marka), kart içinde form, tonlu Ekle butonu, sepet emojili boş durum, malzeme kartları (renkli nokta + miktar alt satırı), porsiyon adımlayıcı kartı, 56dp CTA.
 4. **Tarif içeriği (ortak bileşen):** Porsiyon/süre rozetleri, renk kodlu eldeki (yeşil) / eksik (amber) malzeme kartları, numaralı adım baloncukları, alerjen (error tonu) ve güvenlik notu kartları; yükleme/hata durumları tonlu kartlara taşındı.
 5. **Uygulama ikonu:** Adaptive icon — yeşil degrade zemin + beyaz buzdolabı ve kıvılcım vektörü (+monochrome); API 31+ sistem splash'i ikonu kullanır.
+
+> **Güncelleme (3 Eyl 2026):** bu ikon yerini AI ile üretilen yeni marka ikonuna
+> bıraktı; zemin beyaza döndü, foreground raster oldu, monochrome ayrı bir
+> vektöre ayrıldı ve splash kendi dolgulu varlığını aldı. Bu paragraf o günün
+> kaydıdır, bugünün durumu değil — güncel hâli için 3 Eylül 2026 tarihli
+> "Marka ikonu güvenli alanı ve splash kırpılması" girdisine bakın.
 
 **Kendi kendini düzelten döngü:** ① `IngredientsState` → doğru ad `IngredientsUiState` (derleme hatası); ② hero durum çubuğu altında kalıyordu → iç/dış Scaffold inset sahipliği netleştirildi + `statusBarsPadding`; ③ sayfa uzadığı için e2e testte `continue_button`'a `performScrollTo()` eklendi.
 

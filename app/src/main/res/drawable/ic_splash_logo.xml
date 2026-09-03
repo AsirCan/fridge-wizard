@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?><!--
+    Android 12+ sistem açılış ekranının (splash) ikonu.
+
+    Splash ikonu tuvale DAİRESEL MASKE uygular ve içeriğin tuvalin iç 2/3'üne
+    sığmasını bekler. `ic_logo` bir marka varlığıdır ve dolgusuzdur — tuvalin
+    ~%89'unu doldurur; doğrudan bağlanırsa buzdolabının sol alt köşesi kırpılır.
+
+    Burada aynı vektör tek kaynak olarak korunup yalnız dolgu ekleniyor:
+    128dp + 2×27dp = 182dp tuval → içerik oranı %70, en uzak nokta yarıçapın
+    %63'ünde kalır. Logo kopyalanmaz; `ic_logo` değişince bu da değişir.
+-->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_logo"
+    android:inset="27dp" />
