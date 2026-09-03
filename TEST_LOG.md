@@ -32,6 +32,53 @@
 
 ## Son Durum
 
+### 3 Eylül 2026 — Politika ↔ Veri Güvenliği çapraz tutarlılık kapısı (Issue #9)
+
+Issue #9'un kapsam maddelerinden *"Data Safety formu ile çapraz tutarlılık
+kontrolü"* bir kapıya bağlandı: `DataSafetyConsistencyTest`.
+
+**Zincir üç halkalı oldu:** kod → gizlilik politikası (TR + EN) → Veri Güvenliği
+cevapları. `PrivacyPolicyClaimsTest` ilk halkayı zaten tutuyordu; bu test
+üçüncü belgeyi ekliyor.
+
+Neden gerekli: üç belge de aynı olguları tekrar ediyor (görselin 1280 piksele
+indirildiği, tek iznin kamera olduğu, veri toplanmadığı). Biri değişip
+diğerleri kaldığında **hangisinin doğru olduğu belli olmaz** — ve Play
+açısından form ile uygulamanın davranışı arasındaki her fark politika ihlalidir.
+
+**Kapının ısırdığı ölçüldü.** `docs/data-safety.md`'de görsel kenarı geçici
+olarak 1280 → 1600 yapıldı; test kırmızıya döndü ve hangi belgenin ayrıştığını
+söyledi (*"içinde görsel kenarı (1280 px) geçmiyor"*). Mutasyon geri alındı.
+
+**Yol boyunca çıkan kendi hatam:** kapının ilk hâli politikada `CAMERA` sabitini
+arıyordu ve **yanlış yere kırmızıya döndü**. Politika kullanıcıya yazılmış bir
+metin; izni sabit adıyla değil çekimli hâliyle anıyor (*"tek izin
+**kameradır**"*). Kapının araması gereken şey cümlenin varlığıydı, yazım biçimi
+değil; denetim büyük/küçük harf duyarsız hâle getirildi ve gerekçe teste yazıldı.
+
+**Beşinci kural, belgenin en kolay çürüyen kısmını koruyor:** bugünkü cevabın
+**ne zaman geçersizleşeceğini** söyleyen bölüm. O bölüm silinirse form ilk sürüm
+için doğru kalır ama hesap/senkron/abonelik yayına girdiğinde kimse yeniden
+doldurulması gerektiğini hatırlamaz — issue #8'e 15 Ağustos'ta düşülen uyarının
+tamamı buydu. Test `#103`, `#104`, `#105` ve `#106` referanslarının belgede
+durduğunu denetliyor.
+
+**Bilinçli olarak yapılmayan iş: uygulama içi gizlilik politikası ekranı.**
+Issue #9'un *"uygulama içinden politikaya erişim"* maddesi bir ekranla
+kapatılabilirdi — `OssLicensesScreen` hazır bir desen sunuyor. Yapılmadı:
+politika metninde hâlâ `[VERİ SORUMLUSU]`, `[ADRES]`, `[E-POSTA]`, `[TARİH]`
+yer tutucuları var ve hukuki incelemeden geçmedi. Yer tutucu içeren bir hukuki
+belgeyi kullanıcıya göstermek, hiç göstermemekten kötüdür. Madde, künye
+doldurulduktan sonra açılacak.
+
+**Koşulanlar**
+
+| Koşu | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | **471/471 yeşil** (öncesinde 466; +5) |
+| Mutasyon (belgede 1280 → 1600) | Kapı **kırmızıya döndü** |
+| `:app:lintDebug` | 0 hata |
+
 ### 3 Eylül 2026 — Mağaza varlıkları: üretilen görüntüler Play'in boyut kuralına uymuyordu (Issue #8)
 
 Mağaza metinleri ([`docs/store-listing.md`](docs/store-listing.md)) ve Veri
