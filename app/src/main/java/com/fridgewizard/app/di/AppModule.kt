@@ -98,8 +98,16 @@ object AppModule {
         shoppingList: ShoppingListRepository,
         pantry: PantryRepository,
         userPreferences: UserPreferencesRepository,
+        recipeSession: RecipeSessionRepository,
     ): ClearAllUserDataUseCase =
-        ClearAllUserDataUseCase(savedRecipes, recipeHistory, shoppingList, pantry, userPreferences)
+        ClearAllUserDataUseCase(
+            savedRecipes,
+            recipeHistory,
+            shoppingList,
+            pantry,
+            userPreferences,
+            recipeSession,
+        )
 
     @Provides
     fun provideRecipeLanguageProvider(impl: DeviceRecipeLanguageProvider): RecipeLanguageProvider = impl

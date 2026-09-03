@@ -32,6 +32,67 @@
 
 ## Son Durum
 
+### 3 Eylül 2026 — "Tüm verilerimi sil" bellek içi tarif oturumunu bırakıyordu (Issue #106)
+
+`RecipeSessionRepository` kullanıcının **doğrulanmış malzeme listesini**,
+porsiyonunu ve süre sınırını tutuyor (`PendingRecipeInput`) ve silme akışında
+temizlenmiyordu.
+
+Sonucu somut: kullanıcı "tüm verilerimi sil" dedikten sonra tarif ekranına
+dönerse, **az önce sildiği malzemelerden** tarif üretilebiliyordu. Play
+politikasının şartı ise net — *"silme talebinde ilişkili kullanıcı verisi de
+silinir"*.
+
+**Verinin bellek içi olması silinmemesini haklı çıkarmaz.** Süreçle birlikte
+öleceği doğru; ama kullanıcı "sil" dediği **anda** o veri hâlâ oradadır ve
+silme sözü o ana dairdir.
+
+**Kapı bunu neden görmedi**
+
+`UserDataDeletionCoverageTest` kiler kazasından sonra yazılmıştı ve tam olarak
+bu sınıf hatayı arıyordu. Ama deseni `suspend fun (clearAll|deleteAll|clear)`
+idi — yani **yalnız askıya alınan** fonksiyonları. Bellek içi bir depo I/O
+yapmaz, dolayısıyla `clear()`'ı `suspend` olmaz. `RecipeSessionRepository`
+kapının tarama alanının **dışında** kaldı.
+
+Kapının kendi kör noktası, aramak için yazıldığı hatayı gizledi.
+
+Desen `(?:suspend )?fun …` olarak genişletildi ve genişletildiği anda eksiği
+buldu.
+
+**İki mutasyonla doğrulandı.** `recipeSession.clear()` çağrısı kaldırıldığında
+**ikisi birden** kırmızıya döndü:
+
+| Test | Ne yakaladı |
+|---|---|
+| `UserDataDeletionCoverageTest` | Yapısal eksik: depo silme akışında çağrılmıyor |
+| `ClearAllUserDataUseCaseTest` | Davranış: silme sonrası `pendingInput` hâlâ dolu |
+
+İkisinin birlikte kırmızıya dönmesi bilinçli: yapısal kapı "çağrılıyor mu"
+sorar, davranış testi "işe yarıyor mu" sorar. Biri diğerinin yerine geçmez.
+
+**Erişim belirteci değerlendirildi, bu PR'da bağlanmadı**
+
+Issue #106 *"erişim belirtecinin silme akışına bağlanması"* maddesini ayrı bir
+karar olarak bırakmıştı. `AccessTokenManager.clear()` zaten var ve KDoc'u
+*"Oturum kapatma / veri silme akışları için (issue #18)"* diyor — yani yazıldı,
+bağlanmadı.
+
+Bağlanmadı çünkü katman sınırı bir ara yüz gerektiriyor (`AccessTokenManager`
+`data/remote/auth` altında; `ClearAllUserDataUseCase` domain'de) ve belirteç
+kullanıcı verisi değil **cihaz doğrulaması** — 15 dakikalık, opak, Play
+Integrity'den türeyen bir kimlik (ADR-0008). Temizlemek bir sonraki istekte yeni
+bir Play Integrity çağrısı demek. Karar tek başına bir PR'a değer; bu PR
+kullanıcının **kendi girdiği** veriyi kapsıyor.
+
+**Koşulanlar**
+
+| Koşu | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | **483/483 yeşil** (öncesinde 482; +1) |
+| Mutasyon (`recipeSession.clear()` kaldırıldı) | **İki test birden** kırmızıya döndü |
+| `:app:lintDebug` | 0 hata |
+
 ### 3 Eylül 2026 — Toolchain sürümlerinin üç yerde aynı kaldığı kapıya bağlandı
 
 Sürüm gerçeği `gradle/libs.versions.toml`'da. İki kopyası daha var ve ikisi de

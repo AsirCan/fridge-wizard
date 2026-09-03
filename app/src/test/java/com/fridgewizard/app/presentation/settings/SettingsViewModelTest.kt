@@ -4,6 +4,7 @@ import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.model.DietTags
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.RecipeRequest
+import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
 import com.fridgewizard.app.domain.usecase.ClearAllUserDataUseCase
 import com.fridgewizard.app.presentation.common.AppLocaleApplier
 import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
@@ -61,7 +62,14 @@ class SettingsViewModelTest {
         localeApplier = localeApplier,
         // Aynı tercih deposu örneği use-case'e verilir; böylece silme sonrası
         // combine akışı VM durumunu gerçek uygulamadaki gibi sıfırlar.
-        clearAllUserData = ClearAllUserDataUseCase(savedRepo, historyRepo, shoppingRepo, pantryRepo, repository),
+        clearAllUserData = ClearAllUserDataUseCase(
+            savedRepo,
+            historyRepo,
+            shoppingRepo,
+            pantryRepo,
+            repository,
+            InMemoryRecipeSessionRepository(),
+        ),
     )
 
     @Before
