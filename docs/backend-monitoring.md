@@ -18,6 +18,8 @@ yazar. Alanlar `logback.xml`'in JSON çıktısında ayrı anahtarlar olarak çı
 | `llmEstimatedCostUsd` | `LlmCostReporter` | **İstek başı maliyet** |
 | `llmAttempt` | `LlmCostReporter` | Onarım oranı (maliyeti ikiye katlar) |
 | `llmSucceeded` | `LlmCostReporter` | Model başarısızlık oranı |
+| `recognitionOutcome` | `RecognitionOutcomeReporter` | **Cihaz üstü ön kapının değeri** (issue #108) |
+| `recognitionCandidates` | `RecognitionOutcomeReporter` | Aday sayısı dağılımı |
 
 ### Neden `/metrics` uç noktası yok
 
@@ -80,6 +82,35 @@ gcloud logging metrics create llm_repair_rate \
   --log-filter='jsonPayload.llmAttempt="2"' \
   --project="$PROJECT_ID"
 ```
+
+### Tanıma sonucu dağılımı — ön kapı kararının girdisi
+
+```bash
+gcloud logging metrics create recognition_no_food \
+  --description="Gıda içermeyen fotoğraf oranı (cihaz üstü ön kapının üst sınırı)" \
+  --log-filter='jsonPayload.recognitionOutcome="no-food"' \
+  --project="$PROJECT_ID"
+
+gcloud logging metrics create recognition_total \
+  --description="Toplam tanıma çağrısı" \
+  --log-filter='jsonPayload.recognitionOutcome!=""' \
+  --project="$PROJECT_ID"
+```
+
+**Bu iki sayaç issue #108'in kabul ölçütünü besliyor.** Issue, cihaz üstü ML Kit
+ön kapısının *"değeri ölçülmeden kabul edilmemeli"* diyor: kaç çağrı gerçekten
+engellenirdi? Oran düşükse eklenen APK boyutu ve karmaşıklık kendini ödemiyor
+demektir ve **katmanı hiç eklememek de geçerli bir sonuçtur.**
+
+> [!IMPORTANT]
+> Oran yalnız `no-food` üzerinden okunur. `unclear` fotoğrafta gıda **vardır**,
+> yalnız ayırt edilememiştir (bulanık, karanlık, uzak); cihaz üstü bir ön kapı
+> onu keserse kullanıcının gerçek isteğini reddeder. `no-food + unclear`
+> toplamı, ön kapının değerini olduğundan büyük gösterir.
+
+Karar için pratik bir okuma: `recognition_no_food / recognition_total` oranı
+**anlamlı bir kullanıcı hacminde** ölçülür. Oran düşükse ön kapı, engellediği
+çağrıdan daha pahalıdır.
 
 ### p95 gecikme metriği
 
