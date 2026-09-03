@@ -90,7 +90,19 @@ class UserDataDeletionCoverageTest {
     }
 
     private companion object {
-        val BULK_DELETE = Regex("""suspend fun (clearAll|deleteAll|clear)\(\)""")
+        /**
+         * `suspend` **isteğe bağlı**, bilinçli olarak.
+         *
+         * Kapının ilk hâli yalnız `suspend fun` arıyordu ve bu bir kör noktaydı:
+         * bellek içi bir depo I/O yapmaz, dolayısıyla `clear()`'ı askıya alan
+         * fonksiyon olmaz. `RecipeSessionRepository.clear()` tam olarak böyleydi
+         * — kullanıcının doğrulanmış malzeme listesini tutuyor, silme akışında
+         * çağrılmıyordu ve kapı onu **hiç görmedi** (issue #106, 3 Eylül 2026).
+         *
+         * Verinin kalıcı olmaması silinmemesini haklı çıkarmaz: kullanıcı "sil"
+         * dediği anda o veri hâlâ oradadır.
+         */
+        val BULK_DELETE = Regex("""(?:suspend )?fun (clearAll|deleteAll|clear)\(\)""")
         val CONSTRUCTOR_PROPERTY = Regex("""private val (\w+): (\w+Repository)""")
         val BULK_DELETE_METHODS = listOf("clearAll", "deleteAll", "clear")
     }

@@ -2,8 +2,11 @@ package com.fridgewizard.app.domain.usecase
 
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.core.model.PantryItem
+import com.fridgewizard.app.core.model.Ingredient
+import com.fridgewizard.app.core.model.PendingRecipeInput
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.ShoppingListItem
+import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
 import com.fridgewizard.app.testing.FakePantryRepository
 import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
 import com.fridgewizard.app.testing.FakeSavedRecipeRepository
@@ -12,6 +15,8 @@ import com.fridgewizard.app.testing.FakeUserPreferencesRepository
 import com.fridgewizard.app.testing.sampleRecipe
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,7 +33,9 @@ class ClearAllUserDataUseCaseTest {
         initialDietTags = setOf("vegan"),
         initialAllergens = listOf("fındık"),
     )
-    private val useCase = ClearAllUserDataUseCase(saved, history, shopping, pantry, prefs)
+    private val recipeSession = InMemoryRecipeSessionRepository()
+    private val useCase =
+        ClearAllUserDataUseCase(saved, history, shopping, pantry, prefs, recipeSession)
 
     @Test
     fun `invoke clears every local data source and resets preferences`() = runTest {
@@ -83,5 +90,39 @@ class ClearAllUserDataUseCaseTest {
         }
 
         assertTrue("depo hatası çağırana iletilmeli", threw)
+    }
+    /**
+     * Bellek içi tarif oturumu da silinmeli (issue #106).
+     *
+     * Temizlenmezse silmeden sonra tarif ekranına dönen kullanıcı, **az önce
+     * sildiği** malzemelerden tarif üretebilirdi. Verinin kalıcı olmaması
+     * silinmemesini haklı çıkarmaz: kullanıcı "sil" dediği anda o veri hâlâ
+     * oradadır ve Play politikası "silme talebinde ilişkili kullanıcı verisi de
+     * silinir" diyor.
+     */
+    @Test
+    fun `bellek ici tarif oturumu da silinir`() = runTest {
+        recipeSession.setPendingInput(
+            PendingRecipeInput(
+                ingredients = listOf(
+                    Ingredient(
+                        id = "ing-1",
+                        name = "Domates",
+                        quantity = 3.0,
+                        unit = MeasurementUnit.PIECE,
+                    ),
+                ),
+                servings = 4,
+                maxTimeMinutes = 45,
+            ),
+        )
+        assertNotNull("ön koşul: oturum dolu olmalı", recipeSession.pendingInput.value)
+
+        useCase()
+
+        assertNull(
+            "silme sonrası bekleyen tarif girdisi kalmamalı",
+            recipeSession.pendingInput.value,
+        )
     }
 }
