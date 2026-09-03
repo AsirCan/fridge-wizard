@@ -32,6 +32,91 @@
 
 ## Son Durum
 
+### 3 Eylül 2026 — Mağaza varlıkları: üretilen görüntüler Play'in boyut kuralına uymuyordu (Issue #8)
+
+Mağaza metinleri ([`docs/store-listing.md`](docs/store-listing.md)) ve Veri
+Güvenliği cevapları ([`docs/data-safety.md`](docs/data-safety.md)) yazıldı; ikisi
+de koddan türetildi, uydurulmadı. Ama asıl bulgu metinler değil.
+
+**Üretici doğru çalışıyordu, yanlış boyutta üretiyordu**
+
+`StoreScreenshotGenerator` bilinçli olarak *"bir test değil, bir üretici"*ydi ve
+hiçbir şeyi doğrulamıyordu. Play'in yayımlanmış kuralı: ekran görüntüsünün en
+küçük kenarı **1080 piksel**, en büyüğü 7680, ve en büyük kenar en küçüğün iki
+katından fazla olamaz.
+
+| Profil | Niteleyici | Ürettiği | Durum |
+|---|---|---|---|
+| `tablet7` | `w600dp-h960dp-**hdpi**` | 900×1440 | **900 < 1080 — Play reddeder** |
+| `tablet10` | `w1280dp-h800dp-xhdpi` | 2560×1600 | Uygun |
+| `phone` | — | — | **Profil hiç yoktu** |
+
+Telefon eksikliği ayrıca kritik: Play yayın için *"farklı cihaz türlerinden en
+az iki görüntü"* istiyor ve öneri listelerinde görünmek için dört telefon
+görüntüsünü 1080×1920'de şart koşuyor.
+
+Kusurun görülebileceği tek yer Play Console'du — yani en geç fark edilen yer.
+Dosyalar sorunsuz üretiliyor, yükleme reddediliyordu.
+
+**Düzeltme ve kapı**
+
+| Profil | Yeni niteleyici | Piksel |
+|---|---|---|
+| `phone` | `w360dp-h640dp-xxhdpi` | **1080×1920** — tam 9:16 |
+| `tablet7` | `w600dp-h960dp-xhdpi` | **1200×1920** |
+| `tablet10` | `w1280dp-h800dp-xhdpi` | 2560×1600 |
+
+`StoreAssetSpecTest` Play'in sınırlarını (kaynağıyla birlikte) matrise
+uyguluyor: piksel aralığı, en-boy oranı, telefon+tablet birlikteliği ve
+**beyan edilen pikselin niteleyiciden türediği**. Sonuncusu olmasa tablo doğru
+görünürken dosya başka boyutta çıkabilirdi.
+
+**Ölçüldü, hesaplanmadı.** Üretici koşturulup PNG başlıklarından gerçek boyutlar
+okundu: `1080×1920`, `1200×1920`, `2560×1600` — matristeki beyanla birebir. 24
+dosya (4 ekran × 3 cihaz × 2 dil).
+
+**Metin sınırları da kapıya bağlandı**
+
+`StoreListingTest` metinleri `docs/store-listing.md`'den okuyor — yani belge hem
+Play'e kopyalanacak kaynak, hem denetlenen şey. İkisi ayrı olsaydı biri sessizce
+eskirdi.
+
+| Alan | Sınır | Bugünkü |
+|---|---:|---:|
+| Başlık (TR / EN) | 30 | 19 / 13 |
+| Kısa açıklama (TR / EN) | 80 | **78** / 72 |
+| Uzun açıklama (TR / EN) | 4000 | 2225 / 1943 |
+
+**Sayılan birim karakter, bayt değil** — ve bu fark ölçümde somut olarak çıktı:
+kabuktan `wc -m` ile alınan sayı 85 gösterdi, testin sayısı 78. Kabuğun yereli
+UTF-8 değildi ve "ğ", "ş", "ı" gibi harfleri iki sayıyordu. Bayt sayan bir
+denetim, Türkçe kısa açıklamayı gereksiz yere reddederdi. Türkçe kısa açıklama
+80 sınırına **2 karakter** kala duruyor; genişletilirse test uyarır.
+
+**Kapının ısırdığı ölçüldü.** İlk mutasyon (`", "` → `" ve "`, +2 karakter)
+**yeşil kaldı** — 80'e tam oturuyordu ve kural `<=`. Mutasyon büyütüldü
+("Tamamen" eklendi, 88 karakter); test kırmızıya döndü ve sayıyı bildirdi:
+*"store:short-tr: 88 karakter, sınır 80"*. İlk denemenin yetersiz olması da
+kayda değer: yeterince büyük olmayan bir mutasyon, kapının çalıştığını değil
+yalnız sınırın nerede olduğunu gösterir.
+
+**Koşulanlar**
+
+| Koşu | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | **466/466 yeşil** (öncesinde 457; +5 `StoreListingTest`, +4 `StoreAssetSpecTest`) |
+| `recordRoborazziDebug --tests "*.store.*"` | 24 dosya üretildi; boyutlar PNG başlığından doğrulandı |
+| Mutasyon (kısa açıklama 88 karakter) | Kapı **kırmızıya döndü** |
+| `:app:lintDebug` | 0 hata |
+
+**Koşul(a)mayanlar — nedeniyle**
+
+| Koşu | Neden |
+|---|---|
+| Üretilen görüntülerin Play'e yüklenmesi | Play Console gerektiriyor; ürün sahibinde |
+| 512×512 ikon ve 1024×500 öne çıkan görsel | İkincisi tasarım kararı; ikon mevcut adaptive icon vektöründen dışa aktarılacak |
+| Uygulama adı çakışma taraması | Hukuki sonucu olan bir kontrol; tahminle yapılmaz |
+
 ### 3 Eylül 2026 — Erişilebilirlik kapısına yinelenen ad kuralı (Issue #15)
 
 Issue #15'in açık kalan üç maddesinden biri *"TalkBack ile kritik akışın uçtan

@@ -668,7 +668,7 @@ Aşağıdaki kontrol listesi tamamlanmadan proje “production-ready” olarak i
 - [x] Release signing ve Play App Signing prosedürü hazır (8 Ağustos 2026; docs/release-signing.md).
 - [x] R8, minification ve resource shrinking etkin ve testli (17 Temmuz 2026; cihazda smoke doğrulaması TEST_LOG'da).
 - [ ] İmzalı release AAB smoke testten geçti.
-- [ ] Store listing, ikon, feature graphic ve ekran görüntüleri hazır.
+- [ ] Store listing, ikon, feature graphic ve ekran görüntüleri hazır. **Metinler ve ekran görüntüleri hazır** (3 Eylül 2026; docs/store-listing.md; `StoreScreenshotGenerator` telefon + 7"/10" tablet × TR/EN üretiyor, boyutlar `StoreAssetSpecTest` ile Play kurallarına karşı denetleniyor). Kalan: 512×512 ikon PNG'si, 1024×500 öne çıkan görsel ve uygulama adı çakışma taraması — ürün sahibinde.
 - [x] Crash/ANR ve backend gözlemlenebilirliği gizlilik değerlendirmesiyle **karara bağlandı** (2 Eylül 2026; ADR-0020, docs/rollout-izleme.md). Araç SDK'sız: Play Console vitals. Kalan tek adım ürün sahibinde: internal testing kanalında vitals doğrulama koşusu.
 - [x] Rollout durdurma, feature flag ve incident sorumluluğu **yazılı** (2 Eylül 2026; docs/yayin-kanallari.md § "Durdurma ve geri dönüş", docs/rollout-izleme.md § "Geri alma tetikleyicileri", SECURITY.md).
 - [ ] Internal/closed testing ve Play pre-launch kritik bulguları tamamlandı.
