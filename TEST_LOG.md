@@ -69,24 +69,47 @@ adaptive icon artık `@mipmap/` altındaki raster'ı gösterdiği için dosyaya
 **hiçbir referans kalmamıştı**. Derleme bunu bildirmez; ölü kaynak sessizce
 taşınır. Dosya silindi.
 
-#### 4. Splash logosu dairesel maskede kırpılacaktı
+#### 4. Splash logosu kırpılacaktı — ve zaten yanlış çizimi gösteriyordu
 
 Tema `windowSplashScreenAnimatedIcon` olarak doğrudan `ic_logo`'yu gösteriyordu.
-`ic_logo` bir marka varlığıdır ve dolgusuzdur: içeriğin en uzak noktası 128
-birimlik tuvalin merkezinden **57,2** birim uzakta, yani yarıçapın **%89'unda**.
-Android splash ikonu dairesel maske uygular ve içeriğin tuvalin **iç 2/3'üne**
-sığmasını bekler — buzdolabının sol alt köşesi kesilirdi.
+`ic_logo` dolgusuz bir vektördü: içeriğin en uzak noktası 128 birimlik tuvalin
+merkezinden **57,2** birim uzakta, yani yarıçapın **%89'unda**. Android splash
+ikonu dairesel maske uygular ve içeriğin tuvalin **iç 2/3'üne** sığmasını
+bekler — buzdolabının sol alt köşesi kesilirdi.
 
-Logo kopyalanmadı; `drawable/ic_splash_logo.xml` `ic_logo`'yu saran bir
-`<inset android:inset="27dp">`. 128dp + 2×27dp = 182dp tuval → içerik oranı
-**%70**, en uzak nokta yarıçapın **%63'ünde**. Tek kaynak korundu: `ic_logo`
-değişince splash da değişir, "senkronda tutun" notu gerekmiyor.
+İlk düzeltme `ic_logo`'yu bir `<inset>` ile dolguya almaktı; kırpılma bitti ama
+**emülatörde çekilen kare asıl sorunu gösterdi**: splash'teki vektör çizim ile
+launcher'daki AI raster **aynı markanın iki ayrı çizimi**ydi. Vektörde kapı düz
+bir dikdörtgene, büyü girdabı bir soru işaretine düşüyor; raster'da derinlik,
+açık kapak ve raflar var. Kullanıcı açılışta bir çizimi, ana ekranda başka
+birini görüyordu.
+
+**Karar:** splash da launcher ikonuyla **aynı raster'ı** kullanır
+(`@mipmap/ic_launcher_foreground`). Ek dolgu gerekmedi — bu raster 1. maddede
+adaptive icon güvenli alanına göre ölçeklendiği için içeriği tuvalin
+**%61'inde** kalıyor, splash'in sınırı ise **%66,7**. `ic_logo.xml` ve
+`ic_splash_logo.xml` kaldırıldı; marka artık tek bir çizimden geliyor ve
+depoda kimsenin kullanmadığı ikinci bir logo durmuyor (3. maddenin aynısı).
 
 #### Yan kazanç — APK boyutu
 
 Yeni ikonlar PNG olarak gelmişti: 15 dosya, **300 KB**. Aynı dosyalar
 **kayıpsız** WebP'ye çevrildi (`ffmpeg -c:v libwebp -lossless 1`), boyutlar ve
 alfa kanalı `ffprobe` ile doğrulandı: **144 KB**. Piksel kaybı yok, −156 KB.
+
+#### Cihaz doğrulaması — Pixel_8 emülatörü, Android 17 (API 37)
+
+Splash ve ikon Compose ağacının dışındadır; birim testi ve Roborazzi kapısı
+bunları **hiç görmez**. Bu yüzden soğuk açılış `screenrecord` ile kaydedilip
+kareler ayrıştırıldı.
+
+| Ne | Sonuç |
+|---|---|
+| Splash, açık tema | ✅ Kırpılma yok, logo tam görünüyor |
+| Splash, koyu tema (`cmd uimode night yes`) | ✅ Kırpılma yok; yeşil/amber/altın koyu zeminde okunuyor |
+| Splash ölçüsü | İçerik **105×156 dp** (koyu temada 106×158), splash'in izin verdiği alan **192 dp** — sınırın içinde |
+| Splash konumu | Logo merkezi **(538,1201)**, ekran merkezi (540,1200) — ortalı |
+| Launcher ikonu (uygulama çekmecesi) | ✅ Maskede doğru, kenar traşlanması yok |
 
 **Çalıştırma sonuçları:** `assembleDebug` ✅ · `lintDebug` **0 hata** ✅ ·
 `testDebugUnitTest` **482/482 geçti, 4 atlandı** (`StoreScreenshotGenerator` —
@@ -97,8 +120,9 @@ Play mağaza görseli üreticisi, bayrakla kapalı; bu değişiklikle ilgisiz) �
 
 | Koşulmayan | Neden | Ne zaman kapanır |
 |---|---|---|
-| Cihazda splash ve themed icon göz doğrulaması | Launcher ikonu ve sistem splash'i Compose ağacının dışındadır; birim testi ve Roborazzi kapısı bunları **hiç görmez**. Ölçüm geometriyi kanıtlar, görünüşü kanıtlamaz | Emülatörde tek koşu: uygulamayı kur, açılışı ve Ayarlar → Temalı ikonlar'ı görüntüle |
+| Temalı ikonun **cihazdaki görünüşü** | Emülatörde denendi: Ayarlar → Duvar kağıdı ve stil → Simgeler → **Minimal** seçilip uygulandı, launcher yeniden başlatıldı — **stil hiç etkinleşmedi**; Google'un kendi ikonları da renkli kaldı, yani sorun bizim katmanımızda değil o imajın launcher'ında. Katmanın doğru bağlandığı APK'dan `aapt2` ile doğrulandı: `<monochrome>` → `drawable/ic_launcher_monochrome` | Themed icon'ı gerçekten uygulayan bir cihazda tek bakış |
 | Roborazzi görsel kapısı | Değişiklik uygulama içi hiçbir ekrana dokunmuyor; altınların değişmemesi **beklenir** ama Windows'ta kapı ortam farkından toptan kırmızı döner, bu yüzden koşulmadı | Linux CI'da `build-test-lint` |
+
 
 **Açık kalan:** ikonun kaynağı bir AI görsel üreticisidir; kullanılan aracın adı
 ve kullanım koşulları kayıt altında değil. `docs/licenses.md` §3'e iki maddelik

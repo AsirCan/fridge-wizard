@@ -11,8 +11,8 @@
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowNoTitle">true</item>
 
-        <!-- Android 12+ Sistem Açılış / Yükleme Ekranı (SplashScreen - Koyu Tema) -->
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="s">@drawable/ic_splash_logo</item>
+        <!-- Android 12+ sistem açılış ekranı (koyu tema). Varlık launcher ikonuyla aynı. -->
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="s">@mipmap/ic_launcher_foreground</item>
         <item name="android:windowSplashScreenBackground" tools:targetApi="s">@color/neutral_background_dark</item>
     </style>
 </resources>

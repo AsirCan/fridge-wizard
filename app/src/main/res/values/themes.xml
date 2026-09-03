@@ -11,8 +11,11 @@
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowNoTitle">true</item>
 
-        <!-- Android 12+ Sistem Açılış / Yükleme Ekranı (SplashScreen) -->
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="s">@drawable/ic_splash_logo</item>
+        <!-- Android 12+ sistem açılış ekranı. Launcher ikonuyla AYNI varlık kullanılır:
+             marka tek bir çizimden gelir. Ek dolgu gerekmiyor — bu raster adaptive
+             icon güvenli alanına göre ölçeklendiği için içerik tuvalin %61'inde
+             kalıyor, splash'in dairesel maskesi ise %66,7'ye kadar izin veriyor. -->
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="s">@mipmap/ic_launcher_foreground</item>
         <item name="android:windowSplashScreenBackground" tools:targetApi="s">@color/neutral_background_light</item>
     </style>
 </resources>

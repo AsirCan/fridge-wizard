@@ -117,9 +117,7 @@ Karar o gün ADR olarak kaydedilir.
 | Varlık | Kaynak | Lisans |
 |---|---|---|
 | `ic_launcher_background.xml`, `ic_launcher_monochrome.xml` | Proje için özel çizildi (vektör) | Projenin MIT lisansı |
-| `ic_logo.xml` | Aynı tasarımın depoda path path yazılmış vektör karşılığı; kaynak, alttaki AI görseli | Projenin MIT lisansı (türev kaynak için alttaki nota bakın) |
-| `ic_splash_logo.xml` | `ic_logo`'yu dolgulayan `<inset>` sarmalayıcı; ayrı bir çizim değil | Projenin MIT lisansı |
-| `docs/images/fridge_wizard_*.png` ve bunlardan üretilen `mipmap-*/ic_launcher*.webp` | **AI görsel üreticisiyle** proje için üretildi (3 Eyl 2026) | Üçüncü taraf telifi taşımıyor; alttaki nota bakın |
+| `docs/images/fridge_wizard_*.png` ve bunlardan üretilen `mipmap-*/ic_launcher*.webp` — launcher ikonu **ve** sistem splash'i aynı varlığı kullanır | **AI görsel üreticisiyle** proje için üretildi (3 Eyl 2026) | Üçüncü taraf telifi taşımıyor; alttaki nota bakın |
 | Uygulama içi ikonlar | `androidx.compose.material.icons` (Material Symbols) | Apache-2.0 |
 | Fontlar | Yok — sistem/Compose varsayılan tipografisi kullanılır | — |
 | Fotoğraf / stok görsel | Yok | — |
@@ -144,9 +142,9 @@ telif riski getirmez ama iki şeyi **kapatmaz**; ikisi de Play yayınından
    ve o günkü ToS bağlantısı buraya yazılmalı — şu an kayıt altında değil.
 2. **Telif korumasının kapsamı.** Bazı yargı bölgelerinde yalnız istemle
    üretilmiş görseller telif korumasına girmez; bu, üçüncü bir tarafın aynı
-   ikonu kullanmasını engelleyememek anlamına gelebilir. `ic_logo.xml` depoda
-   yazılmış bir vektördür, raster dosyalar ise doğrudan araç çıktısıdır;
-   ikisinin hukuki durumu aynı olmayabilir.
+   ikonu kullanmasını engelleyememek anlamına gelebilir. Marka artık tek bir
+   raster çizimden geliyor: ikonun da splash'in de kaynağı doğrudan araç
+   çıktısıdır, arada elle yazılmış bir türev yok.
 
 > Bu iki madde bir uyarıdır, bir engel değil: ikon bugün dağıtılabilir.
 
