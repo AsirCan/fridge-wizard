@@ -1,0 +1,134 @@
+package com.fridgewizard.app.accessibility
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.fridgewizard.app.presentation.common.RecipeContent
+import com.fridgewizard.app.screenshot.ScreenshotFixtures
+import com.fridgewizard.app.ui.theme.FridgeWizardTheme
+import com.fridgewizard.app.ui.theme.LocalReduceMotion
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * "Bilgi yalnız renkle verilmez" kapısı (issue #15, ADR-0013).
+ *
+ * ## Denetlenen yer
+ *
+ * Depoda rengin **durum taşıdığı** tek yer tarif ekranının malzeme
+ * bölümleridir: elde olan malzemeler `primary`, eksik olanlar `secondary`
+ * renkli bir madde işaretiyle çiziliyor (`RecipeContent.IngredientSection`).
+ * İşaretin kendisi 8dp'lik boş bir `Box` — hiçbir semantiği yok ve
+ * olmamalı da: TalkBack'e "yeşil daire" diye okunması kimseye bir şey
+ * anlatmazdı.
+ *
+ * Ayrımı taşıyan şey **bölüm başlığı**: "Elinizdeki malzemeler" ve "Eksik
+ * malzemeler". Yani bilgi renkte değil metinde; renk onu yalnız pekiştiriyor.
+ * Bu kapı tam olarak bunu sabitler.
+ *
+ * ## Neden okuma sırası üzerinden ölçülüyor
+ *
+ * Başlığın ekranda **bulunması** yetmez; malzemenin hangi başlığa ait olduğu
+ * ekran okuyucuya yalnız **sıradan** belli olur. Başlık kendi malzemelerinden
+ * sonra okunsaydı metin yine orada olurdu ama kullanıcı "Kekik"i eldekilerden
+ * sayardı. Ölçüt bu yüzden konum değil sıra: her malzeme, kendi başlığıyla bir
+ * sonraki başlık arasında okunmalı.
+ *
+ * Sıra [accessibilityTraversalOrder] ile hesaplanır — Compose'un coğrafi
+ * sıralamasının yeniden üretimi; gerekçesi [TraversalOrderTest]'te.
+ *
+ * ## Kapsamadığı
+ *
+ * Rengin kontrast oranı burada ölçülmez; o `ThemeColorSchemeTest`'in işi.
+ * Renk körü bir kullanıcının iki madde işaretini ayırt edip edemediği de
+ * ölçülmez — kapının iddiası zaten bunun **gerekmediği**: ayrım metinde.
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [34], qualifiers = "tr-rTR-w411dp-h1600dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ColorIsNotTheOnlySignalTest {
+
+    @Test
+    fun ingredientSectionsAreDistinguishableWithoutColour() {
+        val order = recipeTraversalOrder().map { it.accessibleName() }
+
+        val usedHeader = order.indexOfFirst { it.startsWith(USED_HEADER) }
+        val missingHeader = order.indexOfFirst { it.startsWith(MISSING_HEADER) }
+
+        assertTrue(
+            "Bölüm başlıkları okunan sırada bulunamadı — sırada bunlar var: $order",
+            usedHeader >= 0 && missingHeader >= 0,
+        )
+        assertTrue(
+            "\"$USED_HEADER\" başlığı \"$MISSING_HEADER\" başlığından sonra okunuyor " +
+                "($usedHeader > $missingHeader); bölümler yer değiştirmiş",
+            usedHeader < missingHeader,
+        )
+
+        val problems = mutableListOf<String>()
+
+        ScreenshotFixtures.recipe.usedIngredients.forEach { ingredient ->
+            val at = order.indexOfFirst { it.startsWith(ingredient.name) }
+            if (at !in (usedHeader + 1) until missingHeader) {
+                problems += "\"${ingredient.name}\" eldekiler bölümünde okunmuyor " +
+                    "(sıra $at; bölüm aralığı ${usedHeader + 1}–${missingHeader - 1})"
+            }
+        }
+
+        ScreenshotFixtures.recipe.missingIngredients.forEach { ingredient ->
+            val at = order.indexOfFirst { it.startsWith(ingredient.name) }
+            if (at <= missingHeader) {
+                problems += "\"${ingredient.name}\" eksikler başlığından önce okunuyor " +
+                    "(sıra $at; başlık $missingHeader)"
+            }
+        }
+
+        assertTrue(
+            buildString {
+                appendLine(
+                    "Eldeki/eksik ayrımı ekran okuyucuya ulaşmıyor (issue #15, ADR-0013). " +
+                        "Ayrımı madde işaretinin rengi değil, bölüm başlığı ve okuma " +
+                        "sırası taşımalı:",
+                )
+                problems.forEach { appendLine("  $it") }
+            },
+            problems.isEmpty(),
+        )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun recipeTraversalOrder(): List<SemanticsNode> {
+        var order: List<SemanticsNode> = emptyList()
+        runComposeUiTest {
+            setContent {
+                FridgeWizardTheme {
+                    CompositionLocalProvider(LocalReduceMotion provides true) {
+                        RecipeContent(recipe = ScreenshotFixtures.recipe)
+                    }
+                }
+            }
+            order = onRoot().fetchSemanticsNode().accessibilityTraversalOrder()
+        }
+        return order
+    }
+
+    private companion object {
+        // `values-tr` karşılıkları; kapı `qualifiers` ile Türkçe koşuyor.
+        const val USED_HEADER = "Elinizdeki malzemeler"
+        const val MISSING_HEADER = "Eksik malzemeler"
+    }
+}
+
+private fun SemanticsNode.accessibleName(): String {
+    val descriptions = config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+    val texts = config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+    return (descriptions + texts).joinToString(" ").trim()
+}
