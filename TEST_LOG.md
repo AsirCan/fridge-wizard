@@ -32,6 +32,69 @@
 
 ## Son Durum
 
+### 3 Eylül 2026 — Kapıların kendi kör noktaları: iki tanesi daha kapatıldı
+
+Bugün silme kapısının kör noktası, aramak için yazıldığı hatayı gizlemişti.
+Aynı soru diğer kapılara da soruldu: *bu kapı hangi durumda sessizce yeşil
+kalır?* İkisinde cevap çıktı.
+
+**1. `CiTestCoverageTest` — çapa kaybolunca kapsam sessizce genişliyordu**
+
+Kapı `pr-validation.yml`'deki unit test adımını iki çapa arasından kesip
+okuyordu:
+
+```kotlin
+text.substringAfter("- name: Unit testler")
+    .substringBefore("- name: Unit test coverage")
+```
+
+Kotlin'de `substringAfter` ayraç **bulunamazsa dizenin tamamını** döndürür
+(`missingDelimiterValue = this`). Yani adım adı değiştiğinde kapı bütün
+workflow dosyasını taramaya başlıyor ve hiçbir şey söylemiyor.
+
+Ölçüldü: adım "Birim testler" olarak yeniden adlandırıldığında kapı **yeşil
+kaldı**. Kapsamı değişmiş, kendisi bunu hiç bildirmemişti.
+
+Çapaların varlığı artık ayrıca denetleniyor. Aynı mutasyon şimdi kırmızıya
+dönüyor ve nedenini söylüyor.
+
+> Kapsamı sessizce genişleyen bir kapı, dar olduğunu sandığınız için
+> güvendiğiniz kapıdır.
+
+**2. `ProcessDeathCoverageTest` — kendi yazdığım kapı çok gevşekti**
+
+Bu kapı bugün eklenmişti ve "durumunu koruyor mu" sorusunu `SavedStateHandle`
+adının geçmesine bakarak cevaplıyordu. **Çok gevşek**: Hilt gezinme
+argümanlarını da `SavedStateHandle` ile veriyor, yani bir kimlik parametresi
+alan her ViewModel "karar verilmiş" sayılıyordu.
+
+`SavedRecipeDetailViewModel` tam olarak böyleydi — handle'ı yalnız tarif
+kimliği için alıyor, hiçbir durumu korumuyor, ama kapıdan geçiyordu. Muafiyet
+listesinde de duruyordu ve o satır **hiçbir işe yaramıyordu**: kapı onu zaten
+muaf saymadan geçiriyordu.
+
+ADR-0014 Karar 1 kaydetmenin **tek noktadan** geçtiğini söylüyor:
+`MviViewModel.onStateChanged`. Kapının araması gereken işaret de o; ölçüt ona
+çevrildi.
+
+Bir kural daha eklendi: **durumunu koruyan bir ViewModel muafiyet listesinde
+duramaz.** Böyle bir satır iki yönden birden yanlış — işlevsiz, ve okuyana
+"bu ekranda korunacak bir şey yok" diyor.
+
+**Mutasyonla doğrulandı.** `SavedRecipeDetailViewModel` muafiyet listesinden
+çıkarıldığında kapı kırmızıya döndü (*"karar taşımıyor:
+[SavedRecipeDetailViewModel]"*). **Eski ölçütle bu mutasyon yeşil kalırdı** —
+dosyada `SavedStateHandle` geçtiği için.
+
+**Koşulanlar**
+
+| Koşu | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | **484/484 yeşil** (öncesinde 483; +1) |
+| Mutasyon (CI adım adı değişti) | Önce **yeşil**, düzeltmeden sonra **kırmızı** |
+| Mutasyon (muafiyet satırı çıkarıldı) | **Kırmızı** — eski ölçütle geçerdi |
+| `:app:lintDebug` | 0 hata |
+
 ### 3 Eylül 2026 — "Tüm verilerimi sil" bellek içi tarif oturumunu bırakıyordu (Issue #106)
 
 `RecipeSessionRepository` kullanıcının **doğrulanmış malzeme listesini**,
