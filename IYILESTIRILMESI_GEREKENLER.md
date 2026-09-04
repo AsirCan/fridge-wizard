@@ -129,7 +129,7 @@ Yapay zekânın mükemmel olamayacağı bir doğa kanunudur; bu açığı kapata
 | **P0** | **Sağlayıcı / Kota / SLA Yönetimi** | **#107** (açık) — ücretsiz katman ve plan bazlı kota | HTTP 503 ve 429 kesintilerinin son bulması, bütçe kontrolü. |
 | **P1** | **Gecikme İyileştirmesi ve Streaming** | issue yok | 27 saniyelik kör beklemenin ortadan kaldırılması, canlı UX. **Önce §8.1'deki takasa bakın.** |
 | **P1** | **Cihaz Üstü Ön Kapı (ML Kit)** | **#108** (açık) — ADR-0019 Karar 5 | Gereksiz çekimlerin cihazda elenmesi. Maliyet kazancı **ölçülmedi**; #108 zaten "ön kapının değeri ölçülemiyordu" başlığıyla açık — önce ölçüm, sonra hedef. |
-| **P2** | **Few-Shot ve CoT Prompt Zenginleştirmesi** | issue yok (#11'in kapsamına girebilir) | Karmaşık buzdolaplarında kaçırılan malzemelerin yakalanması. **Önce §8.1'deki takasa bakın.** |
+| **P2** | **Few-Shot ve CoT Prompt Zenginleştirmesi** | issue yok (#11'in kapsamına girebilir) | Karmaşık buzdolaplarında kaçırılan malzemelerin yakalanması. **Önce §8.1'deki takasa bakın.** **Kısmen yapıldı (4 Eyl 2026, istem v1.1):** tarama sırası, sınır durumları ve miktar daraltması eklendi; şema değişmedi. Gerçek few-shot (örnek fotoğraf çiftleri) ve görünür CoT **yapılmadı** — ikisi de şema/lisans gerektiriyor, gerekçe `TEST_LOG.md`'de. **Kazanç ölçülmedi:** #11 kurulana kadar ölçülemez. |
 | **P2** | **Spatial Grounding (Kutularla Gösterme)** | issue yok | Yanılsamaların (hallucination) kullanıcı tarafından anında fark edilmesi ve güven inşası. |
 | **P3** | **Doğrulama Ekranı Mikro-Etkileşimleri** | issue yok | İnsan onay adımının zahmetsiz ve eğlenceli hale getirilmesi. |
 
