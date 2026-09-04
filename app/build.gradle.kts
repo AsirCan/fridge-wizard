@@ -43,6 +43,22 @@ val PLACEHOLDER_API_URL = "https://api.invalid/"
 val ANDROID_SDK_LICENSED_LIBRARIES = listOf(
     "com.google.android.gms:play-services-basement",
     "com.google.android.gms:play-services-tasks",
+    // Credential Manager'ın Play Services köprüsüyle gelenler (issue #103,
+    // ADR-0021). Liste 4 Eyl 2026'da `prepareLibraryDefinitionsDebug`
+    // çıktısından **birebir** alındı, tahminle yazılmadı: eksik satır build'i
+    // kırar, fazla satır sessizce izin verir.
+    //
+    // `auth-api-phone` (SMS Retriever) ve `auth-blockstore` bizim çağırmadığımız
+    // yeteneklerdir; `credentials-play-services-auth` onları geçişli getiriyor.
+    // Ayrı ayrı dışlanamıyorlar — sağlayıcı köprüsü tek artefakt olarak geliyor.
+    "com.google.android.gms:play-services-auth",
+    "com.google.android.gms:play-services-auth-api-phone",
+    "com.google.android.gms:play-services-auth-base",
+    "com.google.android.gms:play-services-auth-blockstore",
+    "com.google.android.gms:play-services-base",
+    "com.google.android.gms:play-services-fido",
+    "com.google.android.gms:play-services-identity-credentials",
+    "com.google.android.libraries.identity.googleid:googleid",
 )
 val PLAY_CORE_LICENSED_LIBRARIES = listOf("com.google.android.play:core-common")
 val PLAY_INTEGRITY_LIBRARIES = listOf("com.google.android.play:integrity")
@@ -698,6 +714,12 @@ dependencies {
     // İstemci bütünlük kanıtı (issue #7): Play Integrity belirteci alınıp
     // BFF'in kısa ömürlü erişim belirteciyle takas edilir (ADR-0008).
     implementation(libs.play.integrity)
+    // "Google ile Giriş" (issue #103, ADR-0021). Play Integrity "bu gerçek
+    // uygulamamız mı", Credential Manager "hangi hesap" sorusunu yanıtlar; iki
+    // ayrı soru, ikisi de gerekli.
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
     implementation(libs.aboutlibraries.compose)
 
     debugImplementation(libs.androidx.compose.ui.tooling)

@@ -19,3 +19,10 @@
 
 # Retrofit suspend fonksiyonlarının generic imzaları çalışma zamanında okunur.
 -keepattributes Signature, InnerClasses, EnclosingMethod, Exceptions
+
+# Credential Manager (issue #103) için elle kural **eklenmedi** — ölçüldü:
+# `credentials-play-services-auth:1.6.0` sağlayıcı keep kuralını consumer rule
+# olarak kendisi taşıyor, `credentials:1.6.0` ise "intentionally empty …safe to
+# shrink" diyor (release `configuration.txt`, 4 Eyl 2026). Google rehberlerinde
+# dolaşan `-keep class androidx.credentials.playservices.**` satırı bu sürümde
+# yalnızca kopyadır; eklemek R8'e yalan söylemek ve gereksiz sınıf tutmak olurdu.
