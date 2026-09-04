@@ -86,6 +86,12 @@ token'ını döner ve `/api/v1/*` çağrıları bu token ile yapılır.
   - **Zorunlu kullanıcı hesabı (Firebase Auth vb.):** Güçlü kimlik verir ama
     ürün "aç ve kullan" vaadine sürtünme ekler ve KVKK/Data Safety yüzeyini
     kişisel veriyle genişletir. MVP için maliyeti faydasından yüksek.
+    **(4 Eyl 2026 — ADR-0021 ile kısmen değiştirildi:** reddedilen şey *zorunlu*
+    hesaptı ve o red **duruyor**. ADR-0021 **isteğe bağlı** Google girişi
+    ekliyor; girişsiz kullanıcı tüm akışları kullanmaya devam ediyor. Düşen tek
+    şey "uygulamada hesap kavramı yok" cümlesidir. Play Integrity hâlâ birincil
+    istemci kimliğidir ve giriş onun yerine geçmez — ikisi ayrı sorulara cevap
+    verir.**)
   - **Kimlik doğrulaması olmayan açık endpoint:** Gemini maliyeti doğrudan
     saldırı yüzeyi olur; değerlendirilmedi bile.
 - Sonuç: Backend, bütünlük doğrulaması **kapalıyken de** çalışabilen bir

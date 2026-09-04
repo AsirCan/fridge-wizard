@@ -155,6 +155,29 @@ jarsigner -verify app\build\outputs\bundle\release\app-release.aab
 imzasız arşivde de 0'dır). Yeni key ile imzalı AAB'yi Play Console'a test
 yüklemesiyle doğrula.
 
+## Google OAuth Client Kaydı — dört SHA-1 (issue #103, ADR-0021)
+
+Google ile giriş, Cloud Console'da **paket adı + SHA-1** çifti olarak kayıtlı bir
+Android OAuth client ister. İmzalama kimliği başına ayrı bir girdi gerekir ve
+eksik olan hiçbir derleme hatası üretmez — giriş yalnız o kimlikle imzalanmış
+kurulumda sessizce çalışmaz.
+
+| # | İmzalama kimliği | Paket adı | SHA-1 nereden |
+|---|---|---|---|
+| 1 | Debug keystore | `com.fridgewizard.app` | `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android` |
+| 2 | **Debug keystore (staging)** | `com.fridgewizard.app.staging` | Aynı SHA-1, **farklı paket adı** → **ayrı girdi**. `applicationIdSuffix = ".staging"` yüzünden; en kolay atlanan madde |
+| 3 | Upload key | `com.fridgewizard.app` | `keytool -list -v -keystore <upload.jks> -alias <alias>` |
+| 4 | **Play App Signing sertifikası** | `com.fridgewizard.app` | Play Console → Yayınlama → Uygulama bütünlüğü → Uygulama imzalama anahtarı sertifikası |
+
+**4. madde unutulursa giriş yalnız Play'den kurulan sürümde çalışmaz** ve hiçbir
+yerel testte görünmez — APK'yı Play yeniden imzaladığı için imza, upload key'inki
+değil o sertifikanınkidir (ADR-0007).
+
+Ayrıca **web** client ID gerekir (Android client ID değil): ID token'ın `aud`
+talebi ona eşit olur ve sunucu tam olarak bunu doğrular. İstemcide
+`google.web.client.id` / `GOOGLE_WEB_CLIENT_ID`, backend'de aynı adlı ortam
+değişkeni olarak verilir (bkz. `docs/backend-secrets.md`).
+
 ## Erişim Matrisi
 
 | Kişi / Sistem | Keystore dosyası | Keystore parolası | Play Console |

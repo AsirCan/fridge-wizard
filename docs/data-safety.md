@@ -28,7 +28,8 @@ zorunlu mu.*
 
 | Play veri türü | Toplanıyor? | Dayanak |
 |---|---|---|
-| Ad, e-posta, telefon, adres | **Hayır** | Uygulamada hesap kavramı yok (ADR-0006 Karar 4). Manifest'te ilgili izin yok |
+| Ad, telefon, adres | **Hayır** | İstenmiyor; manifest'te ilgili izin yok |
+| E-posta | **Toplanmıyor, ama cihazda saklanıyor** | Google ile giriş **isteğe bağlıdır** (issue #103, ADR-0021). Giriş yapılırsa hesabın e-postası, hangi hesapla girildiği görünsün diye cihazdaki ayrı bir DataStore dosyasında tutulur. **Sunucuya gönderilmez ve yedeklenmez** (`backup_rules.xml` / `data_extraction_rules.xml` bu dosyayı dışlıyor). Giriş yapılmazsa hiç yazılmaz; "tüm verilerimi sil" ve çıkış siler |
 | Konum (yaklaşık/kesin) | **Hayır** | Konum izni beyan edilmiyor; `PrivacyPolicyClaimsTest` beyan edilen tek iznin CAMERA olduğunu denetliyor |
 | Kişiler, takvim, SMS, telefon kaydı | **Hayır** | İlgili izinlerin hiçbiri yok |
 | Fotoğraflar ve videolar | **Hayır** — işleniyor ama toplanmıyor | Aşağıda ayrı bölüm |
@@ -89,7 +90,7 @@ Log satırlarına gövde yazılmaz; bu `RequestLoggingTest` ile sabitlenmiştir.
 |---|---|---|
 | Veri aktarımda şifreleniyor mu? | **Evet** | Yalnız `https://` adres kabul edilir; cleartext release'te kapalı; sertifika pinlemesi (ADR-0016) |
 | Kullanıcı verisinin silinmesini isteyebilir mi? | **Evet** — uygulama içinden | Ayarlar → "Tüm verilerimi sil"; `UserDataDeletionCoverageTest` her deponun silme akışında çağrıldığını denetliyor |
-| Veri silme URL'si | **Bugün gerekli değil** | Play bu alanı hesap açan uygulamalardan istiyor; hesap kavramı yok. #103 ile hesap geldiği anda **zorunlu** olur (issue #106) |
+| Veri silme URL'si | **ZORUNLU — henüz yok (issue #106)** | #103 ile isteğe bağlı Google girişi eklendi; Play, hesap açan uygulamalardan uygulama içi **ve** web üzerinden silme yolu istiyor. Uygulama içi ayak var (Ayarlar → "Tüm verilerimi sil" + çıkış), **web ayağı yok**. ADR-0021 Karar 7: #106 kapanmadan production kanalına çıkılmaz |
 | Bağımsız güvenlik denetimi | Hayır | Yapılmadı; beyan edilmeyecek |
 
 ## Hesap, senkron ve abonelik geldiğinde ne değişir

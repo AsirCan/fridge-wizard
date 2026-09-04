@@ -163,8 +163,11 @@ recipes, recipe history, shopping list, pantry and preferences. The action
 
 **By uninstalling:** all app data on the device is removed.
 
-**On the server:** there is no persistent record to delete — we keep no account
-or copy of your data. Quota counter entries expire on their own within a minute.
+**On the server:** there is no persistent record to delete — we keep no copy of
+your recipes or lists. If you signed in with Google, the server stores only a
+salted, irreversible hash of your Google account id inside short-lived access
+tokens; it is never written to a database. Quota counter entries expire on their
+own within a minute.
 
 **By request:** write to `[EMAIL]`. Requests are answered within 30 days.
 
@@ -174,7 +177,7 @@ Under the GDPR and Turkish data protection law you have the right to access
 your data, to have it corrected or erased, to restrict processing, to object to
 processing, and to data portability.
 
-Because the app has no accounts and personal data stays on your device, you can
+Because signing in is optional and personal data stays on your device, you can
 exercise most of these rights **directly from within the app** (section 7).
 
 Requests: `[EMAIL]`. You also have the right to lodge a complaint with your

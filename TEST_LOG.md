@@ -1,7 +1,7 @@
 # Buzdolabı Sihirbazı — Test Günlüğü
 
 > Bu belge; her kod, kütüphane entegrasyonu ve özellik değişikliğiyle birlikte güncellenir.  
-> Son güncelleme: 3 Eylül 2026
+> Son güncelleme: 4 Eylül 2026
 
 ## Test Politikası
 
@@ -31,6 +31,74 @@
 | AndroidX Core | 1.19.0 |
 
 ## Son Durum
+
+### 4 Eylül 2026 — İsteğe bağlı Google ile giriş: beş PR, iki yeni kapı (Issue #103, ADR-0021)
+
+**Tetikleyici:** Telefon değiştiren kullanıcı her şeyini kaybediyor (ADR-0002);
+bulut senkronu (#104) ve abonelik (#105) bir hesap kimliği olmadan yapılamıyor.
+Giriş **isteğe bağlı** olarak eklendi; girişsiz kullanım hiç değişmedi.
+
+#### 1 Lisans kapısı tahmini reddetti, ölçümü kabul etti
+
+`androidx.credentials` eklendiğinde `prepareLibraryDefinitionsDebug` **sekiz**
+yeni ASDKL artefaktıyla build'i kırdı. Liste tahminle değil, o çıktıdan birebir
+alındı. İkisi (`play-services-auth-api-phone`, `-blockstore`) bizim
+çağırmadığımız yeteneklerdir; sağlayıcı köprüsü onları geçişli getiriyor ve ayrı
+ayrı dışlanamıyorlar. Bedel `docs/licenses.md`'ye açıkça yazıldı.
+
+#### 2 ProGuard kuralı **eklenmedi** — ölçüldü
+
+Google rehberlerinde dolaşan `-keep class androidx.credentials.playservices.**`
+satırı bu sürümde gereksiz: release `configuration.txt`'de görüldüğü üzere
+`credentials-play-services-auth:1.6.0` kuralı consumer rule olarak kendisi
+taşıyor, `credentials:1.6.0` ise *"intentionally empty … safe to shrink"* diyor.
+Gerekçe `proguard-rules.pro`'ya yorum olarak düşüldü ki ileride kimse
+"ihtiyaten" eklemesin.
+
+#### 3 Kimlik bazlı kota bugüne kadar fiilen çalışmıyormuş
+
+`PlayIntegrityVerifier` cihaz kimliğini bütünlük **belirtecinin** SHA-256'sından
+türetiyor. Play Integrity her istekte farklı belirteç döndürdüğü için `device:`
+kota anahtarı her takasta (≤15 dk) değişiyordu; gerçekte bağlayıcı olan tek kota
+`ip:` idi. Google hesabı projeye **ilk kez kalıcı bir kota kimliği** kazandırıyor
+(ADR-0021 Karar 4).
+
+#### 4 İki yeni kapı
+
+- `PrivacyPolicyClaimsTest.giris eklendiyse hesapsizlik iddialari kaldirilmis olmali`
+  — mağaza metnindeki ve gizlilik belgelerindeki hesapsızlık iddiaları bugüne
+  kadar **hiçbir teste bağlı değildi**. Kodda Credential Manager varken belgeler
+  "hesap kavramı yok" demeye devam etseydi kimse fark etmezdi.
+  Kapının ilk hâli `"no account"` alt dizesini yasaklıyordu ve *"No account
+  required. Everything works signed out."* cümlesini de yakalıyordu — oysa o
+  cümle tam olarak söylemek istediğimiz şey. Kaba bir kapı doğru metni
+  cezalandırır; tam ifade listesine daraltıldı.
+- `ScreenGateCoverageTest` — hesap ekranı üç kapıya da aynı adlarla eklendi:
+  `accountSignedOut`, `accountSignedIn`, `accountSignInError`.
+
+**Çalıştırma sonuçları:**
+
+| Komut | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | **519/519 geçti**, 4 atlandı (önce 494) |
+| `:backend:test` + `:shared:test` | **356 geçti**, 12 atlandı (önce 325) |
+| `:app:lintDebug` | **0 hata** |
+| `:app:assembleRelease` | ✅ BUILD SUCCESSFUL (R8 + `lintVitalRelease`) |
+
+**Koşul(a)mayan — "yeşil" derken bunlar dışarıdadır:**
+
+| Koşulmayan | Neden | Ne zaman kapanır |
+|---|---|---|
+| `verifyRoborazziDebug` | Hesap ekranının üç durumu için altın görüntü yok. Roborazzi altınları **yalnız Linux CI'da** üretilir (ADR-0012 Karar 8); Windows'ta kaydedilen dosyalar CI'da toptan düşer | Actions → **Screenshot Record** koşusundan sonra (PR-6) |
+| `settings*` altınları | Ayarlar'a "Hesap" bölümü eklendi, mevcut sekiz altın artık eski | Aynı koşuda |
+| `Device Tests` | Nightly ve required check değil. Credential Manager Robolectric'te koşmuyor: `rememberGoogleIdTokenRequester` **hiçbir yerde koşulmadı** | Cihaz testi (PR-8) yazıldıktan sonra elle tetiklenecek |
+| **Gerçek Google ID token'ıyla uçtan uca akış** | Backend testleri kendi ürettiği RSA anahtar çiftini kullanıyor; Google'ın gerçek JWKS'ine karşı hiç doğrulama yapılmadı | Staging'de elle. ADR-0008 "Riskler"deki Play Integrity boşluğunun aynısı |
+| Android OAuth client kaydı | Google Cloud Console'da dört ayrı SHA-1 girdisi gerekiyor (debug, **staging — ayrı paket adı**, upload key, Play App Signing). Yapılmadan hiçbir cihazda giriş çalışmaz | Ürün sahibi Console'da tanımlayınca |
+
+**Açık kalan:** #106 (hesap ve veri silme) ADR-0021 Karar 7 gereği **P0
+blocker**: #103 production kanalına o kapanmadan çıkmaz. Ayrıca #103 tek başına
+kullanıcıya görünür bir fayda sunmuyor (senkron #104'te) — mağaza incelemesinde
+"neden hesabımı istiyorsunuz?" riski var.
 
 ### 3 Eylül 2026 — Marka ikonu güvenli alanı ve splash kırpılması: dördü de ölçümle bulundu (Issue #8)
 

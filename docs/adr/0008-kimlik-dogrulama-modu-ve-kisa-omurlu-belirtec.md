@@ -52,6 +52,13 @@ API'siyle yapılır (`javax.crypto.Mac`).
   daraltır; `AUTH_TOKEN_TTL_SECONDS` ile ayarlanır.
 - Belirteç kişisel veri taşımaz: `sub` bütünlük doğrulamasından türeyen opak
   bir kimlik, `iat`/`exp` zaman damgalarıdır.
+- **(4 Eyl 2026 — ADR-0021 Karar 4 ile genişletildi.)** Google ile giriş
+  yapılmışsa yük dördüncü bir talep taşır: `uid`. Bu **ham Google `sub` değil**,
+  `HMAC-SHA256(ACCOUNT_ID_SALT, sub)` türevidir — yukarıdaki "kişisel veri
+  taşımaz" cümlesi böylece korunuyor. Giriş yapılmamışsa alan yüke hiç yazılmaz
+  ve davranış aynen eskisi gibidir. Yük elle kurulduğu için talep değerlerine
+  `[A-Za-z0-9_-]{1,64}` deseni **zorunlu** kılındı; alan sayısı ikiye çıkınca
+  "değerler zaten base64url" varsayımı kural hâline getirilmeliydi.
 
 ## Karar 3 — Yeni hata kodları 401/403 aralığında tutulur
 
@@ -115,6 +122,15 @@ API'siyle yapılır (`javax.crypto.Mac`).
 
 - **Gerçek Play Integrity çağrısı canlı API'ye karşı koşulmadı.** Servis hesabı
   oluşturulduğunda staging'de uçtan uca doğrulanmalıdır (issue #1, Faz E).
+- **(4 Eyl 2026)** Aynı boşluk Google ID token doğrulaması için de geçerli:
+  testler kendi ürettiği RSA anahtar çiftini kullanıyor, Google'ın gerçek
+  JWKS'ine karşı hiç koşulmadı (ADR-0021).
+- **(4 Eyl 2026)** Karar 3'ün "belirteç bellekte tutulur, diske yazılmaz"
+  tercihi #103 ile bir sınıra dayandı: Google ID token'ı **arka planda
+  yenilenemez** (Credential Manager Activity ve ön plan ister), yani hesap bağlı
+  belirteç ilk yenilemede cihaz bağlı belirtece düşer. #103'te zararsız çünkü
+  sunucuda hesaba bağlı işlev yok; **#104 bu tasarımı olduğu gibi kullanamaz** ve
+  bu kararı yeniden değerlendirmek zorunda kalacak.
 - İstemci ayağı (Play Integrity belirteci alma ve `Authorization` başlığı
   gönderme) **issue #7 kapsamındadır**; bu ADR yalnız sunucu ayağını kapsar.
 - Kota hâlâ bellek içidir ve tek örneğe özgüdür (ADR-0006 Karar 4'ün notu
