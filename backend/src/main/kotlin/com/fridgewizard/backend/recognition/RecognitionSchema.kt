@@ -18,7 +18,16 @@ object RecognitionSchema {
 
     const val SCHEMA_VERSION = "recognition-v1"
 
-    const val PROMPT_VERSION = "recognition-prompt-v1.0"
+    /**
+     * İstem sürümü. [RecognitionPromptBuilder] metni her değiştiğinde artar;
+     * `RecognitionPromptVersionGateTest` bunu unutulamaz hale getirir.
+     *
+     * | Sürüm | Ne değişti |
+     * |---|---|
+     * | v1.0 | İlk istem: rol + altı kural, sıfır örnek |
+     * | v1.1 | Bölge bölge tarama sırası, sınır durumları, miktar daraltıldı |
+     */
+    const val PROMPT_VERSION = "recognition-prompt-v1.1"
 
     fun buildSchema(): LlmJsonSchema {
         val candidateSchema = LlmJsonSchema(

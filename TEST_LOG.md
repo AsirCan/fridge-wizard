@@ -32,6 +32,108 @@
 
 ## Son Durum
 
+### 4 Eylül 2026 (dördüncü giriş) — Tanıma istemi v1.1: metin sertleştirildi, doğruluk **ölçülmedi** (Issue #11, #3)
+
+**Tetikleyici:** `IYILESTIRILMESI_GEREKENLER.md` 3 Eylül'de yazıldı ve §2 tamamen
+prompt mühendisliğine ayrılmıştı. Belgenin kendisi dışında **hiçbiri
+yapılmamıştı**: `git log 1f1821c..HEAD -- backend/.../recognition/` boş dönüyor,
+`PROMPT_VERSION` hâlâ `v1.0` idi. Yani belge bir teşhis olarak duruyordu, kodda
+karşılığı yoktu.
+
+**Yapılan:** istem `v1.0` → `v1.1`. Üç ekleme:
+
+| Ekleme | Neyi hedefliyor |
+|---|---|
+| Bölge bölge tarama sırası (raf / ambalaj metni / açık ürün / birleştirme) | İlk canlı koşuda kaçan poşetteki yeşillikler ve arkadaki ürün (bkz. 3 Eylül girişi) |
+| Sık karşılaşılan durumlar (yarım ürün, okunamayan etiket, poşet içi, pişmiş yemek) | Sıfır örnekle bırakılan sınır durumları |
+| Miktar daraltması | Opak kavanozun doluluğunu 2B fotoğraftan tahmin etmek modelin en zayıf olduğu yer; alan artık yalnız sayılabilir ve tamamı görünen ürünler için isteniyor |
+
+Şema **değişmedi** (`recognition-v1`); istemci, doğrulayıcı, DTO ve altın ekran
+görüntüleri bu turda hiç dokunulmadı.
+
+**Belgenin iki önerisi bilerek yapılmadı, gerekçesi kayda geçsin**
+
+| Öneri | Neden bu turda değil |
+|---|---|
+| Gerçek few-shot (§2.1) | Görsel görevde few-shot, örnek **fotoğraf + JSON** çiftidir. Depoda değerlendirme görseli tutulmuyor (lisans — `LiveRecognitionEvalTest`) ve her örnek görsel, her çağrının en pahalı girdisini büyütür. Buradakiler metinle yazılmış kurallar; aynı işi **daha zayıf** yapar ve öyle adlandırıldı |
+| Görünür düşünce zinciri (§2.2) | Yanıt Structured Outputs ile JSON'a kilitli; ara muhakeme yanıta giremez. Eklenen şey bir **yordam**dır, CoT değil. Görünür muhakeme şemaya alan ister |
+| Sınırlayıcı kutu (§2.3) | `recognition-v2` + doğrulayıcı + istemci + yeni ADR demek. Ayrı iş |
+
+**Yeni kapı: `RecognitionPromptVersionGateTest`**
+
+Kural ("prompt değişirse sürüm artar") ADR-0019'dan beri yazıyordu ve **yalnız
+yazıydı**. Bu depoda yazı olan kurallar atlandı (toolchain tablosu, 3 Eylül).
+Artık üç şeyi birden denetliyor:
+
+1. İstem metninin SHA-256 parmak izi — metin değişip sürüm/parmak izi
+   güncellenmezse test düşer ve yeni parmak izini hata mesajında verir.
+2. Taşıyıcı maddeler yerinde mi — güvenlik bloğu (ADR-0019 Karar 4'ün ilk
+   savunma hattı), tarama sırası, miktar kuralı, `outcome` değerleri. Parmak
+   izi "değişti" der, bu test "ne düştü" der.
+3. İstem, şemada **olmayan** bir alan adı anmıyor. Somut risk: sınırlayıcı kutu
+   istemde istenip şemaya eklenmezse istem uzar, çıktı değişmez, kimse fark
+   etmez.
+
+**Kapının ısırdığı ölçüldü.** İstemde `TARAMA SIRASI` → `TARAMA DUZENI`
+mutasyonu yapıldı: 3 testin 2'si kırmızıya döndü (parmak izi + taşıyıcı madde).
+Geri alındıktan sonra yeşil.
+
+**Ölçülmeyen — ve bunu yeşil saymamak gerekiyor**
+
+- **Doğruluğun arttığı gösterilmedi.** Precision/recall yok, etiketli set yok.
+  Bu, issue #11'in asıl gövdesi ve hâlâ açık. Elde bugün yalnız sürüm numarası
+  var: sonradan **atfetmeye** yarar, bugün **doğrulamaya** yaramaz.
+- **Gecikmeye etkisi ölçülmedi.** İstem metni 1.377 → 2.790 bayt (kabaca iki
+  katı) ama **çıktı şeması değişmediği için üretilen token sayısı sabit**;
+  belge §8.1'in birinci takası bu turda bilinçli olarak küçük tutuldu. Yine de
+  "küçük" bir tahmindir, ölçüm değildir.
+
+**Yol boyunca bulunan boşluk — bu turda düzeltilmedi**
+
+`RecognitionSchema.PROMPT_VERSION` **hiçbir yere yayılmıyor.**
+`RecognitionPromptBuilder`'ın KDoc'u "yanıtla birlikte loglanır" diyordu; gerçek
+öyle değil: tanıma yanıtında `AiMetadata` yok (tarif yolunda var), tanıma log
+satırında da yalnız `recognitionOutcome` ve `recognitionCandidates` var. Yani
+üretimde bir kalite düşüşü görülse hangi istem sürümünün ürettiği **log'dan
+okunamaz**. Kapsam dışı bırakıldı; ayrı iş olarak açılmalı (#11 ile birlikte).
+
+**Koşulanlar**
+
+| Koşu | Sonuç |
+|---|---|
+| `:backend:test` | **359 test: 347 geçti, 12 atlandı, 0 başarısız** (öncesinde 356 test / 344 geçti; +3 yeni kapı) |
+| `:shared:test` | 7/7 yeşil |
+| `:app:testDebugUnitTest` | **525 test: 521 geçti, 4 atlandı, 0 başarısız** (app modülünde değişiklik yok; README'nin sayısını doğrulamak için koşuldu) |
+| Mutasyon (istem metni değiştirildi, sürüm sabit) | Gate testinin 2 maddesi **kırmızıya döndü** |
+
+**Yan bulgu — kayıtlı test sayıları iki yerde birden tutmuyordu**
+
+Aynı PR'da gelen `README.md` yenilemesinin "Son kayıtlı kalite durumu" tablosu
+iki satırda da yanlıştı ve ikisi farklı biçimde yanlıştı:
+
+| Satır | README'nin dediği | Sonuç XML'lerinden sayılan |
+|---|---|---|
+| `:backend:test` | 369 test, 357 geçti, 12 atlandı | **359 test, 347 geçti, 12 atlandı** |
+| `:app:testDebugUnitTest` | "525/525 geçti, 4 atlandı" | **525 test, 521 geçti, 4 atlandı** |
+
+İkincisi bir sayım hatası değil, bir **ifade hatası**: 525 toplam sayıdır, 4'ü
+atlandıysa geçen 521'dir; "525/525 geçti" ile "4 atlandı" aynı cümlede duramaz.
+Bu tam olarak test politikasının yasakladığı şey — *"çalıştırılmamış test
+başarılı sayılmaz"* — ve depo bu cümleyi kendi README'sinde çiğniyordu.
+Birincisinde fark her iki sütunda da tam 10, yani `RedisQuotaStoreIntegrationTest`
+kadar; nedeni denetlenmedi.
+
+Sayım yöntemi kayda geçsin: `<testcase>` düğümleri sayıldı (backend 37, app 72
+sonuç dosyası), `testsuite` başlıkları değil. Önceki TEST_LOG girişlerindeki
+sayılar geriye dönük doğrulanmadı; bu turda yalnız bugünün koşusu sayıldı.
+
+**Koşulmayanlar**
+
+| Koşulmayan | Neden |
+|---|---|
+| Canlı model çağrısı | `LLM_API_KEY` yok — `LiveRecognitionEvalTest` bu koşuda da **atlandı** (aşağıdaki 12 atlanan testin 1'i). Yani v1.1 istemi **gerçek bir modele hiç gönderilmedi** |
+| Atlanan 12 test | 2 canlı eval (anahtar yok) + 10 `RedisQuotaStoreIntegrationTest` (konteyner yok). İkisi de bu değişiklikten önce de atlanıyordu |
+
 ### 4 Eylül 2026 (üçüncü giriş) — Uzun pencereli kota hesaba bağlandı (Issue #146, ADR-0022)
 
 **Tetikleyici:** #103'ün cihaz denemesinde çıkan bulgu. Çağıran kimliği her
