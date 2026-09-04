@@ -11,6 +11,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Duration
@@ -176,6 +177,34 @@ class PlayIntegrityVerifierTest {
         )
 
         assertEquals(ApiErrorCode.UPSTREAM_TIMEOUT.name, codeOf { verifier.verify("belirtec") })
+    }
+
+    /**
+     * Cihaz kimliği **bütünlük belirtecinin** özetidir ve Play Integrity her
+     * çağrıda farklı bir belirteç döndürür (issue #146).
+     *
+     * Bu test bir kusuru düzeltmiyor, **bugünkü davranışı sabitliyor**: kimlik
+     * aynı cihazda bile takas başına değişir. Kısa pencereli kota için sorun
+     * değil — anahtar 900 sn yaşar, pencere 60 sn — ama günlük/aylık bir kota
+     * bu kimliğe dayanamaz. ADR-0008 Karar 5: Play Integrity kalıcı bir
+     * tanımlayıcı vermiyor ve bu bilinçli bir gizlilik tasarımı. Uzun pencereli
+     * kota bu yüzden hesaba bağlandı (ADR-0022).
+     *
+     * Kusurun aylarca fark edilmemesinin sebebi böyle bir testin olmamasıydı.
+     */
+    @Test
+    fun `ardisik takaslarda ayni cihaz farkli kimlik uretir`() = runTest {
+        val verifier = verifier(payload())
+
+        // Aynı cihaz, aynı olumlu karar; yalnız belirteç farklı.
+        val first = verifier.verify("play-integrity-belirteci-1")
+        val second = verifier.verify("play-integrity-belirteci-2")
+
+        assertNotEquals(
+            "Cihaz kimliği belirtecin özeti; takas başına değişmesi beklenen davranıştır",
+            first.deviceId,
+            second.deviceId,
+        )
     }
 
     private suspend fun codeOf(block: suspend () -> Unit): String {

@@ -147,6 +147,58 @@ class ServerConfigTest {
         assertTrue("gelen: $error", error is IllegalArgumentException)
     }
 
+    // --- Uzun pencereli hesap kotası (issue #146, ADR-0022) ---------------
+
+    @Test
+    fun `hesap kotasi varsayilan olarak kapalidir`() {
+        val config = ServerConfig.fromEnvironment(minimalEnv)
+
+        assertNull("Sayısal değerler bir ürün kararıdır (#107); varsayılan kapalı", config.accountQuotaRequests)
+        assertEquals(
+            Duration.ofSeconds(ServerConfig.DEFAULT_ACCOUNT_QUOTA_WINDOW_SECONDS),
+            config.accountQuotaWindow,
+        )
+    }
+
+    @Test
+    fun `hesap kotasi degiskenleri okunur`() {
+        val config = ServerConfig.fromEnvironment(
+            minimalEnv + mapOf(
+                "ACCOUNT_QUOTA_REQUESTS" to "200",
+                "ACCOUNT_QUOTA_WINDOW_SECONDS" to "3600",
+            ),
+        )
+
+        assertEquals(200, config.accountQuotaRequests)
+        assertEquals(Duration.ofSeconds(3600), config.accountQuotaWindow)
+    }
+
+    /**
+     * `RATE_LIMIT_*`'ten bilinçli olarak farklı: orada varsayılan **çalışan bir
+     * kotadır**, burada varsayılan "katman kapalı". Geçersiz değeri sessizce
+     * yok saymak, kotanın uygulandığı sanılmasına yol açardı.
+     */
+    @Test
+    fun `gecersiz hesap kotasi sessizce yok sayilmaz`() {
+        listOf("sifir" to "ACCOUNT_QUOTA_REQUESTS", "0" to "ACCOUNT_QUOTA_REQUESTS").forEach { (value, key) ->
+            val error = runCatching {
+                ServerConfig.fromEnvironment(minimalEnv + (key to value))
+            }.exceptionOrNull()
+
+            assertTrue("'$value' için hata beklenir, gelen: $error", error is IllegalStateException)
+            assertTrue(
+                "hata mesajı değişkeni adlandırmalı: ${error?.message}",
+                error?.message?.contains(key) == true,
+            )
+        }
+
+        val windowError = runCatching {
+            ServerConfig.fromEnvironment(minimalEnv + ("ACCOUNT_QUOTA_WINDOW_SECONDS" to "-1"))
+        }.exceptionOrNull()
+
+        assertTrue("gelen: $windowError", windowError is IllegalStateException)
+    }
+
     @Test
     fun `api anahtari yoksa servis acilmaz`() {
         val error = runCatching { ServerConfig.fromEnvironment(emptyMap()) }.exceptionOrNull()

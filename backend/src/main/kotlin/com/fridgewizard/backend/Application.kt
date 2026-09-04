@@ -11,6 +11,7 @@ import com.fridgewizard.backend.redis.RespRedisClient
 import com.fridgewizard.backend.security.AccessTokenAuthenticator
 import com.fridgewizard.backend.security.AccessTokenService
 import com.fridgewizard.backend.security.AccountIdHasher
+import com.fridgewizard.backend.security.AccountQuota
 import com.fridgewizard.backend.security.AuthNonceService
 import com.fridgewizard.backend.security.ClientAuthenticator
 import com.fridgewizard.backend.security.GoogleIdTokenVerifier
@@ -81,6 +82,17 @@ data class ServerConfig(
     val rateLimitRequests: Int,
     val rateLimitWindow: Duration,
     /**
+     * Uzun pencereli kota (issue #146, ADR-0022). `null` ise katman **kapalı**
+     * ve kota bugünkü kısa pencereli davranışın aynısıdır.
+     *
+     * Bu katman yalnız giriş yapmış çağırana uygulanır: uzun pencere kalıcı bir
+     * kimlik ister ve cihaz kimliği her belirteç takasında değişir. Sayısal
+     * değerler (ücretsiz katmanın büyüklüğü) bir ürün kararıdır ve #107'ye
+     * aittir; burada yalnız mekanizma vardır.
+     */
+    val accountQuotaRequests: Int?,
+    val accountQuotaWindow: Duration,
+    /**
      * Paylaşılan kota sayacının adresi (issue #82, ADR-0018). Tanımlı değilse
      * kota **örnek başına** uygulanır; tek örnekte doğru, yatay ölçeklemede
      * değil.
@@ -147,6 +159,27 @@ data class ServerConfig(
                 }
             }
 
+            // Uzun pencereli kota (issue #146). Geçersiz değer **sessizce
+            // varsayılana düşmez**: `RATE_LIMIT_*`'te varsayılan çalışan bir
+            // kotadır, burada varsayılan "katman kapalı" demektir. Bir yazım
+            // hatası, kotanın uygulandığı sanılmasına yol açardı — kapalı bir
+            // kotanın en pahalı biçimi tam olarak budur.
+            val accountQuotaRequests = env["ACCOUNT_QUOTA_REQUESTS"]?.takeIf { it.isNotBlank() }?.let { raw ->
+                val parsed = raw.toIntOrNull()
+                check(parsed != null && parsed >= 1) {
+                    "ACCOUNT_QUOTA_REQUESTS pozitif bir tam sayı olmalıdır (gelen: '$raw')."
+                }
+                parsed
+            }
+            val accountQuotaWindowSeconds =
+                env["ACCOUNT_QUOTA_WINDOW_SECONDS"]?.takeIf { it.isNotBlank() }?.let { raw ->
+                    val parsed = raw.toLongOrNull()
+                    check(parsed != null && parsed >= 1) {
+                        "ACCOUNT_QUOTA_WINDOW_SECONDS pozitif bir tam sayı olmalıdır (gelen: '$raw')."
+                    }
+                    parsed
+                } ?: DEFAULT_ACCOUNT_QUOTA_WINDOW_SECONDS
+
             // Google ile giriş (issue #103) isteğe bağlıdır: ikisi de yoksa
             // hesap yolu kapalı kalır ve servis normal çalışır. Ama **yarısı**
             // verilmişse bu bir yapılandırma hatasıdır ve sessiz kalmamalı:
@@ -174,6 +207,8 @@ data class ServerConfig(
                 rateLimitWindow = Duration.ofSeconds(
                     env["RATE_LIMIT_WINDOW_SECONDS"]?.toLongOrNull() ?: DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
                 ),
+                accountQuotaRequests = accountQuotaRequests,
+                accountQuotaWindow = Duration.ofSeconds(accountQuotaWindowSeconds),
                 quotaRedisUri = quotaRedisUri,
                 quotaKeySalt = quotaKeySalt,
                 quotaKeyPrefix = env["QUOTA_KEY_PREFIX"]?.takeIf { it.isNotBlank() }
@@ -186,6 +221,12 @@ data class ServerConfig(
         const val DEFAULT_PORT = 8080
         const val DEFAULT_RATE_LIMIT_REQUESTS = 30
         const val DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60L
+
+        /**
+         * Uzun pencerenin varsayılan uzunluğu: 24 saat. **Sınır değeri değil**
+         * — `ACCOUNT_QUOTA_REQUESTS` verilmediği sürece katman kapalıdır.
+         */
+        const val DEFAULT_ACCOUNT_QUOTA_WINDOW_SECONDS = 86_400L
 
         /** Kısa ömür, çalınan belirtecin işe yarama penceresini daraltır. */
         const val DEFAULT_AUTH_TOKEN_TTL_SECONDS = 900L
@@ -202,7 +243,7 @@ private const val LLM_CONNECT_TIMEOUT_MILLIS = 15_000L
 fun main() {
     val logger = LoggerFactory.getLogger("ApplicationMain")
     val config = ServerConfig.fromEnvironment()
-    val rateLimiter = buildRateLimiter(config, logger)
+    val quota = buildQuotaLayers(config, logger)
 
     val httpClient = HttpClient(CIO) {
         // Ktor CIO'nun varsayılan istek zaman aşımı **15 saniyedir** ve bu
@@ -307,17 +348,18 @@ fun main() {
     embeddedServer(Netty, port = config.port) {
         bffModule(
             authenticator = authenticator,
-            rateLimiter = rateLimiter,
+            rateLimiter = quota.requestLimiter,
             recipeGenerator = recipeGenerator,
             ingredientRecognizer = ingredientRecognizer,
             tokenIssuer = tokenIssuer,
             nonceService = nonceService,
+            accountQuota = quota.accountQuota,
         )
     }.start(wait = true)
 }
 
 /**
- * Kota uygulamasını yapılandırmadan kurar (issue #82, ADR-0018).
+ * Kotanın iki katmanını yapılandırmadan kurar (issue #82 ADR-0018, issue #146 ADR-0022).
  *
  * `QUOTA_REDIS_URL` (ya da `REDIS_URL`) tanımlıysa sayaç paylaşılan depodadır
  * ve etkin kota örnek sayısından bağımsızdır. Tanımlı değilse kota **örnek
@@ -329,8 +371,7 @@ fun main() {
  * aynı — sessizce zayıf çalışmak, hangi modda olduğunu log'dan okumaktan
  * kötüdür.
  */
-private fun buildRateLimiter(config: ServerConfig, logger: org.slf4j.Logger): RateLimiter {
-    val perInstance = InMemoryRateLimiter(config.rateLimitRequests, config.rateLimitWindow)
+private fun buildQuotaLayers(config: ServerConfig, logger: org.slf4j.Logger): QuotaLayers {
     val redisUri = config.quotaRedisUri
 
     if (redisUri == null) {
@@ -342,23 +383,90 @@ private fun buildRateLimiter(config: ServerConfig, logger: org.slf4j.Logger): Ra
             AuthMode.INTEGRITY_TOKEN -> logger.error("UYARI: $message")
             AuthMode.SHARED_KEY -> logger.info(message)
         }
-        return perInstance
+        return QuotaLayers(
+            requestLimiter = InMemoryRateLimiter(config.rateLimitRequests, config.rateLimitWindow),
+            accountQuota = buildAccountQuota(config, store = null, logger = logger),
+        )
     }
 
-    logger.info("Paylaşılan kota sayacı: {} (kota {} istek / {} sn).", redisUri.describe(), config.rateLimitRequests, config.rateLimitWindow.seconds)
+    logger.info(
+        "Paylaşılan kota sayacı: {} (kota {} istek / {} sn).",
+        redisUri.describe(),
+        config.rateLimitRequests,
+        config.rateLimitWindow.seconds,
+    )
+    // Tek depo, iki katman: ikinci bir bağlantı havuzu açmanın karşılığı yok.
+    // Katmanlar depoda **ayrı anahtarlara** yazar (bkz. `AccountQuota.KEY_PREFIX`);
+    // aynı anahtarı paylaşsalardı iki farklı sınır tek sayaca binerdi.
     val store = RedisQuotaStore(RespRedisClient(redisUri))
     Runtime.getRuntime().addShutdownHook(Thread { store.close() })
 
-    return SharedCounterRateLimiter(
-        store = store,
-        maxRequests = config.rateLimitRequests,
-        window = config.rateLimitWindow,
-        keyBuilder = QuotaKeyBuilder(
-            prefix = config.quotaKeyPrefix,
-            salt = config.quotaKeySalt!!.toByteArray(Charsets.UTF_8),
-        ),
-        fallback = perInstance,
+    return QuotaLayers(
+        requestLimiter = sharedLimiter(config, store, config.rateLimitRequests, config.rateLimitWindow),
+        accountQuota = buildAccountQuota(config, store, logger),
     )
+}
+
+/** Kotanın iki katmanı: kısa pencereli (her çağıran) + uzun pencereli (yalnız hesap). */
+private class QuotaLayers(
+    val requestLimiter: RateLimiter,
+    val accountQuota: AccountQuota?,
+)
+
+private fun sharedLimiter(
+    config: ServerConfig,
+    store: RedisQuotaStore,
+    maxRequests: Int,
+    window: Duration,
+): RateLimiter = SharedCounterRateLimiter(
+    store = store,
+    maxRequests = maxRequests,
+    window = window,
+    keyBuilder = QuotaKeyBuilder(
+        prefix = config.quotaKeyPrefix,
+        salt = config.quotaKeySalt!!.toByteArray(Charsets.UTF_8),
+    ),
+    fallback = InMemoryRateLimiter(maxRequests, window),
+)
+
+/**
+ * Uzun pencereli hesap kotasını kurar (issue #146, ADR-0022).
+ *
+ * `ACCOUNT_QUOTA_REQUESTS` verilmemişse `null` döner: katman kapalıdır ve kota
+ * bugünkü kısa pencereli davranışın aynısıdır. Sayısal değerler ücretsiz
+ * katmanın büyüklüğü demektir ve o karar #107'ye aittir.
+ *
+ * Kota verilmiş ama Google ile giriş yapılandırılmamışsa katman **hiçbir zaman
+ * tetiklenemez** (hesap kimliği yalnız girişten doğar). Servis yine açılır ama
+ * durum yüksek sesle loglanır: sessizce uygulanmayan bir kota, olmayan bir
+ * kotadan daha yanıltıcıdır.
+ */
+private fun buildAccountQuota(
+    config: ServerConfig,
+    store: RedisQuotaStore?,
+    logger: org.slf4j.Logger,
+): AccountQuota? {
+    val limit = config.accountQuotaRequests ?: return null
+    val window = config.accountQuotaWindow
+
+    if (config.googleWebClientId == null) {
+        logger.error(
+            "UYARI: ACCOUNT_QUOTA_REQUESTS verildi ama Google ile giriş yapılandırılmadı " +
+                "(GOOGLE_WEB_CLIENT_ID). Uzun pencereli kota yalnız giriş yapmış çağırana " +
+                "uygulanır, yani bu yapılandırmada hiç tetiklenmez (issue #146, ADR-0022).",
+        )
+    }
+
+    val limiter = if (store != null) {
+        sharedLimiter(config, store, limit, window)
+    } else {
+        // Paylaşılan depo yoksa uzun pencereli kota da örnek başınadır — kısa
+        // pencereli katmanla aynı sınır ve aynı gerekçe (ADR-0018 Karar 2).
+        InMemoryRateLimiter(limit, window)
+    }
+    val quota = AccountQuota(limiter = limiter, limit = limit, window = window)
+    logger.info("Uzun pencereli hesap kotası etkin: {} (yalnız giriş yapmış çağıran).", quota.describe())
+    return quota
 }
 
 /**
@@ -481,6 +589,11 @@ fun Application.bffModule(
      * testleri ve QA fikstürü `/auth/nonce` olmadan kırılmadan koşar.
      */
     nonceService: AuthNonceService? = null,
+    /**
+     * Uzun pencereli hesap kotası (issue #146). Varsayılan `null`: katman
+     * kapalı ve kota bugünkü kısa pencereli davranışın aynısı.
+     */
+    accountQuota: AccountQuota? = null,
 ) {
     // İstek kimliği, gecikme ve erişim satırı bu eklentide (bkz. Plugins.kt).
     install(RequestContext)
@@ -493,5 +606,6 @@ fun Application.bffModule(
         ingredientRecognizer = ingredientRecognizer,
         tokenIssuer = tokenIssuer,
         nonceService = nonceService,
+        accountQuota = accountQuota,
     )
 }

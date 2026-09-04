@@ -14,6 +14,7 @@ import com.fridgewizard.backend.recognition.IngredientRecognizer
 import com.fridgewizard.backend.recognition.RecognitionOutcome
 import com.fridgewizard.backend.recognition.RecognitionOutcomeReporter
 import com.fridgewizard.backend.recognition.RecognitionRequest
+import com.fridgewizard.backend.security.AccountQuota
 import com.fridgewizard.backend.security.AuthCredentials
 import com.fridgewizard.backend.security.AuthNonceService
 import com.fridgewizard.backend.security.ClientAuthenticator
@@ -77,6 +78,12 @@ fun Application.configureRouting(
      * verilir.
      */
     outcomeReporter: RecognitionOutcomeReporter = RecognitionOutcomeReporter(),
+    /**
+     * Uzun pencereli kota (issue #146, ADR-0022). `null` verildiğinde katman
+     * kapalıdır ve kota bugünkü kısa pencereli davranışın aynısıdır — mevcut
+     * testler ve QA fikstürü bu yolla kırılmadan koşar.
+     */
+    accountQuota: AccountQuota? = null,
 ) {
     routing {
         get("/health") {
@@ -144,7 +151,7 @@ fun Application.configureRouting(
         }
 
         post("/api/v1/recipes/generate") {
-            call.guard(authenticator, rateLimiter)
+            call.guard(authenticator, rateLimiter, accountQuota)
             val body = call.receiveJson<GenerateRecipeRequest>(MAX_JSON_BODY_BYTES)
             val validated = RecipeRequestValidator.validate(body)
             // 400'ler 422'den önce: hata kodu önceliği kontratın parçası.
@@ -153,7 +160,7 @@ fun Application.configureRouting(
         }
 
         post("/api/v1/ingredients/recognize") {
-            call.guard(authenticator, rateLimiter)
+            call.guard(authenticator, rateLimiter, accountQuota)
             // Base64 genişlemesi (~%37) nedeniyle ham gövde sınırı daha yüksek.
             val body = call.receiveJson<RecognizeRequest>((MAX_IMAGE_BYTES * 1.4).toInt())
             val image = body.imageBase64
@@ -198,10 +205,15 @@ private val BASE64_PATTERN = Regex("""[A-Za-z0-9+/=\r\n]+""")
  * geçersiz anahtarla gelen istekler hiç sayılmaz ve paylaşılan anahtar
  * sınırsız deneme-yanılma ile aranabilir (kimliksiz istek seli de aynı şekilde
  * ücretsiz kalır). Anahtar geçerliyse çağıran kotası ayrıca uygulanır.
+ *
+ * Üçüncü katman **yalnız giriş yapmış çağırana** işler: uzun pencereli kota
+ * kalıcı bir kimlik ister ve cihaz kimliği her belirteç takasında değişir
+ * (issue #146). Kapı [AccountQuota]'nın içindedir; burada koşulsuz çağrılır.
  */
 private suspend fun ApplicationCall.guard(
     authenticator: ClientAuthenticator,
     rateLimiter: RateLimiter,
+    accountQuota: AccountQuota?,
 ): ClientIdentity {
     rateLimiter.enforce("ip:${request.origin.remoteAddress}")
     val identity = authenticator.authenticate(
@@ -211,6 +223,7 @@ private suspend fun ApplicationCall.guard(
         ),
     )
     rateLimiter.enforce(identity.id)
+    accountQuota?.enforce(identity)
     return identity
 }
 
@@ -222,6 +235,25 @@ internal suspend fun RateLimiter.enforce(clientId: String) {
         throw ApiException(
             ApiErrorCode.RATE_LIMITED,
             "Rate limit exceeded. Retry after $retryAfter seconds.",
+            retryAfterSeconds = retryAfter,
+        )
+    }
+}
+
+/**
+ * Uzun pencereli hesap kotasını uygular (issue #146).
+ *
+ * Hata kodu bilerek `RATE_LIMITED`: istemci bugün 429'u zaten yeniden deneme
+ * ve `Retry-After` ile ele alıyor, yeni bir kod istemci değişikliği ve kontrat
+ * güncellemesi gerektirirdi. "Günlük kotan doldu" ile "çok hızlı gidiyorsun"
+ * ayrımının kullanıcıya **görünmesi** gerektiğinde ayrı kod #107 ile gelir —
+ * o iş ücretsiz katmanı zaten kullanıcıya anlatmak zorunda.
+ */
+internal suspend fun AccountQuota.enforce(identity: ClientIdentity) {
+    retryAfterSecondsFor(identity)?.let { retryAfter ->
+        throw ApiException(
+            ApiErrorCode.RATE_LIMITED,
+            "Account quota exceeded. Retry after $retryAfter seconds.",
             retryAfterSeconds = retryAfter,
         )
     }
