@@ -32,6 +32,75 @@
 
 ## Son Durum
 
+### 4 Eylül 2026 (üçüncü giriş) — Uzun pencereli kota hesaba bağlandı (Issue #146, ADR-0022)
+
+**Tetikleyici:** #103'ün cihaz denemesinde çıkan bulgu. Çağıran kimliği her
+belirteç takasında değişiyordu (cihaz kimliği = bütünlük *belirtecinin* özeti),
+yani günlük/aylık bir kota bu kimliğe dayanamıyordu — #107'nin doğrudan
+önündeki engel.
+
+**Ölçüm — kusurun büyüklüğü:**
+
+| Ölçülen | Değer | Sonuç |
+|---|---|---|
+| `RATE_LIMIT_WINDOW_SECONDS` (varsayılan) | 60 sn | Kısa pencereli kota **çalışıyor** |
+| `AUTH_TOKEN_TTL_SECONDS` (varsayılan) | 900 sn | Anahtar pencereden 15 kat uzun yaşıyor |
+| Uzun pencere (günlük) | 86 400 sn | Anahtar penceresinin **%1'i** kadar yaşıyor — kota hiç dolmaz |
+
+Yani kusur bir güvenlik açığı değil, tasarım engeli. Issue bu ölçümle
+düzeltildi (ilk hâli `güvenlik` etiketiyle açılmıştı).
+
+**Yapılan:** uzun pencereli kota `AccountQuota` ile ayrı bir katman oldu ve
+yalnız `identity.accountId != null` iken uygulanıyor. Kapı tipin içinde —
+çağıranda unutulabilecek bir `if` bırakılmadı. Anonim çağıranın bugünkü
+davranışı değişmedi; katman varsayılan olarak **kapalı**
+(`ACCOUNT_QUOTA_REQUESTS` verilmedikçe).
+
+**Eklenen kapılar — kusurun sessiz kalma yolu:**
+
+| Test | Neyi sabitliyor |
+|---|---|
+| `PlayIntegrityVerifierTest › ardisik takaslarda ayni cihaz farkli kimlik uretir` | Bugünkü davranış: aynı cihaz, iki takas, **iki farklı** kimlik. Bu testin yokluğu kusurun aylarca fark edilmemesinin sebebiydi |
+| `AccountQuotaTest › giris yapmis kullanici cihaz degisse de ayni kotaya duser` | İki farklı cihaz kimliği tek kovayı paylaşıyor |
+| `AccountQuotaTest › anonim cagriya uzun pencereli kota uygulanmaz` | Anonim çağrıda sayaca **hiç dokunulmuyor** |
+| `AuthTokenFlowTest › hesap kotasi cihaz degisince sifirlanmaz` | Rota seviyesinde: `sub` farkı ayrıca doğrulanıyor, yoksa test bir şey kanıtlamazdı |
+| `ServerConfigTest › gecersiz hesap kotasi sessizce yok sayilmaz` | `ACCOUNT_QUOTA_REQUESTS=2OO` yazan dağıtım açılmıyor |
+
+**Mutasyon denemesi (ölçüldü, uydurulmadı):** `AccountQuota`'daki kapı
+kaldırılıp anonim çağıran cihaz kimliğine düşürüldüğünde **iki test kırmızıya
+döndü** (`AuthTokenFlowTest › uzun pencereli kota anonim cagriya uygulanmaz`,
+`AccountQuotaTest › anonim cagriya uzun pencereli kota uygulanmaz`). Kapı
+gerçekten test ediliyor.
+
+**Çalıştırma sonuçları:**
+
+| Komut | Sonuç |
+|---|---|
+| `:backend:test` | **369 test, 357 geçti, 12 atlandı** (önce 356 test; +13 yeni) |
+| `:shared:test` | **7 geçti** |
+
+**Koşul(a)mayan — "yeşil" derken bunlar dışarıdadır:**
+
+| Koşulmayan | Neden | Ne zaman kapanır |
+|---|---|---|
+| `RedisQuotaStoreIntegrationTest` (10 test) | Yerelde Redis yok; `Assume` ile atlanıyor. **CI'da servis konteyneriyle koşuyor** | PR doğrulamasında |
+| `LiveModelEvalTest`, `LiveRecognitionEvalTest` (2 test) | Canlı model anahtarı yok | Elle tetiklenir |
+| `:app:testDebugUnitTest`, `lintDebug`, `assembleDebug` | Değişiklik yalnız `:backend`'de; app kaynağına dokunulmadı | PR doğrulamasında |
+| **Uzun pencereli kotanın gerçek Redis üzerinde koşusu** | Yeni katmanın paylaşılan depo yolu yalnız birim testleriyle doğrulandı; iki katmanın **farklı anahtarlara** yazdığı gerçek Redis'e karşı ölçülmedi | #107 ile kota gerçekten açıldığında |
+
+**Açık kalan:** ücretsiz katmanın sayıları ve kullanıcıya nasıl anlatılacağı
+(#107); uzun pencereli reddin ayrı hata kodu (#107, ADR-0022 Karar 4).
+
+**Ölçülmeden bırakılan bilinen sınır:** bellek içi yedek sayaçta çağıran
+tablosu (10 000) dolduğunda yeni kimliğe **bir pencere dolusu** bekleme
+dönüyor — uzun pencerede 24 saat. Yalnız paylaşılan depo düşmüşken *ve*
+pencerede 10 000'den fazla hesap etkinken erişilebilir. Dar bir yol ama
+ADR-0018 Karar 2'nin "degrade bugünkünden kötü olamaz" iddiasını zayıflatıyor;
+bu turda ölçülmedi (ADR-0022 "Bedel").
+
+**Yan düzeltme:** `docs/adr/README.md`'nin en başında, ADR-0021 commit'inin
+(c20d459) kazayla bıraktığı yinelenen bir tablo satırı vardı; silindi.
+
 ### 4 Eylül 2026 (ikinci giriş) — Giriş akışı cihazda denendi: üretim kimlik yolu kırıkmış (Issue #103, #7)
 
 **Tetikleyici:** PR #145 giriş akışını kurdu ve tüm kapılar yeşildi, ama akış

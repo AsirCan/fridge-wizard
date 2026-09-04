@@ -1,7 +1,8 @@
 # Kota Sayacı: İşletim ve Doğrulama
 
-> Kuruluş: 15 Ağustos 2026 (issue #82).
-> Karar ve gerekçeler: [ADR-0018](adr/0018-paylasilan-kota-sayaci.md).
+> Kuruluş: 15 Ağustos 2026 (issue #82). Hesap bağlı katman: 4 Eylül 2026 (issue #146).
+> Karar ve gerekçeler: [ADR-0018](adr/0018-paylasilan-kota-sayaci.md) ·
+> [ADR-0022](adr/0022-uzun-pencereli-kota-hesaba-baglanir.md).
 > İlgili: [backend-secrets.md](backend-secrets.md) ·
 > [backend-monitoring.md](backend-monitoring.md) · [ADR-0009](adr/0009-backend-dagitim-hedefi.md)
 
@@ -9,6 +10,26 @@ Kota bir güvenlik önlemi değil **maliyet kontrolüdür**: her korumalı istek
 Gemini çağrısına, yani paraya dönüşebilir (ADR-0006 Karar 4). Bu belge kotanın
 üretimde nasıl doğru kaldığını, nasıl doğrulandığını ve bozulduğunda nasıl
 anlaşıldığını anlatır.
+
+## İki katman
+
+Korumalı bir istek en çok üç sayaç kontrolünden geçer:
+
+| Katman | Anahtar | Kimlere | Pencere |
+|---|---|---|---|
+| Adres | `ip:<adres>` | herkes, kimlik doğrulamadan **önce** | `RATE_LIMIT_WINDOW_SECONDS` |
+| Çağıran | `device:<opak>` ya da `account:<hmac>` | herkes | `RATE_LIMIT_WINDOW_SECONDS` |
+| **Hesap** | `account-window:<hmac>` | **yalnız giriş yapmış çağıran** | `ACCOUNT_QUOTA_WINDOW_SECONDS` |
+
+Üçüncü katman neden yalnız giriş yapmışa uygulanıyor: cihaz kimliği bütünlük
+**belirtecinin** özetidir ve her belirteç takasında değişir (~15 dk). Bir
+dakikalık pencere için bu yeterli, günlük/aylık bir pencere için değil —
+kalıcı olan tek kimlik Google'ın attest ettiği hesaptır. Gerekçenin tamamı ve
+reddedilen seçenekler [ADR-0022](adr/0022-uzun-pencereli-kota-hesaba-baglanir.md).
+
+Anonim kullanıcıya bu yüzden "günlük/aylık kotanız var" denmez; ona uygulanan
+şey kısa pencereli sınırdır. Ücretsiz katmanın sayıları ve kullanıcıya nasıl
+anlatılacağı issue #107'de.
 
 ## İki kip
 
@@ -37,6 +58,12 @@ curl -s https://<servis>/health
 | `QUOTA_KEY_PREFIX` | hayır | Anahtar ön eki, varsayılan `fw:quota:`. Staging ve production aynı Redis'i paylaşmak zorunda kalırsa ayrıştırır. |
 | `RATE_LIMIT_REQUESTS` | hayır | Pencere başına istek, varsayılan 30. |
 | `RATE_LIMIT_WINDOW_SECONDS` | hayır | Pencere, varsayılan 60. |
+| `ACCOUNT_QUOTA_REQUESTS` | hayır | Uzun pencereli hesap kotası. **Verilmezse katman kapalıdır.** Geçersiz ya da sıfır/negatif değer verilirse servis açılmaz — sessizce kapalı bir kota, olmayan bir kotadan yanıltıcıdır (ADR-0022 Karar 3). |
+| `ACCOUNT_QUOTA_WINDOW_SECONDS` | hayır | Uzun pencere, varsayılan 86 400 (24 sa). Yalnız `ACCOUNT_QUOTA_REQUESTS` verildiğinde anlamlıdır. |
+
+`ACCOUNT_QUOTA_REQUESTS` verilip Google ile giriş yapılandırılmamışsa
+(`GOOGLE_WEB_CLIENT_ID` yok) katman hiç tetiklenemez; servis açılır ama hata
+seviyesinde uyarı basar.
 
 Üretim profilinde (`AUTH_MODE=integrity-token`) `QUOTA_REDIS_URL` yoksa servis
 açılırken **hata seviyesinde** uyarı basar ve `backend-deploy.yml` tavanı
@@ -118,4 +145,16 @@ toparlanmada uyarı seviyesinde tek satır yazılır. Tekrarlayan satırlarla lo
   gecikmesi anlamlı hale gelir; bugün tek bölge dağıtımı var (ADR-0009).
 - **Kota, kimlik doğrulamadan önce adres bazında da uygulanır.** Bu bilinçli
   (bkz. `Routing.kt`): aksi halde geçersiz anahtarla gelen istek seli ücretsiz
-  kalırdı. Bedeli, korumalı istek başına iki Redis turudur.
+  kalırdı. Bedeli, korumalı istek başına iki Redis turudur (giriş yapmış
+  çağıranda ve hesap katmanı açıkken üç).
+- **Anonim çağırana uzun pencereli kota uygulanmıyor.** Uygulanamıyor: kimliği
+  15 dakikada bir dönüyor. Kötüye kullanım yüzeyi kısa pencereli sınır, `ip:`
+  üst sınırı ve bütünlük doğrulamasının maliyetiyle sınırlı (ADR-0022).
+- **Uzun pencereli red ayrı bir hata kodu taşımıyor.** 429 ve `RATE_LIMITED`
+  dönüyor; yalnız mesaj ayrışıyor. Kullanıcıya "günlük kotan doldu" demek
+  gerektiğinde kod #107 ile ayrılır.
+- **Degrade modda uzun pencere için `Retry-After` orantısız olabilir.** Bellek
+  içi yedek sayaç, izlediği çağıran tablosu (10 000) dolduğunda yeni kimliğe bir
+  pencere dolusu bekleme döner — uzun pencerede bu 24 saattir. Yalnız depo
+  düşmüşken *ve* pencerede 10 000'den fazla hesap etkinken görülebilir; depo
+  sağlıklıyken yerel karar zaten yok sayılıyor. Bilinen sınır, ADR-0022 "Bedel".
