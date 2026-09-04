@@ -52,6 +52,9 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 object AppModule {
 
+    /** `NetworkModule` ile aynı sabit; `BuildConfig.AUTH_MODE` değerine karşılık gelir. */
+    private const val AUTH_MODE_SHARED_KEY = "shared-key"
+
     @Provides
     @Singleton
     fun provideDispatcherProvider(): DispatcherProvider = DefaultDispatcherProvider()
@@ -120,13 +123,24 @@ object AppModule {
     fun provideAppLocaleApplier(impl: AppCompatLocaleApplier): AppLocaleApplier = impl
 
     /**
-     * Google ile giriş yalnız `GOOGLE_WEB_CLIENT_ID` tanımlıysa kullanılabilir
-     * (issue #103). Yanlış yapılandırılmış bir sürüm çalışma zamanında sessizce
-     * bozulmaz, yeteneği kapatır.
+     * Google ile giriş iki koşula birden bağlıdır (issue #103, ADR-0021).
+     *
+     * 1. `GOOGLE_WEB_CLIENT_ID` tanımlı olmalı — yoksa `aud` doğrulaması
+     *    yapılamaz. Yanlış yapılandırılmış bir sürüm çalışma zamanında sessizce
+     *    bozulmaz, yeteneği kapatır (`USE_REMOTE_RECIPES` ile aynı mantık).
+     * 2. `AUTH_MODE` **`shared-key` olmamalı**. Debug derlemesi QA mock
+     *    fikstürüne `X-API-Key` ile bağlanıyor; o modda `AccessTokenManager` hiç
+     *    kurulmuyor ve sunucu `/auth/token` ile `/auth/nonce` yayımlamıyor.
+     *    Yalnız client ID'ye baksaydık debug'da çalışmayan bir düğme görünürdü —
+     *    ve bu, `DeterministicIngredientRecognizer` uyarısında zaten reddedilen
+     *    "çalışmayan bir şeyi çalışıyor gibi göstermek" hatasının aynısı olurdu.
      */
     @Provides
     fun provideGoogleSignInAvailability(): GoogleSignInAvailability =
-        GoogleSignInAvailability { BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank() }
+        GoogleSignInAvailability {
+            BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank() &&
+                BuildConfig.AUTH_MODE != AUTH_MODE_SHARED_KEY
+        }
 
     @Provides
     fun provideCameraAvailabilityChecker(@ApplicationContext context: android.content.Context): com.fridgewizard.app.presentation.camera.CameraAvailabilityChecker =
