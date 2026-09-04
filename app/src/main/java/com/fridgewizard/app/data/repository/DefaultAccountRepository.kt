@@ -9,6 +9,7 @@ import com.fridgewizard.app.core.common.AppResult
 import com.fridgewizard.app.core.model.AccountSession
 import com.fridgewizard.app.data.remote.auth.AccessTokenManager
 import com.fridgewizard.app.data.remote.auth.AuthNonceApi
+import com.fridgewizard.app.data.remote.auth.CredentialStateCleaner
 import com.fridgewizard.app.data.remote.auth.IntegrityUnavailableException
 import com.fridgewizard.app.data.remote.toAppError
 import com.fridgewizard.app.domain.repository.AccountRepository
@@ -32,6 +33,7 @@ class DefaultAccountRepository(
     private val dataStore: DataStore<Preferences>,
     private val tokenManager: AccessTokenManager,
     private val nonceApi: AuthNonceApi,
+    private val credentialStateCleaner: CredentialStateCleaner,
 ) : AccountRepository {
 
     override val session: Flow<AccountSession?> = dataStore.data.map { preferences ->
@@ -55,6 +57,10 @@ class DefaultAccountRepository(
     override suspend fun clear() {
         dataStore.edit { preferences -> preferences.remove(KEY_ACCOUNT_EMAIL) }
         tokenManager.clear()
+        // Sağlayıcı tarafındaki hatırlama da temizlenir; yoksa kullanıcı çıkış
+        // yapıp tekrar girmek istediğinde hesap seçme ekranı hiç gelmez ve
+        // hesap değiştiremez (Google Credential Manager rehberi, çıkış adımı).
+        credentialStateCleaner.clear()
     }
 
     /**

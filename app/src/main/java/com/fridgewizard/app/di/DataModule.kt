@@ -17,7 +17,9 @@ import com.fridgewizard.app.data.local.ShoppingListItemMapper
 import com.fridgewizard.app.data.preferences.DataStoreOnboardingRepository
 import com.fridgewizard.app.data.preferences.DataStoreUserPreferencesRepository
 import com.fridgewizard.app.data.remote.auth.AccessTokenManager
+import com.fridgewizard.app.data.remote.auth.AndroidCredentialStateCleaner
 import com.fridgewizard.app.data.remote.auth.AuthNonceApi
+import com.fridgewizard.app.data.remote.auth.CredentialStateCleaner
 import com.fridgewizard.app.data.repository.DataStoreFeatureFlagRepository
 import com.fridgewizard.app.data.repository.DefaultAccountRepository
 import com.fridgewizard.app.data.repository.RoomPantryRepository
@@ -152,7 +154,19 @@ object DataModule {
         @AccountSessionStore dataStore: DataStore<Preferences>,
         tokenManager: AccessTokenManager,
         nonceApi: AuthNonceApi,
-    ): AccountRepository = DefaultAccountRepository(dataStore, tokenManager, nonceApi)
+        credentialStateCleaner: CredentialStateCleaner,
+    ): AccountRepository =
+        DefaultAccountRepository(dataStore, tokenManager, nonceApi, credentialStateCleaner)
+
+    /**
+     * Çıkışta sağlayıcı tarafındaki hatırlamayı temizler (issue #103).
+     * Uygulama context'i yeterli: bu çağrı arayüz göstermiyor.
+     */
+    @Provides
+    @Singleton
+    fun provideCredentialStateCleaner(
+        @ApplicationContext context: Context,
+    ): CredentialStateCleaner = AndroidCredentialStateCleaner(context)
 }
 
 /** Hesap oturumu DataStore'unu kullanıcı tercihlerinden ayırır (issue #103). */

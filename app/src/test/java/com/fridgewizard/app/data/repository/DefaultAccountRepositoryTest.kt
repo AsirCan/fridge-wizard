@@ -43,8 +43,16 @@ class DefaultAccountRepositoryTest {
             if (nonceFails) throw IOException("nonce alınamadı")
             AuthNonceResponseDto(nonce = "sunucudan-gelen-nonce", expiresInSeconds = 120)
         }
-        return DefaultAccountRepository(dataStore, tokenManager, nonceApi) to tokenManager
+        return DefaultAccountRepository(
+            dataStore,
+            tokenManager,
+            nonceApi,
+            credentialStateCleaner = { credentialStateCleared++ },
+        ) to tokenManager
     }
+
+    /** Çıkışta sağlayıcı durumunun temizlendiğini sabitler (issue #103). */
+    private var credentialStateCleared = 0
 
     private var lastExchangedGoogleToken: String? = null
     private var lastExchangedNonce: String? = null
@@ -126,5 +134,22 @@ class DefaultAccountRepositoryTest {
         lastExchangedGoogleToken = null
         tokenManager.accessToken()
         assertNull("çıkıştan sonra takas hesapsız olmalı", lastExchangedGoogleToken)
+    }
+
+    /**
+     * Çıkış sağlayıcıdaki hatırlamayı da temizlemeli.
+     *
+     * Temizlenmezse kullanıcı çıkış yapıp tekrar girmek istediğinde hesap
+     * seçme ekranı gelmez ve **hesap değiştiremez** — birden çok Google hesabı
+     * olan kullanıcı için akış kilitlenir (Google Credential Manager rehberi).
+     */
+    @Test
+    fun `cikis saglayici durumunu da temizler`() = runTest {
+        val (repository, _) = repository()
+        repository.signIn("id-token", "nonce-1", "ornek@gmail.com")
+
+        repository.clear()
+
+        assertEquals("clearCredentialState bir kez çağrılmalı", 1, credentialStateCleared)
     }
 }
