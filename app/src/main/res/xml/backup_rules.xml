@@ -9,4 +9,11 @@
 <full-backup-content>
     <include domain="database" path="." />
     <include domain="file" path="datastore/" />
+    <!--
+       Hesap oturumu yedeklenmez (issue #103). Yedekten dönen bir cihazda
+       "giriş yapılmış" görünür ama sunucuda karşılığı olmazdı: erişim
+       belirteci yalnız bellekte yaşıyor (ADR-0008) ve yedekle taşınmıyor.
+       Allowlist içinde exclude, include'u ezer.
+    -->
+    <exclude domain="file" path="datastore/account_session.preferences_pb" />
 </full-backup-content>

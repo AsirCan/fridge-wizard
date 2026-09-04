@@ -8,9 +8,13 @@
     <cloud-backup>
         <include domain="database" path="." />
         <include domain="file" path="datastore/" />
+        <!-- Hesap oturumu haric (issue #103); bkz. backup_rules.xml gerekçesi. -->
+        <exclude domain="file" path="datastore/account_session.preferences_pb" />
     </cloud-backup>
     <device-transfer>
         <include domain="database" path="." />
         <include domain="file" path="datastore/" />
+        <!-- Cihazdan cihaza aktarımda da hariç: oturum cihaza özgüdür. -->
+        <exclude domain="file" path="datastore/account_session.preferences_pb" />
     </device-transfer>
 </data-extraction-rules>

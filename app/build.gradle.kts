@@ -282,6 +282,25 @@ fun VariantDimension.pinBuildConfigFields(policy: NetworkSecurityPolicy) {
     buildConfigField("String", "API_PINS_EXPIRATION", "\"${policy.pinExpiration}\"")
 }
 
+/**
+ * Google ile giriş için **web** istemci kimliği (issue #103, ADR-0021).
+ *
+ * Android istemci kimliği DEĞİL: `setServerClientId` web client ID ister ve ID
+ * token'ın `aud` talebi ona eşit olur. Sunucu tam olarak bunu doğruluyor.
+ *
+ * Tanımlı değilse boş string kalır ve giriş ekranı özelliği kapatır
+ * (`isSignInAvailable = false`) — `USE_REMOTE_RECIPES`'in adresin varlığından
+ * türemesiyle aynı mantık: yanlış yapılandırılmış bir sürüm çalışma zamanında
+ * sessizce bozulmaz, yeteneği kapatır.
+ *
+ * Sır değildir (APK'dan zaten okunabilir) ama kaynak koda yazılmaz: depodaki
+ * disiplin, adreslerin bile `local.properties`/env'den gelmesi.
+ */
+fun VariantDimension.googleSignInBuildConfigField() {
+    val clientId = buildInput("google.web.client.id", "GOOGLE_WEB_CLIENT_ID").orEmpty()
+    buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"" + clientId + "\"")
+}
+
 android {
     // compileSdk / minSdk / targetSdk, JDK uyumluluğu, lint sertleştirmesi ve
     // test koşucusu `fridgewizard.android.application` convention plugin'inden
@@ -370,6 +389,7 @@ android {
             buildConfigField("String", "QA_MOCK_API_KEY", "\"dev-mock-key\"")
             buildConfigField("String", "AUTH_MODE", "\"shared-key\"")
             // QA mock'u cleartext HTTP konuşur; pinlenecek TLS oturumu yok.
+            googleSignInBuildConfigField()
             pinBuildConfigFields(networkSecurityPolicies.getValue("debug"))
         }
 
@@ -392,6 +412,7 @@ android {
             buildConfigField("boolean", "USE_REMOTE_RECIPES", "true")
             buildConfigField("String", "QA_MOCK_API_KEY", "\"\"")
             buildConfigField("String", "AUTH_MODE", "\"integrity-token\"")
+            googleSignInBuildConfigField()
             pinBuildConfigFields(networkSecurityPolicies.getValue("staging"))
         }
 
@@ -424,6 +445,7 @@ android {
             buildConfigField("boolean", "USE_REMOTE_RECIPES", "${productionUrl != PLACEHOLDER_API_URL}")
             buildConfigField("String", "QA_MOCK_API_KEY", "\"\"")
             buildConfigField("String", "AUTH_MODE", "\"integrity-token\"")
+            googleSignInBuildConfigField()
             pinBuildConfigFields(networkSecurityPolicies.getValue("release"))
         }
     }

@@ -16,6 +16,7 @@ import com.fridgewizard.app.data.repository.ResilientRecipeRepository
 import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
 import com.fridgewizard.app.data.session.InMemoryRecognitionSessionRepository
 import com.fridgewizard.app.domain.repository.ImageEncoder
+import com.fridgewizard.app.domain.repository.AccountRepository
 import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.domain.repository.RecipeRepository
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
@@ -99,6 +100,7 @@ object AppModule {
         pantry: PantryRepository,
         userPreferences: UserPreferencesRepository,
         recipeSession: RecipeSessionRepository,
+        account: AccountRepository,
     ): ClearAllUserDataUseCase =
         ClearAllUserDataUseCase(
             savedRecipes,
@@ -107,6 +109,7 @@ object AppModule {
             pantry,
             userPreferences,
             recipeSession,
+            account,
         )
 
     @Provides

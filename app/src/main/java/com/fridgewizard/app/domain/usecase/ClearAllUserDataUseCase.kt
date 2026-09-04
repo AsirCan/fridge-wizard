@@ -1,5 +1,6 @@
 package com.fridgewizard.app.domain.usecase
 
+import com.fridgewizard.app.domain.repository.AccountRepository
 import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.RecipeSessionRepository
@@ -24,6 +25,7 @@ class ClearAllUserDataUseCase(
     private val pantry: PantryRepository,
     private val userPreferences: UserPreferencesRepository,
     private val recipeSession: RecipeSessionRepository,
+    private val account: AccountRepository,
 ) {
     suspend operator fun invoke() {
         savedRecipes.deleteAll()
@@ -43,5 +45,14 @@ class ClearAllUserDataUseCase(
         // silinmemesini haklı çıkarmaz — kullanıcı "sil" dediği anda o veri
         // hâlâ oradadır.
         recipeSession.clear()
+        // Hesap oturumu (issue #103): cihazda duran e-posta da kullanıcı
+        // verisidir ve kısmi silme, Play politikasının "ilişkili kullanıcı
+        // verisi de silinir" şartını karşılamaz. `clear()` ayrıca bellekteki
+        // erişim belirtecini de düşürür; düşmeseydi uygulama silme sonrası
+        // 15 dakika daha "o hesap" olarak konuşurdu.
+        //
+        // **Kullanıcıya doğru söylenmeli:** bu bir cihazdan çıkıştır; Google
+        // hesabındaki veriyi silmez ve sunucudaki hesabı kapatmaz (issue #106).
+        account.clear()
     }
 }
