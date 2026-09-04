@@ -56,6 +56,7 @@ class SettingsViewModelTest {
     private val historyRepo = FakeRecipeHistoryRepository()
     private val shoppingRepo = FakeShoppingListRepository()
     private val pantryRepo = FakePantryRepository()
+    private val accountRepo = FakeAccountRepository()
 
     private fun createViewModel(repository: FakeUserPreferencesRepository) = SettingsViewModel(
         userPreferences = repository,
@@ -70,8 +71,9 @@ class SettingsViewModelTest {
             pantryRepo,
             repository,
             InMemoryRecipeSessionRepository(),
-            FakeAccountRepository(),
+            accountRepo,
         ),
+        account = accountRepo,
     )
 
     @Before

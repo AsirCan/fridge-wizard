@@ -2,6 +2,9 @@ package com.fridgewizard.app.adaptive
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fridgewizard.app.core.common.AppError
+import com.fridgewizard.app.presentation.account.AccountContent
+import com.fridgewizard.app.presentation.account.AccountSignInError
+import com.fridgewizard.app.presentation.account.AccountUiState
 import com.fridgewizard.app.presentation.ingredients.IngredientInputError
 import com.fridgewizard.app.presentation.ingredients.IngredientsContent
 import com.fridgewizard.app.presentation.ingredients.IngredientsUiState
@@ -249,8 +252,50 @@ class AdaptiveLayoutTest {
             onAction = {},
             onNavigateToOnboarding = {},
             onNavigateToOssLicenses = {},
+            onNavigateToAccount = {},
         )
     }.assertNoViolations("Ayarlar")
+
+    // ── Hesap (issue #103) ──────────────────────────────────────────────────
+
+    @Test
+    fun accountSignedOut() = auditAdaptive(
+        requiredTags = listOf("back_button", "google_sign_in_button"),
+        topLevel = false,
+    ) {
+        AccountContent(
+            state = AccountUiState(isLoading = false),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Hesap — giriş yapılmamış")
+
+    @Test
+    fun accountSignedIn() = auditAdaptive(
+        requiredTags = listOf("back_button", "sign_out_button", "account_email_text"),
+        topLevel = false,
+    ) {
+        AccountContent(
+            state = AccountUiState(isLoading = false, signedInEmail = "ornek@gmail.com"),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Hesap — giriş yapılmış")
+
+    @Test
+    fun accountSignInError() = auditAdaptive(
+        requiredTags = listOf("back_button", "google_sign_in_button", "account_error_text"),
+        topLevel = false,
+    ) {
+        AccountContent(
+            state = AccountUiState(
+                isLoading = false,
+                signInError = AccountSignInError.NO_ACCOUNT,
+            ),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Hesap — giriş hatası")
 }
 
 /** Malzeme girişinin her pencerede ayakta kalması gereken çekirdeği. */

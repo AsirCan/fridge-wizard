@@ -1,18 +1,19 @@
 package com.fridgewizard.app.testing
 
+import com.fridgewizard.app.core.common.AppError
+import com.fridgewizard.app.core.common.AppResult
 import com.fridgewizard.app.core.model.AccountSession
 import com.fridgewizard.app.domain.repository.AccountRepository
-import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Bellek içi hesap oturumu deposu (issue #103). */
 class FakeAccountRepository(
     initialSession: AccountSession? = null,
-    /** Ağ hatası senaryosu: nonce çağrısı patlar. */
-    private val failOnNonce: Boolean = false,
+    /** Nonce çağrısı hata döndürür. */
+    private val nonceError: AppError? = null,
     /** Sunucu token'ı reddetti senaryosu. */
-    private val failOnSignIn: Boolean = false,
+    private val signInError: AppError? = null,
     private val nonce: String = "test-nonce",
 ) : AccountRepository {
 
@@ -32,16 +33,16 @@ class FakeAccountRepository(
     var clearCount: Int = 0
         private set
 
-    override suspend fun issueNonce(): String {
+    override suspend fun issueNonce(): AppResult<String> {
         nonceRequestCount++
-        if (failOnNonce) throw IOException("nonce alınamadı")
-        return nonce
+        return nonceError?.let { AppResult.failure(it) } ?: AppResult.success(nonce)
     }
 
-    override suspend fun signIn(idToken: String, nonce: String, email: String) {
+    override suspend fun signIn(idToken: String, nonce: String, email: String): AppResult<Unit> {
         lastSignInArgs = Triple(idToken, nonce, email)
-        if (failOnSignIn) throw IOException("takas reddedildi")
+        signInError?.let { return AppResult.failure(it) }
         _session.value = AccountSession(email)
+        return AppResult.success(Unit)
     }
 
     override suspend fun clear() {

@@ -355,4 +355,31 @@
     <string name="card_more_ingredients">+%1$d malzeme daha</string>
     <string name="card_footer_tagline">Buzdolabı Sihirbazı ile akıllıca pişir</string>
     <string name="share_image_error">Paylaşım görseli oluşturulamadı</string>
+
+    <!-- Hesap: isteğe bağlı Google ile giriş (issue #103) -->
+    <string name="account_title">Hesap</string>
+    <string name="account_optional_note">Giriş yapmak isteğe bağlıdır. Buzdolabı Sihirbazı&#8217;nın tamamı hesap olmadan çalışır.</string>
+    <string name="account_benefit_note">Telefon değiştirdiğinizde tarifleriniz, kileriniz ve alışveriş listeniz kaybolmasın diye Google hesabınızla giriş yapabilirsiniz.</string>
+    <string name="account_sign_in_button">Google ile Giriş Yap</string>
+    <string name="account_signing_in_button">Giriş yapılıyor&#8230;</string>
+    <string name="account_signed_in_header">Giriş yapılan hesap</string>
+    <string name="account_sign_out_button">Çıkış yap</string>
+    <string name="account_signed_in_snackbar">Giriş yapıldı</string>
+    <string name="account_signed_out_snackbar">Çıkış yapıldı</string>
+    <string name="account_unavailable_note">Bu derlemede Google ile giriş kullanılamıyor.</string>
+    <string name="account_deletion_note">Çıkış yapmak bu cihazdaki hiçbir veriyi silmez ve Google hesabınızı da silmez. Cihazdaki verileri silmek için Ayarlar&#8217;daki &#8220;Tüm verilerimi sil&#8221; seçeneğini kullanın.</string>
+    <string name="account_settings_header">Hesap</string>
+    <string name="account_settings_note">İsteğe bağlı. Verilerinizi yeni telefona taşımak için Google ile giriş yapabilirsiniz.</string>
+    <string name="account_settings_button">Hesabı yönet</string>
+    <string name="account_settings_signed_in">%1$s ile giriş yapıldı</string>
+    <string name="account_error_dismiss">Kapat</string>
+    <string name="account_error_no_account">Bu cihazda kullanılabilir bir Google hesabı yok. Cihaz ayarlarından hesap ekleyip tekrar deneyin.</string>
+    <string name="account_error_provider_unavailable">Bu cihazda Google Play Hizmetleri yok ya da güncel değil.</string>
+    <string name="account_error_unsupported">Bu cihaz Google ile girişi desteklemiyor.</string>
+    <string name="account_error_transient">Giriş yarıda kesildi. Lütfen tekrar deneyin.</string>
+    <string name="account_error_unknown">Giriş tamamlanamadı. Lütfen tekrar deneyin.</string>
+    <string name="account_sign_out_dialog_title">Çıkış yapılsın mı?</string>
+    <string name="account_sign_out_dialog_message">Tarifleriniz, kileriniz ve alışveriş listeniz bu cihazda kalır. İstediğiniz zaman tekrar giriş yapabilirsiniz.</string>
+    <string name="account_sign_out_dialog_confirm">Çıkış yap</string>
+    <string name="account_sign_out_dialog_cancel">Vazgeç</string>
 </resources>

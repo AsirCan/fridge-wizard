@@ -1,5 +1,7 @@
 package com.fridgewizard.app.data.repository
 
+import com.fridgewizard.app.core.common.AppError
+import com.fridgewizard.app.core.common.AppResult
 import com.fridgewizard.app.core.model.AccountSession
 import com.fridgewizard.app.data.remote.auth.AccessTokenManager
 import com.fridgewizard.app.data.remote.auth.AuthNonceApi
@@ -72,29 +74,40 @@ class DefaultAccountRepositoryTest {
         assertEquals("nonce-1", lastExchangedNonce)
     }
 
+
+
+
+    @Test
+    fun `nonce sunucudan alinir`() = runTest {
+        val (repository, _) = repository()
+
+        val result = repository.issueNonce()
+
+        assertTrue(result is AppResult.Success)
+        assertEquals("sunucudan-gelen-nonce", (result as AppResult.Success).value)
+    }
+
+    @Test
+    fun `nonce ag hatasi AppError olarak doner`() = runTest {
+        // Ham istisna `presentation` katmanına çıkmaz; diğer uzak depolarla
+        // aynı sözleşme (AppResult + AppError).
+        val (repository, _) = repository(nonceFails = true)
+
+        val result = repository.issueNonce()
+
+        assertEquals(AppResult.failure(AppError.Network), result)
+    }
+
     @Test
     fun `takas basarisizsa oturum yazilmaz`() = runTest {
         // Ters sırada yazılsaydı, başarısız bir girişten sonra uygulama
         // kullanıcıya olmayan bir oturum gösterirdi.
         val (repository, _) = repository(exchangeFails = true)
 
-        val threw = runCatching { repository.signIn("id-token", "nonce-1", "ornek@gmail.com") }
-            .isFailure
+        val result = repository.signIn("id-token", "nonce-1", "ornek@gmail.com")
 
-        assertTrue("takas hatası çağırana iletilmeli", threw)
+        assertEquals(AppResult.failure(AppError.Network), result)
         assertNull("başarısız giriş oturum bırakmamalı", repository.session.first())
-    }
-
-    @Test
-    fun `nonce sunucudan alinir`() = runTest {
-        val (repository, _) = repository()
-        assertEquals("sunucudan-gelen-nonce", repository.issueNonce())
-    }
-
-    @Test
-    fun `nonce hatasi cagirana iletilir`() = runTest {
-        val (repository, _) = repository(nonceFails = true)
-        assertTrue(runCatching { repository.issueNonce() }.isFailure)
     }
 
     @Test

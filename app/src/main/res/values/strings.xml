@@ -368,4 +368,31 @@
     <string name="card_more_ingredients">+%1$d more ingredients</string>
     <string name="card_footer_tagline">Cook smart with Fridge Wizard</string>
     <string name="share_image_error">Could not create share image</string>
+
+    <!-- Account: optional Google sign-in (issue #103) -->
+    <string name="account_title">Account</string>
+    <string name="account_optional_note">Signing in is optional. Everything in Fridge Wizard works without an account.</string>
+    <string name="account_benefit_note">Sign in with Google to keep your recipes, pantry and shopping list when you change phones.</string>
+    <string name="account_sign_in_button">Sign in with Google</string>
+    <string name="account_signing_in_button">Signing in&#8230;</string>
+    <string name="account_signed_in_header">Signed in as</string>
+    <string name="account_sign_out_button">Sign out</string>
+    <string name="account_signed_in_snackbar">Signed in</string>
+    <string name="account_signed_out_snackbar">Signed out</string>
+    <string name="account_unavailable_note">Google sign-in is not available in this build.</string>
+    <string name="account_deletion_note">Signing out does not delete anything on this device, and it does not delete your Google account. To remove local data, use &#8220;Delete all my data&#8221; in Settings.</string>
+    <string name="account_settings_header">Account</string>
+    <string name="account_settings_note">Optional. Sign in with Google to move your data to a new phone.</string>
+    <string name="account_settings_button">Manage account</string>
+    <string name="account_settings_signed_in">Signed in as %1$s</string>
+    <string name="account_error_dismiss">Dismiss</string>
+    <string name="account_error_no_account">No Google account is available on this device. Add one in your device settings and try again.</string>
+    <string name="account_error_provider_unavailable">Google Play services are missing or out of date on this device.</string>
+    <string name="account_error_unsupported">This device does not support Google sign-in.</string>
+    <string name="account_error_transient">Sign-in was interrupted. Please try again.</string>
+    <string name="account_error_unknown">Sign-in could not be completed. Please try again.</string>
+    <string name="account_sign_out_dialog_title">Sign out?</string>
+    <string name="account_sign_out_dialog_message">Your recipes, pantry and shopping list stay on this device. You can sign in again at any time.</string>
+    <string name="account_sign_out_dialog_confirm">Sign out</string>
+    <string name="account_sign_out_dialog_cancel">Cancel</string>
 </resources>

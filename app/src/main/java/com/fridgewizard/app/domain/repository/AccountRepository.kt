@@ -1,5 +1,6 @@
 package com.fridgewizard.app.domain.repository
 
+import com.fridgewizard.app.core.common.AppResult
 import com.fridgewizard.app.core.model.AccountSession
 import kotlinx.coroutines.flow.Flow
 
@@ -19,11 +20,14 @@ interface AccountRepository {
      *
      * Nonce, ID token isteğinden **önce** gerekir: Credential Manager onu
      * Google'a verir, Google token'ın `nonce` talebine yazar.
+     *
+     * Hata [com.fridgewizard.app.core.common.AppResult] ile taşınır — diğer
+     * uzak depolarla aynı sözleşme; `presentation` katmanı ham istisna görmez.
      */
-    suspend fun issueNonce(): String
+    suspend fun issueNonce(): AppResult<String>
 
     /** ID token'ı sunucuyla takas eder ve oturumu kalıcı hâle getirir. */
-    suspend fun signIn(idToken: String, nonce: String, email: String)
+    suspend fun signIn(idToken: String, nonce: String, email: String): AppResult<Unit>
 
     /**
      * Çıkış ve "tüm verilerimi sil" akışı (issue #103, #18).

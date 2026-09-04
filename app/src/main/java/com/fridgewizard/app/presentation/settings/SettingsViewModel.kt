@@ -5,6 +5,7 @@ import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.RecipeRequest
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
+import com.fridgewizard.app.domain.repository.AccountRepository
 import com.fridgewizard.app.domain.usecase.ClearAllUserDataUseCase
 import com.fridgewizard.app.presentation.common.AppLocaleApplier
 import com.fridgewizard.app.presentation.mvi.MviViewModel
@@ -22,6 +23,7 @@ class SettingsViewModel @Inject constructor(
     private val dispatchers: DispatcherProvider,
     private val localeApplier: AppLocaleApplier,
     private val clearAllUserData: ClearAllUserDataUseCase,
+    private val account: AccountRepository,
 ) : MviViewModel<SettingsUiState, SettingsAction, SettingsEffect>(SettingsUiState()) {
 
     /** Ayarlar ekranını besleyen tek tercih anlık görüntüsü. */
@@ -52,6 +54,16 @@ class SettingsViewModel @Inject constructor(
                         preferredCuisine = snapshot.cuisine,
                     )
                 }
+            }
+        }
+
+        // Hesap oturumu ayrı bir akış (issue #103): tercihlerle `combine`
+        // edilmiyor çünkü ayrı bir DataStore dosyasından geliyor ve
+        // `PreferencesSnapshot`'a karışması iki kaynağı tek isimde birleştirip
+        // okunabilirliği düşürürdü.
+        viewModelScope.launch(dispatchers.io) {
+            account.session.collect { session ->
+                setState { copy(accountEmail = session?.email) }
             }
         }
     }

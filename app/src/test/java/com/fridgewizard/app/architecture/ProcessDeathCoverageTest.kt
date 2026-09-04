@@ -141,6 +141,13 @@ class ProcessDeathCoverageTest {
          * Karar 2 okunmalı — "korunmayacak" da açıkça yazılan bir karardır.
          */
         val EXEMPT = mapOf(
+            "AccountViewModel" to
+                "Ekranda kullanıcının yazdığı bir alan yok; oturum DataStore'da " +
+                    "kalıcı ve akış başlangıçta yeniden okunuyor. Giriş akışının " +
+                    "ara durumu (nonce, isSigningIn) **bilerek** korunmaz: " +
+                    "nonce'un ömrü iki dakikadır ve süreç ölümünden sonra geri " +
+                    "yüklenen bir nonce büyük olasılıkla geçersizdir — korumak, " +
+                    "akışı 'geçersiz nonce' hatasıyla başlatmak olurdu (issue #103).",
             "AppStartViewModel" to
                 "Açılışta başlangıç hedefini bir kez belirler; kullanıcının " +
                     "düzenlediği bir durumu yok.",

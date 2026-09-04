@@ -29,6 +29,7 @@ import com.fridgewizard.app.domain.usecase.ClearAllUserDataUseCase
 import com.fridgewizard.app.domain.usecase.GenerateRecipeUseCase
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.json.Json
+import com.fridgewizard.app.presentation.account.GoogleSignInAvailability
 import com.fridgewizard.app.presentation.common.AppCompatLocaleApplier
 import com.fridgewizard.app.presentation.common.AppLocaleApplier
 import com.fridgewizard.app.presentation.common.DeviceRecipeLanguageProvider
@@ -117,6 +118,15 @@ object AppModule {
 
     @Provides
     fun provideAppLocaleApplier(impl: AppCompatLocaleApplier): AppLocaleApplier = impl
+
+    /**
+     * Google ile giriş yalnız `GOOGLE_WEB_CLIENT_ID` tanımlıysa kullanılabilir
+     * (issue #103). Yanlış yapılandırılmış bir sürüm çalışma zamanında sessizce
+     * bozulmaz, yeteneği kapatır.
+     */
+    @Provides
+    fun provideGoogleSignInAvailability(): GoogleSignInAvailability =
+        GoogleSignInAvailability { BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank() }
 
     @Provides
     fun provideCameraAvailabilityChecker(@ApplicationContext context: android.content.Context): com.fridgewizard.app.presentation.camera.CameraAvailabilityChecker =

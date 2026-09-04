@@ -1,0 +1,304 @@
+package com.fridgewizard.app.presentation.account
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fridgewizard.app.R
+import com.fridgewizard.app.presentation.common.toMessageRes
+
+/**
+ * Hesap ekranı (issue #103, ADR-0021).
+ *
+ * Giriş **isteğe bağlıdır** ve hiçbir işlevi kilitlemez; ekran bunu açıkça
+ * yazar. Alt gezinme çubuğunda yeri yoktur (`topLevelDestinations`'a
+ * eklenmemiştir), Ayarlar'dan açılan tam ekran bir akıştır.
+ *
+ * Ekran iki parçadır: burada yalnız ViewModel bağlantısı ve Credential Manager
+ * köprüsü vardır; çizim durumsuz [AccountContent] içindedir — üç ekran kapısı
+ * (görsel, erişilebilirlik, adaptif) onu Hilt ve Play Hizmetleri olmadan çizer.
+ */
+@Composable
+fun AccountScreen(
+    onNavigateBack: () -> Unit,
+    viewModel: AccountViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val signedInMessage = stringResource(R.string.account_signed_in_snackbar)
+    val signedOutMessage = stringResource(R.string.account_signed_out_snackbar)
+    val requestIdToken = rememberGoogleIdTokenRequester()
+
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                is AccountEffect.LaunchGoogleSignIn -> {
+                    when (val result = requestIdToken(effect.nonce)) {
+                        is GoogleSignInResult.Success -> viewModel.onAction(
+                            AccountAction.CredentialReceived(
+                                idToken = result.idToken,
+                                email = result.email,
+                                nonce = effect.nonce,
+                            ),
+                        )
+                        is GoogleSignInResult.Failure -> viewModel.onAction(
+                            AccountAction.CredentialFailed(result.reason),
+                        )
+                    }
+                }
+                AccountEffect.SignedIn -> snackbarHostState.showSnackbar(signedInMessage)
+                AccountEffect.SignedOut -> snackbarHostState.showSnackbar(signedOutMessage)
+            }
+        }
+    }
+
+    AccountContent(
+        state = state,
+        onAction = viewModel::onAction,
+        onNavigateBack = onNavigateBack,
+        snackbarHostState = snackbarHostState,
+    )
+}
+
+/** Ekranın durumsuz gövdesi (issue #14). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AccountContent(
+    state: AccountUiState,
+    onAction: (AccountAction) -> Unit,
+    onNavigateBack: () -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+) {
+    if (state.isSignOutDialogVisible) {
+        SignOutConfirmationDialog(
+            onConfirm = { onAction(AccountAction.ConfirmSignOut) },
+            onDismiss = { onAction(AccountAction.DismissSignOutDialog) },
+        )
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.account_title)) },
+                navigationIcon = {
+                    IconButton(
+                        onClick = onNavigateBack,
+                        modifier = Modifier.testTag("back_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.back_content_desc),
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Konumlandırma en üstte ve koşulsuz: kullanıcı bu ekranı bir kapı
+            // sanmamalı. ADR-0006 Karar 4'ün "aç ve kullan" vaadi duruyor.
+            Text(
+                text = stringResource(R.string.account_optional_note),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("account_optional_note"),
+            )
+
+            when {
+                state.isLoading -> Unit
+
+                state.isSignedIn -> SignedInSection(
+                    email = requireNotNull(state.signedInEmail),
+                    onSignOut = { onAction(AccountAction.SignOutRequested) },
+                )
+
+                else -> SignedOutSection(
+                    isSigningIn = state.isSigningIn,
+                    isSignInAvailable = state.isSignInAvailable,
+                    onSignIn = { onAction(AccountAction.SignInClicked) },
+                )
+            }
+
+            AccountErrorMessage(state = state, onDismiss = { onAction(AccountAction.DismissError) })
+
+            // #106 kapanana kadar dürüst cümle: buradaki çıkış hesabı silmez.
+            Text(
+                text = stringResource(R.string.account_deletion_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("account_deletion_note"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SignedInSection(email: String, onSignOut: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.account_signed_in_header),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            // E-posta ekranda gösterilir çünkü "giriş yapıldı" tek başına
+            // yetersiz bilgidir: birden çok Google hesabı olan kullanıcı hangi
+            // hesabı bağladığını göremezdi.
+            Text(
+                text = email,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.testTag("account_email_text"),
+            )
+        }
+    }
+    Button(
+        onClick = onSignOut,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        ),
+        modifier = Modifier.testTag("sign_out_button"),
+    ) {
+        Text(text = stringResource(R.string.account_sign_out_button))
+    }
+}
+
+@Composable
+private fun SignedOutSection(
+    isSigningIn: Boolean,
+    isSignInAvailable: Boolean,
+    onSignIn: () -> Unit,
+) {
+    Text(
+        text = stringResource(R.string.account_benefit_note),
+        style = MaterialTheme.typography.bodyMedium,
+    )
+
+    if (!isSignInAvailable) {
+        // Debug derlemesinde sunucu belirteç uçlarını yayımlamıyor. Mock'lanmış
+        // bir giriş, çalışmayan bir şeyi çalışıyor gibi göstermek olurdu.
+        Text(
+            text = stringResource(R.string.account_unavailable_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("account_unavailable_note"),
+        )
+        return
+    }
+
+    Button(
+        onClick = onSignIn,
+        enabled = !isSigningIn,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("google_sign_in_button"),
+    ) {
+        Text(
+            text = if (isSigningIn) {
+                stringResource(R.string.account_signing_in_button)
+            } else {
+                stringResource(R.string.account_sign_in_button)
+            },
+        )
+    }
+}
+
+/**
+ * Hata iki kaynaktan gelebilir ve ikisi de aynı yerde gösterilir; kullanıcı
+ * için "giriş olmadı" tek bir olaydır.
+ *
+ * İptal burada **hiç görünmez** — ViewModel onu duruma yazmıyor.
+ */
+@Composable
+private fun AccountErrorMessage(state: AccountUiState, onDismiss: () -> Unit) {
+    val messageRes = state.signInError?.toMessageRes()
+        ?: state.exchangeError?.toMessageRes()
+        ?: return
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(messageRes),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("account_error_text"),
+            )
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("account_error_dismiss"),
+            ) {
+                Text(text = stringResource(R.string.account_error_dismiss))
+            }
+        }
+    }
+}
+
+/**
+ * Çıkış onayı. Metin, çıkışın cihazdaki veriyi **silmediğini** açıkça söyler:
+ * kullanıcı "çıkış" ile "verilerimi sil" arasındaki farkı bilmeli, yoksa
+ * ikisinden birini yanlış beklentiyle seçer.
+ */
+@Composable
+private fun SignOutConfirmationDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.account_sign_out_dialog_title)) },
+        text = { Text(text = stringResource(R.string.account_sign_out_dialog_message)) },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                modifier = Modifier.testTag("sign_out_confirm"),
+            ) {
+                Text(text = stringResource(R.string.account_sign_out_dialog_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.account_sign_out_dialog_cancel))
+            }
+        },
+        modifier = Modifier.testTag("sign_out_dialog"),
+    )
+}
