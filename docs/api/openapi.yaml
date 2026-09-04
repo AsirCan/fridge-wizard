@@ -222,7 +222,15 @@ components:
       description: |
         Kimlik bilgisi geçersiz.
         Kodlar: `INVALID_API_KEY`, `INVALID_AUTH_TOKEN`,
-        `INTEGRITY_VERIFICATION_FAILED`.
+        `INTEGRITY_VERIFICATION_FAILED`, `GOOGLE_ID_TOKEN_INVALID`,
+        `GOOGLE_NONCE_INVALID`.
+
+        Google ile giriş (issue #103): `GOOGLE_ID_TOKEN_INVALID` imza, `iss`,
+        `aud`, `exp`/`iat` veya `sub` kontrollerinden birinin düşmesidir;
+        `GOOGLE_NONCE_INVALID` ise token'ın `nonce` talebi sunucunun verdiği
+        nonce ile eşleşmediğinde döner. İkisi ayrı kodlardır çünkü ayrı
+        olaylardır: biri sahte/yanlış hedefli bir token, diğeri tekrar
+        saldırısı şüphesidir.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorBody" }

@@ -33,6 +33,12 @@ enum class ApiErrorCode(val status: HttpStatusCode) {
     EXPIRED_AUTH_TOKEN(HttpStatusCode.Unauthorized),
     INVALID_AUTH_TOKEN(HttpStatusCode.Forbidden),
     INTEGRITY_VERIFICATION_FAILED(HttpStatusCode.Forbidden),
+
+    // Google ile giriş (issue #103, ADR-0021). Aynı gerekçeyle 403: istemcinin
+    // `ApiErrorMapper`'ı 401/403'ü `AppError.Unauthorized`'a eşliyor, yani bu
+    // iki kod eski istemcileri kırmadan eklenebiliyor.
+    GOOGLE_ID_TOKEN_INVALID(HttpStatusCode.Forbidden),
+    GOOGLE_NONCE_INVALID(HttpStatusCode.Forbidden),
     NOT_FOUND(HttpStatusCode.NotFound),
     METHOD_NOT_ALLOWED(HttpStatusCode.MethodNotAllowed),
     PAYLOAD_TOO_LARGE(HttpStatusCode.PayloadTooLarge),
