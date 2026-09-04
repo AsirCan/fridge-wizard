@@ -54,6 +54,7 @@ class OpenApiContractTest {
         val endpoints = listOf(
             "/health",
             "/api/v1/auth/token",
+            "/api/v1/auth/nonce",
             "/api/v1/recipes/generate",
             "/api/v1/ingredients/recognize",
         )

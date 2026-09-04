@@ -27,7 +27,7 @@ Buzdolabı Sihirbazı
 ### Kısa açıklama — en fazla 80 karakter
 
 ```store:short-tr
-Buzdolabındakilerle ne pişebileceğini yapay zekâ önersin. Reklamsız, hesapsız.
+Buzdolabındakilerle ne pişebileceğini yapay zekâ önersin. Reklamsız, ücretsiz.
 ```
 
 ### Uzun açıklama — en fazla 4000 karakter
@@ -65,7 +65,9 @@ NELER VAR
 
 GİZLİLİK VARSAYILANDIR
 
-• Hesap açmanız gerekmez. Ad, e-posta, telefon ya da konum istemiyoruz.
+• Hesap zorunlu değil. Uygulamanın tamamı giriş yapmadan çalışır. İsterseniz
+  Google hesabınızla giriş yapabilirsiniz; ad, telefon ya da konum hiçbir
+  durumda istenmez.
 • Reklam yok. Analitik yok.
 • Kaydettiğiniz tarifler, alışveriş listeniz ve kileriniz yalnızca
   telefonunuzda durur.
@@ -100,7 +102,7 @@ Fridge Wizard
 ### Short description — max 80 characters
 
 ```store:short-en
-AI recipe ideas from what is already in your fridge. No ads, no account.
+AI recipe ideas from what is already in your fridge. No ads, sign-in optional.
 ```
 
 ### Full description — max 4000 characters
@@ -137,7 +139,8 @@ WHAT YOU GET
 
 PRIVACY BY DEFAULT
 
-• No account needed. We do not ask for your name, email, phone or location.
+• No account required. Everything works signed out. You can optionally sign in
+  with Google; we never ask for your name, phone or location.
 • No ads. No analytics.
 • Your saved recipes, shopping list and pantry stay on your phone only.
 • You can delete all your data in one tap from Settings.
@@ -169,7 +172,7 @@ türetildi; Veri Güvenliği formunun tamamı [data-safety.md](data-safety.md)'d
 | **Reklam beyanı** | Uygulama reklam **içermiyor** | `app/build.gradle.kts`'te reklam bağımlılığı yok; `PrivacyPolicyClaimsTest` bunu denetliyor |
 | **Hedef kitle** | 13 yaş ve üzeri; çocuklara yönelik **değil** | Ürün yetişkin mutfak kullanımı için; çocuklara özel içerik ya da tasarım yok |
 | **Hassas izin — CAMERA** | Kullanıcının uygulama içinde fotoğraf çekmesi için; fotoğraf yalnız o analiz süresince bellekte tutulur, saklanmaz | `AndroidManifest.xml`'de beyan edilen tek izin CAMERA (`PrivacyPolicyClaimsTest`) |
-| **Uygulama erişimi (app access)** | Tüm işlevler giriş gerektirmeden erişilebilir; Play incelemesi için kimlik bilgisi **gerekmiyor** | Uygulamada hesap kavramı yok (ADR-0006 Karar 4) |
+| **Uygulama erişimi (app access)** | Tüm işlevler giriş gerektirmeden erişilebilir; Play incelemesi için kimlik bilgisi **gerekmiyor** | Google ile giriş **isteğe bağlıdır** ve hiçbir işlevi kilitlemez (ADR-0021) |
 | **Yapay zekâ ile üretilen içerik** | Evet — tarifler bir üretken model tarafından üretiliyor | ADR-0019; uzun açıklamada ve uygulama içi feragat metninde açıkça yazılı |
 | **İçerik derecelendirme** | Anket doldurulacak: şiddet/cinsellik/kumar/madde içeriği yok, kullanıcılar arası etkileşim yok, konum paylaşımı yok | Uygulamada sosyal özellik, kullanıcı içeriği paylaşımı ya da konum kullanımı yok |
 | **Açık kaynak lisans bildirimleri** | Ayarlar → Açık kaynak lisansları ekranında | [licenses.md](licenses.md), issue #19 |

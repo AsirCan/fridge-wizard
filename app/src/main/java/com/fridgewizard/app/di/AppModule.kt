@@ -16,6 +16,7 @@ import com.fridgewizard.app.data.repository.ResilientRecipeRepository
 import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
 import com.fridgewizard.app.data.session.InMemoryRecognitionSessionRepository
 import com.fridgewizard.app.domain.repository.ImageEncoder
+import com.fridgewizard.app.domain.repository.AccountRepository
 import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.domain.repository.RecipeRepository
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
@@ -28,6 +29,7 @@ import com.fridgewizard.app.domain.usecase.ClearAllUserDataUseCase
 import com.fridgewizard.app.domain.usecase.GenerateRecipeUseCase
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.json.Json
+import com.fridgewizard.app.presentation.account.GoogleSignInAvailability
 import com.fridgewizard.app.presentation.common.AppCompatLocaleApplier
 import com.fridgewizard.app.presentation.common.AppLocaleApplier
 import com.fridgewizard.app.presentation.common.DeviceRecipeLanguageProvider
@@ -49,6 +51,9 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
+
+    /** `NetworkModule` ile aynı sabit; `BuildConfig.AUTH_MODE` değerine karşılık gelir. */
+    private const val AUTH_MODE_SHARED_KEY = "shared-key"
 
     @Provides
     @Singleton
@@ -99,6 +104,7 @@ object AppModule {
         pantry: PantryRepository,
         userPreferences: UserPreferencesRepository,
         recipeSession: RecipeSessionRepository,
+        account: AccountRepository,
     ): ClearAllUserDataUseCase =
         ClearAllUserDataUseCase(
             savedRecipes,
@@ -107,6 +113,7 @@ object AppModule {
             pantry,
             userPreferences,
             recipeSession,
+            account,
         )
 
     @Provides
@@ -114,6 +121,26 @@ object AppModule {
 
     @Provides
     fun provideAppLocaleApplier(impl: AppCompatLocaleApplier): AppLocaleApplier = impl
+
+    /**
+     * Google ile giriş iki koşula birden bağlıdır (issue #103, ADR-0021).
+     *
+     * 1. `GOOGLE_WEB_CLIENT_ID` tanımlı olmalı — yoksa `aud` doğrulaması
+     *    yapılamaz. Yanlış yapılandırılmış bir sürüm çalışma zamanında sessizce
+     *    bozulmaz, yeteneği kapatır (`USE_REMOTE_RECIPES` ile aynı mantık).
+     * 2. `AUTH_MODE` **`shared-key` olmamalı**. Debug derlemesi QA mock
+     *    fikstürüne `X-API-Key` ile bağlanıyor; o modda `AccessTokenManager` hiç
+     *    kurulmuyor ve sunucu `/auth/token` ile `/auth/nonce` yayımlamıyor.
+     *    Yalnız client ID'ye baksaydık debug'da çalışmayan bir düğme görünürdü —
+     *    ve bu, `DeterministicIngredientRecognizer` uyarısında zaten reddedilen
+     *    "çalışmayan bir şeyi çalışıyor gibi göstermek" hatasının aynısı olurdu.
+     */
+    @Provides
+    fun provideGoogleSignInAvailability(): GoogleSignInAvailability =
+        GoogleSignInAvailability {
+            BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank() &&
+                BuildConfig.AUTH_MODE != AUTH_MODE_SHARED_KEY
+        }
 
     @Provides
     fun provideCameraAvailabilityChecker(@ApplicationContext context: android.content.Context): com.fridgewizard.app.presentation.camera.CameraAvailabilityChecker =

@@ -60,6 +60,38 @@ sonrası bilinçli olarak kabul edildiler.
 bağımlılık yine build'i kırar ve ayrıca değerlendirilir — izin, açılan bir
 kapı değil, adı konmuş bir istisna.
 
+### Credential Manager — Google ile giriş (4 Eyl 2026 eklendi — issue #103)
+
+Yukarıdaki istisnanın kendi kuralı işledi: `androidx.credentials` eklendiğinde
+`prepareLibraryDefinitionsDebug` **sekiz yeni ASDKL artefaktıyla build'i kırdı**.
+Liste tahminle değil, o çıktıdan birebir alındı:
+
+| Bağımlılık | Lisans | Neden geliyor |
+|---|---|---|
+| `com.google.android.libraries.identity.googleid:googleid` | ASDKL | `GetSignInWithGoogleOption`, `GoogleIdTokenCredential` |
+| `com.google.android.gms:play-services-auth`, `:play-services-auth-base` | ASDKL | Credential Manager'ın Play Services sağlayıcısı |
+| `com.google.android.gms:play-services-base` | ASDKL | Play Services ortak çekirdeği |
+| `com.google.android.gms:play-services-fido` | ASDKL | Passkey sağlayıcısı (Credential Manager'ın ayrılmaz parçası) |
+| `com.google.android.gms:play-services-identity-credentials` | ASDKL | Kimlik bilgisi sağlayıcı köprüsü |
+| `com.google.android.gms:play-services-auth-api-phone` | ASDKL | **Kullanmıyoruz** — SMS Retriever; köprü geçişli getiriyor |
+| `com.google.android.gms:play-services-auth-blockstore` | ASDKL | **Kullanmıyoruz** — Block Store; köprü geçişli getiriyor |
+
+**Neden kabul edildi:**
+
+- Hepsi ASDKL, yani yukarıdaki değerlendirmenin aynısı: copyleft değil, MIT
+  lisansımıza bulaşmaz, kısıtladığı şey Play ekosistemine bağlı kalmak.
+- **Alternatifi yok.** Google ID token'ını yalnız Google'ın sağlayıcısı üretebilir.
+  Eski `com.google.android.gms.auth.api.signin` paketi tamamen deprecated ve
+  kaldırılacak; ona dönmek çözüm değil.
+- Yalnız `:app`'te; `:backend` etkilenmiyor — ID token doğrulaması kütüphanesiz,
+  JVM kriptosuyla yapılıyor (ADR-0021 Karar 2).
+
+**Dürüst kayıt:** son iki satır (`auth-api-phone`, `auth-blockstore`) bizim
+çağırmadığımız yeteneklerdir. Ayrı ayrı dışlanamıyorlar; sağlayıcı köprüsü tek
+bir bağımlılık ağacı olarak geliyor. Bu, APK boyutuna ve bağımlılık yüzeyine
+ödediğimiz gerçek bir bedeldir ve burada yazılı olması, ileride birinin
+"bunlar niye var?" sorusunu sorup boşuna araştırmasını önler.
+
 ### Bu denetim tek seferlik değil
 
 `app/build.gradle.kts` içindeki `aboutLibraries { license { … } }` bloğu

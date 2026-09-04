@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import com.fridgewizard.app.R
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.shared.contract.ValidationCode
+import com.fridgewizard.app.presentation.account.AccountSignInError
 import com.fridgewizard.app.presentation.ingredients.IngredientInputError
 
 /** Domain hatasÄ±nÄ± kullanÄ±cÄ±ya gÃ¶sterilecek yerelleÅŸtirilmiÅŸ metne eÅŸler (ROADMAP 8.2.1). */
@@ -46,4 +47,22 @@ fun IngredientInputError.toMessageRes(): Int = when (this) {
     IngredientInputError.TOO_MANY_INGREDIENTS -> R.string.input_error_too_many
     IngredientInputError.MAX_TIME_INVALID -> R.string.input_error_max_time
     IngredientInputError.EMPTY_INGREDIENTS -> R.string.input_error_empty_ingredients
+}
+
+/**
+ * Credential Manager hataları (issue #103).
+ *
+ * [AccountSignInError.CANCELLED] burada bilerek eşlenmiyor: kullanıcı kendi
+ * vazgeçtiğinde hata gösterilmez ve ViewModel onu duruma hiç yazmaz. Yine de
+ * `when` tam olmalı — enum'a yeni bir değer eklendiğinde derleyici burayı
+ * göstersin diye.
+ */
+@StringRes
+fun AccountSignInError.toMessageRes(): Int = when (this) {
+    AccountSignInError.CANCELLED -> R.string.account_error_unknown
+    AccountSignInError.NO_ACCOUNT -> R.string.account_error_no_account
+    AccountSignInError.PROVIDER_UNAVAILABLE -> R.string.account_error_provider_unavailable
+    AccountSignInError.UNSUPPORTED -> R.string.account_error_unsupported
+    AccountSignInError.TRANSIENT -> R.string.account_error_transient
+    AccountSignInError.UNKNOWN -> R.string.account_error_unknown
 }

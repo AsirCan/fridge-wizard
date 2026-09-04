@@ -69,6 +69,7 @@ import com.fridgewizard.shared.contract.RecipeRequestLimits
 fun SettingsScreen(
     onNavigateToOnboarding: () -> Unit,
     onNavigateToOssLicenses: () -> Unit,
+    onNavigateToAccount: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -90,6 +91,7 @@ fun SettingsScreen(
         onAction = viewModel::onAction,
         onNavigateToOnboarding = onNavigateToOnboarding,
         onNavigateToOssLicenses = onNavigateToOssLicenses,
+        onNavigateToAccount = onNavigateToAccount,
         snackbarHostState = snackbarHostState,
     )
 }
@@ -102,6 +104,7 @@ internal fun SettingsContent(
     onAction: (SettingsAction) -> Unit,
     onNavigateToOnboarding: () -> Unit,
     onNavigateToOssLicenses: () -> Unit,
+    onNavigateToAccount: () -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     // Bottom sheet görünürlükleri — saf UI state olduğu için ViewModel'de tutulmaz.
@@ -340,6 +343,29 @@ internal fun SettingsContent(
                     modifier = Modifier.testTag("cuisine_show_all_button"),
                 ) {
                     Text(text = stringResource(R.string.settings_cuisine_show_all))
+                }
+
+                // Hesap (issue #103): giriş isteğe bağlıdır ve hiçbir işlevi
+                // kilitlemez. Detay ayrı tam ekranda; burada yalnız durum ve
+                // giriş kapısı var.
+                Text(
+                    text = stringResource(R.string.account_settings_header),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Text(
+                    text = state.accountEmail?.let {
+                        stringResource(R.string.account_settings_signed_in, it)
+                    } ?: stringResource(R.string.account_settings_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("settings_account_status"),
+                )
+                FilledTonalButton(
+                    onClick = onNavigateToAccount,
+                    modifier = Modifier.testTag("open_account_button"),
+                ) {
+                    Text(text = stringResource(R.string.account_settings_button))
                 }
 
                 // Tanıtım (issue #22): ilk açılışta bir kez gösterilir, buradan

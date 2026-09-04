@@ -1,12 +1,14 @@
 package com.fridgewizard.app.domain.usecase
 
 import com.fridgewizard.shared.measurement.MeasurementUnit
+import com.fridgewizard.app.core.model.AccountSession
 import com.fridgewizard.app.core.model.PantryItem
 import com.fridgewizard.app.core.model.Ingredient
 import com.fridgewizard.app.core.model.PendingRecipeInput
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.ShoppingListItem
 import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
+import com.fridgewizard.app.testing.FakeAccountRepository
 import com.fridgewizard.app.testing.FakePantryRepository
 import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
 import com.fridgewizard.app.testing.FakeSavedRecipeRepository
@@ -34,8 +36,9 @@ class ClearAllUserDataUseCaseTest {
         initialAllergens = listOf("fındık"),
     )
     private val recipeSession = InMemoryRecipeSessionRepository()
+    private val account = FakeAccountRepository(initialSession = AccountSession("ornek@gmail.com"))
     private val useCase =
-        ClearAllUserDataUseCase(saved, history, shopping, pantry, prefs, recipeSession)
+        ClearAllUserDataUseCase(saved, history, shopping, pantry, prefs, recipeSession, account)
 
     @Test
     fun `invoke clears every local data source and resets preferences`() = runTest {
@@ -124,5 +127,21 @@ class ClearAllUserDataUseCaseTest {
             "silme sonrası bekleyen tarif girdisi kalmamalı",
             recipeSession.pendingInput.value,
         )
+    }
+
+    /**
+     * Hesap oturumu da silinir (issue #103).
+     *
+     * Cihazda duran e-posta kullanıcı verisidir; bırakılırsa "tüm verilerimi
+     * sil" kısmi bir silme olur ve Play politikasının "ilişkili kullanıcı
+     * verisi de silinir" şartı karşılanmaz (issue #106).
+     */
+    @Test
+    fun `hesap oturumu da silinir`() = runTest {
+        assertNotNull("ön koşul: oturum dolu olmalı", account.currentSession)
+
+        useCase()
+
+        assertNull("silme sonrası oturum kalmamalı", account.currentSession)
     }
 }

@@ -112,6 +112,40 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorBody" }
 
+  /api/v1/auth/nonce:
+    post:
+      tags: [auth]
+      summary: Google ile giriş için tek kullanımlık nonce üretir
+      description: |
+        Yalnız `AUTH_MODE=integrity-token` **ve** Google ile giriş
+        yapılandırılmışsa (`GOOGLE_WEB_CLIENT_ID` + `ACCOUNT_ID_SALT`)
+        yayımlanır; aksi halde bu yol **404** döner.
+
+        Nonce, ID token'ın **bu isteğe** bağlanmasını sağlar: istemci onu
+        `GetSignInWithGoogleOption`'a verir, Google `nonce` talebine yazar ve
+        sunucu `/auth/token` çağrısında kendi verdiği değerle karşılaştırır.
+        Böylece ele geçirilmiş bir ID token'ın kalan ömrü boyunca tekrar
+        kullanılması engellenir.
+
+        Nonce **imzalıdır ve durum tutmaz** — her örnek onu paylaşılan bir depo
+        olmadan doğrulayabilir. Redis yapılandırılmışsa ayrıca tek kullanımlık
+        işaretlenir.
+
+        Uç nokta kimlik doğrulaması gerektirmez ama **kotaya tabidir**:
+        `/auth/token` ile aynı gerekçe.
+      security: []
+      responses:
+        "200":
+          description: Nonce üretildi
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthNonceResponse"
+        "404": { $ref: "#/components/responses/NotFound" }
+        "405": { $ref: "#/components/responses/MethodNotAllowed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/v1/recipes/generate:
     post:
       tags: [recipes]
@@ -222,7 +256,15 @@ components:
       description: |
         Kimlik bilgisi geçersiz.
         Kodlar: `INVALID_API_KEY`, `INVALID_AUTH_TOKEN`,
-        `INTEGRITY_VERIFICATION_FAILED`.
+        `INTEGRITY_VERIFICATION_FAILED`, `GOOGLE_ID_TOKEN_INVALID`,
+        `GOOGLE_NONCE_INVALID`.
+
+        Google ile giriş (issue #103): `GOOGLE_ID_TOKEN_INVALID` imza, `iss`,
+        `aud`, `exp`/`iat` veya `sub` kontrollerinden birinin düşmesidir;
+        `GOOGLE_NONCE_INVALID` ise token'ın `nonce` talebi sunucunun verdiği
+        nonce ile eşleşmediğinde döner. İkisi ayrı kodlardır çünkü ayrı
+        olaylardır: biri sahte/yanlış hedefli bir token, diğeri tekrar
+        saldırısı şüphesidir.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorBody" }
@@ -311,6 +353,29 @@ components:
         integrityToken:
           type: string
           description: Play Integrity API'den alınan bütünlük belirteci.
+        googleIdToken:
+          type: string
+          description: |
+            Credential Manager'dan alınan Google ID token'ı (issue #103).
+            İsteğe bağlıdır: verilmezse belirteç yalnız cihaza bağlanır.
+            Play Integrity doğrulaması bu alan verilse de **zorunlu kalır** —
+            "bu gerçek uygulamamız mı" ile "hangi hesap" ayrı sorulardır.
+        nonce:
+          type: string
+          description: |
+            `POST /api/v1/auth/nonce`'tan alınan değer. `googleIdToken`
+            verildiyse **zorunludur**; eşleşmezse `GOOGLE_NONCE_INVALID` döner.
+
+    AuthNonceResponse:
+      type: object
+      required: [nonce, expiresInSeconds]
+      properties:
+        nonce:
+          type: string
+          description: İmzalı, durum tutmayan nonce.
+        expiresInSeconds:
+          type: integer
+          description: Varsayılan 120 sn; kullanıcının hesap seçmesine yeter, tekrar penceresini dar tutar.
 
     AuthTokenResponse:
       type: object

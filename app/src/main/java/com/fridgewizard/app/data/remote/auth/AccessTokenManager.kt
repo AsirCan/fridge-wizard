@@ -7,7 +7,20 @@ import kotlinx.serialization.Serializable
 
 /** BFF'in `POST /api/v1/auth/token` isteği (ADR-0008). */
 @Serializable
-data class AuthTokenRequestDto(val integrityToken: String)
+data class AuthTokenRequestDto(
+    val integrityToken: String,
+    /**
+     * Credential Manager'dan alınan Google ID token'ı (issue #103).
+     * Verilmezse belirteç yalnız cihaza bağlanır — bugünkü davranış.
+     */
+    val googleIdToken: String? = null,
+    /** `POST /api/v1/auth/nonce`'tan alınan değer; [googleIdToken] varsa zorunlu. */
+    val nonce: String? = null,
+)
+
+/** BFF'in `POST /api/v1/auth/nonce` yanıtı (issue #103). */
+@Serializable
+data class AuthNonceResponseDto(val nonce: String, val expiresInSeconds: Long)
 
 /** BFF'in belirteç yanıtı. */
 @Serializable
@@ -61,7 +74,38 @@ class AccessTokenManager(
         refreshLocked()
     }
 
-    /** Oturum kapatma / veri silme akışları için (issue #18). */
+    /**
+     * Google ile giriş: ID token'ı bir kez takasa sokar ve önbelleği hesap
+     * bağlı belirteçle **değiştirir** (issue #103).
+     *
+     * Yeni belirteç bir sonraki isteği beklemeden yazılır. Elde tutulan cihaz
+     * bağlı belirteç 15 dakikaya kadar kullanılmaya devam etseydi kota yanlış
+     * kovaya yazılır ve sunucu loglarında kimlik kesintili görünürdü.
+     */
+    suspend fun signIn(idToken: String, nonce: String): Unit = mutex.withLock {
+        val integrityToken = integrityTokenProvider.integrityToken()
+        val response = authApi.exchange(
+            AuthTokenRequestDto(
+                integrityToken = integrityToken,
+                googleIdToken = idToken,
+                nonce = nonce,
+            ),
+        )
+        if (response.accessToken.isBlank()) {
+            throw IOException("BFF boş erişim belirteci döndürdü.")
+        }
+        cached = CachedToken(
+            value = response.accessToken,
+            expiresAtMillis = clock() + response.expiresInSeconds * MILLIS_PER_SECOND,
+        )
+    }
+
+    /**
+     * Oturum kapatma / veri silme akışları için (issue #18, #103).
+     *
+     * Çıkışta çağrılır: bir sonraki istek hesapsız takas yapar ve cihaz bağlı
+     * belirteç alır.
+     */
     fun clear() {
         cached = null
     }
@@ -98,4 +142,12 @@ class AccessTokenManager(
 /** Belirteç takas çağrısı. Retrofit arayüzünden ayrı: testlerde taklit edilebilir. */
 fun interface AuthApi {
     suspend fun exchange(request: AuthTokenRequestDto): AuthTokenResponseDto
+}
+
+/**
+ * Nonce çağrısı (issue #103). [AuthApi]'den ayrı bir arayüz çünkü `fun interface`
+ * tek soyut metot alır; ayrıca ikisi de **interceptor'sız** istemciden gitmeli.
+ */
+fun interface AuthNonceApi {
+    suspend fun nonce(): AuthNonceResponseDto
 }

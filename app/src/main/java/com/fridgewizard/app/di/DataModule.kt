@@ -16,11 +16,15 @@ import com.fridgewizard.app.data.local.ShoppingListDao
 import com.fridgewizard.app.data.local.ShoppingListItemMapper
 import com.fridgewizard.app.data.preferences.DataStoreOnboardingRepository
 import com.fridgewizard.app.data.preferences.DataStoreUserPreferencesRepository
+import com.fridgewizard.app.data.remote.auth.AccessTokenManager
+import com.fridgewizard.app.data.remote.auth.AuthNonceApi
 import com.fridgewizard.app.data.repository.DataStoreFeatureFlagRepository
+import com.fridgewizard.app.data.repository.DefaultAccountRepository
 import com.fridgewizard.app.data.repository.RoomPantryRepository
 import com.fridgewizard.app.data.repository.RoomRecipeHistoryRepository
 import com.fridgewizard.app.data.repository.RoomSavedRecipeRepository
 import com.fridgewizard.app.data.repository.RoomShoppingListRepository
+import com.fridgewizard.app.domain.repository.AccountRepository
 import com.fridgewizard.app.domain.repository.FeatureFlagRepository
 import com.fridgewizard.app.domain.repository.OnboardingRepository
 import com.fridgewizard.app.domain.repository.PantryRepository
@@ -33,6 +37,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import javax.inject.Qualifier
 import javax.inject.Singleton
 import kotlinx.serialization.json.Json
 
@@ -42,6 +47,9 @@ import kotlinx.serialization.json.Json
 object DataModule {
 
     private const val USER_PREFERENCES_FILE = "user_preferences"
+
+    /** Yedeklemeden dışlanır; bkz. res/xml/backup_rules.xml (issue #103). */
+    private const val ACCOUNT_SESSION_FILE = "account_session"
 
     @Provides
     @Singleton
@@ -113,4 +121,41 @@ object DataModule {
     @Singleton
     fun provideOnboardingRepository(dataStore: DataStore<Preferences>): OnboardingRepository =
         DataStoreOnboardingRepository(dataStore)
+
+    /**
+     * Hesap oturumu **ayrı bir dosyada** tutulur (issue #103, ADR-0021).
+     *
+     * `user_preferences`'e konsaydı üç şey bozulurdu:
+     *
+     * 1. `DataStoreUserPreferencesRepository.clear()` tüm anahtarları siliyor;
+     *    oturum da sahibinin haberi olmadan silinir ve silme akışının
+     *    sahipliği belirsizleşirdi.
+     * 2. `backup_rules.xml` / `data_extraction_rules.xml` `datastore/` dizininin
+     *    tamamını yedekliyor. Oturum oraya girerse yeni cihazda "giriş
+     *    yapılmış" görünür, sunucuda karşılığı olmazdı. Ayrı dosya tek satırla
+     *    dışlanabiliyor.
+     * 3. "Uygulama istemcide sır saklamaz" cümlesi yalnız yazı olarak kalırdı;
+     *    ayrı dosya onu yapısal hâle getiriyor.
+     */
+    @Provides
+    @Singleton
+    @AccountSessionStore
+    fun provideAccountSessionDataStore(
+        @ApplicationContext context: Context,
+    ): DataStore<Preferences> = PreferenceDataStoreFactory.create(
+        produceFile = { context.preferencesDataStoreFile(ACCOUNT_SESSION_FILE) },
+    )
+
+    @Provides
+    @Singleton
+    fun provideAccountRepository(
+        @AccountSessionStore dataStore: DataStore<Preferences>,
+        tokenManager: AccessTokenManager,
+        nonceApi: AuthNonceApi,
+    ): AccountRepository = DefaultAccountRepository(dataStore, tokenManager, nonceApi)
 }
+
+/** Hesap oturumu DataStore'unu kullanıcı tercihlerinden ayırır (issue #103). */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class AccountSessionStore

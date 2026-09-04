@@ -49,14 +49,25 @@ jobs:
         run: ./gradlew :app:recordRoborazziDebug --tests "com.fridgewizard.app.screenshot.*"
 
       - name: Değişiklikleri commit'le
+        # `git add` **önce** çalışır, karşılaştırma sonra (issue #103).
+        #
+        # İlk hâli `git diff --quiet -- app/src/test/screenshots` ile başlıyordu
+        # ve `git diff` yalnız **izlenen** dosyalara bakar. Yepyeni bir ekranın
+        # altınları henüz izlenmediği için "değişiklik yok" görünüyordu: workflow
+        # yeşil bitiyor, hiçbir şey commit'lemiyor ve görsel kapı PR'da kırmızı
+        # kalıyordu. Yalnız *mevcut* altınlar değiştiğinde çalışan bir yenileme
+        # aracı, tam da en çok gerektiği anda — yeni ekran eklenirken — sessizce
+        # hiçbir şey yapmıyordu.
+        #
+        # Sahnelenmiş diff hem değişeni hem yeni eklenen dosyayı görür.
         run: |
-          if git diff --quiet -- app/src/test/screenshots; then
-            echo "Altın görüntülerde değişiklik yok."
-            exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add app/src/test/screenshots
+          if git diff --cached --quiet -- app/src/test/screenshots; then
+            echo "Altın görüntülerde değişiklik yok."
+            exit 0
+          fi
           git commit -m "chore(test): altin ekran goruntulerini yenile (Refs #14)"
           git push origin HEAD:${{ inputs.branch || github.ref_name }}
 

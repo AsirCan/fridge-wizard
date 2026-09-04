@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -176,5 +177,70 @@ class AccessTokenManagerTest {
         shouldFail = false
 
         assertEquals("erisim-ok", manager.accessToken())
+    }
+
+    // --- Google ile giriş (issue #103) ---
+
+    @Test
+    fun `giris onbellegi hemen degistirir`() = runTest {
+        // Kimlik değiştiği an eski belirteç düşmeli: 15 dakika daha cihaz bağlı
+        // belirteçle konuşulsaydı kota yanlış kovaya yazılır ve sunucu
+        // loglarında kimlik kesintili görünürdü.
+        var googleToken: String? = null
+        val manager = manager(
+            exchange = { request ->
+                googleToken = request.googleIdToken
+                AuthTokenResponseDto(
+                    accessToken = if (request.googleIdToken == null) "cihaz-belirteci" else "hesap-belirteci",
+                    expiresInSeconds = 900,
+                )
+            },
+        )
+        assertEquals("cihaz-belirteci", manager.accessToken())
+
+        manager.signIn("id-token", "nonce-1")
+
+        assertEquals("hesap-belirteci", manager.accessToken())
+        assertEquals("id-token", googleToken)
+    }
+
+    @Test
+    fun `giris nonce'u takasa gecirir`() = runTest {
+        var sentNonce: String? = null
+        val manager = manager(
+            exchange = { request ->
+                sentNonce = request.nonce
+                AuthTokenResponseDto("hesap-belirteci", 900)
+            },
+        )
+
+        manager.signIn("id-token", "nonce-1")
+
+        assertEquals("nonce-1", sentNonce)
+    }
+
+    @Test
+    fun `giris bos belirtec dondurulurse reddedilir`() = runTest {
+        val manager = manager(exchange = { AuthTokenResponseDto("", 900) })
+
+        assertTrue(runCatching { manager.signIn("id-token", "nonce-1") }.isFailure)
+    }
+
+    @Test
+    fun `cikistan sonra takas hesapsiz yapilir`() = runTest {
+        var lastGoogleToken: String? = "baslangic"
+        val manager = manager(
+            exchange = { request ->
+                lastGoogleToken = request.googleIdToken
+                AuthTokenResponseDto("belirtec", 900)
+            },
+        )
+        manager.signIn("id-token", "nonce-1")
+        assertEquals("id-token", lastGoogleToken)
+
+        manager.clear()
+        manager.accessToken()
+
+        assertNull("çıkıştan sonra hesap bilgisi taşınmamalı", lastGoogleToken)
     }
 }

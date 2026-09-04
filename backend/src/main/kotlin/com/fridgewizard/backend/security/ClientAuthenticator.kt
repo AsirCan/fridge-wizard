@@ -31,8 +31,14 @@ data class AuthCredentials(
     val bearerToken: String? = null,
 )
 
-/** Kota ve loglama için çağıran kimliği. Kişisel veri taşımaz. */
-data class ClientIdentity(val id: String)
+/**
+ * Kota ve loglama için çağıran kimliği. Kişisel veri taşımaz.
+ *
+ * [accountId] Google ile giriş yapılmışsa doludur (issue #103) ve **ham Google
+ * `sub` değildir**: HMAC'lenmiş bir türevdir, yani depoya ya da loga düşse bile
+ * hesabı geri vermez.
+ */
+data class ClientIdentity(val id: String, val accountId: String? = null)
 
 /**
  * Paylaşılan anahtar doğrulaması. Anahtar **ortam değişkeninden** okunur;
@@ -97,9 +103,42 @@ class AccessTokenAuthenticator(
 class TokenIssuer(
     private val integrityVerifier: IntegrityVerifier,
     private val accessTokenService: AccessTokenService,
+    /** Google ile giriş yapılandırılmamışsa null; o zaman hesap yolu kapalıdır. */
+    private val googleIdentityVerifier: GoogleIdentityVerifier? = null,
+    private val nonceService: AuthNonceService? = null,
+    private val accountIdHasher: AccountIdHasher? = null,
 ) {
-    suspend fun issue(integrityToken: String): IssuedToken {
+    /**
+     * [googleIdToken] verilmişse hesap da doğrulanır (issue #103).
+     *
+     * Bütünlük doğrulaması **her durumda** yapılır: giriş, Play Integrity'nin
+     * yerine geçmez, üstüne biner.
+     */
+    suspend fun issue(
+        integrityToken: String,
+        googleIdToken: String? = null,
+        nonce: String? = null,
+    ): IssuedToken {
         val device = integrityVerifier.verify(integrityToken)
-        return accessTokenService.issue(device.deviceId)
+        if (googleIdToken.isNullOrBlank()) {
+            return accessTokenService.issue(device.deviceId)
+        }
+
+        val verifier = googleIdentityVerifier
+        val nonces = nonceService
+        val hasher = accountIdHasher
+        if (verifier == null || nonces == null || hasher == null) {
+            // Yapılandırma eksikken sessizce "hesabı yok say" davranışı olmaz:
+            // istemci giriş yaptığını sanır, sunucu cihaz belirteci verir ve
+            // uyuşmazlık ancak çok sonra fark edilirdi.
+            throw ApiException(
+                ApiErrorCode.GOOGLE_ID_TOKEN_INVALID,
+                "Google sign-in is not configured on this server.",
+            )
+        }
+
+        nonces.consume(nonce)
+        val account = verifier.verify(googleIdToken, nonce!!)
+        return accessTokenService.issue(device.deviceId, hasher.hash(account.subject))
     }
 }

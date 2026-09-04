@@ -9,6 +9,7 @@ import com.fridgewizard.app.data.remote.auth.AccessTokenAuthenticator
 import com.fridgewizard.app.data.remote.auth.AccessTokenManager
 import com.fridgewizard.app.data.remote.auth.AuthApi
 import com.fridgewizard.app.data.remote.auth.AuthHeaderInterceptor
+import com.fridgewizard.app.data.remote.auth.AuthNonceApi
 import com.fridgewizard.app.data.remote.auth.IntegrityTokenProvider
 import com.fridgewizard.app.data.remote.auth.PlayIntegrityTokenProvider
 import com.fridgewizard.app.data.repository.RemoteIngredientRecognitionRepository
@@ -71,7 +72,7 @@ object NetworkModule {
      */
     @Provides
     @Singleton
-    fun provideAuthApi(json: Json): AuthApi {
+    fun provideAuthTokenService(json: Json): AuthTokenService {
         val client = OkHttpClient.Builder()
             .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -79,14 +80,28 @@ object NetworkModule {
             // atlanırsa MITM, takas çağrısını dinleyebilirdi (issue #37).
             .applyCertificatePinning()
             .build()
-        val service = Retrofit.Builder()
+        return Retrofit.Builder()
             .baseUrl(BuildConfig.API_BASE_URL)
             .client(client)
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
             .create(AuthTokenService::class.java)
-        return AuthApi { request -> service.exchange(request) }
     }
+
+    @Provides
+    @Singleton
+    fun provideAuthApi(service: AuthTokenService): AuthApi =
+        AuthApi { request -> service.exchange(request) }
+
+    /**
+     * Nonce çağrısı da **aynı interceptor'sız istemciden** gider (issue #103):
+     * ana istemciye bağlansaydı nonce almak için önce belirteç takası
+     * tetiklenirdi.
+     */
+    @Provides
+    @Singleton
+    fun provideAuthNonceApi(service: AuthTokenService): AuthNonceApi =
+        AuthNonceApi { service.nonce() }
 
     @Provides
     @Singleton

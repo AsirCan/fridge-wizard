@@ -2,6 +2,9 @@ package com.fridgewizard.app.screenshot
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fridgewizard.app.core.common.AppError
+import com.fridgewizard.app.presentation.account.AccountContent
+import com.fridgewizard.app.presentation.account.AccountSignInError
+import com.fridgewizard.app.presentation.account.AccountUiState
 import com.fridgewizard.app.presentation.ingredients.IngredientInputError
 import com.fridgewizard.app.presentation.ingredients.IngredientsContent
 import com.fridgewizard.app.presentation.ingredients.IngredientsUiState
@@ -198,7 +201,40 @@ class ScreenScreenshotTest {
             onAction = {},
             onNavigateToOnboarding = {},
             onNavigateToOssLicenses = {},
+            onNavigateToAccount = {},
         )
     }
+    // -- Hesap (issue #103) ------------------------------------------------
+
+    @Test
+    fun accountSignedOut() = captureScreenshotMatrix("account_signed_out") {
+        AccountContent(
+            state = AccountUiState(isLoading = false),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }
+
+    @Test
+    fun accountSignedIn() = captureScreenshotMatrix("account_signed_in") {
+        AccountContent(
+            state = AccountUiState(isLoading = false, signedInEmail = "ornek@gmail.com"),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }
+
+    @Test
+    fun accountSignInError() = captureScreenshotMatrix("account_sign_in_error") {
+        AccountContent(
+            state = AccountUiState(
+                isLoading = false,
+                signInError = AccountSignInError.NO_ACCOUNT,
+            ),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }
+
 }
 

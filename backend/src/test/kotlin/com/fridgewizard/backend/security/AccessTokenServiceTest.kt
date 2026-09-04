@@ -4,6 +4,7 @@ import com.fridgewizard.backend.contract.ApiErrorCode
 import com.fridgewizard.backend.contract.ApiException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Duration
@@ -132,6 +133,55 @@ class AccessTokenServiceTest {
             service.verify(service.issue("cihaz-1").token),
             service.verify(service.issue("cihaz-2").token),
         )
+    }
+
+    // --- Google ile giriş: belirteç iki talep taşır (issue #103, ADR-0021) ---
+
+    @Test
+    fun `hesap bagliyken kimlik hesaptan turer`() {
+        val service = service()
+
+        val issued = service.issue("cihaz-1", accountId = "a1b2c3d4e5f6")
+
+        assertEquals(
+            ClientIdentity(id = "account:a1b2c3d4e5f6", accountId = "a1b2c3d4e5f6"),
+            service.verify(issued.token),
+        )
+    }
+
+    @Test
+    fun `hesapsiz belirtec eski davranisi korur`() {
+        // Geriye uyumluluk: giriş yapmamış kullanıcı için hiçbir şey değişmedi.
+        val service = service()
+
+        val identity = service.verify(service.issue("cihaz-1").token)
+
+        assertEquals(ClientIdentity(id = "device:cihaz-1", accountId = null), identity)
+    }
+
+    @Test
+    fun `ayni hesap farkli cihazlarda ayni kimlige duser`() {
+        // Kotanın hesaba bağlanmasının amacı bu: cihaz değişse de kova aynı.
+        val service = service()
+
+        val first = service.verify(service.issue("cihaz-1", accountId = "hesap-1").token)
+        val second = service.verify(service.issue("cihaz-2", accountId = "hesap-1").token)
+
+        assertEquals(first, second)
+    }
+
+    @Test
+    fun `guvensiz talep degeri reddedilir`() {
+        // Yük elle kuruluyor; tırnak içeren bir değer JSON'u bozar ve
+        // belirtece istediğini yazdırabilirdi.
+        val service = service()
+
+        assertThrows(IllegalArgumentException::class.java) {
+            service.issue("cihaz-1", accountId = """x","sub":"yonetici""")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            service.issue("""cihaz","uid":"sahte""")
+        }
     }
 
     private fun codeOf(block: () -> Unit): String {

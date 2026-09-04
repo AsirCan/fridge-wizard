@@ -28,6 +28,15 @@ okhttp = "5.5.0"
 # Play Integrity: istemcinin "bu istek gerçek uygulamamızdan geliyor" kanıtını
 # üretmesi (issue #7, ADR-0006 Karar 4 / ADR-0008).
 playIntegrity = "1.6.0"
+# Credential Manager: "Google ile Giriş" (issue #103, ADR-0021). Eski
+# `com.google.android.gms.auth.api.signin` paketi tamamen deprecated; Google yeni
+# entegrasyonları buraya yönlendiriyor. `credentials` ve
+# `credentials-play-services-auth` **aynı sürümden** gelmek zorunda: ayrışırlarsa
+# sağlayıcı köprüsü çalışma zamanında bulunamaz ve giriş sessizce başarısız olur.
+credentials = "1.6.0"
+# `GetSignInWithGoogleOption` ve `GoogleIdTokenCredential` bu ayrı artefakttan
+# gelir; `credentials` ile lockstep değildir, kendi hattında sürümlenir.
+googleid = "1.2.0"
 kotlinxSerialization = "1.11.0"
 navigationCompose = "2.10.0"
 hiltNavigationCompose = "1.4.0"
@@ -84,6 +93,11 @@ retrofit = { group = "com.squareup.retrofit2", name = "retrofit", version.ref = 
 retrofit-converter-kotlinx-serialization = { group = "com.squareup.retrofit2", name = "converter-kotlinx-serialization", version.ref = "retrofit" }
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 play-integrity = { group = "com.google.android.play", name = "integrity", version.ref = "playIntegrity" }
+androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
+# Android 14 altındaki cihazlarda sağlayıcı köprüsü. Olmadan
+# `GetCredentialProviderConfigurationException` alınır.
+androidx-credentials-play-services-auth = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
+googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleid" }
 okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver3", version.ref = "okhttp" }
 # Yalnız testte: kendinden imzalı sertifika üretip pin uyuşmazlığı senaryosunu
 # gerçek TLS el sıkışması üzerinden koşturur (issue #37). Üretim APK'sına girmez.

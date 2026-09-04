@@ -162,9 +162,11 @@ tarifleri, tarif geçmişini, alışveriş listesini, kileri ve tercihlerinizi s
 
 **Uygulamayı kaldırarak:** Cihazdaki tüm uygulama verisi silinir.
 
-**Sunucu tarafında:** Silinecek kalıcı bir kaydınız yoktur — sunucuda hesabınız
-veya veri kopyanız tutulmaz. Kota sayacı kayıtları en geç bir dakika içinde
-kendiliğinden düşer.
+**Sunucu tarafında:** Silinecek kalıcı bir kaydınız yoktur — tariflerinizin veya
+listelerinizin kopyası sunucuda tutulmaz. Google ile giriş yaptıysanız sunucu
+yalnızca Google hesap kimliğinizin **tuzlanmış, geri çevrilemez bir özetini**
+kısa ömürlü erişim belirtecinin içinde taşır; hiçbir veritabanına yazılmaz. Kota
+sayacı kayıtları en geç bir dakika içinde kendiliğinden düşer.
 
 **Talep yoluyla:** `[E-POSTA]` adresine yazarak talepte bulunabilirsiniz.
 Talepler en geç 30 gün içinde yanıtlanır.
@@ -175,7 +177,7 @@ KVKK (Türkiye) ve GDPR (AB) kapsamında; verilerinize erişme, düzeltilmesini
 veya silinmesini isteme, işlemenin sınırlandırılmasını talep etme, işlemeye
 itiraz etme ve verilerinizin taşınmasını isteme haklarına sahipsiniz.
 
-Uygulamada hesap bulunmadığı ve kişisel veriler cihazınızda kaldığı için bu
+Giriş yapmak isteğe bağlı olduğu ve kişisel veriler cihazınızda kaldığı için bu
 hakların çoğunu **doğrudan uygulama içinden** kullanabilirsiniz (bölüm 7).
 
 Başvuru: `[E-POSTA]`. Türkiye'de Kişisel Verileri Koruma Kurumu'na, AB'de

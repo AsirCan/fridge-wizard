@@ -7,6 +7,7 @@ import com.fridgewizard.app.core.model.RecipeRequest
 import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
 import com.fridgewizard.app.domain.usecase.ClearAllUserDataUseCase
 import com.fridgewizard.app.presentation.common.AppLocaleApplier
+import com.fridgewizard.app.testing.FakeAccountRepository
 import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
 import com.fridgewizard.app.testing.FakeSavedRecipeRepository
 import com.fridgewizard.app.testing.FakePantryRepository
@@ -55,6 +56,7 @@ class SettingsViewModelTest {
     private val historyRepo = FakeRecipeHistoryRepository()
     private val shoppingRepo = FakeShoppingListRepository()
     private val pantryRepo = FakePantryRepository()
+    private val accountRepo = FakeAccountRepository()
 
     private fun createViewModel(repository: FakeUserPreferencesRepository) = SettingsViewModel(
         userPreferences = repository,
@@ -69,7 +71,9 @@ class SettingsViewModelTest {
             pantryRepo,
             repository,
             InMemoryRecipeSessionRepository(),
+            accountRepo,
         ),
+        account = accountRepo,
     )
 
     @Before

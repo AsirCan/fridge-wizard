@@ -2,6 +2,9 @@ package com.fridgewizard.app.accessibility
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fridgewizard.app.core.common.AppError
+import com.fridgewizard.app.presentation.account.AccountContent
+import com.fridgewizard.app.presentation.account.AccountSignInError
+import com.fridgewizard.app.presentation.account.AccountUiState
 import com.fridgewizard.app.presentation.ingredients.IngredientInputError
 import com.fridgewizard.app.presentation.ingredients.IngredientsContent
 import com.fridgewizard.app.presentation.ingredients.IngredientsUiState
@@ -212,6 +215,39 @@ class ScreenA11yTest {
             onAction = {},
             onNavigateToOnboarding = {},
             onNavigateToOssLicenses = {},
+            onNavigateToAccount = {},
         )
     }.assertNoViolations("Ayarlar")
+    // -- Hesap (issue #103) ------------------------------------------------
+
+    @Test
+    fun accountSignedOut() = auditScreen {
+        AccountContent(
+            state = AccountUiState(isLoading = false),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Hesap -- giris yapilmamis")
+
+    @Test
+    fun accountSignedIn() = auditScreen {
+        AccountContent(
+            state = AccountUiState(isLoading = false, signedInEmail = "ornek@gmail.com"),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Hesap -- giris yapilmis")
+
+    @Test
+    fun accountSignInError() = auditScreen {
+        AccountContent(
+            state = AccountUiState(
+                isLoading = false,
+                signInError = AccountSignInError.NO_ACCOUNT,
+            ),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Hesap -- giris hatasi")
+
 }

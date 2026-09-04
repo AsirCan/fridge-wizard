@@ -3,6 +3,7 @@ package com.fridgewizard.app.architecture
 import com.fridgewizard.app.data.image.AndroidImageEncoder
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -143,6 +144,54 @@ class PrivacyPolicyClaimsTest {
         )
     }
 
+    /**
+     * "Hesapsız uygulama" iddiaları kodla tutarlı olmalı (issue #103, ADR-0021).
+     *
+     * Bu kapı, tam olarak deponun daha önce ödediği bedelden doğdu: mağaza
+     * metinlerindeki ve gizlilik belgelerindeki hesapsızlık iddiaları hiçbir
+     * teste bağlı değildi. Kodda Credential Manager varken belgeler "hesap
+     * kavramı yok" demeye devam etseydi kimse fark etmezdi — yazıydı, kapı
+     * değildi.
+     *
+     * Kural tek yönlü: giriş **eklendiği için** iddialar düzeltilmeli. Giriş
+     * ileride kaldırılırsa bu test kendiliğinden gevşer.
+     */
+    @Test
+    fun `giris eklendiyse hesapsizlik iddialari kaldirilmis olmali`() {
+        val hasSignIn = repoRoot
+            .resolve("app/src/main/java/com/fridgewizard/app/presentation/account")
+            .let { it.isDirectory && it.walkTopDown().any { file -> file.name.endsWith(".kt") } }
+
+        if (!hasSignIn) return
+
+        val storeListing = repoRoot.resolve("docs/store-listing.md")
+        assertTrue("mağaza metni bulunamadı", storeListing.isFile)
+        val storeText = storeListing.readText()
+
+        FORBIDDEN_ACCOUNTLESS_CLAIMS.forEach { claim ->
+            assertFalse(
+                "docs/store-listing.md hâlâ \"$claim\" diyor ama uygulamada Google ile " +
+                    "giriş var (issue #103). Mağaza metni yanlış bir taahhüt veriyor.",
+                storeText.contains(claim, ignoreCase = true),
+            )
+        }
+
+        // Gizlilik belgeleri ve Data Safety, girişten **söz etmek zorunda**:
+        // cihazda duran e-posta yeni bir kişisel veridir.
+        listOf(
+            "docs/gizlilik-politikasi.md",
+            "docs/privacy-policy.md",
+            "docs/data-safety.md",
+        ).forEach { path ->
+            val file = repoRoot.resolve(path)
+            assertTrue("belge bulunamadı: $path", file.isFile)
+            assertTrue(
+                "$path Google ile girişten söz etmiyor; uygulamada giriş var (issue #103).",
+                file.readText().contains("Google", ignoreCase = true),
+            )
+        }
+    }
+
     /** Kaynaktaki `const val <ad> = <sayı>` değerini okur. */
     private fun constantFromSource(path: String, name: String): String {
         val file = repoRoot.resolve(path)
@@ -153,6 +202,24 @@ class PrivacyPolicyClaimsTest {
     }
 
     private companion object {
+        /**
+         * Google ile giriş varken mağaza metninde bulunamayacak ifadeler.
+         *
+         * Liste bilinçli olarak **dar ve tam ifade** üzerine kurulu. İlk hâli
+         * "no account" alt dizesini yasaklıyordu ve *"No account required.
+         * Everything works signed out."* cümlesini de yakalıyordu — oysa o
+         * cümle hem doğru hem tam olarak söylemek istediğimiz şey. Kaba bir
+         * kapı, doğru metni yazmayı cezalandırır ve kaçınılmaz olarak
+         * devre dışı bırakılır.
+         */
+        val FORBIDDEN_ACCOUNTLESS_CLAIMS = listOf(
+            "hesapsız",
+            "no ads, no account",
+            "No account needed",
+            "Hesap açmanız gerekmez",
+            "hesap kavramı yok",
+        )
+
         val PERMISSION = Regex("""<uses-permission android:name="([^"]+)"""")
 
         /** Üretilmiş kopyaların bulunduğu, taramanın girmemesi gereken dizinler. */

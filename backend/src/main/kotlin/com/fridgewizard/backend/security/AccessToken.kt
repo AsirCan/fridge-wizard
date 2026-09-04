@@ -41,13 +41,28 @@ class AccessTokenService(
     private val encoder: Base64.Encoder = Base64.getUrlEncoder().withoutPadding()
     private val decoder: Base64.Decoder = Base64.getUrlDecoder()
 
-    /** Doğrulanmış cihaz için belirteç üretir. */
-    fun issue(deviceId: String): IssuedToken {
+    /**
+     * Doğrulanmış cihaz (ve varsa hesap) için belirteç üretir.
+     *
+     * [deviceId] bütünlük doğrulamasından, [accountId] Google ile girişten
+     * gelir (issue #103). **İki ayrı soruya cevap verirler** — "bu gerçek
+     * uygulamamız mı" ve "hangi hesap" — bu yüzden ikisi de taşınır ve biri
+     * diğerinin yerine geçmez. Giriş yapılmamışsa [accountId] null'dur ve
+     * `uid` alanı yüke hiç yazılmaz.
+     */
+    fun issue(deviceId: String, accountId: String? = null): IssuedToken {
+        // Yük elle kurulduğu için değerlerin JSON'u bozamayacağı **yazıya
+        // bağlanır**. Bugün ikisi de base64url türevidir, ama bu bir
+        // varsayımdı; alan sayısı ikiye çıkınca varsayım kural olmalı.
+        requireSafeClaim(deviceId, "deviceId")
+        accountId?.let { requireSafeClaim(it, "accountId") }
+
         val issuedAt = clock()
         val expiresAt = issuedAt.plus(timeToLive)
         val header = encoder.encodeToString(HEADER_JSON.toByteArray(Charsets.UTF_8))
+        val accountField = accountId?.let { ""","uid":"$it"""" }.orEmpty()
         val payload = encoder.encodeToString(
-            """{"sub":"$deviceId","iat":${issuedAt.epochSecond},"exp":${expiresAt.epochSecond}}"""
+            """{"sub":"$deviceId"$accountField,"iat":${issuedAt.epochSecond},"exp":${expiresAt.epochSecond}}"""
                 .toByteArray(Charsets.UTF_8),
         )
         val signingInput = "$header.$payload"
@@ -91,7 +106,20 @@ class AccessTokenService(
             // Süre dolması ayrı kodla döner: istemci yenilemeyi bundan anlar.
             throw ApiException(ApiErrorCode.EXPIRED_AUTH_TOKEN, "Access token has expired.")
         }
-        return ClientIdentity(id = "device:${claims.subject}")
+        // Hesap bağlıysa kimlik hesaptan türer: kota ve loglama böylece cihaz
+        // değişse de aynı kovada kalır. Giriş yapılmamışsa davranış aynen
+        // eskisi gibidir (issue #103).
+        val accountId = claims.accountId
+        return ClientIdentity(
+            id = if (accountId != null) "account:$accountId" else "device:${claims.subject}",
+            accountId = accountId,
+        )
+    }
+
+    private fun requireSafeClaim(value: String, name: String) {
+        require(SAFE_CLAIM.matches(value)) {
+            "$name yalnız [A-Za-z0-9_-] içerebilir; aksi halde belirteç yükü bozulurdu."
+        }
     }
 
     private fun sign(input: String): ByteArray =
@@ -113,10 +141,16 @@ class AccessTokenService(
         if (subject.isNullOrBlank() || expiresAt == null) {
             throw ApiException(ApiErrorCode.INVALID_AUTH_TOKEN, "Access token is missing required claims.")
         }
-        return TokenClaims(subject, expiresAt)
+        // `uid` isteğe bağlıdır: yokluğu giriş yapılmamış demektir, hata değil.
+        val accountId = ACCOUNT_PATTERN.find(json)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
+        return TokenClaims(subject, expiresAt, accountId)
     }
 
-    private data class TokenClaims(val subject: String, val expiresAtEpochSecond: Long)
+    private data class TokenClaims(
+        val subject: String,
+        val expiresAtEpochSecond: Long,
+        val accountId: String? = null,
+    )
 
     companion object {
         const val MIN_SECRET_LENGTH = 32
@@ -125,6 +159,10 @@ class AccessTokenService(
         private const val HEADER_JSON = """{"alg":"HS256","typ":"JWT"}"""
         private val SUBJECT_PATTERN = Regex(""""sub"\s*:\s*"([^"]*)"""")
         private val EXPIRY_PATTERN = Regex(""""exp"\s*:\s*(\d+)""")
+        private val ACCOUNT_PATTERN = Regex(""""uid"\s*:\s*"([^"]*)"""")
+
+        /** Yükü elle kurduğumuz için talep değerleri JSON'u bozamamalı. */
+        private val SAFE_CLAIM = Regex("""[A-Za-z0-9_-]{1,64}""")
     }
 }
 

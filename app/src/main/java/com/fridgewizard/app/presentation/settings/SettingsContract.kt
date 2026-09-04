@@ -22,6 +22,8 @@ data class SettingsUiState(
     // "Tüm verilerimi sil" akışı (issue #18): onay diyaloğu ve silme ilerlemesi.
     val isClearDataDialogVisible: Boolean = false,
     val isClearingData: Boolean = false,
+    /** Google ile giriş yapıldıysa hesabın e-postası (issue #103); null = giriş yok. */
+    val accountEmail: String? = null,
 ) : UiState
 
 sealed interface SettingsAction : UiAction {

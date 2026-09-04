@@ -12,6 +12,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.fridgewizard.app.presentation.ingredients.IngredientsScreen
+import com.fridgewizard.app.presentation.account.AccountScreen
 import com.fridgewizard.app.presentation.onboarding.OnboardingScreen
 import com.fridgewizard.app.presentation.pantry.PantryScreen
 import com.fridgewizard.app.presentation.recognition.RecognitionScreen
@@ -66,6 +67,16 @@ data object SettingsRoute
 
 @Serializable
 data object OssLicensesRoute
+
+/**
+ * Hesap (issue #103). Ayarlar'dan açılır; alt gezinmede sekmesi **yoktur**.
+ *
+ * `topLevelDestinations` listesine eklenmediği için gezinme çubuğu
+ * kendiliğinden gizlenir (`AppNavigationScaffold`: `selected == null`) —
+ * Tanıtım ve Kiler ile aynı mekanizma. Beşinci bir sekme zaten reddedilmişti.
+ */
+@Serializable
+data object AccountRoute
 
 /**
  * Tanıtım (issue #22). İlk açılışta başlangıç hedefidir; Ayarlar'dan da
@@ -218,10 +229,16 @@ private fun FridgeWizardNavHostContent(
                 SettingsScreen(
                     onNavigateToOnboarding = { navController.navigate(OnboardingRoute) },
                     onNavigateToOssLicenses = { navController.navigate(OssLicensesRoute) },
+                    onNavigateToAccount = { navController.navigate(AccountRoute) },
                 )
             }
             composable<OssLicensesRoute> {
                 OssLicensesScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+            composable<AccountRoute> {
+                AccountScreen(
                     onNavigateBack = { navController.popBackStack() },
                 )
             }
