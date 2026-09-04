@@ -41,9 +41,13 @@ class OnboardingViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun createViewModel(repository: FakeOnboardingRepository) = OnboardingViewModel(
+    private fun createViewModel(
+        repository: FakeOnboardingRepository,
+        signInAvailable: Boolean = true,
+    ) = OnboardingViewModel(
         onboardingRepository = repository,
         dispatchers = TestDispatcherProvider(testDispatcher),
+        signInAvailability = { signInAvailable },
     )
 
     @Test
@@ -106,5 +110,58 @@ class OnboardingViewModelTest {
 
         assertEquals(listOf(OnboardingEffect.Completed), effects)
         collector.cancel()
+    }
+
+    // --- Son sayfadaki isteğe bağlı giriş teklifi (issue #103) ---
+
+    @Test
+    fun `giris secildiginde bayrak yazilir ve hesap ekranina yonlendirilir`() = runTest {
+        val repository = FakeOnboardingRepository()
+        val viewModel = createViewModel(repository)
+        val effects = mutableListOf<OnboardingEffect>()
+        val collector = launch { viewModel.effects.toList(effects) }
+
+        viewModel.onAction(OnboardingAction.FinishWithSignIn)
+        advanceUntilIdle()
+
+        // Tanıtım tamamlanmış sayılır: kullanıcı giriş yapsa da yapmasa da
+        // bir daha görmemeli.
+        assertTrue("tanıtım bayrağı yazılmalı", repository.isCompleted)
+        assertEquals(listOf(OnboardingEffect.CompletedWithSignIn), effects)
+        collector.cancel()
+    }
+
+    /**
+     * Disk hatası kullanıcının niyetini geçersiz kılmaz: bayrak yazılamasa da
+     * hesap ekranına gidilir, tanıtım sonraki açılışta yeniden görünür.
+     */
+    @Test
+    fun `bayrak yazilamasa da hesap ekranina gidilir`() = runTest {
+        val repository = FakeOnboardingRepository(failOnWrite = true)
+        val viewModel = createViewModel(repository)
+        val effects = mutableListOf<OnboardingEffect>()
+        val collector = launch { viewModel.effects.toList(effects) }
+
+        viewModel.onAction(OnboardingAction.FinishWithSignIn)
+        advanceUntilIdle()
+
+        assertEquals(listOf(OnboardingEffect.CompletedWithSignIn), effects)
+        collector.cancel()
+    }
+
+    @Test
+    fun `giris kullanilamazken teklif gosterilmez`() = runTest {
+        // Debug derlemesi: AUTH_MODE=shared-key olduğu için sunucu belirteç
+        // uçlarını yayımlamıyor; çalışmayan bir düğme gösterilmemeli.
+        val viewModel = createViewModel(FakeOnboardingRepository(), signInAvailable = false)
+
+        assertEquals(false, viewModel.state.value.isSignInAvailable)
+    }
+
+    @Test
+    fun `giris kullanilabilirken teklif gosterilir`() = runTest {
+        val viewModel = createViewModel(FakeOnboardingRepository(), signInAvailable = true)
+
+        assertEquals(true, viewModel.state.value.isSignInAvailable)
     }
 }

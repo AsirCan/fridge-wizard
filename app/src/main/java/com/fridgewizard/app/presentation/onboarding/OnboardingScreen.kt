@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
+import com.fridgewizard.app.presentation.account.GoogleSignInButton
 import kotlinx.coroutines.launch
 
 /**
@@ -54,6 +55,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun OnboardingScreen(
     onFinished: () -> Unit,
+    /**
+     * Kullanıcı son sayfadan giriş yapmayı seçti: tanıtım kapanır ve hesap
+     * ekranı açılır (issue #103). Tanıtım giriş akışını kendisi yürütmez.
+     */
+    onFinishedToAccount: () -> Unit,
     viewModel: OnboardingViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -62,6 +68,7 @@ fun OnboardingScreen(
         viewModel.effects.collect { effect ->
             when (effect) {
                 OnboardingEffect.Completed -> onFinished()
+                OnboardingEffect.CompletedWithSignIn -> onFinishedToAccount()
             }
         }
     }
@@ -70,7 +77,9 @@ fun OnboardingScreen(
         // Atlama da tamamlama sayılır: kullanıcı tanıtımı bir daha görmez.
         onSkip = { viewModel.onAction(OnboardingAction.Skip) },
         onFinish = { viewModel.onAction(OnboardingAction.Finish) },
+        onSignIn = { viewModel.onAction(OnboardingAction.FinishWithSignIn) },
         isCompleting = state.isCompleting,
+        isSignInAvailable = state.isSignInAvailable,
     )
 }
 
@@ -85,6 +94,9 @@ fun OnboardingPages(
     modifier: Modifier = Modifier,
     /** Bayrak yazılırken çıkış düğmeleri kilitlenir; ikinci dokunuş yutulur. */
     isCompleting: Boolean = false,
+    /** Son sayfadaki isteğe bağlı giriş teklifi (issue #103). */
+    onSignIn: () -> Unit = {},
+    isSignInAvailable: Boolean = false,
 ) {
     val pagerState = rememberPagerState(pageCount = { onboardingPages.size })
     val coroutineScope = rememberCoroutineScope()
@@ -132,6 +144,36 @@ fun OnboardingPages(
                 currentPage = pagerState.currentPage,
                 pageCount = onboardingPages.size,
             )
+
+            // Giriş teklifi yalnız son sayfada ve **"Başlayalım"ın üstünde**:
+            // birincil eylem her zaman devam etmek. Yan yana konsalardı ikisi
+            // eşit ağırlıkta görünür ve teklif bir seçim kapısına dönüşürdü —
+            // ADR-0021 Karar 1 giriş isteğe bağlı diyor (issue #103).
+            if (isLastPage && isSignInAvailable) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    GoogleSignInButton(
+                        onClick = onSignIn,
+                        enabled = !isCompleting,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("onboarding_sign_in_button"),
+                    )
+                    Text(
+                        text = stringResource(R.string.onboarding_sign_in_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .testTag("onboarding_sign_in_note"),
+                    )
+                }
+            }
 
             Row(
                 modifier = Modifier

@@ -225,19 +225,22 @@ private fun SignedOutSection(
         return
     }
 
-    Button(
+    // Marka düğmesi kendi metnini taşır ve kılavuz gereği değiştirilemez;
+    // "giriş yapılıyor" durumu bu yüzden düğmenin içinde değil, altında ayrı
+    // bir satırda gösterilir ve düğme devre dışı bırakılır.
+    GoogleSignInButton(
         onClick = onSignIn,
         enabled = !isSigningIn,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("google_sign_in_button"),
-    ) {
+    )
+    if (isSigningIn) {
         Text(
-            text = if (isSigningIn) {
-                stringResource(R.string.account_signing_in_button)
-            } else {
-                stringResource(R.string.account_sign_in_button)
-            },
+            text = stringResource(R.string.account_signing_in_button),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("account_signing_in_text"),
         )
     }
 }

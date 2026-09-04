@@ -296,9 +296,32 @@ fun VariantDimension.pinBuildConfigFields(policy: NetworkSecurityPolicy) {
  * Sır değildir (APK'dan zaten okunabilir) ama kaynak koda yazılmaz: depodaki
  * disiplin, adreslerin bile `local.properties`/env'den gelmesi.
  */
-fun VariantDimension.googleSignInBuildConfigField() {
+fun VariantDimension.googleSignInBuildConfigField(allowDevOverride: Boolean = false) {
     val clientId = buildInput("google.web.client.id", "GOOGLE_WEB_CLIENT_ID").orEmpty()
     buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"" + clientId + "\"")
+
+    // Play dışı kurulumda (adb install) Play Integrity cloud proje numarası
+    // ister; Play kurulumunda gerekmez ve boş bırakılır. Numara, OAuth client
+    // ID'sinin sayısal önekidir. Kaynak kodda tutulmaz.
+    val projectNumber = buildInput("google.cloud.project.number", "GOOGLE_CLOUD_PROJECT_NUMBER")
+        ?.toLongOrNull() ?: 0L
+    buildConfigField("long", "GOOGLE_CLOUD_PROJECT_NUMBER", projectNumber.toString() + "L")
+
+    // Geliştirici anahtarı: debug'da giriş yüzeyini **görünür** kılar.
+    //
+    // Debug `AUTH_MODE=shared-key` ile derlenir ve o modda sunucu `/auth/nonce`
+    // yayımlamaz; bu yüzden giriş normalde kapalıdır. Ama kapalı olması
+    // özelliğin yerelde hiç gözden geçirilememesi anlamına geliyordu — ekranı
+    // görmek için kaynağı elle yamalamak gerekiyordu, ki bu yanlışlıkla
+    // commit'lenmeye açık bir alışkanlık.
+    //
+    // Anahtar **yalnız debug'da** okunur; staging ve release'te sabit `false`.
+    // Değeri `local.properties`'ten gelir (gitignore'da), yani depoya giremez.
+    // Açıldığında düğme görünür ama **çalışmaz**: nonce çağrısı 404 döner ve
+    // ekran hatayı gösterir. Amaç zaten arayüzü ve hata yolunu görmek.
+    val devOverride = allowDevOverride &&
+        buildInput("google.signin.dev", "GOOGLE_SIGNIN_DEV")?.toBoolean() == true
+    buildConfigField("boolean", "GOOGLE_SIGN_IN_DEV_OVERRIDE", devOverride.toString())
 }
 
 android {
@@ -387,9 +410,22 @@ android {
             buildConfigField("boolean", "USE_REMOTE_RECIPES", "true")
             // Yalnız QA mock fikstürünün anahtarı; bilerek açık, üretimde geçersiz (README).
             buildConfigField("String", "QA_MOCK_API_KEY", "\"dev-mock-key\"")
-            buildConfigField("String", "AUTH_MODE", "\"shared-key\"")
+            // Debug normalde QA mock fikstürünün `X-API-Key` sözleşmesini
+            // kullanır. `local.properties`'te `auth.mode.debug=integrity-token`
+            // verilirse üretim yoluna geçer: ADR-0021'in "geliştirici akışı"
+            // olarak yazdığı yol — yerelde `PermissiveIntegrityVerifier` ile
+            // koşan gerçek BFF'e bağlanıp giriş akışını uçtan uca denemek için.
+            //
+            // Yalnız debug varyantında okunur; staging ve release sabit
+            // `integrity-token`. Değer gitignore'daki dosyadan geldiği için
+            // depoya giremez ve CI'da hiç görünmez.
+            val debugAuthMode = buildInput("auth.mode.debug", "AUTH_MODE_DEBUG") ?: "shared-key"
+            require(debugAuthMode in setOf("shared-key", "integrity-token")) {
+                "auth.mode.debug geçersiz: '$debugAuthMode' (beklenen: shared-key | integrity-token)"
+            }
+            buildConfigField("String", "AUTH_MODE", "\"" + debugAuthMode + "\"")
             // QA mock'u cleartext HTTP konuşur; pinlenecek TLS oturumu yok.
-            googleSignInBuildConfigField()
+            googleSignInBuildConfigField(allowDevOverride = true)
             pinBuildConfigFields(networkSecurityPolicies.getValue("debug"))
         }
 

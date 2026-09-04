@@ -381,6 +381,7 @@
     <string name="account_signed_out_snackbar">Signed out</string>
     <string name="account_unavailable_note">Google sign-in is not available in this build.</string>
     <string name="account_deletion_note">Signing out does not delete anything on this device, and it does not delete your Google account. To remove local data, use &#8220;Delete all my data&#8221; in Settings.</string>
+    <string name="onboarding_sign_in_note">Optional &#8212; you can also do this later from Settings.</string>
     <string name="account_settings_header">Account</string>
     <string name="account_settings_note">Optional. Sign in with Google to move your data to a new phone.</string>
     <string name="account_settings_button">Manage account</string>

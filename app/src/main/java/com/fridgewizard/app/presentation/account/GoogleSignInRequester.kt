@@ -16,6 +16,7 @@ import androidx.credentials.exceptions.NoCredentialException
 import com.fridgewizard.app.BuildConfig
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 
 /**
  * Credential Manager çağrısının **tek** bulunduğu yer (issue #103, ADR-0021).
@@ -82,7 +83,16 @@ internal suspend fun requestGoogleIdToken(
     val response = credentialManager.getCredential(context, request)
     val credential = response.credential
     if (credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-        val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
+        // `createFrom` **kendi istisnasını** fırlatır ve o
+        // `GetCredentialException` hiyerarşisinde değildir; aşağıdaki dallar
+        // onu yakalamaz. Genelde kütüphane sürümü ile sağlayıcının döndürdüğü
+        // veri biçiminin ayrışmasında görülür (Google rehberi bunu ayrıca
+        // ele almayı şart koşuyor).
+        val googleCredential = try {
+            GoogleIdTokenCredential.createFrom(credential.data)
+        } catch (_: GoogleIdTokenParsingException) {
+            return GoogleSignInResult.Failure(AccountSignInError.UNKNOWN)
+        }
         GoogleSignInResult.Success(
             idToken = googleCredential.idToken,
             // `id` alanı hesabın e-postasıdır. ID token'ın yükünü istemcide
