@@ -61,7 +61,11 @@ object NetworkModule {
     @Singleton
     fun provideIntegrityTokenProvider(
         @ApplicationContext context: Context,
-    ): IntegrityTokenProvider = PlayIntegrityTokenProvider(context)
+    ): IntegrityTokenProvider = PlayIntegrityTokenProvider(
+        context = context,
+        // Play dışı kurulumda zorunlu; Play kurulumunda 0 kalır ve verilmez.
+        cloudProjectNumber = BuildConfig.GOOGLE_CLOUD_PROJECT_NUMBER.takeIf { it > 0L },
+    )
 
     /**
      * Belirteç takas istemcisi.

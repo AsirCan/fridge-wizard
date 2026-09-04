@@ -134,12 +134,22 @@ object AppModule {
      *    Yalnız client ID'ye baksaydık debug'da çalışmayan bir düğme görünürdü —
      *    ve bu, `DeterministicIngredientRecognizer` uyarısında zaten reddedilen
      *    "çalışmayan bir şeyi çalışıyor gibi göstermek" hatasının aynısı olurdu.
+     *
+     * İkinci koşulun **tek istisnası** `GOOGLE_SIGN_IN_DEV_OVERRIDE`: yalnız
+     * debug varyantında ve yalnız `local.properties`'te `google.signin.dev=true`
+     * yazılıysa `true` olur. Amacı yüzeyi yerelde gözden geçirilebilir kılmak;
+     * ilk hâlinde ekranı görmenin tek yolu kaynağı elle yamalamaktı ve bu,
+     * yanlışlıkla commit'lenmeye açık bir alışkanlıktı. Anahtar açıkken düğme
+     * görünür ama **çalışmaz** — nonce çağrısı 404 döner ve hata yolu gösterilir.
      */
     @Provides
     fun provideGoogleSignInAvailability(): GoogleSignInAvailability =
         GoogleSignInAvailability {
             BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank() &&
-                BuildConfig.AUTH_MODE != AUTH_MODE_SHARED_KEY
+                (
+                    BuildConfig.AUTH_MODE != AUTH_MODE_SHARED_KEY ||
+                        BuildConfig.GOOGLE_SIGN_IN_DEV_OVERRIDE
+                    )
         }
 
     @Provides

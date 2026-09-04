@@ -1,6 +1,8 @@
 package com.fridgewizard.app.data.remote.auth
 
 import android.content.Context
+import android.util.Base64
+import java.security.SecureRandom
 import com.google.android.play.core.integrity.IntegrityManagerFactory
 import com.google.android.play.core.integrity.IntegrityTokenRequest
 import kotlin.coroutines.resume
@@ -40,14 +42,20 @@ class IntegrityUnavailableException(message: String, cause: Throwable? = null) :
 /**
  * Play Integrity API uygulaması.
  *
- * `cloudProjectNumber` **verilmiyor**: uygulama Play'den kurulduğunda Play
- * Console projesi kullanılır ve ayrıca bir numara gerekmez. Numara yalnız
- * Play dışı dağıtımda (ör. doğrudan APK) gerekir; o senaryo ürün kapsamında
- * değil.
+ * [cloudProjectNumber] normalde **gerekmez**: uygulama Play'den kurulduğunda
+ * Play Console projesi kullanılır. Numara yalnız **Play dışı** dağıtımda —
+ * `adb install` ile kurulan bir debug/staging APK'sı gibi — zorunludur; aksi
+ * halde API `-16: The provided cloud project number is invalid` döner.
+ *
+ * Bu, yerelde giriş akışını denemenin önündeki gerçek engeldi ve ölçülerek
+ * bulundu (issue #103). Değer `local.properties`'ten gelir, kaynak kodda
+ * tutulmaz; verilmezse davranış eskisi gibi kalır ve Play kurulumları
+ * etkilenmez.
  */
 class PlayIntegrityTokenProvider(
     private val context: Context,
     private val requestHashProvider: () -> String? = { null },
+    private val cloudProjectNumber: Long? = null,
 ) : IntegrityTokenProvider {
 
     override suspend fun integrityToken(): String {
@@ -57,9 +65,29 @@ class PlayIntegrityTokenProvider(
             throw IntegrityUnavailableException("Play Integrity yöneticisi oluşturulamadı.", cause)
         }
 
-        val request = IntegrityTokenRequest.builder()
-            .apply { requestHashProvider()?.let { setNonce(it) } }
-            .build()
+        // Nonce Play Integrity için **zorunludur**; verilmezse `build()`
+        // `IllegalStateException: Missing required properties: nonce` fırlatır.
+        //
+        // İlk hâlinde `requestHashProvider` varsayılanı `{ null }` idi ve
+        // `setNonce` hiç çağrılmıyordu — yani bu sağlayıcı **her çağrıda**
+        // patlıyordu. Fark edilmemesinin sebebi ölçüldü: debug `shared-key`
+        // modunda koştuğu için bu sınıfa hiç girmiyor, birim testleri sahte
+        // sağlayıcı kullanıyor ve staging/release gerçek BFF'e karşı hiç
+        // denenmemişti (issue #103 çalışılırken cihazda bulundu).
+        //
+        // `requestHashProvider` verilmişse o kullanılır: isteğe bağlanmış bir
+        // hash, kararın **belirli bir isteğe** ait olduğunu kanıtlar. Verilmemişse
+        // kriptografik rastgele bir değer üretilir; bu, API'nin şartını karşılar
+        // ve tekrar oynatmayı zorlaştırır ama isteğe bağlamaz. Sunucunun nonce
+        // üretmesi ayrı bir sertleştirme adımıdır (ADR-0008 takibi).
+        val request = try {
+            IntegrityTokenRequest.builder()
+                .setNonce(requestHashProvider() ?: randomNonce())
+                .apply { cloudProjectNumber?.let { setCloudProjectNumber(it) } }
+                .build()
+        } catch (cause: Throwable) {
+            throw IntegrityUnavailableException("Play Integrity isteği kurulamadı.", cause)
+        }
 
         return suspendCancellableCoroutine { continuation ->
             manager.requestIntegrityToken(request)
@@ -82,5 +110,21 @@ class PlayIntegrityTokenProvider(
                     )
                 }
         }
+    }
+
+    /**
+     * Play Integrity'nin şart koştuğu nonce.
+     *
+     * URL-güvenli base64, dolgusuz: API base64 dışı karakter kabul etmiyor ve
+     * 16–500 karakter arası istiyor. 32 bayt → 43 karakter, aralığın içinde.
+     */
+    private fun randomNonce(): String {
+        val bytes = ByteArray(NONCE_BYTES).also(secureRandom::nextBytes)
+        return Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+    }
+
+    private companion object {
+        const val NONCE_BYTES = 32
+        val secureRandom = SecureRandom()
     }
 }
