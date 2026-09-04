@@ -10,13 +10,20 @@ import com.fridgewizard.backend.redis.RedisUri
 import com.fridgewizard.backend.redis.RespRedisClient
 import com.fridgewizard.backend.security.AccessTokenAuthenticator
 import com.fridgewizard.backend.security.AccessTokenService
+import com.fridgewizard.backend.security.AccountIdHasher
+import com.fridgewizard.backend.security.AuthNonceService
 import com.fridgewizard.backend.security.ClientAuthenticator
+import com.fridgewizard.backend.security.GoogleIdTokenVerifier
+import com.fridgewizard.backend.security.GoogleIdentityVerifier
+import com.fridgewizard.backend.security.GoogleJwksProvider
 import com.fridgewizard.backend.security.InMemoryRateLimiter
 import com.fridgewizard.backend.security.IntegrityVerifier
+import com.fridgewizard.backend.security.NonceSingleUseStore
 import com.fridgewizard.backend.security.PermissiveIntegrityVerifier
 import com.fridgewizard.backend.security.PlayIntegrityVerifier
 import com.fridgewizard.backend.security.QuotaKeyBuilder
 import com.fridgewizard.backend.security.RateLimiter
+import com.fridgewizard.backend.security.RedisNonceStore
 import com.fridgewizard.backend.security.RedisQuotaStore
 import com.fridgewizard.backend.security.ServiceAccountTokenProvider
 import com.fridgewizard.backend.security.SharedCounterRateLimiter
@@ -82,6 +89,20 @@ data class ServerConfig(
     /** Çağıran kimliğini anahtara çeviren HMAC tuzu; paylaşılan sayaçta zorunlu. */
     val quotaKeySalt: String?,
     val quotaKeyPrefix: String,
+    /**
+     * Google ile giriş için **web** istemci kimliği (issue #103, ADR-0021).
+     * Android istemci kimliği **değil**: ID token'ın `aud` talebi buna eşit
+     * olmak zorundadır. Tanımsızsa hesap yolu kapalıdır.
+     */
+    val googleWebClientId: String?,
+    /**
+     * Google `sub` değerini dahili hesap kimliğine çeviren HMAC tuzu.
+     *
+     * `QUOTA_KEY_SALT`'tan **ayrıdır ve kalıcıdır**: kota anahtarları
+     * istenildiği zaman döndürülebilir (sayaç sıfırlanır, olan biter), hesap
+     * kimlikleri döndürülemez — rotasyon tüm hesapları başka kimliklere taşır.
+     */
+    val accountIdSalt: String?,
 ) {
     companion object {
         fun fromEnvironment(env: Map<String, String> = System.getenv()): ServerConfig {
@@ -126,6 +147,18 @@ data class ServerConfig(
                 }
             }
 
+            // Google ile giriş (issue #103) isteğe bağlıdır: ikisi de yoksa
+            // hesap yolu kapalı kalır ve servis normal çalışır. Ama **yarısı**
+            // verilmişse bu bir yapılandırma hatasıdır ve sessiz kalmamalı:
+            // `aud` kontrolsüz doğrulama ya da tuzsuz hesap kimliği demek olurdu.
+            val googleWebClientId = env["GOOGLE_WEB_CLIENT_ID"]?.takeIf { it.isNotBlank() }
+            val accountIdSalt = env["ACCOUNT_ID_SALT"]?.takeIf { it.isNotBlank() }
+            check((googleWebClientId == null) == (accountIdSalt == null)) {
+                "GOOGLE_WEB_CLIENT_ID ve ACCOUNT_ID_SALT birlikte tanımlanmalıdır " +
+                    "(issue #103, ADR-0021); yalnız biri verilirse giriş yolu " +
+                    "eksik yapılandırılmış olur."
+            }
+
             return ServerConfig(
                 port = env["PORT"]?.toIntOrNull() ?: DEFAULT_PORT,
                 authMode = authMode,
@@ -145,6 +178,8 @@ data class ServerConfig(
                 quotaKeySalt = quotaKeySalt,
                 quotaKeyPrefix = env["QUOTA_KEY_PREFIX"]?.takeIf { it.isNotBlank() }
                     ?: QuotaKeyBuilder.DEFAULT_PREFIX,
+                googleWebClientId = googleWebClientId,
+                accountIdSalt = accountIdSalt,
             )
         }
 
@@ -201,6 +236,8 @@ fun main() {
 
     val authenticator: ClientAuthenticator
     val tokenIssuer: TokenIssuer?
+    var nonceService: AuthNonceService? = null
+    val nonceStore = buildNonceStore(config, logger)
 
     when (config.authMode) {
         AuthMode.SHARED_KEY -> {
@@ -216,7 +253,24 @@ fun main() {
             val accessTokenService = AccessTokenService(config.authTokenSecret!!, config.authTokenTtl)
             val verifier = buildIntegrityVerifier(config, httpClient, logger)
             authenticator = AccessTokenAuthenticator(accessTokenService)
-            tokenIssuer = TokenIssuer(verifier, accessTokenService)
+
+            // Google ile giriş (issue #103) isteğe bağlı bir yetenektir:
+            // yapılandırılmamışsa servis normal çalışır, yalnız hesap yolu
+            // kapalıdır. Bütünlük doğrulaması her durumda zorunlu kalır.
+            val googleVerifier = buildGoogleIdentityVerifier(config, httpClient, logger)
+            if (googleVerifier != null) {
+                nonceService = AuthNonceService(
+                    authTokenSecret = config.authTokenSecret,
+                    singleUseStore = nonceStore,
+                )
+            }
+            tokenIssuer = TokenIssuer(
+                integrityVerifier = verifier,
+                accessTokenService = accessTokenService,
+                googleIdentityVerifier = googleVerifier,
+                nonceService = nonceService,
+                accountIdHasher = config.accountIdSalt?.let(::AccountIdHasher),
+            )
             logger.info("AUTH_MODE=integrity-token; belirteç ömrü {} sn.", config.authTokenTtl.seconds)
         }
     }
@@ -257,6 +311,7 @@ fun main() {
             recipeGenerator = recipeGenerator,
             ingredientRecognizer = ingredientRecognizer,
             tokenIssuer = tokenIssuer,
+            nonceService = nonceService,
         )
     }.start(wait = true)
 }
@@ -303,6 +358,68 @@ private fun buildRateLimiter(config: ServerConfig, logger: org.slf4j.Logger): Ra
             salt = config.quotaKeySalt!!.toByteArray(Charsets.UTF_8),
         ),
         fallback = perInstance,
+    )
+}
+
+/**
+ * Nonce'un tek kullanımlık işaretlenmesi (issue #103).
+ *
+ * Kota deposuyla aynı Redis'i kullanır ama **ayrı bir istemci** kurar: kota
+ * istemcisi [buildRateLimiter] içinde yaratılıyor ve onu dışarı taşımak, çalışan
+ * kota yolunu bu iş için yeniden düzenlemek olurdu. Bedeli bir ek bağlantı
+ * havuzu; karşılığında kota yolu hiç değişmiyor.
+ *
+ * Redis yoksa `null` döner ve nonce yalnız süreyle korunur — tek kullanımlık
+ * olmaz. Bu, ADR-0018 Karar 2'nin aynı tercihi: depo yokluğu servisi
+ * durdurmaz, yüksek sesle uyarır.
+ */
+private fun buildNonceStore(config: ServerConfig, logger: org.slf4j.Logger): NonceSingleUseStore? {
+    val redisUri = config.quotaRedisUri ?: run {
+        if (config.authMode == AuthMode.INTEGRITY_TOKEN && config.googleWebClientId != null) {
+            logger.error(
+                "UYARI: Nonce tek kullanımlık deposu yok (QUOTA_REDIS_URL tanımsız). " +
+                    "Giriş nonce'u yalnız iki dakikalık süresiyle korunuyor; aynı nonce " +
+                    "o pencerede birden çok kez kullanılabilir (issue #103).",
+            )
+        }
+        return null
+    }
+    val client = RespRedisClient(redisUri)
+    Runtime.getRuntime().addShutdownHook(Thread { client.close() })
+    return RedisNonceStore(client)
+}
+
+/**
+ * Google ile giriş yapılandırılmışsa ID token doğrulayıcısı kurulur (issue #103).
+ *
+ * `GOOGLE_WEB_CLIENT_ID` **web** istemci kimliğidir, Android istemci kimliği
+ * değil: `aud` talebi ona eşit olmak zorunda. `ACCOUNT_ID_SALT` ise hesap
+ * kimliğini HMAC'lemek için gerekir ve kalıcıdır.
+ *
+ * İkisinden biri eksikse hesap yolu **kapalı** kalır ve durum yüksek sesle
+ * loglanır; servis normal çalışmaya devam eder. Sessizce açık bırakmak, `aud`
+ * kontrolü olmadan token kabul etmek anlamına gelirdi.
+ */
+private fun buildGoogleIdentityVerifier(
+    config: ServerConfig,
+    httpClient: HttpClient,
+    logger: org.slf4j.Logger,
+): GoogleIdentityVerifier? {
+    val webClientId = config.googleWebClientId
+    val accountSalt = config.accountIdSalt
+
+    if (webClientId == null || accountSalt == null) {
+        logger.info(
+            "Google ile giriş yapılandırılmadı (GOOGLE_WEB_CLIENT_ID / ACCOUNT_ID_SALT); " +
+                "hesap yolu kapalı. Uygulamanın geri kalanı etkilenmez (issue #103).",
+        )
+        return null
+    }
+
+    logger.info("Google ile giriş etkin; aud = web client ID.")
+    return GoogleIdTokenVerifier(
+        expectedAudience = webClientId,
+        jwks = GoogleJwksProvider(client = httpClient),
     )
 }
 
@@ -359,10 +476,22 @@ fun Application.bffModule(
      */
     ingredientRecognizer: IngredientRecognizer = DeterministicIngredientRecognizer(),
     tokenIssuer: TokenIssuer? = null,
+    /**
+     * Google ile giriş nonce'u (issue #103). Varsayılan `null`: mevcut kontrat
+     * testleri ve QA fikstürü `/auth/nonce` olmadan kırılmadan koşar.
+     */
+    nonceService: AuthNonceService? = null,
 ) {
     // İstek kimliği, gecikme ve erişim satırı bu eklentide (bkz. Plugins.kt).
     install(RequestContext)
     configureSerialization()
     configureStatusPages()
-    configureRouting(authenticator, rateLimiter, recipeGenerator, ingredientRecognizer, tokenIssuer)
+    configureRouting(
+        authenticator = authenticator,
+        rateLimiter = rateLimiter,
+        recipeGenerator = recipeGenerator,
+        ingredientRecognizer = ingredientRecognizer,
+        tokenIssuer = tokenIssuer,
+        nonceService = nonceService,
+    )
 }

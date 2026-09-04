@@ -2,6 +2,7 @@ package com.fridgewizard.backend
 
 import com.fridgewizard.backend.contract.ApiErrorCode
 import com.fridgewizard.backend.contract.ApiException
+import com.fridgewizard.backend.contract.AuthNonceResponse
 import com.fridgewizard.backend.contract.AuthTokenRequest
 import com.fridgewizard.backend.contract.AuthTokenResponse
 import com.fridgewizard.backend.contract.GenerateRecipeRequest
@@ -14,6 +15,7 @@ import com.fridgewizard.backend.recognition.RecognitionOutcome
 import com.fridgewizard.backend.recognition.RecognitionOutcomeReporter
 import com.fridgewizard.backend.recognition.RecognitionRequest
 import com.fridgewizard.backend.security.AuthCredentials
+import com.fridgewizard.backend.security.AuthNonceService
 import com.fridgewizard.backend.security.ClientAuthenticator
 import com.fridgewizard.backend.security.ClientIdentity
 import com.fridgewizard.backend.security.RateLimiter
@@ -65,6 +67,11 @@ fun Application.configureRouting(
      */
     tokenIssuer: TokenIssuer? = null,
     /**
+     * Google ile giriş nonce'u (issue #103). `null` verildiğinde
+     * `/auth/nonce` yayımlanmaz; giriş yapılandırılmamış demektir.
+     */
+    nonceService: AuthNonceService? = null,
+    /**
      * Tanıma sonucu dağılımını yayar (issue #108). Varsayılan örnek verilir:
      * ölçüm her dağıtımda açık olmalı, yoksa ön kapı kararı yine tahminle
      * verilir.
@@ -101,13 +108,38 @@ fun Application.configureRouting(
                         "integrityToken is required.",
                     )
                 }
-                val issued = tokenIssuer.issue(integrityToken)
+                val issued = tokenIssuer.issue(
+                    integrityToken = integrityToken,
+                    googleIdToken = body.googleIdToken,
+                    nonce = body.nonce,
+                )
                 call.respond(
                     AuthTokenResponse(
                         accessToken = issued.token,
                         expiresInSeconds = issued.expiresInSeconds,
                     ),
                 )
+            }
+
+            /**
+             * Google ile giriş için tek kullanımlık nonce üretir (issue #103).
+             *
+             * Kota burada da **kimlik doğrulamadan önce** adres bazında
+             * uygulanır: `/auth/token` ile birebir aynı gerekçe. Nonce üretimi
+             * ucuz olsa da korumasız bir uç nokta, giriş akışının ilk adımını
+             * bedava bir yüzeye çevirirdi.
+             */
+            if (nonceService != null) {
+                post("/api/v1/auth/nonce") {
+                    rateLimiter.enforce("ip:${call.request.origin.remoteAddress}")
+                    val issued = nonceService.issue()
+                    call.respond(
+                        AuthNonceResponse(
+                            nonce = issued.value,
+                            expiresInSeconds = issued.expiresInSeconds,
+                        ),
+                    )
+                }
             }
         }
 

@@ -4,18 +4,28 @@ import com.fridgewizard.backend.contract.ApiErrorCode
 import com.fridgewizard.backend.recipe.DeterministicRecipeGenerator
 import com.fridgewizard.backend.security.AccessTokenAuthenticator
 import com.fridgewizard.backend.security.AccessTokenService
+import com.fridgewizard.backend.security.AccountIdHasher
+import com.fridgewizard.backend.security.AuthNonceService
+import com.fridgewizard.backend.security.GoogleIdTokenFixtures
+import com.fridgewizard.backend.security.GoogleIdTokenVerifier
+import com.fridgewizard.backend.security.GoogleJwksProvider
 import com.fridgewizard.backend.security.PermissiveIntegrityVerifier
 import com.fridgewizard.backend.security.InMemoryRateLimiter
 import com.fridgewizard.backend.security.SharedKeyAuthenticator
 import com.fridgewizard.backend.security.TokenIssuer
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.http.headersOf
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlinx.serialization.json.Json
@@ -26,6 +36,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.security.interfaces.RSAPrivateKey
+import java.security.interfaces.RSAPublicKey
 import java.time.Duration
 import java.time.Instant
 
@@ -206,6 +218,155 @@ class AuthTokenFlowTest {
         val response = requestToken()
 
         assertEquals(HttpStatusCode.NotFound, response.status)
+    }
+
+    // --- Google ile giriş (issue #103, ADR-0021) ---
+
+    private val googleKeyPair = GoogleIdTokenFixtures.generateKeyPair()
+
+    /** Üretim modu + Google ile giriş etkin. */
+    private fun ApplicationTestBuilder.installGoogleSignIn(): AuthNonceService {
+        val accessTokenService = AccessTokenService(secret, Duration.ofMinutes(15), clock = { now })
+        val nonceService = AuthNonceService(secret, clock = { now })
+        val engine = MockEngine {
+            respond(
+                content = GoogleIdTokenFixtures.jwksJson(googleKeyPair.public as RSAPublicKey),
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        application {
+            bffModule(
+                authenticator = AccessTokenAuthenticator(accessTokenService),
+                rateLimiter = InMemoryRateLimiter(100, Duration.ofMinutes(1)) { now },
+                recipeGenerator = DeterministicRecipeGenerator(),
+                tokenIssuer = TokenIssuer(
+                    integrityVerifier = PermissiveIntegrityVerifier(),
+                    accessTokenService = accessTokenService,
+                    googleIdentityVerifier = GoogleIdTokenVerifier(
+                        expectedAudience = GoogleIdTokenFixtures.WEB_CLIENT_ID,
+                        jwks = GoogleJwksProvider(client = HttpClient(engine), clock = { now }),
+                        clock = { now },
+                    ),
+                    nonceService = nonceService,
+                    accountIdHasher = AccountIdHasher("t".repeat(AccountIdHasher.MIN_SALT_LENGTH)),
+                ),
+                nonceService = nonceService,
+            )
+        }
+        return nonceService
+    }
+
+    private fun googleIdToken(nonce: String) = GoogleIdTokenFixtures.idToken(
+        privateKey = googleKeyPair.private as RSAPrivateKey,
+        nonce = nonce,
+        issuedAt = now.minusSeconds(30),
+        expiresAt = now.plusSeconds(3600),
+    )
+
+    private suspend fun ApplicationTestBuilder.exchange(
+        googleIdToken: String?,
+        nonce: String?,
+    ): HttpResponse = client.post("/api/v1/auth/token") {
+        contentType(ContentType.Application.Json)
+        val google = googleIdToken?.let { ""","googleIdToken":"$it"""" }.orEmpty()
+        val n = nonce?.let { ""","nonce":"$it"""" }.orEmpty()
+        setBody("""{"integrityToken":"gecerli-butunluk-belirteci"$google$n}""")
+    }
+
+    @Test
+    fun `nonce uc noktasi nonce uretir`() = testApplication {
+        installGoogleSignIn()
+
+        val response = client.post("/api/v1/auth/nonce")
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        val body = response.body()
+        assertTrue(body["nonce"]!!.jsonPrimitive.content.isNotBlank())
+        assertEquals(120L, body["expiresInSeconds"]!!.jsonPrimitive.content.toLong())
+    }
+
+    @Test
+    fun `hesap bagli takas account kimligi uretir`() = testApplication {
+        installGoogleSignIn()
+        val nonce = client.post("/api/v1/auth/nonce").body()["nonce"]!!.jsonPrimitive.content
+
+        val response = exchange(googleIdToken(nonce), nonce)
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        // Belirtecin taşıdığı kimlik doğrulanır: `uid` varsa kota hesaba düşer.
+        val token = response.body()["accessToken"]!!.jsonPrimitive.content
+        val identity = AccessTokenService(secret, Duration.ofMinutes(15)) { now }.verify(token)
+        assertTrue("Kimlik hesaptan türemeli, gelen: ${identity.id}", identity.id.startsWith("account:"))
+        assertNotNull(identity.accountId)
+    }
+
+    @Test
+    fun `googleIdToken varken nonce zorunludur`() = testApplication {
+        installGoogleSignIn()
+
+        val response = exchange(googleIdToken("herhangi"), nonce = null)
+
+        assertEquals(HttpStatusCode.Forbidden, response.status)
+        assertEquals(ApiErrorCode.GOOGLE_NONCE_INVALID.name, response.body().errorCode())
+    }
+
+    @Test
+    fun `nonce uyusmazligi reddedilir`() = testApplication {
+        installGoogleSignIn()
+        val nonce = client.post("/api/v1/auth/nonce").body()["nonce"]!!.jsonPrimitive.content
+        val other = client.post("/api/v1/auth/nonce").body()["nonce"]!!.jsonPrimitive.content
+
+        // Token başka bir nonce'la üretildi; sunucu kendi verdiğiyle karşılaştırır.
+        val response = exchange(googleIdToken(other), nonce)
+
+        assertEquals(HttpStatusCode.Forbidden, response.status)
+        assertEquals(ApiErrorCode.GOOGLE_NONCE_INVALID.name, response.body().errorCode())
+    }
+
+    @Test
+    fun `giris yapilandirilmamisken googleIdToken reddedilir`() = testApplication {
+        // Sessizce "hesabı yok say" olmaz: istemci giriş yaptığını sanır,
+        // sunucu cihaz belirteci verir ve uyuşmazlık çok sonra fark edilirdi.
+        installIntegrityMode()
+
+        val response = exchange(googleIdToken("nonce"), "nonce")
+
+        assertEquals(HttpStatusCode.Forbidden, response.status)
+        assertEquals(ApiErrorCode.GOOGLE_ID_TOKEN_INVALID.name, response.body().errorCode())
+    }
+
+    @Test
+    fun `giris yapilandirilmamisken nonce uc noktasi 404 doner`() = testApplication {
+        installIntegrityMode()
+
+        assertEquals(HttpStatusCode.NotFound, client.post("/api/v1/auth/nonce").status)
+    }
+
+    @Test
+    fun `paylasilan anahtar modunda nonce uc noktasi 404 doner`() = testApplication {
+        // QA fikstürü ve ContractParityTest bu yolla kırılmadan koşmalı.
+        application {
+            bffModule(
+                authenticator = SharedKeyAuthenticator("test-key"),
+                rateLimiter = InMemoryRateLimiter(100, Duration.ofMinutes(1)) { now },
+                recipeGenerator = DeterministicRecipeGenerator(),
+            )
+        }
+
+        assertEquals(HttpStatusCode.NotFound, client.post("/api/v1/auth/nonce").status)
+    }
+
+    @Test
+    fun `googleIdToken olmadan takas eskisi gibi calisir`() = testApplication {
+        // Geriye uyumluluk: giriş yapmayan kullanıcı için hiçbir şey değişmedi.
+        installGoogleSignIn()
+
+        val response = exchange(googleIdToken = null, nonce = null)
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        val token = response.body()["accessToken"]!!.jsonPrimitive.content
+        val identity = AccessTokenService(secret, Duration.ofMinutes(15)) { now }.verify(token)
+        assertTrue("Kimlik cihazdan türemeli, gelen: ${identity.id}", identity.id.startsWith("device:"))
     }
 
     /** Mevcut paylaşılan anahtar yolu bu değişiklikle kırılmamalı. */

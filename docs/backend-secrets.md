@@ -25,6 +25,20 @@ kalkıp sessizce korumasız çalışmak, çökmekten daha kötüdür.
 | `LLM_API_KEY` (veya `GEMINI_API_KEY`) | Tarif üretimi model çağrısı | Canlı LLM istenen her ortam | Yeni anahtar hazırlanıp geçilir, kesinti yok |
 | `QUOTA_REDIS_URL` | Paylaşılan kota sayacının adresi; parola içerir | Birden çok örnek çalıştıran her ortam | Kesintisiz: eski adres okunmaz olduğunda örnek degrade moda düşer, yeni adresle düzelir |
 | `QUOTA_KEY_SALT` | Kota anahtarının HMAC tuzu (ADR-0018 Karar 4) | `QUOTA_REDIS_URL` tanımlıysa **zorunlu** | Sayaçlar sıfırlanır (bir pencere boyunca kota gevşer); **tüm örneklerde aynı anda değişmeli** |
+| `GOOGLE_WEB_CLIENT_ID` | Google ID token'ının `aud` kontrolü (issue #103) | Google ile giriş istenen ortam | Eski istemcilerin token'ları reddedilir; istemci sürümüyle birlikte planlanmalı |
+| `ACCOUNT_ID_SALT` | Google `sub` → dahili hesap kimliği HMAC tuzu | `GOOGLE_WEB_CLIENT_ID` tanımlıysa **zorunlu** | **Tüm hesap kimlikleri değişir.** Rotasyon rutin değildir; #104 sunucuda veri tutmaya başladığında bir migrasyon işidir |
+
+`GOOGLE_WEB_CLIENT_ID` teknik olarak sır değildir (APK'dan zaten okunabilir) ama
+diğerleriyle aynı yerden verilir: yapılandırmanın tek kaynağı olsun.
+
+**`ACCOUNT_ID_SALT` neden `AUTH_TOKEN_SECRET`'ten türetilmiyor:** rotasyon
+semantikleri karşıt. `AUTH_TOKEN_SECRET` istendiği zaman döndürülebilir —
+belirteçler 15 dakika yaşıyor, en kötüsü kullanıcı bir kez yeniden takas yapar.
+`ACCOUNT_ID_SALT` ise kalıcı kimliği belirler; ikisini aynı sırra bağlamak,
+rutin bir güvenlik işlemini sessiz bir veri kaybına çevirirdi.
+
+**İkisi birlikte verilir.** Yalnız biri tanımlıysa servis açılmaz: `aud`
+kontrolsüz doğrulama ya da tuzsuz hesap kimliği demek olurdu.
 
 `QUOTA_KEY_SALT` neden sır: tuzun amacı, depoya yazılan anahtarın ham
 IP'ye geri çevrilememesidir. Tuz sızarsa IPv4 uzayı (2^32) dakikalar içinde

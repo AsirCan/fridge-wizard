@@ -11,7 +11,25 @@ import kotlinx.serialization.Serializable
  * geldiğini kanıtlar.
  */
 @Serializable
-data class AuthTokenRequest(val integrityToken: String? = null)
+data class AuthTokenRequest(
+    val integrityToken: String? = null,
+    /**
+     * Google ile giriş (issue #103). İsteğe bağlıdır: verilmezse belirteç
+     * yalnız cihaza bağlanır ve bugünkü davranış aynen sürer.
+     */
+    val googleIdToken: String? = null,
+    /** `POST /api/v1/auth/nonce`'tan alınan değer; [googleIdToken] varsa zorunludur. */
+    val nonce: String? = null,
+)
+
+/**
+ * `POST /api/v1/auth/nonce` yanıtı (issue #103, ADR-0021).
+ *
+ * Nonce, Google ID token'ının **bu isteğe** bağlanmasını sağlar: ele geçirilmiş
+ * bir token'ın kalan ömrü boyunca tekrar tekrar sunulmasını engeller.
+ */
+@Serializable
+data class AuthNonceResponse(val nonce: String, val expiresInSeconds: Long)
 
 /**
  * Kısa ömürlü erişim belirteci yanıtı.
