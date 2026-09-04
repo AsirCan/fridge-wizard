@@ -32,6 +32,110 @@
 
 ## Son Durum
 
+### 4 Eylül 2026 (ikinci giriş) — Giriş akışı cihazda denendi: üretim kimlik yolu kırıkmış (Issue #103, #7)
+
+**Tetikleyici:** PR #145 giriş akışını kurdu ve tüm kapılar yeşildi, ama akış
+**hiçbir cihazda koşulmamıştı**. Emülatörde denendiğinde ilk denemede
+başarısız oldu. Bulunan iki hatanın ikisi de #145'in getirdiği kodda değil,
+aylardır depoda duran kodda.
+
+#### 1 `PlayIntegrityTokenProvider` hiç çalışmamış
+
+```kotlin
+IntegrityTokenRequest.builder()
+    .apply { requestHashProvider()?.let { setNonce(it) } }   // varsayılan { null }
+    .build()                                                  // -> her çağrıda patlar
+```
+
+Play Integrity nonce'u zorunlu tutuyor; `build()` her seferinde
+`IllegalStateException: Missing required properties: nonce` fırlatıyordu.
+**Bugünkü hâliyle herhangi bir staging/release derlemesi erişim belirteci
+alamıyordu.**
+
+Üç "güvenli" varsayımın kesişiminde görünmez kalmış:
+
+| Varsayım | Neden sakladı |
+|---|---|
+| Debug `shared-key` modunda koşar | Bu sınıfa hiç girilmiyor |
+| Birim testleri sahte sağlayıcı kullanır | Gerçek uygulama hiç çalıştırılmıyor |
+| Staging/release gerçek BFF'e karşı denenir | Denenmemişti |
+
+İkinci kusur teşhisi pahalılaştırdı: `build()` try bloğunun **dışındaydı**, o
+yüzden hata belgelenen `IntegrityUnavailableException` yerine ham
+`IllegalStateException` olarak kaçıyor ve UI'da "bilinmeyen hata" görünüyordu.
+
+#### 2 `cloudProjectNumber` Play dışı kurulumda zorunlu
+
+Nonce düzeltildikten sonra Play Integrity `-16: The provided cloud project
+number is invalid` dönmeye başladı. Sınıfın kendi KDoc'u *"numara yalnız Play
+dışı dağıtımda gerekir"* diyordu ama kod onu hiç geçirmiyordu; `adb install`
+ile kurulan her derleme tam olarak o senaryoda.
+
+#### 3 Rehberle karşılaştırmadan çıkan iki eksik
+
+- **`clearCredentialState()` çağrılmıyordu.** Credential Manager son hesabı
+  sağlayıcı tarafında hatırlıyor; temizlenmezse çıkış yapan kullanıcı tekrar
+  girmek istediğinde hesap seçme ekranı **hiç gelmiyor**. Cihazda ölçüldü:
+  düzeltmeden önce gelmiyordu, sonra "Choose an account / Add another account"
+  geliyor.
+- **`GoogleIdTokenParsingException` yakalanmıyordu.** `createFrom()` bu
+  istisnayı fırlatıyor ve o, `GetCredentialException` hiyerarşisinde **değil** —
+  altı `catch` dalının hiçbiri yakalamıyordu.
+
+#### 4 Marka uyumu ve ilk açılış
+
+Giriş düğmesi düz metinli bir Material düğmesiydi; Google'ın marka kılavuzu
+logoyu yeniden çizmeyi ve renk değiştirmeyi yasaklıyor. Resmî varlık indirildi
+ve kılavuz renkleriyle kullanıldı. Yükseklik 48dp seçildi: kılavuzun tipik 40dp
+örneğinden yüksek ama `A11yAudit` dokunma hedefi için 48dp şart koşuyor
+(ADR-0013 Karar 3) ve kılavuz üst sınır koymuyor.
+
+Giriş yalnız Ayarlar'a gömülüydü; tanıtımın son sayfasına **kapı olmayan** bir
+teklif eklendi ("Başlayalım" birincil eylem olarak kalıyor).
+
+**Cihaz doğrulaması — Pixel 8 emülatörü, yerelde `integrity-token` modunda Ktor BFF:**
+
+| Adım | Sonuç |
+|---|---|
+| İlk açılış → tanıtım → "Sign in with Google" | ✅ |
+| Google hesap seçme diyaloğu | ✅ |
+| `POST /api/v1/auth/token` | ✅ **200 (744 ms)** |
+| Ekranda hesap | ✅ "Signed in as …" |
+| Çıkış → tekrar giriş | ✅ hesap seçme ekranı geliyor |
+
+Sunucu log'unda tek bir `GOOGLE_ID_TOKEN_INVALID` / `GOOGLE_NONCE_INVALID` /
+`UPSTREAM_TIMEOUT` yok.
+
+**Çalıştırma sonuçları:**
+
+| Komut | Sonuç |
+|---|---|
+| `:app:testDebugUnitTest` | **525/525 geçti**, 4 atlandı (önce 519) |
+| `:backend:test` | **356 geçti**, 12 atlandı |
+| `:shared:test` | **7 geçti** |
+| `:app:lintDebug` | **0 hata** |
+| `:app:assembleRelease` | ✅ BUILD SUCCESSFUL (R8 + `lintVitalRelease`) |
+| `verifyRoborazziDebug` | ✅ — altınlar CI'da yenilendi, toplam 136 PNG |
+
+Release derlemesinde geliştirici anahtarlarının **kapalı** olduğu ayrıca
+doğrulandı: `GOOGLE_SIGN_IN_DEV_OVERRIDE = false`, `AUTH_MODE = integrity-token`.
+
+**Koşul(a)mayan — "yeşil" derken bunlar dışarıdadır:**
+
+| Koşulmayan | Neden | Ne zaman kapanır |
+|---|---|---|
+| `Device Tests` | Nightly ve required check değil | Elle tetiklenmeli |
+| **Gerçek Play Integrity kararı** | Sunucu `PermissiveIntegrityVerifier` ile koştu; servis hesabı hâlâ yok. Yani istemci ayağı artık çalışıyor ama **sunucu bütünlüğü doğrulamıyor** | Servis hesabı oluşturulunca (ADR-0008 "Riskler") |
+| Staging/release imzalarıyla giriş | Cloud Console'da yalnız **debug** SHA-1'i kayıtlı; staging (ayrı paket adı), upload key ve Play App Signing sertifikası kaydedilmedi | `docs/release-signing.md` kontrol listesi tamamlanınca |
+
+**Açık kalan:** #106 (hesap silme) yayın öncesi P0 blocker olmaya devam ediyor.
+#146 (uzun pencereli kota için kalıcı kimlik) bu turda açıldı.
+
+**Ders:** üç kapı (unit, lint, release) yeşilken bile üretim kimlik doğrulama
+yolu tamamen kırık olabiliyor. Kapıların hiçbiri gerçek Play Integrity
+çağrısını koşmuyor; bu boşluk ADR-0008'de yazılıydı ama bir teste bağlı
+değildi.
+
 ### 4 Eylül 2026 — İsteğe bağlı Google ile giriş: beş PR, iki yeni kapı (Issue #103, ADR-0021)
 
 **Tetikleyici:** Telefon değiştiren kullanıcı her şeyini kaybediyor (ADR-0002);
