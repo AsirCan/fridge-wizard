@@ -20,6 +20,7 @@ import com.fridgewizard.app.presentation.recipes.RecipesScreen
 import com.fridgewizard.app.presentation.saved.HistoryRecipeDetailScreen
 import com.fridgewizard.app.presentation.saved.SavedRecipeDetailScreen
 import com.fridgewizard.app.presentation.saved.SavedRecipesScreen
+import com.fridgewizard.app.presentation.aisles.AisleSettingsScreen
 import com.fridgewizard.app.presentation.settings.OssLicensesScreen
 import com.fridgewizard.app.presentation.settings.SettingsScreen
 import com.fridgewizard.app.presentation.shopping.ShoppingListScreen
@@ -67,6 +68,10 @@ data object SettingsRoute
 
 @Serializable
 data object OssLicensesRoute
+
+/** Reyon yönetimi (issue #154). Ayarlar'dan açılır; alt gezinmede sekmesi yoktur. */
+@Serializable
+data object AisleSettingsRoute
 
 /**
  * Hesap (issue #103). Ayarlar'dan açılır; alt gezinmede sekmesi **yoktur**.
@@ -239,10 +244,16 @@ private fun FridgeWizardNavHostContent(
                     onNavigateToOnboarding = { navController.navigate(OnboardingRoute) },
                     onNavigateToOssLicenses = { navController.navigate(OssLicensesRoute) },
                     onNavigateToAccount = { navController.navigate(AccountRoute) },
+                    onNavigateToAisleSettings = { navController.navigate(AisleSettingsRoute) },
                 )
             }
             composable<OssLicensesRoute> {
                 OssLicensesScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+            composable<AisleSettingsRoute> {
+                AisleSettingsScreen(
                     onNavigateBack = { navController.popBackStack() },
                 )
             }

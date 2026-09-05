@@ -16,7 +16,7 @@ class ShoppingListMergerTest {
         isChecked: Boolean = false,
         sourceRecipeTitle: String? = null,
         addedAt: Long = 1_000L,
-        aisleOverride: GroceryAisle? = null,
+        aisleOverrideId: String? = null,
     ) = ShoppingListItem(
         id = id,
         name = name,
@@ -25,7 +25,7 @@ class ShoppingListMergerTest {
         isChecked = isChecked,
         sourceRecipeTitle = sourceRecipeTitle,
         addedAtEpochMillis = addedAt,
-        aisleOverride = aisleOverride,
+        aisleOverrideId = aisleOverrideId,
     )
 
     @Test
@@ -215,13 +215,13 @@ class ShoppingListMergerTest {
     fun `user chosen aisle survives merging`() {
         val result = ShoppingListMerger.merge(
             existing = listOf(
-                item("a", "domates", 2.0, MeasurementUnit.PIECE, aisleOverride = GroceryAisle.OTHER),
+                item("a", "domates", 2.0, MeasurementUnit.PIECE, aisleOverrideId = GroceryAisle.OTHER.name),
             ),
             incoming = listOf(item("b", "domates", 3.0, MeasurementUnit.PIECE)),
         )
 
-        assertEquals(GroceryAisle.OTHER, result.single().aisleOverride)
-        assertEquals(GroceryAisle.OTHER, result.single().aisle)
+        assertEquals(GroceryAisle.OTHER.name, result.single().aisleOverrideId)
+        assertEquals(GroceryAisle.OTHER.name, result.single().rawAisleId)
     }
 
     /** Seçim yoksa birleşen kalem sözlüğe bağlı kalır — uydurma bir reyon üretilmez. */
@@ -232,7 +232,7 @@ class ShoppingListMergerTest {
             incoming = listOf(item("b", "domates", 3.0, MeasurementUnit.PIECE)),
         )
 
-        assertNull(result.single().aisleOverride)
-        assertEquals(GroceryAisle.PRODUCE, result.single().aisle)
+        assertNull(result.single().aisleOverrideId)
+        assertEquals(GroceryAisle.PRODUCE.name, result.single().rawAisleId)
     }
 }

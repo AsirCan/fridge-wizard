@@ -57,14 +57,16 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
-import com.fridgewizard.app.core.model.GroceryAisle
+import com.fridgewizard.app.core.model.ShoppingAisle
 import com.fridgewizard.app.core.model.ShoppingListItem
+import com.fridgewizard.app.core.model.resolveAisleId
 import com.fridgewizard.app.presentation.common.EmptyState
 import com.fridgewizard.app.presentation.common.ListSkeleton
 import com.fridgewizard.app.presentation.common.TabHeader
 import com.fridgewizard.app.presentation.common.formatQuantity
 import com.fridgewizard.app.presentation.common.listItemMotion
 import com.fridgewizard.app.presentation.common.rememberSkeletonVisible
+import com.fridgewizard.app.presentation.common.displayName
 import com.fridgewizard.app.presentation.common.toLabelRes
 import com.fridgewizard.app.ui.theme.MotionTokens
 import com.fridgewizard.app.ui.theme.motionTween
@@ -194,11 +196,11 @@ internal fun ShoppingListContent(
                     ) {
                         if (state.isGroupedByAisle) {
                             state.groups.forEach { group ->
-                                item(key = "aisle-${group.aisle.name}") {
+                                item(key = "aisle-${group.aisle.id}") {
                                     AisleHeader(
                                         group = group,
                                         onClick = {
-                                            onAction(ShoppingListAction.ToggleAisleCollapsed(group.aisle))
+                                            onAction(ShoppingListAction.ToggleAisleCollapsed(group.aisle.id))
                                         },
                                     )
                                 }
@@ -206,6 +208,7 @@ internal fun ShoppingListContent(
                                     items(group.items, key = { it.id }) { item ->
                                         ShoppingListCard(
                                             item = item,
+                                            aisles = state.aisles,
                                             onAction = onAction,
                                             modifier = listItemMotion(),
                                         )
@@ -216,6 +219,7 @@ internal fun ShoppingListContent(
                             items(state.items, key = { it.id }) { item ->
                                 ShoppingListCard(
                                     item = item,
+                                    aisles = state.aisles,
                                     onAction = onAction,
                                     modifier = listItemMotion(),
                                 )
@@ -260,7 +264,7 @@ private fun AisleHeader(
             // yazının kendi yüksekliğine bırakılmaz (issue #15).
             .heightIn(min = 48.dp)
             .padding(horizontal = 4.dp)
-            .testTag("aisle_header_${group.aisle.name}"),
+            .testTag("aisle_header_${group.aisle.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -277,7 +281,7 @@ private fun AisleHeader(
         Text(
             text = stringResource(
                 R.string.shopping_aisle_header,
-                stringResource(group.aisle.toLabelRes()),
+                group.aisle.displayName(),
                 group.checkedCount,
                 group.totalCount,
             ),
@@ -290,6 +294,7 @@ private fun AisleHeader(
 @Composable
 private fun ShoppingListCard(
     item: ShoppingListItem,
+    aisles: List<ShoppingAisle>,
     onAction: (ShoppingListAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -371,7 +376,8 @@ private fun ShoppingListCard(
             }
             AisleMenuButton(
                 item = item,
-                onAisleSelected = { aisle -> onAction(ShoppingListAction.SetAisle(item.id, aisle)) },
+                aisles = aisles,
+                onAisleSelected = { aisleId -> onAction(ShoppingListAction.SetAisle(item.id, aisleId)) },
             )
             IconButton(onClick = { onAction(ShoppingListAction.Delete(item.id)) }) {
                 Icon(
@@ -403,10 +409,14 @@ private fun ShoppingListCard(
 @Composable
 private fun AisleMenuButton(
     item: ShoppingListItem,
-    onAisleSelected: (GroceryAisle) -> Unit,
+    aisles: List<ShoppingAisle>,
+    onAisleSelected: (String) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val currentAisle = item.aisle
+    // Menü kullanıcının **kendi** reyonlarını listeler (issue #154), sabit
+    // enum'u değil: ayarlarda eklenen bir reyon burada da seçilebilmeli.
+    val currentAisleId = item.resolveAisleId(aisles.map { it.id }.toSet())
+    val currentAisle = aisles.firstOrNull { it.id == currentAisleId }
 
     Box {
         IconButton(
@@ -418,7 +428,7 @@ private fun AisleMenuButton(
                 contentDescription = stringResource(
                     R.string.shopping_change_aisle_content_desc,
                     item.name,
-                    stringResource(currentAisle.toLabelRes()),
+                    currentAisle?.displayName().orEmpty(),
                 ),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -427,22 +437,22 @@ private fun AisleMenuButton(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            GroceryAisle.entries.forEach { aisle ->
+            aisles.forEach { aisle ->
                 DropdownMenuItem(
-                    text = { Text(stringResource(aisle.toLabelRes())) },
+                    text = { Text(aisle.displayName()) },
                     onClick = {
                         expanded = false
-                        onAisleSelected(aisle)
+                        onAisleSelected(aisle.id)
                     },
                     leadingIcon = {
                         // Seçili reyon işaretle gösterilir; yer sabit kalsın diye
                         // diğerlerinde boş bir kutu bırakılmaz — menü kalemleri
                         // zaten sola hizalı ve tek işaret yeterince okunur.
-                        if (aisle == currentAisle) {
+                        if (aisle.id == currentAisleId) {
                             Icon(imageVector = Icons.Filled.Check, contentDescription = null)
                         }
                     },
-                    modifier = Modifier.testTag("aisle_option_${aisle.name}"),
+                    modifier = Modifier.testTag("aisle_option_${aisle.id}"),
                 )
             }
         }

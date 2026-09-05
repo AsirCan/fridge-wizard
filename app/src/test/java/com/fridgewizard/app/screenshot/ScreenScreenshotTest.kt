@@ -16,6 +16,8 @@ import com.fridgewizard.app.presentation.recognition.RecognitionContent
 import com.fridgewizard.app.presentation.saved.SavedRecipesContent
 import com.fridgewizard.app.presentation.saved.SavedRecipesUiState
 import com.fridgewizard.app.presentation.saved.SavedSection
+import com.fridgewizard.app.presentation.aisles.AisleSettingsContent
+import com.fridgewizard.app.presentation.aisles.AisleSettingsUiState
 import com.fridgewizard.app.presentation.settings.SettingsContent
 import com.fridgewizard.app.presentation.settings.SettingsUiState
 import com.fridgewizard.app.presentation.shopping.ShoppingListContent
@@ -201,9 +203,22 @@ class ScreenScreenshotTest {
             onAction = {},
             onNavigateToOnboarding = {},
             onNavigateToOssLicenses = {},
+            onNavigateToAisleSettings = {},
             onNavigateToAccount = {},
         )
     }
+
+    // -- Reyon yönetimi (issue #154) ---------------------------------------
+
+    @Test
+    fun aisleSettings() = captureScreenshotMatrix("aisle_settings") {
+        AisleSettingsContent(
+            state = AisleSettingsUiState(isLoading = false, aisles = ScreenshotFixtures.aisles),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }
+
     // -- Hesap (issue #103) ------------------------------------------------
 
     @Test

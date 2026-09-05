@@ -331,6 +331,61 @@ class FridgeWizardMigrationTest {
     }
 
     /**
+     * v8: reyon tablosu eklenir ve **`aisleOverride` sütununa dokunulmaz**
+     * (issue #154).
+     *
+     * Bu testin asıl konusu ikinci cümle. #151'de o sütun enum adı saklıyordu;
+     * #154'te anlamı "reyon kimliği"ne genişledi ve yerleşik reyonların kimliği
+     * enum adının aynısı seçildiği için saklanan değerler **olduğu gibi**
+     * geçerli kaldı. Kimlikler farklı seçilseydi burada satır satır çeviri
+     * gerekirdi; çevirinin ıskaladığı her satır da kullanıcının elle verdiği
+     * kararın sessizce kaybolması demek olurdu.
+     */
+    @Test
+    fun migrate7To8_createsAisleTableAndKeepsExistingOverrides() {
+        helper.createDatabase(TEST_DB, 7).apply {
+            execSQL(
+                """
+                INSERT INTO shopping_list_items (
+                    id, name, quantity, unit, isChecked, sourceRecipeTitle,
+                    addedAtEpochMillis, aisleOverride
+                ) VALUES ('sli-1', 'domates', 2.0, 'adet', 0, NULL, 2000, 'DRY_GOODS')
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB,
+            8,
+            true,
+            FridgeWizardDatabase.MIGRATION_7_8,
+        )
+
+        // Kullanıcının #151'de verdiği karar yükseltmeden sağ çıktı.
+        db.query("SELECT aisleOverride FROM shopping_list_items WHERE id = 'sli-1'").use { cursor ->
+            assertTrue("alışveriş kalemi migration sonrası durmalı", cursor.moveToFirst())
+            assertEquals("DRY_GOODS", cursor.getString(0))
+        }
+
+        // Yeni tablo yazılabilir; tohumlama migration'da değil depoda yapılıyor,
+        // bu yüzden tablo burada bilerek **boş** doğuyor.
+        db.query("SELECT COUNT(*) FROM grocery_aisles").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(0, cursor.getInt(0))
+        }
+        db.execSQL(
+            "INSERT INTO grocery_aisles (id, customName, ordering) VALUES ('PRODUCE', NULL, 0)",
+        )
+        db.query("SELECT id, customName, ordering FROM grocery_aisles").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("PRODUCE", cursor.getString(0))
+            assertTrue("kullanıcı adı vermemişse NULL kalmalı", cursor.isNull(1))
+            assertEquals(0, cursor.getInt(2))
+        }
+    }
+
+    /**
      * **Tam zincir**: v1'de kurulmuş bir veritabanı, aradaki her adım sırayla
      * uygulanarak bugünkü sürüme çıkar (issue #28).
      *
@@ -342,7 +397,7 @@ class FridgeWizardMigrationTest {
      * kullanıcı yolu da budur: v1'den kurup bugüne gelen cihaz.
      */
     @Test
-    fun migrate1To7_appliesEveryStepInOrder() {
+    fun migrate1To8_appliesEveryStepInOrder() {
         helper.createDatabase(TEST_DB, 1).apply {
             execSQL(
                 """
@@ -364,7 +419,7 @@ class FridgeWizardMigrationTest {
 
         val db = helper.runMigrationsAndValidate(
             TEST_DB,
-            7,
+            8,
             true,
             *FridgeWizardDatabase.ALL_MIGRATIONS,
         )
@@ -385,7 +440,7 @@ class FridgeWizardMigrationTest {
         }
 
         // Yol boyunca eklenen tabloların hepsi ayakta.
-        listOf("shopping_list_items", "recipe_history", "pantry_items").forEach { table ->
+        listOf("shopping_list_items", "recipe_history", "pantry_items", "grocery_aisles").forEach { table ->
             db.query("SELECT COUNT(*) FROM $table").use { cursor ->
                 assertTrue("$table zincir sonunda var olmalı", cursor.moveToFirst())
             }

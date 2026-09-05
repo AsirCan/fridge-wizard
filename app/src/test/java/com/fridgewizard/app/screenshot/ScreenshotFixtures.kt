@@ -12,6 +12,7 @@ import com.fridgewizard.app.core.model.RecipeIngredient
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.RecipeStep
 import com.fridgewizard.app.core.model.SavedRecipe
+import com.fridgewizard.app.core.model.ShoppingAisle
 import com.fridgewizard.app.core.model.ShoppingListItem
 import com.fridgewizard.app.presentation.recognition.RecognitionUiState
 import com.fridgewizard.shared.measurement.MeasurementUnit
@@ -138,6 +139,19 @@ internal object ScreenshotFixtures {
             isChecked = true,
             addedAtEpochMillis = FIXED_NOW_MILLIS,
         ),
+    )
+
+    /**
+     * Reyon yönetimi fikstürü (issue #154): yerleşiklerin yanında **bir de**
+     * kullanıcının eklediği reyon var. Yalnız yerleşiklerle çizilseydi kapılar
+     * silme ve birleştirme düğmelerini hiç görmezdi — onlar yalnız kullanıcının
+     * eklediği reyonda çiziliyor.
+     */
+    val aisles: List<ShoppingAisle> = ShoppingAisle.defaults() + ShoppingAisle(
+        id = ShoppingAisle.CUSTOM_ID_PREFIX + "dondurulmus",
+        builtIn = null,
+        customName = "Dondurulmuş",
+        ordering = 99,
     )
 
     val pantryItems = listOf(

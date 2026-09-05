@@ -12,8 +12,9 @@ import com.fridgewizard.app.core.common.SearchText
         ShoppingListItemEntity::class,
         RecipeHistoryEntity::class,
         PantryItemEntity::class,
+        GroceryAisleEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class FridgeWizardDatabase : RoomDatabase() {
@@ -21,6 +22,7 @@ abstract class FridgeWizardDatabase : RoomDatabase() {
     abstract fun shoppingListDao(): ShoppingListDao
     abstract fun recipeHistoryDao(): RecipeHistoryDao
     abstract fun pantryDao(): PantryDao
+    abstract fun groceryAisleDao(): GroceryAisleDao
 
     companion object {
         const val NAME = "fridge_wizard.db"
@@ -140,6 +142,38 @@ abstract class FridgeWizardDatabase : RoomDatabase() {
         }
 
         /**
+         * v8: reyonlar kullanıcı verisine taşındı (issue #154).
+         *
+         * `shopping_list_items.aisleOverride` sütununa **dokunulmuyor** ve bu
+         * işin en önemli ayrıntısı. #151'de o sütun enum adı saklıyordu;
+         * yerleşik reyonların kimliği enum adının aynısı seçildiği için
+         * sütunun anlamı "enum adı"ndan "reyon kimliği"ne genişlerken saklanan
+         * her değer olduğu gibi geçerli kaldı. Kimlikler farklı seçilseydi
+         * burada satır satır çeviri gerekirdi ve o çeviri, yükseltme anında
+         * sessizce yanlış eşleşen her kalem için veri kaybı demek olurdu.
+         *
+         * Yerleşik reyonlar burada tohumlanmıyor: tohumlama
+         * `RoomShoppingAisleRepository` içinde, temiz kurulumla **aynı** kodla
+         * yapılıyor. İki ayrı tohumlama yolu (migration + onCreate) zamanla
+         * ayrışır ve yalnız yükseltmeden gelen kullanıcıda görünen bir fark
+         * üretirdi.
+         */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `grocery_aisles` (
+                        `id` TEXT NOT NULL,
+                        `customName` TEXT,
+                        `ordering` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
+        /**
          * Kayıtlı tüm migration'lar, sürüm sırasıyla.
          *
          * Liste tek yerde tutulur çünkü iki ayrı yer onu bilmek zorunda: Room
@@ -156,6 +190,7 @@ abstract class FridgeWizardDatabase : RoomDatabase() {
                 MIGRATION_4_5,
                 MIGRATION_5_6,
                 MIGRATION_6_7,
+                MIGRATION_7_8,
             )
     }
 }

@@ -15,7 +15,7 @@ data class ShoppingListItem(
     val sourceRecipeTitle: String? = null,
     val addedAtEpochMillis: Long,
     /**
-     * Kullanıcının elle seçtiği reyon; `null` ise reyon
+     * Kullanıcının elle seçtiği reyonun **kimliği**; `null` ise reyon
      * [GroceryAisleClassifier] ile addan türetilir (issue #151).
      *
      * Yalnız **geçersiz kılma** saklanır, çözülmüş reyon değil. Türetilmiş
@@ -23,12 +23,42 @@ data class ShoppingListItem(
      * reyonlarında donup kalırdı; kullanıcı da "ben böyle seçmemiştim" diyeceği
      * bir listeyle baş başa kalırdı. Bu hâliyle sözlük ilerler, kullanıcının
      * verdiği karar yerinde kalır.
+     *
+     * #154'te tip `GroceryAisle`'dan `String`'e genişledi: kullanıcı artık
+     * kendi reyonunu ekleyebiliyor ve onun kimliği bir enum sabiti değil.
+     * Yerleşik reyon kimlikleri enum adının **aynısı** olduğu için saklanan
+     * eski değerler olduğu gibi geçerli kaldı (bkz. [ShoppingAisle]).
      */
-    val aisleOverride: GroceryAisle? = null,
+    val aisleOverrideId: String? = null,
 ) {
-    /** Kalemin gösterileceği reyon: kullanıcı kararı varsa o, yoksa sözlük. */
-    val aisle: GroceryAisle
-        get() = aisleOverride ?: GroceryAisleClassifier.classify(name)
+    /**
+     * Kalemin **ham** reyon kimliği: kullanıcı kararı varsa o, yoksa sözlük.
+     *
+     * "Ham", çünkü geçersiz kılma artık silinmiş bir reyonu gösteriyor olabilir.
+     * Ekranda kullanılacak reyon [resolveAisleId] ile bulunur — orada mevcut
+     * reyon listesine karşı doğrulanır.
+     */
+    val rawAisleId: String
+        get() = aisleOverrideId ?: GroceryAisleClassifier.classify(name).name
+}
+
+/**
+ * Kalemin gerçekten gösterileceği reyon kimliği (issue #154).
+ *
+ * [ShoppingListItem.aisleOverrideId] silinmiş bir reyona işaret ediyorsa
+ * **yetim** kalmıştır; bu durumda karar sessizce düşürülür ve reyon sözlükten
+ * yeniden türetilir. Silme akışı bu kayıtları zaten temizliyor, ama kural
+ * burada da duruyor: bir yetim kayıt hiçbir koşulda kalemi ekranda görünmeyen
+ * bir gruba gömmemeli — kullanıcı için kalem "kaybolmuş" olurdu.
+ *
+ * Sözlüğün döndürdüğü yerleşik reyon da listede bulunamazsa (kuramsal olarak
+ * mümkün: yerleşik reyonlar silinemez) kalem [GroceryAisle.OTHER]'a düşer.
+ */
+fun ShoppingListItem.resolveAisleId(knownAisleIds: Set<String>): String = when {
+    rawAisleId in knownAisleIds -> rawAisleId
+    GroceryAisleClassifier.classify(name).name in knownAisleIds ->
+        GroceryAisleClassifier.classify(name).name
+    else -> GroceryAisle.OTHER.name
 }
 
 /**

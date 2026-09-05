@@ -176,6 +176,31 @@
     <string name="shopping_change_aisle_content_desc">Change aisle for %1$s, currently %2$s</string>
     <string name="shopping_aisle_picker_title">Aisle</string>
 
+    <!-- Aisle management (issue #154) -->
+    <string name="aisle_settings_title">Aisles</string>
+    <string name="aisle_settings_header">Shopping aisles</string>
+    <string name="aisle_settings_note">Put the aisles in the order you walk your store. Your shopping list follows this order.</string>
+    <string name="aisle_settings_button">Manage aisles</string>
+    <string name="aisle_settings_new_label">New aisle name</string>
+    <string name="aisle_settings_add_button">Add</string>
+    <string name="aisle_settings_catch_all_note">Anything that does not match stays here, always last.</string>
+    <string name="aisle_settings_move_up">Move %1$s up</string>
+    <string name="aisle_settings_move_down">Move %1$s down</string>
+    <string name="aisle_settings_actions_for">Actions for %1$s</string>
+    <string name="aisle_settings_rename">Rename</string>
+    <string name="aisle_settings_rename_title">Rename aisle</string>
+    <string name="aisle_settings_rename_label">Aisle name</string>
+    <string name="aisle_settings_rename_confirm">Save</string>
+    <string name="aisle_settings_rename_reset">Use default name</string>
+    <string name="aisle_settings_merge">Merge into…</string>
+    <string name="aisle_settings_merge_title">Merge %1$s into</string>
+    <string name="aisle_settings_merge_message">Items in this aisle move to the one you pick, and this aisle is removed.</string>
+    <string name="aisle_settings_delete">Delete</string>
+    <string name="aisle_settings_delete_title">Delete aisle?</string>
+    <string name="aisle_settings_delete_message">%1$s is removed. Its items stay on your list and go back to being sorted automatically.</string>
+    <string name="aisle_settings_cancel">Cancel</string>
+    <string name="aisle_settings_operation_failed">The operation failed. Please try again.</string>
+
     <!-- Recognition -->
     <string name="title_recognition">Recognize Ingredients</string>
     <string name="recognition_intro">Pick a photo of your fridge or ingredients; we will suggest what we recognize. Review the results before adding them.</string>

@@ -108,7 +108,50 @@ class GroceryAisleClassifierTest {
             addedAtEpochMillis = 0L,
         )
 
-        assertEquals(GroceryAisle.PRODUCE, item.aisle)
-        assertEquals(GroceryAisle.OTHER, item.copy(aisleOverride = GroceryAisle.OTHER).aisle)
+        assertEquals(GroceryAisle.PRODUCE.name, item.rawAisleId)
+        assertEquals(
+            GroceryAisle.OTHER.name,
+            item.copy(aisleOverrideId = GroceryAisle.OTHER.name).rawAisleId,
+        )
+    }
+
+    /**
+     * Silinmiş bir reyona işaret eden **yetim** geçersiz kılma sessizce
+     * düşürülür ve reyon sözlükten yeniden türetilir (issue #154).
+     *
+     * Kural olmasaydı kalem, ekranda hiç çizilmeyen bir gruba düşerdi — yani
+     * kullanıcı için listeden **kaybolurdu**. Silme akışı bu kayıtları zaten
+     * temizliyor; bu, o temizlik atlanırsa diye duran ikinci savunma.
+     */
+    @Test
+    fun `silinmis reyona bagli kalem sozluge geri duser`() {
+        val known = GroceryAisle.entries.map { it.name }.toSet()
+        val item = ShoppingListItem(
+            id = "shp-1",
+            name = "domates",
+            quantity = null,
+            unit = null,
+            addedAtEpochMillis = 0L,
+            aisleOverrideId = "custom-silinmis",
+        )
+
+        assertEquals("custom-silinmis", item.rawAisleId)
+        assertEquals(GroceryAisle.PRODUCE.name, item.resolveAisleId(known))
+    }
+
+    /** Var olan bir kullanıcı reyonuna bağlıysa karar korunur. */
+    @Test
+    fun `var olan kullanici reyonu korunur`() {
+        val known = GroceryAisle.entries.map { it.name }.toSet() + "custom-dondurulmus"
+        val item = ShoppingListItem(
+            id = "shp-1",
+            name = "domates",
+            quantity = null,
+            unit = null,
+            addedAtEpochMillis = 0L,
+            aisleOverrideId = "custom-dondurulmus",
+        )
+
+        assertEquals("custom-dondurulmus", item.resolveAisleId(known))
     }
 }

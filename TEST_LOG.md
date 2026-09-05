@@ -32,6 +32,102 @@
 
 ## Son Durum
 
+### 5 Eylül 2026 (ikinci giriş) — Reyonlar kullanıcı verisine taşındı; bir denetim JVM'de koşamadı ve karşılığı iki yerde kuruldu (Issue #154)
+
+**Tetikleyici:** issue #154. #151 reyonu sabit bir enum olarak bırakmıştı ve
+sırası koda gömülüydü — "tipik market yerleşimi" varsayımı. Özelliğin vaadi ise
+listenin **kullanıcının gittiği** markete benzemesiydi.
+
+**Yapılan:** reyon artık kullanıcı verisi (Room `grocery_aisles`, v8).
+Sıralanabiliyor, yeniden adlandırılabiliyor, yenisi eklenebiliyor,
+birleştirilebiliyor.
+
+**Ölçülen**
+
+| Kapı | Komut | Sonuç |
+|---|---|---|
+| Birim testler (`:app`) | `gradlew.bat :app:testDebugUnitTest` | **586** test, 0 hata, 4 atlandı (aşağıda) |
+| Birim testler (`:core:model`) | `gradlew.bat :core:model:test` | **74** test, 0 hata |
+| Erişilebilirlik (#15) | `--tests "*ScreenA11yTest*"` | yeşil (yeni ekran dahil) |
+| Adaptif düzen (#26) | `--tests "*AdaptiveLayoutTest*"` | yeşil (yeni ekran dahil) |
+| Üç kapı tutarlılığı | `--tests "*ScreenGateCoverageTest*"` | yeşil |
+| Lint | `gradlew.bat :app:lintDebug` | yeşil |
+| Release + R8 | `gradlew.bat :app:assembleRelease` | yeşil |
+| Altın görüntüler | `Screenshot Record` (Linux) | 8 **yeni** dosya; mevcut altınların hiçbiri değişmedi |
+| Cihaz testleri | `Device Tests` elle tetiklendi (run 33971043274) | **69 test, 0 atlandı, 0 hata** |
+
+Cihaz sayısı 63 → 69, tam **+6**: `AisleSettingsDialogTest`'in 5 testi ve
+`migrate7To8_...`. `migrate1To7_...` → `migrate1To8_...` yeniden adlandırmadır,
+yeni test değildir. Atlanan 4 birim testi yine `StoreScreenshotGenerator`
+(opt-in üreteç, issue #8) — bu işte hiçbir test dışlanmadı.
+
+**Altınların hiç değişmemesi bir ölçüdür.** Alışveriş listesi sabit enum'dan
+kullanıcı verisine geçti; buna rağmen `shopping_list_*` altınlarının tek
+pikseli oynamadı, yalnız yeni ekranın 8 dosyası eklendi. Yani göç davranışı
+değil **kaynağı** değiştirdi.
+
+#### JVM kapısında çizilemeyen diyalog — ve neden test silinerek geçilmedi
+
+Adlandırma diyaloğunu çizen iki Compose testi yazıldı ve ikisi de bir dakika
+bekleyip `UncompletedCoroutinesError` ile düştü. Sebep daraltıldı:
+
+| Denenen | Sonuç |
+|---|---|
+| Diyaloğun kendisi (silme, birleştirme) | sorunsuz çiziliyor |
+| Metin alanının kendisi (ekleme satırı) | sorunsuz çiziliyor |
+| `AlertDialog` **+** içinde `OutlinedTextField` | bileşim hiçbir zaman boşa düşmüyor |
+| `mainClock.autoAdvance = false` | çözmedi |
+
+Bir de ilk koşuda `OutOfMemoryError` alındı; o **ayrı** bir şeydi — Gradle
+daemon'ının biriktirdiği bellek. `--stop` sonrası tekrar koşuldu ve geriye
+yalnız yukarıdaki iki gerçek hata kaldı. İkisini aynı kefeye koymak, ortam
+gürültüsünü ürün kusuru sanmak olurdu.
+
+Kombinasyon gerçek Android'de standart bir kalıp ve çalışıyor. **Ekran bu
+yüzden değiştirilmedi.** Testi `@Ignore`'lamak ya da sessizce silmek de
+seçilmedi; karşılığı iki ayrı yerde kuruldu:
+
+1. Düğmenin **kuralı** modele taşındı (`ShoppingAisle.canResetName`) ve orada
+   saf birim testiyle denetleniyor (`ShoppingAisleTest`). Ekran yalnız bayrağı
+   okuyor.
+2. Diyaloğun gerçekten çizildiği ve yazmanın aksiyon ürettiği
+   `AisleSettingsDialogTest` ile **cihazda** doğrulanıyor — ve bu koşu yukarıda
+   ölçüldü (69/69).
+
+`AisleSettingsContentTest` içinde, silinen testlerin yerinde bunu anlatan bir
+yorum bloğu duruyor: bir sonraki okuyan "burada neden adlandırma testi yok"
+diye sormadan cevabı bulsun.
+
+#### Sürükleme yerine yukarı/aşağı düğmeleri — bilinçli sapma
+
+Issue #154 "sürükleyerek sıralama" istiyordu; uygulanan **taşıma düğmeleri**.
+İki gerekçe:
+
+1. Kabul ölçütleri hem sıra değiştirmeyi hem *"TalkBack ile sıralama
+   yapılabiliyor"*u istiyor. Sürükleme tek başına ikincisini karşılamaz; yanına
+   zaten bir taşıma eylemi konması gerekirdi. Düğmeler ikisini tek
+   mekanizmayla karşılıyor.
+2. Sürükleme bu depoda **doğrulanamazdı**: üç kapı da Robolectric'te koşuyor ve
+   sürükleme jestini gerçek anlamda sürmüyor. Yeşil bir kapı çalıştığını
+   göstermeyecekti — yukarıdaki diyalog vakasının aynısı.
+
+Sürükleme sonradan bir **ek** olarak konabilir; konulduğunda da düğmelerin
+yerini almamalı.
+
+#### Veri göçünün sessiz tarafı
+
+`shopping_list_items.aisleOverride` sütununa **hiç dokunulmadı**. #151'de o
+sütun enum adı saklıyordu; yerleşik reyon kimlikleri enum adının aynısı
+seçildiği için sütunun anlamı "enum adı"ndan "reyon kimliği"ne genişlerken tek
+satır çeviri gerekmedi. Kimlikler farklı seçilseydi satır satır çeviri
+gerekirdi ve çevirinin ıskaladığı her satır, kullanıcının elle verdiği kararın
+sessizce kaybolması olurdu. `migrate7To8_...` tam olarak bunu denetliyor:
+yükseltmeden önce yazılan `'DRY_GOODS'` değeri sonra da yerinde.
+
+Tohumlama migration'da **değil**, depoda `INSERT OR IGNORE` ile: temiz kurulum
+ve yükseltme tek kod yolunu paylaşıyor. İkisi ayrı yazılsaydı zamanla ayrışır
+ve fark yalnız yükseltmeden gelen kullanıcıda görünürdü.
+
 ### 5 Eylül 2026 — Alışveriş listesi reyonlara ayrıldı; sözlük bir tahmindir ve öyle etiketlendi (Issue #151)
 
 **Tetikleyici:** issue #151. Liste eklenme sırasına göre tek düze duruyordu;

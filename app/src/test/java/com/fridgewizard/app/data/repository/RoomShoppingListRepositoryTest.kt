@@ -6,6 +6,7 @@ import com.fridgewizard.app.data.local.ShoppingListItemMapper
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.core.model.GroceryAisle
 import com.fridgewizard.app.core.model.ShoppingListItem
+import com.fridgewizard.app.core.model.resolveAisleId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -53,6 +54,9 @@ class RoomShoppingListRepositoryTest {
 
     private val dao = FakeShoppingListDao()
     private val repository = RoomShoppingListRepository(dao, ShoppingListItemMapper())
+
+    /** Kullanıcı hiç reyon eklemediğinde geçerli olan kimlikler. */
+    private val builtInIds = GroceryAisle.entries.map { it.name }.toSet()
 
     private fun item(
         id: String,
@@ -125,19 +129,23 @@ class RoomShoppingListRepositoryTest {
             isChecked = true,
             sourceRecipeTitle = "Pratik Tava",
             addedAtEpochMillis = 5_000L,
-            aisleOverride = GroceryAisle.DRY_GOODS,
+            aisleOverrideId = GroceryAisle.DRY_GOODS.name,
         )
 
         assertEquals(original, mapper.toDomain(mapper.toEntity(original)))
     }
 
     /**
-     * Birimle aynı ilke (issue #151): tanınmayan bir reyon adı tahmin edilmez.
-     * `null`'a düşer ve reyon sözlükten yeniden türetilir — kullanıcının hiç
-     * vermediği bir karar varmış gibi gösterilmez.
+     * Eşleyici saklanan reyon kimliğini **olduğu gibi** taşır (issue #154).
+     *
+     * #151'de burada bir enum çözümlemesi vardı ve tanınmayan ad `null`'a
+     * düşüyordu. Artık kimlik kullanıcının kendi reyonunu da gösterebiliyor;
+     * hangi kimliklerin geçerli olduğunu bilen liste ise veri katmanının bu
+     * noktasında yok. Bu yüzden doğrulama aşağı değil **yukarı** taşındı:
+     * yetim kimlik `resolveAisleId` ile ekranda sözlüğe geri düşürülüyor.
      */
     @Test
-    fun `mapper drops unknown stored aisle instead of guessing`() {
+    fun `mapper keeps the stored aisle id and resolves orphans upstream`() {
         val mapper = ShoppingListItemMapper()
         val entity = ShoppingListItemEntity(
             id = "a",
@@ -151,18 +159,18 @@ class RoomShoppingListRepositoryTest {
         )
 
         val domain = mapper.toDomain(entity)
-        assertNull(domain.aisleOverride)
-        assertEquals(GroceryAisle.PRODUCE, domain.aisle)
+        assertEquals("KALDIRILMIS_REYON", domain.aisleOverrideId)
+        assertEquals(GroceryAisle.PRODUCE.name, domain.resolveAisleId(builtInIds))
     }
 
     @Test
     fun `aisle override round trips through the dao`() = runTest {
         repository.addItemsMerging(listOf(item("a", "domates")))
 
-        repository.setAisleOverride("a", GroceryAisle.OTHER)
-        assertEquals(GroceryAisle.OTHER, repository.observeItems().first().single().aisle)
+        repository.setAisleOverride("a", GroceryAisle.OTHER.name)
+        assertEquals(GroceryAisle.OTHER.name, repository.observeItems().first().single().rawAisleId)
 
         repository.setAisleOverride("a", null)
-        assertEquals(GroceryAisle.PRODUCE, repository.observeItems().first().single().aisle)
+        assertEquals(GroceryAisle.PRODUCE.name, repository.observeItems().first().single().rawAisleId)
     }
 }
