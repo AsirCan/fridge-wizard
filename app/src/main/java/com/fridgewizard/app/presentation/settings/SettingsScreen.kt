@@ -70,6 +70,7 @@ fun SettingsScreen(
     onNavigateToOnboarding: () -> Unit,
     onNavigateToOssLicenses: () -> Unit,
     onNavigateToAccount: () -> Unit,
+    onNavigateToAisleSettings: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -92,6 +93,7 @@ fun SettingsScreen(
         onNavigateToOnboarding = onNavigateToOnboarding,
         onNavigateToOssLicenses = onNavigateToOssLicenses,
         onNavigateToAccount = onNavigateToAccount,
+        onNavigateToAisleSettings = onNavigateToAisleSettings,
         snackbarHostState = snackbarHostState,
     )
 }
@@ -105,6 +107,7 @@ internal fun SettingsContent(
     onNavigateToOnboarding: () -> Unit,
     onNavigateToOssLicenses: () -> Unit,
     onNavigateToAccount: () -> Unit,
+    onNavigateToAisleSettings: () -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     // Bottom sheet görünürlükleri — saf UI state olduğu için ViewModel'de tutulmaz.
@@ -366,6 +369,26 @@ internal fun SettingsContent(
                     modifier = Modifier.testTag("open_account_button"),
                 ) {
                     Text(text = stringResource(R.string.account_settings_button))
+                }
+
+                // Reyon yönetimi (issue #154): alışveriş listesinin sırası
+                // buradan düzenlenir. Ayarlarda duruyor çünkü alışveriş
+                // sırasında değil, alışverişten **önce** bir kez yapılan iş.
+                Text(
+                    text = stringResource(R.string.aisle_settings_header),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Text(
+                    text = stringResource(R.string.aisle_settings_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FilledTonalButton(
+                    onClick = onNavigateToAisleSettings,
+                    modifier = Modifier.testTag("open_aisle_settings_button"),
+                ) {
+                    Text(text = stringResource(R.string.aisle_settings_button))
                 }
 
                 // Tanıtım (issue #22): ilk açılışta bir kez gösterilir, buradan

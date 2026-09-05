@@ -16,6 +16,8 @@ import com.fridgewizard.app.presentation.recognition.RecognitionContent
 import com.fridgewizard.app.presentation.saved.SavedRecipesContent
 import com.fridgewizard.app.presentation.saved.SavedRecipesUiState
 import com.fridgewizard.app.presentation.saved.SavedSection
+import com.fridgewizard.app.presentation.aisles.AisleSettingsContent
+import com.fridgewizard.app.presentation.aisles.AisleSettingsUiState
 import com.fridgewizard.app.presentation.settings.SettingsContent
 import com.fridgewizard.app.presentation.settings.SettingsUiState
 import com.fridgewizard.app.presentation.shopping.ShoppingListContent
@@ -215,9 +217,22 @@ class ScreenA11yTest {
             onAction = {},
             onNavigateToOnboarding = {},
             onNavigateToOssLicenses = {},
+            onNavigateToAisleSettings = {},
             onNavigateToAccount = {},
         )
     }.assertNoViolations("Ayarlar")
+
+    // -- Reyon yönetimi (issue #154) ---------------------------------------
+
+    @Test
+    fun aisleSettings() = auditScreen {
+        AisleSettingsContent(
+            state = AisleSettingsUiState(isLoading = false, aisles = ScreenshotFixtures.aisles),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Reyon yönetimi")
+
     // -- Hesap (issue #103) ------------------------------------------------
 
     @Test

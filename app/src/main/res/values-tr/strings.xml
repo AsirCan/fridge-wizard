@@ -167,6 +167,31 @@
     <string name="shopping_change_aisle_content_desc">%1$s için reyonu değiştir, şu an %2$s</string>
     <string name="shopping_aisle_picker_title">Reyon</string>
 
+    <!-- Reyon yönetimi (issue #154) -->
+    <string name="aisle_settings_title">Reyonlar</string>
+    <string name="aisle_settings_header">Market reyonları</string>
+    <string name="aisle_settings_note">Reyonları marketinizde yürüdüğünüz sıraya koyun. Alışveriş listeniz bu sırayı izler.</string>
+    <string name="aisle_settings_button">Reyonları yönet</string>
+    <string name="aisle_settings_new_label">Yeni reyon adı</string>
+    <string name="aisle_settings_add_button">Ekle</string>
+    <string name="aisle_settings_catch_all_note">Eşleşmeyen her şey burada kalır, her zaman sonda.</string>
+    <string name="aisle_settings_move_up">%1$s reyonunu yukarı taşı</string>
+    <string name="aisle_settings_move_down">%1$s reyonunu aşağı taşı</string>
+    <string name="aisle_settings_actions_for">%1$s için işlemler</string>
+    <string name="aisle_settings_rename">Yeniden adlandır</string>
+    <string name="aisle_settings_rename_title">Reyonu yeniden adlandır</string>
+    <string name="aisle_settings_rename_label">Reyon adı</string>
+    <string name="aisle_settings_rename_confirm">Kaydet</string>
+    <string name="aisle_settings_rename_reset">Varsayılan adı kullan</string>
+    <string name="aisle_settings_merge">Şununla birleştir…</string>
+    <string name="aisle_settings_merge_title">%1$s şununla birleşsin</string>
+    <string name="aisle_settings_merge_message">Bu reyondaki kalemler seçtiğiniz reyona taşınır ve bu reyon kaldırılır.</string>
+    <string name="aisle_settings_delete">Sil</string>
+    <string name="aisle_settings_delete_title">Reyon silinsin mi?</string>
+    <string name="aisle_settings_delete_message">%1$s kaldırılır. Kalemleri listenizde kalır ve yeniden otomatik sıralanmaya döner.</string>
+    <string name="aisle_settings_cancel">Vazgeç</string>
+    <string name="aisle_settings_operation_failed">İşlem tamamlanamadı. Lütfen yeniden deneyin.</string>
+
     <!-- Malzeme tanıma -->
     <string name="title_recognition">Malzeme Tanı</string>
     <string name="recognition_intro">Buzdolabınızın veya malzemelerinizin fotoğrafını seçin; tanıdıklarımızı önerelim. Eklemeden önce sonuçları gözden geçirin.</string>

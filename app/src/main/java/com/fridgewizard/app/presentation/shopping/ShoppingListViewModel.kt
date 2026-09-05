@@ -3,7 +3,7 @@ package com.fridgewizard.app.presentation.shopping
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.fridgewizard.app.core.common.DispatcherProvider
-import com.fridgewizard.app.core.model.GroceryAisle
+import com.fridgewizard.app.domain.repository.ShoppingAisleRepository
 import com.fridgewizard.app.domain.repository.ShoppingListRepository
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.presentation.common.SavedStateCodec
@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class ShoppingListViewModel @Inject constructor(
     private val shoppingListRepository: ShoppingListRepository,
+    private val shoppingAisleRepository: ShoppingAisleRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
     private val dispatchers: DispatcherProvider,
     private val savedState: SavedStateHandle,
@@ -47,6 +48,13 @@ class ShoppingListViewModel @Inject constructor(
                 setState { copy(isGroupedByAisle = grouped) }
             }
         }
+        // Reyonlar kullanıcı verisi (issue #154): ayarlardan sıra değiştiğinde
+        // ya da yeni reyon eklendiğinde liste kendiliğinden yeniden gruplanır.
+        viewModelScope.launch(dispatchers.io) {
+            shoppingAisleRepository.observeAisles().collect { aisles ->
+                setState { copy(aisles = aisles) }
+            }
+        }
     }
 
     override fun onAction(action: ShoppingListAction) {
@@ -55,7 +63,7 @@ class ShoppingListViewModel @Inject constructor(
             is ShoppingListAction.Delete -> write { shoppingListRepository.delete(action.itemId) }
             ShoppingListAction.ClearChecked -> write { shoppingListRepository.clearChecked() }
             is ShoppingListAction.SetAisle -> write {
-                shoppingListRepository.setAisleOverride(action.itemId, action.aisle)
+                shoppingListRepository.setAisleOverride(action.itemId, action.aisleId)
             }
 
             // Durum tercihten **akışla** döner, burada elle yazılmaz: tek
@@ -67,12 +75,12 @@ class ShoppingListViewModel @Inject constructor(
             }
 
             is ShoppingListAction.ToggleAisleCollapsed -> setState {
-                val collapsed = if (action.aisle in collapsedAisles) {
-                    collapsedAisles - action.aisle
+                val collapsed = if (action.aisleId in collapsedAisleIds) {
+                    collapsedAisleIds - action.aisleId
                 } else {
-                    collapsedAisles + action.aisle
+                    collapsedAisleIds + action.aisleId
                 }
-                copy(collapsedAisles = collapsed)
+                copy(collapsedAisleIds = collapsed)
             }
         }
     }
@@ -97,8 +105,7 @@ class ShoppingListViewModel @Inject constructor(
      *   kaynağı üretirdi (ADR-0014 Karar 2).
      */
     override fun onStateChanged(state: ShoppingListUiState) {
-        savedState[KEY_COLLAPSED_AISLES] =
-            SavedStateCodec.encodeStrings(state.collapsedAisles.map { it.name })
+        savedState[KEY_COLLAPSED_AISLES] = SavedStateCodec.encodeStrings(state.collapsedAisleIds)
     }
 }
 
@@ -107,13 +114,12 @@ private const val KEY_COLLAPSED_AISLES = "shopping_collapsed_aisles"
 /**
  * Süreç ölümünden sonra daraltılmış reyonları geri yükler.
  *
- * Tanınmayan enum adı sessizce atılır: kayıtlı durum bir önceki sürümden
- * gelebilir ve kaldırılmış bir reyon adı yüzünden ekranın açılmaması, korunan
- * şeyin değerinden çok daha pahalı olurdu.
+ * Kimlikler doğrulanmadan geri yüklenir: silinmiş bir reyonun kimliği kümede
+ * kalsa bile zararsızdır — o kimlikle eşleşen grup zaten çizilmez. Doğrulamak
+ * için reyon listesini beklemek, ekranın açılışını veri katmanına bağlamak
+ * olurdu.
  */
 private fun SavedStateHandle.restoredShoppingListState(): ShoppingListUiState =
     ShoppingListUiState(
-        collapsedAisles = SavedStateCodec.decodeStringSet(get<String>(KEY_COLLAPSED_AISLES))
-            .mapNotNull { saved -> GroceryAisle.entries.firstOrNull { it.name == saved } }
-            .toSet(),
+        collapsedAisleIds = SavedStateCodec.decodeStringSet(get<String>(KEY_COLLAPSED_AISLES)),
     )

@@ -46,12 +46,12 @@ class ShoppingListContentTest {
     private fun loaded(
         items: List<com.fridgewizard.app.core.model.ShoppingListItem>,
         grouped: Boolean = true,
-        collapsed: Set<GroceryAisle> = emptySet(),
+        collapsed: Set<String> = emptySet(),
     ) = ShoppingListUiState(
         isLoading = false,
         items = items,
         isGroupedByAisle = grouped,
-        collapsedAisles = collapsed,
+        collapsedAisleIds = collapsed,
     )
 
     /**
@@ -142,7 +142,7 @@ class ShoppingListContentTest {
         onNodeWithTag("aisle_header_${GroceryAisle.SPICES_SAUCES.name}").performClick()
 
         assertEquals(
-            listOf(ShoppingListAction.ToggleAisleCollapsed(GroceryAisle.SPICES_SAUCES)),
+            listOf(ShoppingListAction.ToggleAisleCollapsed(GroceryAisle.SPICES_SAUCES.name)),
             actions,
         )
     }
@@ -157,7 +157,7 @@ class ShoppingListContentTest {
             content(
                 loaded(
                     ScreenshotFixtures.shoppingItems,
-                    collapsed = setOf(GroceryAisle.SPICES_SAUCES),
+                    collapsed = setOf(GroceryAisle.SPICES_SAUCES.name),
                 ),
             ),
         )
@@ -200,7 +200,7 @@ class ShoppingListContentTest {
         onNodeWithTag("aisle_option_${GroceryAisle.DRY_GOODS.name}").performClick()
 
         assertEquals(
-            listOf(ShoppingListAction.SetAisle("shp-1", GroceryAisle.DRY_GOODS)),
+            listOf(ShoppingListAction.SetAisle("shp-1", GroceryAisle.DRY_GOODS.name)),
             actions,
         )
     }

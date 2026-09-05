@@ -50,7 +50,7 @@ object ShoppingListMerger {
             // #151). Aynı malzeme tariften yeniden eklendiğinde kalem
             // birleşiyor; geçersiz kılma düşseydi kullanıcının düzeltmesi
             // sessizce geri alınır ve kalem eski, yanlış reyonuna dönerdi.
-            aisleOverride = items.firstNotNullOfOrNull { it.aisleOverride },
+            aisleOverrideId = items.firstNotNullOfOrNull { it.aisleOverrideId },
         )
     }
 

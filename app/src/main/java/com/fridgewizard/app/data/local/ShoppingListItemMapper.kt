@@ -1,7 +1,6 @@
 package com.fridgewizard.app.data.local
 
 import com.fridgewizard.shared.measurement.MeasurementUnit
-import com.fridgewizard.app.core.model.GroceryAisle
 import com.fridgewizard.app.core.model.ShoppingListItem
 
 /** ShoppingListItem ↔ ShoppingListItemEntity dönüşümü. */
@@ -15,7 +14,7 @@ class ShoppingListItemMapper {
         isChecked = item.isChecked,
         sourceRecipeTitle = item.sourceRecipeTitle,
         addedAtEpochMillis = item.addedAtEpochMillis,
-        aisleOverride = item.aisleOverride?.name,
+        aisleOverride = item.aisleOverrideId,
     )
 
     fun toDomain(entity: ShoppingListItemEntity): ShoppingListItem = ShoppingListItem(
@@ -27,12 +26,10 @@ class ShoppingListItemMapper {
         isChecked = entity.isChecked,
         sourceRecipeTitle = entity.sourceRecipeTitle,
         addedAtEpochMillis = entity.addedAtEpochMillis,
-        // Birimle aynı ilke: tanınmayan bir enum adı tahmin edilmez, `null`'a
-        // düşer ve reyon sözlükten yeniden türetilir. Alternatifi bir varsayılan
-        // reyona sabitlemekti — o da kullanıcının hiç vermediği bir kararı
-        // vermiş gibi göstermek olurdu.
-        aisleOverride = entity.aisleOverride?.let { stored ->
-            GroceryAisle.entries.firstOrNull { it.name == stored }
-        },
+        // #154'ten beri bu bir enum adı değil, **reyon kimliği**; burada
+        // doğrulanmaz çünkü doğrulayacak liste (kullanıcının reyonları) veri
+        // katmanının bu noktasında yok. Silinmiş bir reyona işaret eden yetim
+        // kayıt `ShoppingListItem.resolveAisleId` ile ekranda çözülür.
+        aisleOverrideId = entity.aisleOverride,
     )
 }

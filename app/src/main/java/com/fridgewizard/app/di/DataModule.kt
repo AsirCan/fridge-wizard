@@ -13,6 +13,8 @@ import com.fridgewizard.app.data.local.RecipeHistoryMapper
 import com.fridgewizard.app.data.local.SavedRecipeDao
 import com.fridgewizard.app.data.local.SavedRecipeMapper
 import com.fridgewizard.app.data.local.ShoppingListDao
+import com.fridgewizard.app.data.local.GroceryAisleDao
+import com.fridgewizard.app.data.local.GroceryAisleMapper
 import com.fridgewizard.app.data.local.ShoppingListItemMapper
 import com.fridgewizard.app.data.preferences.DataStoreOnboardingRepository
 import com.fridgewizard.app.data.preferences.DataStoreUserPreferencesRepository
@@ -25,6 +27,7 @@ import com.fridgewizard.app.data.repository.DefaultAccountRepository
 import com.fridgewizard.app.data.repository.RoomPantryRepository
 import com.fridgewizard.app.data.repository.RoomRecipeHistoryRepository
 import com.fridgewizard.app.data.repository.RoomSavedRecipeRepository
+import com.fridgewizard.app.data.repository.RoomShoppingAisleRepository
 import com.fridgewizard.app.data.repository.RoomShoppingListRepository
 import com.fridgewizard.app.domain.repository.AccountRepository
 import com.fridgewizard.app.domain.repository.FeatureFlagRepository
@@ -32,6 +35,7 @@ import com.fridgewizard.app.domain.repository.OnboardingRepository
 import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
+import com.fridgewizard.app.domain.repository.ShoppingAisleRepository
 import com.fridgewizard.app.domain.repository.ShoppingListRepository
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import dagger.Module
@@ -81,6 +85,10 @@ object DataModule {
         database.pantryDao()
 
     @Provides
+    fun provideGroceryAisleDao(database: FridgeWizardDatabase): GroceryAisleDao =
+        database.groceryAisleDao()
+
+    @Provides
     @Singleton
     fun provideSavedRecipeRepository(dao: SavedRecipeDao, json: Json): SavedRecipeRepository =
         RoomSavedRecipeRepository(dao, SavedRecipeMapper(json))
@@ -89,6 +97,11 @@ object DataModule {
     @Singleton
     fun provideShoppingListRepository(dao: ShoppingListDao): ShoppingListRepository =
         RoomShoppingListRepository(dao, ShoppingListItemMapper())
+
+    @Provides
+    @Singleton
+    fun provideShoppingAisleRepository(dao: GroceryAisleDao): ShoppingAisleRepository =
+        RoomShoppingAisleRepository(dao, GroceryAisleMapper())
 
     @Provides
     @Singleton

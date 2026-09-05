@@ -5,6 +5,7 @@ import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.core.model.GroceryAisle
 import com.fridgewizard.app.core.model.ShoppingListItem
+import com.fridgewizard.app.testing.FakeShoppingAisleRepository
 import com.fridgewizard.app.testing.FakeShoppingListRepository
 import com.fridgewizard.app.testing.FakeUserPreferencesRepository
 import com.fridgewizard.app.testing.afterProcessDeath
@@ -35,9 +36,11 @@ class ShoppingListViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
     private val repository = FakeShoppingListRepository()
     private val preferences = FakeUserPreferencesRepository()
+    private val aisleRepository = FakeShoppingAisleRepository()
 
     private fun createViewModel(savedState: SavedStateHandle = SavedStateHandle()) = ShoppingListViewModel(
         shoppingListRepository = repository,
+        shoppingAisleRepository = aisleRepository,
         userPreferencesRepository = preferences,
         dispatchers = TestDispatcherProvider(testDispatcher),
         savedState = savedState,
@@ -47,7 +50,7 @@ class ShoppingListViewModelTest {
         id: String,
         name: String,
         checked: Boolean = false,
-        aisleOverride: GroceryAisle? = null,
+        aisleOverrideId: String? = null,
     ) = ShoppingListItem(
         id = id,
         name = name,
@@ -56,7 +59,7 @@ class ShoppingListViewModelTest {
         isChecked = checked,
         sourceRecipeTitle = null,
         addedAtEpochMillis = 1_000L,
-        aisleOverride = aisleOverride,
+        aisleOverrideId = aisleOverrideId,
     )
 
     @Before
@@ -148,10 +151,10 @@ class ShoppingListViewModelTest {
 
         val groups = viewModel.state.value.groups
         assertEquals(
-            listOf(GroceryAisle.PRODUCE, GroceryAisle.BAKERY, GroceryAisle.DAIRY_DELI),
-            groups.map { it.aisle },
+            listOf(GroceryAisle.PRODUCE.name, GroceryAisle.BAKERY.name, GroceryAisle.DAIRY_DELI.name),
+            groups.map { it.aisle.id },
         )
-        assertEquals(listOf("a"), groups.first { it.aisle == GroceryAisle.PRODUCE }.items.map { it.id })
+        assertEquals(listOf("a"), groups.first { it.aisle.id == GroceryAisle.PRODUCE.name }.items.map { it.id })
     }
 
     /** Grup sırası mağazada yürünen sıradır; ekleme sırası değil. */
@@ -162,8 +165,8 @@ class ShoppingListViewModelTest {
         advanceUntilIdle()
 
         assertEquals(
-            listOf(GroceryAisle.PRODUCE, GroceryAisle.SPICES_SAUCES),
-            viewModel.state.value.groups.map { it.aisle },
+            listOf(GroceryAisle.PRODUCE.name, GroceryAisle.SPICES_SAUCES.name),
+            viewModel.state.value.groups.map { it.aisle.id },
         )
     }
 
@@ -187,10 +190,10 @@ class ShoppingListViewModelTest {
         val viewModel = createViewModel()
         advanceUntilIdle()
 
-        viewModel.onAction(ShoppingListAction.ToggleAisleCollapsed(GroceryAisle.PRODUCE))
+        viewModel.onAction(ShoppingListAction.ToggleAisleCollapsed(GroceryAisle.PRODUCE.name))
         assertTrue(viewModel.state.value.groups.single().isCollapsed)
 
-        viewModel.onAction(ShoppingListAction.ToggleAisleCollapsed(GroceryAisle.PRODUCE))
+        viewModel.onAction(ShoppingListAction.ToggleAisleCollapsed(GroceryAisle.PRODUCE.name))
         assertFalse(viewModel.state.value.groups.single().isCollapsed)
     }
 
@@ -206,13 +209,13 @@ class ShoppingListViewModelTest {
         val viewModel = createViewModel(savedState)
         advanceUntilIdle()
 
-        viewModel.onAction(ShoppingListAction.ToggleAisleCollapsed(GroceryAisle.PRODUCE))
+        viewModel.onAction(ShoppingListAction.ToggleAisleCollapsed(GroceryAisle.PRODUCE.name))
 
         val restored = createViewModel(savedState.afterProcessDeath())
         advanceUntilIdle()
 
-        assertEquals(setOf(GroceryAisle.PRODUCE), restored.state.value.collapsedAisles)
-        assertTrue(restored.state.value.groups.single { it.aisle == GroceryAisle.PRODUCE }.isCollapsed)
+        assertEquals(setOf(GroceryAisle.PRODUCE.name), restored.state.value.collapsedAisleIds)
+        assertTrue(restored.state.value.groups.single { it.aisle.id == GroceryAisle.PRODUCE.name }.isCollapsed)
     }
 
     /** Görünüm tercihi DataStore'dan akar; varsayılan gruplu. */
@@ -253,10 +256,10 @@ class ShoppingListViewModelTest {
         val viewModel = createViewModel()
         advanceUntilIdle()
 
-        viewModel.onAction(ShoppingListAction.SetAisle("a", GroceryAisle.DRY_GOODS))
+        viewModel.onAction(ShoppingListAction.SetAisle("a", GroceryAisle.DRY_GOODS.name))
         advanceUntilIdle()
 
-        assertEquals(GroceryAisle.DRY_GOODS, viewModel.state.value.items.single().aisle)
-        assertEquals(listOf(GroceryAisle.DRY_GOODS), viewModel.state.value.groups.map { it.aisle })
+        assertEquals(GroceryAisle.DRY_GOODS.name, viewModel.state.value.items.single().rawAisleId)
+        assertEquals(listOf(GroceryAisle.DRY_GOODS.name), viewModel.state.value.groups.map { it.aisle.id })
     }
 }

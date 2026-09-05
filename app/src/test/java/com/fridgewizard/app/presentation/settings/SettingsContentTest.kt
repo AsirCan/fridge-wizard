@@ -43,6 +43,7 @@ class SettingsContentTest {
                     onAction = onAction,
                     onNavigateToOnboarding = {},
                     onNavigateToOssLicenses = {},
+                    onNavigateToAisleSettings = {},
             onNavigateToAccount = {},
                 )
             }
