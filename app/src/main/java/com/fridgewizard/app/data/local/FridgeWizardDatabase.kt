@@ -13,7 +13,7 @@ import com.fridgewizard.app.core.common.SearchText
         RecipeHistoryEntity::class,
         PantryItemEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class FridgeWizardDatabase : RoomDatabase() {
@@ -122,6 +122,24 @@ abstract class FridgeWizardDatabase : RoomDatabase() {
         }
 
         /**
+         * v7: alışveriş listesinde kullanıcının elle seçtiği reyon (issue #151).
+         *
+         * Sütun **yalnız geçersiz kılmayı** taşır, çözülmüş reyonu değil; bu
+         * yüzden mevcut satırlar için doldurulacak bir değer yok ve
+         * `NULL`'da bırakılıyorlar. Sınıflandırıcı ile hesaplanmış bir değer
+         * yazılsaydı yükseltme anındaki sözlük satırlara **donardı**: sözlük
+         * sonradan iyileştiğinde eski kalemler yanlış reyonlarında kalır,
+         * üstelik kullanıcı hiç öyle bir seçim yapmamış olurdu.
+         */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `shopping_list_items` ADD COLUMN `aisleOverride` TEXT",
+                )
+            }
+        }
+
+        /**
          * Kayıtlı tüm migration'lar, sürüm sırasıyla.
          *
          * Liste tek yerde tutulur çünkü iki ayrı yer onu bilmek zorunda: Room
@@ -137,6 +155,7 @@ abstract class FridgeWizardDatabase : RoomDatabase() {
                 MIGRATION_3_4,
                 MIGRATION_4_5,
                 MIGRATION_5_6,
+                MIGRATION_6_7,
             )
     }
 }

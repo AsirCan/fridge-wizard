@@ -14,7 +14,22 @@ data class ShoppingListItem(
     val isChecked: Boolean = false,
     val sourceRecipeTitle: String? = null,
     val addedAtEpochMillis: Long,
-)
+    /**
+     * Kullanıcının elle seçtiği reyon; `null` ise reyon
+     * [GroceryAisleClassifier] ile addan türetilir (issue #151).
+     *
+     * Yalnız **geçersiz kılma** saklanır, çözülmüş reyon değil. Türetilmiş
+     * değer de saklansaydı sözlük her iyileştiğinde eski kalemler eski
+     * reyonlarında donup kalırdı; kullanıcı da "ben böyle seçmemiştim" diyeceği
+     * bir listeyle baş başa kalırdı. Bu hâliyle sözlük ilerler, kullanıcının
+     * verdiği karar yerinde kalır.
+     */
+    val aisleOverride: GroceryAisle? = null,
+) {
+    /** Kalemin gösterileceği reyon: kullanıcı kararı varsa o, yoksa sözlük. */
+    val aisle: GroceryAisle
+        get() = aisleOverride ?: GroceryAisleClassifier.classify(name)
+}
 
 /**
  * Otomatik birleştirmede kullanılan birim boyutu. Yalnız aynı gruptaki

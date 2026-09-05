@@ -2,6 +2,7 @@ package com.fridgewizard.app.data.preferences
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -44,6 +45,11 @@ class DataStoreUserPreferencesRepository(
     override val preferredCuisine: Flow<String?> =
         dataStore.data.map { preferences -> preferences[KEY_PREFERRED_CUISINE] }
 
+    // Anahtar yoksa `true`: gruplama varsayılan görünümdür (issue #151). Bu,
+    // `clear()` sonrası da doğru davranışı verir — "sıfırla" özelliği kapatmaz.
+    override val isShoppingGroupedByAisle: Flow<Boolean> =
+        dataStore.data.map { preferences -> preferences[KEY_SHOPPING_GROUPED_BY_AISLE] ?: true }
+
     override suspend fun setPreferredRecipeLanguage(language: RecipeLanguage?) {
         dataStore.edit { preferences ->
             if (language == null) {
@@ -84,8 +90,13 @@ class DataStoreUserPreferencesRepository(
         }
     }
 
+    override suspend fun setShoppingGroupedByAisle(grouped: Boolean) {
+        dataStore.edit { preferences -> preferences[KEY_SHOPPING_GROUPED_BY_AISLE] = grouped }
+    }
+
     // "Tüm verilerimi sil" akışı (issue #18): tüm anahtarları kaldırır; okuma
-    // akışları böylece varsayılana (dil null, diyet/alerjen boş, mutfak null) döner.
+    // akışları böylece varsayılana (dil null, diyet/alerjen boş, mutfak null,
+    // gruplama açık) döner.
     override suspend fun clear() {
         dataStore.edit { preferences -> preferences.clear() }
     }
@@ -95,5 +106,6 @@ class DataStoreUserPreferencesRepository(
         val KEY_DIET_TAGS = stringSetPreferencesKey("diet_tags")
         val KEY_ALLERGENS_JSON = stringPreferencesKey("allergens_json")
         val KEY_PREFERRED_CUISINE = stringPreferencesKey("preferred_cuisine")
+        val KEY_SHOPPING_GROUPED_BY_AISLE = booleanPreferencesKey("shopping_grouped_by_aisle")
     }
 }

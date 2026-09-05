@@ -32,6 +32,96 @@
 
 ## Son Durum
 
+### 5 Eylül 2026 — Alışveriş listesi reyonlara ayrıldı; sözlük bir tahmindir ve öyle etiketlendi (Issue #151)
+
+**Tetikleyici:** issue #151. Liste eklenme sırasına göre tek düze duruyordu;
+markette manav, süt reyonu ve bakliyat rafı arasında ileri geri dolaşmak
+gerekiyordu.
+
+**Yapılan:** kalemler market reyonuna göre gruplanıyor, gruplar mağazada
+yürünen sırayla diziliyor, başlıklar daraltılabiliyor ve grup içi sayaç
+("Manav (2/4)") ilerlemeyi daraltılmış hâlde de gösteriyor. Düz liste ↔ gruplu
+görünüm anahtarı DataStore'da kalıcı.
+
+**Ölçülen** (hepsi bu depoda, bu dalda koştu):
+
+| Kapı | Komut | Sonuç |
+|---|---|---|
+| Birim testler (`:app`) | `gradlew.bat :app:testDebugUnitTest` | 542 test, 0 hata, **4 atlandı** (aşağıda) |
+| Birim testler (`:core:model`) | `gradlew.bat :core:model:test` | 65 test, 0 hata |
+| Erişilebilirlik (#15) | `--tests "*ScreenA11yTest*"` | yeşil |
+| Adaptif düzen (#26) | `--tests "*AdaptiveLayoutTest*"` | yeşil |
+| Lint | `gradlew.bat :app:lintDebug` | yeşil |
+| Release + R8 (CLAUDE.md kural 2) | `gradlew.bat :app:assembleRelease` | yeşil (`minifyReleaseWithR8` geçti) |
+| Altın ekran görüntüleri | `Screenshot Record` workflow'u (Linux) | yenilendi — Windows'ta kaydedilemez |
+| Cihaz testleri (CLAUDE.md kural 3) | `Device Tests` elle tetiklendi (run 33963105482) | **63 test, 0 atlandı, 0 hata** |
+
+Atlanan 4 birim testi **bu işte dışlanmadı**: `StoreScreenshotGenerator` mağaza
+varlıklarını üreten opt-in bir üreteçtir (issue #8) ve bu daldan önce de
+atlanıyordu. Koşu sayısı 542 ile kıyaslanırken bu sabit dikkate alınmalı.
+
+**Cihaz testleri koşuldu ve sayı karşılaştırıldı.** `androidTest` yalnız
+derlenip bırakılmadı: `Device Tests` bu dalda `workflow_dispatch` ile elle
+tetiklendi. Sayı 4 Eylül nightly'sinde (develop, run 33951613944) **62**, bu
+dalda **63**. Fark tam olarak +1 ve eklenen tek yeni test
+`migrate6To7_preservesShoppingItemsAndAddsAisleColumn` — `migrate1To6_...` →
+`migrate1To7_...` bir yeniden adlandırmadır, yeni test değildir. Yani v7
+yükseltme yolu **gerçekten koşturuldu**, "derlendi" ile yetinilmedi.
+
+Sayının karşılaştırılması bilinçli: 63/63 tek başına yeni testin koştuğunu
+göstermez — bir anotasyon hatası onu sessizce kapsam dışı bırakıp koşuyu yine
+yeşil bitirebilirdi. Kanıt, koşan test **sayısının** beklenen kadar artmış
+olması (CLAUDE.md kural 4: "18/18 ile 17/17 aynı şey değildir").
+
+Ayrıca aynı koşudaki `release-build` işi de yeşil — `assembleRelease` hem
+lokalde hem CI'da doğrulandı.
+
+**Ölçümle çürüyen bir endişe.** Kart satırına ikinci bir ikon düğmesi (reyon
+menüsü) eklemek, %200 yazı ölçeğinde ve 320dp genişlikte metin sütununu
+erişilebilirlik kapısının `TEXT_MID_WORD_WRAP` eşiğinin (8 karakter) altına
+itebilir diye tasarım daraltılacaktı. Kapı iki ölçekte de yeşil döndü; sütun
+en dar durumda bile eşiğin üstünde kaldı. Tahmine göre değil ölçüye göre
+karar verildi.
+
+**Sözlüğün ne olduğu ve ne olmadığı**
+
+`GroceryAisleClassifier` çevrimdışı ve deterministik bir **kural** sözlüğüdür;
+ağ ya da model çağrısı yok. Gerekçe maliyet değil davranış: kullanıcı markette,
+çoğu zaman kötü bağlantıyla listesine bakar.
+
+Kural sırası: (1) çok kelimeli ifadeler — `kuru fasulye` bakliyat, `fasulye`
+manav; (2) kelimeler **sağdan sola**, çünkü tamlamanın baş adı sondadır —
+"domates salçası" bir salçadır; (3) hiçbiri tutmazsa `OTHER`.
+
+Sözlük eksiksiz **değildir** ve öyle olduğu iddia edilmiyor. `pepper` tek
+başına hem dolmalık biber hem karabiberdir; manav sayıldı ve `black pepper`
+ifadesi baharata çekiyor. Bu bir tahmindir. Özelliğin bu belirsizliği
+taşıyabilmesinin nedeni, kullanıcının reyonu elle değiştirebilmesi:
+`aisleOverride` yalnız **kullanıcı kararını** saklar, çözülmüş reyonu değil —
+böylece sözlük iyileştikçe dokunulmamış kalemler onunla ilerler, kullanıcının
+düzeltmesi ise yerinde kalır. Aynı nedenle v7 migration'ı mevcut satırları
+`NULL` bırakıyor: o an sınıflandırıcıyla doldurmak, yükseltme günündeki
+sözlüğü satırlara dondurmak ve kullanıcının hiç vermediği bir kararı vermiş
+gibi göstermek olurdu.
+
+**Testin ne saydığı.** `GroceryAisleClassifierTest` tek tek malzeme saymıyor —
+öyle bir liste sözlük büyüdükçe yalnız kendini tekrar ederdi. Denetlenen şey
+kuralların kendisi: ifadenin kelimeyi yenmesi, baş adın sonda olması, Türkçe
+çekim, ünsüz yumuşaması ve aksansız yazım.
+
+**Bu turda yapılmayan, ayrı issue'ya çıkan iki iş.** Reyon listesi ve sırası
+koda gömülü: `GroceryAisle` bildirim sırası "tipik market" varsayımına dayanıyor
+ve kullanıcı onu düzenleyemiyor (#154). Üçüncü bir yol daha var — sırayı
+kullanıcının **işaretleme sırasından öğrenmek** (#155); kullanıcı zaten her
+turda doğru sırayı üretiyor, bu sinyal şu an atılıyor. İkisi de #151'in veri
+modelini değiştiriyor, bu yüzden buraya sıkıştırılmadı.
+
+**Kapı listesinden çıkan bir satır.** `ShoppingListViewModel` artık daraltılmış
+reyon kümesini `SavedStateHandle`'a yazıyor, dolayısıyla
+`ProcessDeathCoverageTest`'in muafiyet listesinden **çıkarıldı**. O kapının
+"muafiyet listesinde gereksiz satır yok" testi bunu zaten zorunlu kılıyordu;
+satır bırakılsaydı hem işlevsiz hem yanıltıcı olurdu.
+
 ### 4 Eylül 2026 (dördüncü giriş) — Tanıma istemi v1.1: metin sertleştirildi, doğruluk **ölçülmedi** (Issue #11, #3)
 
 **Tetikleyici:** `IYILESTIRILMESI_GEREKENLER.md` 3 Eylül'de yazıldı ve §2 tamamen

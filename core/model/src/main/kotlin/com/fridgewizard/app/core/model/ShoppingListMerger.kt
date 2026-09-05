@@ -46,6 +46,11 @@ object ShoppingListMerger {
             isChecked = false,
             sourceRecipeTitle = items.firstNotNullOfOrNull { it.sourceRecipeTitle },
             addedAtEpochMillis = items.minOf { it.addedAtEpochMillis },
+            // Kullanıcının elle seçtiği reyon birleştirmede kaybolmaz (issue
+            // #151). Aynı malzeme tariften yeniden eklendiğinde kalem
+            // birleşiyor; geçersiz kılma düşseydi kullanıcının düzeltmesi
+            // sessizce geri alınır ve kalem eski, yanlış reyonuna dönerdi.
+            aisleOverride = items.firstNotNullOfOrNull { it.aisleOverride },
         )
     }
 

@@ -159,6 +159,23 @@
     <string name="shopping_clear_checked">Clear checked</string>
     <string name="shopping_item_from_recipe">From: %1$s</string>
 
+    <!-- Grocery aisles (issue #151) -->
+    <string name="aisle_produce">Produce</string>
+    <string name="aisle_bakery">Bakery</string>
+    <string name="aisle_meat_fish">Meat &amp; Fish</string>
+    <string name="aisle_dairy_deli">Dairy &amp; Deli</string>
+    <string name="aisle_dry_goods">Dry Goods &amp; Pulses</string>
+    <string name="aisle_spices_sauces">Spices &amp; Sauces</string>
+    <string name="aisle_other">Other</string>
+    <string name="shopping_group_by_aisle">Group by aisle</string>
+    <string name="shopping_flat_list">Flat list</string>
+    <!-- Aisle header: name plus how many of its items are already in the basket. -->
+    <string name="shopping_aisle_header">%1$s (%2$d/%3$d)</string>
+    <string name="shopping_aisle_collapsed_state">collapsed</string>
+    <string name="shopping_aisle_expanded_state">expanded</string>
+    <string name="shopping_change_aisle_content_desc">Change aisle for %1$s, currently %2$s</string>
+    <string name="shopping_aisle_picker_title">Aisle</string>
+
     <!-- Recognition -->
     <string name="title_recognition">Recognize Ingredients</string>
     <string name="recognition_intro">Pick a photo of your fridge or ingredients; we will suggest what we recognize. Review the results before adding them.</string>
