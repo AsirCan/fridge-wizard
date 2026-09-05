@@ -150,6 +150,23 @@
     <string name="shopping_clear_checked">İşaretlenenleri temizle</string>
     <string name="shopping_item_from_recipe">Tarif: %1$s</string>
 
+    <!-- Market reyonları (issue #151) -->
+    <string name="aisle_produce">Manav</string>
+    <string name="aisle_bakery">Fırın</string>
+    <string name="aisle_meat_fish">Et &amp; Balık</string>
+    <string name="aisle_dairy_deli">Süt &amp; Şarküteri</string>
+    <string name="aisle_dry_goods">Kuru Gıda &amp; Bakliyat</string>
+    <string name="aisle_spices_sauces">Baharat &amp; Sos</string>
+    <string name="aisle_other">Diğer</string>
+    <string name="shopping_group_by_aisle">Reyonlara göre grupla</string>
+    <string name="shopping_flat_list">Düz liste</string>
+    <!-- Reyon başlığı: reyon adı ve kaç kaleminin sepete girdiği. -->
+    <string name="shopping_aisle_header">%1$s (%2$d/%3$d)</string>
+    <string name="shopping_aisle_collapsed_state">daraltıldı</string>
+    <string name="shopping_aisle_expanded_state">genişletildi</string>
+    <string name="shopping_change_aisle_content_desc">%1$s için reyonu değiştir, şu an %2$s</string>
+    <string name="shopping_aisle_picker_title">Reyon</string>
+
     <!-- Malzeme tanıma -->
     <string name="title_recognition">Malzeme Tanı</string>
     <string name="recognition_intro">Buzdolabınızın veya malzemelerinizin fotoğrafını seçin; tanıdıklarımızı önerelim. Eklemeden önce sonuçları gözden geçirin.</string>

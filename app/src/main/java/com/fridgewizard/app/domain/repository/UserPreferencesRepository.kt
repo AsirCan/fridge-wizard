@@ -16,10 +16,20 @@ interface UserPreferencesRepository {
     /** Tercih edilen mutfak; null = tercih yok. Her tarif isteğine yansır (issue #23). */
     val preferredCuisine: Flow<String?>
 
+    /**
+     * Alışveriş listesi reyonlara göre mi gruplansın (issue #151).
+     *
+     * Varsayılan **açık**: gruplama özelliğin kendisidir ve kapalı başlarsa
+     * kullanıcı onu hiç görmez. Düz listeye dönmek isteyen tek dokunuşla döner
+     * ve tercih burada kalıcıdır.
+     */
+    val isShoppingGroupedByAisle: Flow<Boolean>
+
     suspend fun setPreferredRecipeLanguage(language: RecipeLanguage?)
     suspend fun setDietTags(tags: Set<String>)
     suspend fun setAllergens(allergens: List<String>)
     suspend fun setPreferredCuisine(cuisine: String?)
+    suspend fun setShoppingGroupedByAisle(grouped: Boolean)
 
     /** Tüm tercihleri varsayılana döndürür ("tüm verilerimi sil" akışı — issue #18). */
     suspend fun clear()

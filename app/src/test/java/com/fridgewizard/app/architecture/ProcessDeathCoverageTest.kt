@@ -168,8 +168,6 @@ class ProcessDeathCoverageTest {
                     "tek kelimelik bir giriş ve ekran listeyi zaten gösteriyor, " +
                     "yeniden yazmanın maliyeti Bundle bütçesini harcamaya değmez " +
                     "(ADR-0014 Karar 3).",
-            "ShoppingListViewModel" to
-                "Liste Room'dan akar; ekranda kullanıcının yazdığı bir alan yok.",
         )
     }
 }

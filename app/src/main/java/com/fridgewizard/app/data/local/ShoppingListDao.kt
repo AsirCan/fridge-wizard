@@ -29,6 +29,10 @@ interface ShoppingListDao {
     @Query("DELETE FROM shopping_list_items WHERE id = :id")
     suspend fun deleteById(id: String)
 
+    /** Kullanıcının elle seçtiği reyon; `null` sözlüğe geri döndürür (issue #151). */
+    @Query("UPDATE shopping_list_items SET aisleOverride = :aisle WHERE id = :id")
+    suspend fun setAisleOverride(id: String, aisle: String?)
+
     @Query("DELETE FROM shopping_list_items WHERE isChecked = 1")
     suspend fun deleteChecked()
 

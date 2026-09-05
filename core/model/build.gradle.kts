@@ -12,6 +12,12 @@ dependencies {
     // Ölçü birimi tablosu istemci ile sunucunun ortak sözleşmesidir (ADR-0006)
     // ve model tiplerinin genel API'sinde görünür (`Ingredient.unit`).
     api(project(":shared"))
+    // `implementation`, `api` değil: `GroceryAisleClassifier` metin katlamak
+    // için `SearchText`i kullanır ama onu kendi genel API'sinde taşımaz.
+    // Aksansız/Türkçe duyarsız katlamanın tek kaynakta kalması önemli — ikinci
+    // bir katlama kuralı, "süt" ile "sut"un arama ekranında eşleşip reyon
+    // eşlemesinde eşleşmemesi demek olurdu.
+    implementation(project(":core:common"))
 
     testImplementation(libs.junit)
 }

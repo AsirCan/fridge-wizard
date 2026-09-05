@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.fridgewizard.app.core.model.GroceryAisle
 import com.fridgewizard.app.screenshot.ScreenshotFixtures
 import com.fridgewizard.app.ui.theme.FridgeWizardTheme
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
@@ -42,8 +43,16 @@ class ShoppingListContentTest {
         }
     }
 
-    private fun loaded(items: List<com.fridgewizard.app.core.model.ShoppingListItem>) =
-        ShoppingListUiState(isLoading = false, items = items)
+    private fun loaded(
+        items: List<com.fridgewizard.app.core.model.ShoppingListItem>,
+        grouped: Boolean = true,
+        collapsed: Set<GroceryAisle> = emptySet(),
+    ) = ShoppingListUiState(
+        isLoading = false,
+        items = items,
+        isGroupedByAisle = grouped,
+        collapsedAisles = collapsed,
+    )
 
     /**
      * İşaretleme satırın tamamında: kullanıcı kalemin adına dokunarak
@@ -100,5 +109,99 @@ class ShoppingListContentTest {
 
         onNodeWithTag("shopping_empty").assertIsDisplayed()
         onNodeWithTag("clear_checked_button").assertDoesNotExist()
+    }
+
+    // --- Reyon gruplaması (issue #151) ---
+
+    /**
+     * Gruplu görünümde her reyonun başlığı çizilir. Fikstür iki kalem taşıyor:
+     * kekik baharata, kaşar peyniri şarküteriye düşer.
+     */
+    @Test
+    fun `gruplu gorunumde reyon basliklari cizilir`() = runComposeUiTest {
+        setContent(content(loaded(ScreenshotFixtures.shoppingItems)))
+
+        onNodeWithTag("aisle_header_${GroceryAisle.DAIRY_DELI.name}").assertIsDisplayed()
+        onNodeWithTag("aisle_header_${GroceryAisle.SPICES_SAUCES.name}").assertIsDisplayed()
+    }
+
+    /** Düz listede başlık yok; gruplama tercihi gerçekten görünümü değiştirir. */
+    @Test
+    fun `duz listede reyon basligi cizilmez`() = runComposeUiTest {
+        setContent(content(loaded(ScreenshotFixtures.shoppingItems, grouped = false)))
+
+        onNodeWithTag("aisle_header_${GroceryAisle.SPICES_SAUCES.name}").assertDoesNotExist()
+        onNode(isToggleable() and hasText("Kekik", substring = true)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `reyon basligina dokunmak daraltma aksiyonu verir`() = runComposeUiTest {
+        val actions = mutableListOf<ShoppingListAction>()
+        setContent(content(loaded(ScreenshotFixtures.shoppingItems), actions::add))
+
+        onNodeWithTag("aisle_header_${GroceryAisle.SPICES_SAUCES.name}").performClick()
+
+        assertEquals(
+            listOf(ShoppingListAction.ToggleAisleCollapsed(GroceryAisle.SPICES_SAUCES)),
+            actions,
+        )
+    }
+
+    /**
+     * Daraltılmış reyonun başlığı durur, kalemleri çizilmez — sayaç zaten
+     * başlıkta, kullanıcı grubu açmadan ilerlemesini görebiliyor.
+     */
+    @Test
+    fun `daraltilmis reyonun kalemleri cizilmez`() = runComposeUiTest {
+        setContent(
+            content(
+                loaded(
+                    ScreenshotFixtures.shoppingItems,
+                    collapsed = setOf(GroceryAisle.SPICES_SAUCES),
+                ),
+            ),
+        )
+
+        onNodeWithTag("aisle_header_${GroceryAisle.SPICES_SAUCES.name}").assertIsDisplayed()
+        onNode(isToggleable() and hasText("Kekik", substring = true)).assertDoesNotExist()
+        // Diğer reyon etkilenmez.
+        onNode(isToggleable() and hasText("Kaşar peyniri", substring = true)).assertIsDisplayed()
+    }
+
+    /** Görünüm anahtarı yalnız dolu listede çizilir. */
+    @Test
+    fun `liste bosken gruplama anahtari cizilmez`() = runComposeUiTest {
+        setContent(content(loaded(emptyList())))
+
+        onNodeWithTag("grouping_toggle_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun `gruplama anahtari aksiyon verir`() = runComposeUiTest {
+        val actions = mutableListOf<ShoppingListAction>()
+        setContent(content(loaded(ScreenshotFixtures.shoppingItems), actions::add))
+
+        onNodeWithTag("grouping_toggle_button").assertIsDisplayed().performClick()
+
+        assertEquals(listOf(ShoppingListAction.ToggleGrouping), actions)
+    }
+
+    /**
+     * Reyon menüsü kalemin reyonunu değiştirir. Menünün açık olup olmadığı MVI
+     * durumunda değil, kartın kendi hatırladığı hâlde durur; test de o yüzden
+     * önce düğmeye, sonra menü kalemine dokunuyor.
+     */
+    @Test
+    fun `reyon menusunden secim aksiyon verir`() = runComposeUiTest {
+        val actions = mutableListOf<ShoppingListAction>()
+        setContent(content(loaded(ScreenshotFixtures.shoppingItems), actions::add))
+
+        onNodeWithTag("aisle_menu_button_shp-1").performClick()
+        onNodeWithTag("aisle_option_${GroceryAisle.DRY_GOODS.name}").performClick()
+
+        assertEquals(
+            listOf(ShoppingListAction.SetAisle("shp-1", GroceryAisle.DRY_GOODS)),
+            actions,
+        )
     }
 }

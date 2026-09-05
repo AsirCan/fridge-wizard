@@ -1,7 +1,9 @@
 package com.fridgewizard.app.presentation.shopping
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -10,14 +12,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -28,21 +37,27 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
+import com.fridgewizard.app.core.model.GroceryAisle
 import com.fridgewizard.app.core.model.ShoppingListItem
 import com.fridgewizard.app.presentation.common.EmptyState
 import com.fridgewizard.app.presentation.common.ListSkeleton
@@ -115,11 +130,35 @@ internal fun ShoppingListContent(
                     emoji = stringResource(R.string.shopping_header_emoji),
                     title = stringResource(R.string.title_shopping_list),
                 )
+                // Görünüm anahtarı yalnız dolu listede: boş listede gruplanacak
+                // bir şey yok ve düğme kullanıcıya var olmayan bir seçim sunardı.
+                if (state.items.isNotEmpty()) {
+                    TextButton(
+                        onClick = { onAction(ShoppingListAction.ToggleGrouping) },
+                        modifier = Modifier
+                            .padding(start = 20.dp, end = 8.dp, bottom = 8.dp)
+                            .testTag("grouping_toggle_button"),
+                    ) {
+                        // Etiket **yapılacak** işi söyler, mevcut hâli değil:
+                        // düğmede "Reyonlara göre grupla" yazarken listenin
+                        // zaten gruplu olması TalkBack kullanıcısı için
+                        // çözülemez bir belirsizlik olurdu.
+                        Text(
+                            text = stringResource(
+                                if (state.isGroupedByAisle) {
+                                    R.string.shopping_flat_list
+                                } else {
+                                    R.string.shopping_group_by_aisle
+                                },
+                            ),
+                        )
+                    }
+                }
                 if (state.hasCheckedItems) {
                     FilledTonalButton(
                         onClick = { onAction(ShoppingListAction.ClearChecked) },
                         modifier = Modifier
-                            .padding(start = 20.dp, end = 20.dp, bottom = 8.dp)
+                            .padding(end = 20.dp, bottom = 8.dp)
                             .testTag("clear_checked_button"),
                     ) {
                         Text(text = stringResource(R.string.shopping_clear_checked))
@@ -153,15 +192,34 @@ internal fun ShoppingListContent(
                         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(state.items, key = { it.id }) { item ->
-                            ShoppingListCard(
-                                item = item,
-                                onCheckedChange = { checked ->
-                                    onAction(ShoppingListAction.SetChecked(item.id, checked))
-                                },
-                                onDelete = { onAction(ShoppingListAction.Delete(item.id)) },
-                                modifier = listItemMotion(),
-                            )
+                        if (state.isGroupedByAisle) {
+                            state.groups.forEach { group ->
+                                item(key = "aisle-${group.aisle.name}") {
+                                    AisleHeader(
+                                        group = group,
+                                        onClick = {
+                                            onAction(ShoppingListAction.ToggleAisleCollapsed(group.aisle))
+                                        },
+                                    )
+                                }
+                                if (!group.isCollapsed) {
+                                    items(group.items, key = { it.id }) { item ->
+                                        ShoppingListCard(
+                                            item = item,
+                                            onAction = onAction,
+                                            modifier = listItemMotion(),
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            items(state.items, key = { it.id }) { item ->
+                                ShoppingListCard(
+                                    item = item,
+                                    onAction = onAction,
+                                    modifier = listItemMotion(),
+                                )
+                            }
                         }
                     }
                 }
@@ -170,11 +228,69 @@ internal fun ShoppingListContent(
     }
 }
 
+/**
+ * Daraltılabilir reyon başlığı (issue #151).
+ *
+ * Başlık `toggleable` değil `clickable`: `ToggleableState` taşıyan bir düğüm
+ * TalkBack'te onay kutusu gibi okunur ("işaretli / işaretsiz") ve burada
+ * duyurulması gereken şey o değil, grubun açık mı kapalı mı olduğu. Hâl bu
+ * yüzden `stateDescription` ile veriliyor; erişilebilirlik kapısının rol kuralı
+ * da böylece kendi anlamıyla karşılanıyor.
+ */
+@Composable
+private fun AisleHeader(
+    group: AisleGroup,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val stateLabel = stringResource(
+        if (group.isCollapsed) {
+            R.string.shopping_aisle_collapsed_state
+        } else {
+            R.string.shopping_aisle_expanded_state
+        },
+    )
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { stateDescription = stateLabel }
+            // Başlık metni tek satırlık ve kısa; dokunma hedefi alt sınırı
+            // yazının kendi yüksekliğine bırakılmaz (issue #15).
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 4.dp)
+            .testTag("aisle_header_${group.aisle.name}"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = if (group.isCollapsed) {
+                Icons.Filled.KeyboardArrowDown
+            } else {
+                Icons.Filled.KeyboardArrowUp
+            },
+            // Hâl zaten `stateDescription` ile duyuruluyor; ikon onu tekrar
+            // söyleseydi TalkBack aynı bilgiyi iki kez okurdu.
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = stringResource(
+                R.string.shopping_aisle_header,
+                stringResource(group.aisle.toLabelRes()),
+                group.checkedCount,
+                group.totalCount,
+            ),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 @Composable
 private fun ShoppingListCard(
     item: ShoppingListItem,
-    onCheckedChange: (Boolean) -> Unit,
-    onDelete: () -> Unit,
+    onAction: (ShoppingListAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // İşaretleme anında sıçramaz, kart sönümlenir: kullanıcı hangi kalemi
@@ -214,7 +330,7 @@ private fun ShoppingListCard(
             modifier = Modifier
                 .toggleable(
                     value = item.isChecked,
-                    onValueChange = onCheckedChange,
+                    onValueChange = { checked -> onAction(ShoppingListAction.SetChecked(item.id, checked)) },
                     role = Role.Checkbox,
                 )
                 .padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
@@ -253,7 +369,11 @@ private fun ShoppingListCard(
                     )
                 }
             }
-            IconButton(onClick = onDelete) {
+            AisleMenuButton(
+                item = item,
+                onAisleSelected = { aisle -> onAction(ShoppingListAction.SetAisle(item.id, aisle)) },
+            )
+            IconButton(onClick = { onAction(ShoppingListAction.Delete(item.id)) }) {
                 Icon(
                     imageVector = Icons.Filled.Delete,
                     contentDescription = stringResource(
@@ -261,6 +381,68 @@ private fun ShoppingListCard(
                         item.name,
                     ),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Kalemin reyonunu elle değiştiren menü (issue #151).
+ *
+ * Menünün açık olup olmadığı **MVI durumuna girmez**: kullanıcının verisi
+ * değil, dokunma ile açılıp seçimle kapanan anlık bir katman. Duruma
+ * taşınsaydı süreç ölümünden sonra hiçbir şeye dokunmamış kullanıcının
+ * karşısına açık bir menü çıkardı.
+ *
+ * Erişilebilir ad kalem adını **ve** güncel reyonu taşır: "Sil" düğmesindeki
+ * kalıbın aynısı. Yalnız "Reyonu değiştir" olsaydı listedeki her kart aynı adı
+ * taşır ve TalkBack kullanıcısı hangi kalemin menüsünü açtığını duyamazdı
+ * (erişilebilirlik kapısının `DUPLICATE_NAME` kuralı).
+ */
+@Composable
+private fun AisleMenuButton(
+    item: ShoppingListItem,
+    onAisleSelected: (GroceryAisle) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val currentAisle = item.aisle
+
+    Box {
+        IconButton(
+            onClick = { expanded = true },
+            modifier = Modifier.testTag("aisle_menu_button_${item.id}"),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.MoreVert,
+                contentDescription = stringResource(
+                    R.string.shopping_change_aisle_content_desc,
+                    item.name,
+                    stringResource(currentAisle.toLabelRes()),
+                ),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            GroceryAisle.entries.forEach { aisle ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(aisle.toLabelRes())) },
+                    onClick = {
+                        expanded = false
+                        onAisleSelected(aisle)
+                    },
+                    leadingIcon = {
+                        // Seçili reyon işaretle gösterilir; yer sabit kalsın diye
+                        // diğerlerinde boş bir kutu bırakılmaz — menü kalemleri
+                        // zaten sola hizalı ve tek işaret yeterince okunur.
+                        if (aisle == currentAisle) {
+                            Icon(imageVector = Icons.Filled.Check, contentDescription = null)
+                        }
+                    },
+                    modifier = Modifier.testTag("aisle_option_${aisle.name}"),
                 )
             }
         }

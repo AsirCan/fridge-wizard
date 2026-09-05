@@ -16,6 +16,7 @@ class ShoppingListMergerTest {
         isChecked: Boolean = false,
         sourceRecipeTitle: String? = null,
         addedAt: Long = 1_000L,
+        aisleOverride: GroceryAisle? = null,
     ) = ShoppingListItem(
         id = id,
         name = name,
@@ -24,6 +25,7 @@ class ShoppingListMergerTest {
         isChecked = isChecked,
         sourceRecipeTitle = sourceRecipeTitle,
         addedAtEpochMillis = addedAt,
+        aisleOverride = aisleOverride,
     )
 
     @Test
@@ -200,5 +202,37 @@ class ShoppingListMergerTest {
         )
 
         assertEquals(1_000L, result.single().addedAtEpochMillis)
+    }
+
+    /**
+     * Kullanıcının elle seçtiği reyon birleştirmede kaybolmaz (issue #151).
+     *
+     * Aynı malzeme bir tariften yeniden eklendiğinde kalemler birleşiyor;
+     * geçersiz kılma düşseydi kullanıcının düzeltmesi sessizce geri alınır ve
+     * kalem yanlış reyonuna dönerdi.
+     */
+    @Test
+    fun `user chosen aisle survives merging`() {
+        val result = ShoppingListMerger.merge(
+            existing = listOf(
+                item("a", "domates", 2.0, MeasurementUnit.PIECE, aisleOverride = GroceryAisle.OTHER),
+            ),
+            incoming = listOf(item("b", "domates", 3.0, MeasurementUnit.PIECE)),
+        )
+
+        assertEquals(GroceryAisle.OTHER, result.single().aisleOverride)
+        assertEquals(GroceryAisle.OTHER, result.single().aisle)
+    }
+
+    /** Seçim yoksa birleşen kalem sözlüğe bağlı kalır — uydurma bir reyon üretilmez. */
+    @Test
+    fun `merged item without an override stays dictionary driven`() {
+        val result = ShoppingListMerger.merge(
+            existing = listOf(item("a", "domates", 2.0, MeasurementUnit.PIECE)),
+            incoming = listOf(item("b", "domates", 3.0, MeasurementUnit.PIECE)),
+        )
+
+        assertNull(result.single().aisleOverride)
+        assertEquals(GroceryAisle.PRODUCE, result.single().aisle)
     }
 }

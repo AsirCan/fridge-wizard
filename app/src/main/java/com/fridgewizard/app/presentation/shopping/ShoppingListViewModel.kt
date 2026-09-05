@@ -1,8 +1,12 @@
 package com.fridgewizard.app.presentation.shopping
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.fridgewizard.app.core.common.DispatcherProvider
+import com.fridgewizard.app.core.model.GroceryAisle
 import com.fridgewizard.app.domain.repository.ShoppingListRepository
+import com.fridgewizard.app.domain.repository.UserPreferencesRepository
+import com.fridgewizard.app.presentation.common.SavedStateCodec
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -11,17 +15,36 @@ import kotlinx.coroutines.launch
 /**
  * Room destekli çevrimdışı alışveriş listesi. Yazma hatalarında liste
  * bozulmaz; kullanıcı tek seferlik etkiyle bilgilendirilir.
+ *
+ * Reyon gruplaması (issue #151) iki ayrı yerde saklanır ve bu bilinçlidir:
+ *
+ * - **Gruplama açık mı** — DataStore. Bu kullanıcının ürüne dair tercihidir,
+ *   uygulama yeniden kurulana kadar yaşamalı.
+ * - **Hangi reyon daraltıldı** — `SavedStateHandle`. Bu bir görünüm hâlidir,
+ *   tercih değil: markette bitirdiği reyonu kapatan kullanıcı ertesi hafta
+ *   listesini o reyon kapalı bulmamalı. Ama aynı alışveriş sırasında telefon
+ *   arka planda öldürülürse hâlin geri gelmesi gerekir — ekranı yeniden açınca
+ *   yedi reyonu tekrar kapatmak, özelliğin kazandırdığı zamanı geri alırdı.
  */
 @HiltViewModel
 class ShoppingListViewModel @Inject constructor(
     private val shoppingListRepository: ShoppingListRepository,
+    private val userPreferencesRepository: UserPreferencesRepository,
     private val dispatchers: DispatcherProvider,
-) : MviViewModel<ShoppingListUiState, ShoppingListAction, ShoppingListEffect>(ShoppingListUiState()) {
+    private val savedState: SavedStateHandle,
+) : MviViewModel<ShoppingListUiState, ShoppingListAction, ShoppingListEffect>(
+    savedState.restoredShoppingListState(),
+) {
 
     init {
         viewModelScope.launch(dispatchers.io) {
             shoppingListRepository.observeItems().collect { items ->
                 setState { copy(isLoading = false, items = items) }
+            }
+        }
+        viewModelScope.launch(dispatchers.io) {
+            userPreferencesRepository.isShoppingGroupedByAisle.collect { grouped ->
+                setState { copy(isGroupedByAisle = grouped) }
             }
         }
     }
@@ -31,6 +54,26 @@ class ShoppingListViewModel @Inject constructor(
             is ShoppingListAction.SetChecked -> write { shoppingListRepository.setChecked(action.itemId, action.checked) }
             is ShoppingListAction.Delete -> write { shoppingListRepository.delete(action.itemId) }
             ShoppingListAction.ClearChecked -> write { shoppingListRepository.clearChecked() }
+            is ShoppingListAction.SetAisle -> write {
+                shoppingListRepository.setAisleOverride(action.itemId, action.aisle)
+            }
+
+            // Durum tercihten **akışla** döner, burada elle yazılmaz: tek
+            // doğruluk kaynağı DataStore kalsın. Yazma düşerse ekran da
+            // değişmez, yani kullanıcı kaydedilmemiş bir görünüme bakmaz.
+            ShoppingListAction.ToggleGrouping -> {
+                val next = !state.value.isGroupedByAisle
+                write { userPreferencesRepository.setShoppingGroupedByAisle(next) }
+            }
+
+            is ShoppingListAction.ToggleAisleCollapsed -> setState {
+                val collapsed = if (action.aisle in collapsedAisles) {
+                    collapsedAisles - action.aisle
+                } else {
+                    collapsedAisles + action.aisle
+                }
+                copy(collapsedAisles = collapsed)
+            }
         }
     }
 
@@ -41,4 +84,36 @@ class ShoppingListViewModel @Inject constructor(
             block = operation,
         )
     }
+
+    /**
+     * Korunan tek alan daraltılmış reyon kümesidir (bkz. sınıf açıklaması).
+     *
+     * Bilinçli olarak **korunmayanlar**:
+     * - [ShoppingListUiState.items]: Room'dan gelir, açılışta yeniden akar.
+     * - [ShoppingListUiState.isLoading]: o akış süreçle birlikte öldü; `true`
+     *   geri yüklenseydi ekran hiç bitmeyen bir iskeletle açılırdı.
+     * - [ShoppingListUiState.isGroupedByAisle]: DataStore'da kalıcı ve `init`
+     *   onu yeniden okur; Bundle'a ikinci bir kopya yazmak iki doğruluk
+     *   kaynağı üretirdi (ADR-0014 Karar 2).
+     */
+    override fun onStateChanged(state: ShoppingListUiState) {
+        savedState[KEY_COLLAPSED_AISLES] =
+            SavedStateCodec.encodeStrings(state.collapsedAisles.map { it.name })
+    }
 }
+
+private const val KEY_COLLAPSED_AISLES = "shopping_collapsed_aisles"
+
+/**
+ * Süreç ölümünden sonra daraltılmış reyonları geri yükler.
+ *
+ * Tanınmayan enum adı sessizce atılır: kayıtlı durum bir önceki sürümden
+ * gelebilir ve kaldırılmış bir reyon adı yüzünden ekranın açılmaması, korunan
+ * şeyin değerinden çok daha pahalı olurdu.
+ */
+private fun SavedStateHandle.restoredShoppingListState(): ShoppingListUiState =
+    ShoppingListUiState(
+        collapsedAisles = SavedStateCodec.decodeStringSet(get<String>(KEY_COLLAPSED_AISLES))
+            .mapNotNull { saved -> GroceryAisle.entries.firstOrNull { it.name == saved } }
+            .toSet(),
+    )

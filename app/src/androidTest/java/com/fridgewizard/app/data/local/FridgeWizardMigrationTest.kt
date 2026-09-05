@@ -288,6 +288,49 @@ class FridgeWizardMigrationTest {
     }
 
     /**
+     * v7: reyon sütunu eklenir ve alışveriş listesi kalemleri yerinde kalır
+     * (issue #151).
+     *
+     * Yeni sütunun mevcut satırlarda `NULL` kalması **kasıtlıdır**: sütun yalnız
+     * kullanıcının elle verdiği kararı taşır. Migration sırasında sınıflandırıcı
+     * ile doldurulsaydı o günkü sözlük satırlara donar ve kullanıcı hiç vermediği
+     * bir kararla baş başa kalırdı.
+     */
+    @Test
+    fun migrate6To7_preservesShoppingItemsAndAddsAisleColumn() {
+        helper.createDatabase(TEST_DB, 6).apply {
+            execSQL(
+                """
+                INSERT INTO shopping_list_items (
+                    id, name, quantity, unit, isChecked, sourceRecipeTitle, addedAtEpochMillis
+                ) VALUES ('sli-1', 'domates', 2.0, 'adet', 0, NULL, 2000)
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB,
+            7,
+            true,
+            FridgeWizardDatabase.MIGRATION_6_7,
+        )
+
+        db.query("SELECT name, aisleOverride FROM shopping_list_items WHERE id = 'sli-1'").use { cursor ->
+            assertTrue("alışveriş kalemi migration sonrası durmalı", cursor.moveToFirst())
+            assertEquals("domates", cursor.getString(0))
+            assertTrue("mevcut satırın reyonu NULL kalmalı", cursor.isNull(1))
+        }
+
+        // Sütun gerçekten yazılabilir olmalı; yalnız şemada görünmesi yetmez.
+        db.execSQL("UPDATE shopping_list_items SET aisleOverride = 'DRY_GOODS' WHERE id = 'sli-1'")
+        db.query("SELECT aisleOverride FROM shopping_list_items WHERE id = 'sli-1'").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("DRY_GOODS", cursor.getString(0))
+        }
+    }
+
+    /**
      * **Tam zincir**: v1'de kurulmuş bir veritabanı, aradaki her adım sırayla
      * uygulanarak bugünkü sürüme çıkar (issue #28).
      *
@@ -299,7 +342,7 @@ class FridgeWizardMigrationTest {
      * kullanıcı yolu da budur: v1'den kurup bugüne gelen cihaz.
      */
     @Test
-    fun migrate1To6_appliesEveryStepInOrder() {
+    fun migrate1To7_appliesEveryStepInOrder() {
         helper.createDatabase(TEST_DB, 1).apply {
             execSQL(
                 """
@@ -321,7 +364,7 @@ class FridgeWizardMigrationTest {
 
         val db = helper.runMigrationsAndValidate(
             TEST_DB,
-            6,
+            7,
             true,
             *FridgeWizardDatabase.ALL_MIGRATIONS,
         )

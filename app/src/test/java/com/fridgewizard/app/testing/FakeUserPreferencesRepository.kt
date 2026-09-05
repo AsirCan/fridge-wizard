@@ -2,6 +2,7 @@ package com.fridgewizard.app.testing
 
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
+import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -11,17 +12,23 @@ class FakeUserPreferencesRepository(
     initialDietTags: Set<String> = emptySet(),
     initialAllergens: List<String> = emptyList(),
     initialCuisine: String? = null,
+    initialShoppingGroupedByAisle: Boolean = true,
 ) : UserPreferencesRepository {
+
+    /** Yazma hatası yolunu sürmek için; okuma akışları etkilenmez. */
+    var failOnWrite: Boolean = false
 
     private val _language = MutableStateFlow(initialLanguage)
     private val _dietTags = MutableStateFlow(initialDietTags)
     private val _allergens = MutableStateFlow(initialAllergens)
     private val _cuisine = MutableStateFlow(initialCuisine)
+    private val _shoppingGroupedByAisle = MutableStateFlow(initialShoppingGroupedByAisle)
 
     override val preferredRecipeLanguage: Flow<RecipeLanguage?> = _language
     override val dietTags: Flow<Set<String>> = _dietTags
     override val allergens: Flow<List<String>> = _allergens
     override val preferredCuisine: Flow<String?> = _cuisine
+    override val isShoppingGroupedByAisle: Flow<Boolean> = _shoppingGroupedByAisle
 
     override suspend fun setPreferredRecipeLanguage(language: RecipeLanguage?) {
         _language.value = language
@@ -39,10 +46,19 @@ class FakeUserPreferencesRepository(
         _cuisine.value = cuisine?.takeUnless { it.isBlank() }
     }
 
+    override suspend fun setShoppingGroupedByAisle(grouped: Boolean) {
+        if (failOnWrite) throw IOException("simulated persistence failure")
+        _shoppingGroupedByAisle.value = grouped
+    }
+
     override suspend fun clear() {
         _language.value = null
         _dietTags.value = emptySet()
         _allergens.value = emptyList()
         _cuisine.value = null
+        // Gerçek depoda anahtar silinince okuma `true`'ya döner; sahte de aynı
+        // varsayılana dönmeli, yoksa "sıfırla" testi gerçekten olmayan bir
+        // davranışı doğrular.
+        _shoppingGroupedByAisle.value = true
     }
 }

@@ -1,5 +1,6 @@
 package com.fridgewizard.app.testing
 
+import com.fridgewizard.app.core.model.GroceryAisle
 import com.fridgewizard.app.core.model.ShoppingListItem
 import com.fridgewizard.app.core.model.ShoppingListMerger
 import com.fridgewizard.app.domain.repository.ShoppingListRepository
@@ -33,6 +34,11 @@ class FakeShoppingListRepository : ShoppingListRepository {
     override suspend fun delete(itemId: String) {
         if (failOnWrite) throw IOException("simulated persistence failure")
         _items.value = _items.value.filterNot { it.id == itemId }
+    }
+
+    override suspend fun setAisleOverride(itemId: String, aisle: GroceryAisle?) {
+        if (failOnWrite) throw IOException("simulated persistence failure")
+        _items.value = _items.value.map { if (it.id == itemId) it.copy(aisleOverride = aisle) else it }
     }
 
     override suspend fun clearChecked() {

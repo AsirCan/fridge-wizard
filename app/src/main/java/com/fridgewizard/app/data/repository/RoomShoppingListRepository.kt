@@ -2,6 +2,7 @@ package com.fridgewizard.app.data.repository
 
 import com.fridgewizard.app.data.local.ShoppingListDao
 import com.fridgewizard.app.data.local.ShoppingListItemMapper
+import com.fridgewizard.app.core.model.GroceryAisle
 import com.fridgewizard.app.core.model.ShoppingListItem
 import com.fridgewizard.app.core.model.ShoppingListMerger
 import com.fridgewizard.app.domain.repository.ShoppingListRepository
@@ -28,6 +29,10 @@ class RoomShoppingListRepository(
 
     override suspend fun delete(itemId: String) {
         dao.deleteById(itemId)
+    }
+
+    override suspend fun setAisleOverride(itemId: String, aisle: GroceryAisle?) {
+        dao.setAisleOverride(itemId, aisle?.name)
     }
 
     override suspend fun clearChecked() {

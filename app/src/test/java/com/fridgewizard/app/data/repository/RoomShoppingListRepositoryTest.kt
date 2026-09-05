@@ -4,6 +4,7 @@ import com.fridgewizard.app.data.local.ShoppingListDao
 import com.fridgewizard.app.data.local.ShoppingListItemEntity
 import com.fridgewizard.app.data.local.ShoppingListItemMapper
 import com.fridgewizard.shared.measurement.MeasurementUnit
+import com.fridgewizard.app.core.model.GroceryAisle
 import com.fridgewizard.app.core.model.ShoppingListItem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +40,10 @@ class RoomShoppingListRepositoryTest {
 
         override suspend fun deleteById(id: String) {
             state.value = state.value.filterNot { it.id == id }
+        }
+
+        override suspend fun setAisleOverride(id: String, aisle: String?) {
+            state.value = state.value.map { if (it.id == id) it.copy(aisleOverride = aisle) else it }
         }
 
         override suspend fun deleteChecked() {
@@ -120,8 +125,44 @@ class RoomShoppingListRepositoryTest {
             isChecked = true,
             sourceRecipeTitle = "Pratik Tava",
             addedAtEpochMillis = 5_000L,
+            aisleOverride = GroceryAisle.DRY_GOODS,
         )
 
         assertEquals(original, mapper.toDomain(mapper.toEntity(original)))
+    }
+
+    /**
+     * Birimle aynı ilke (issue #151): tanınmayan bir reyon adı tahmin edilmez.
+     * `null`'a düşer ve reyon sözlükten yeniden türetilir — kullanıcının hiç
+     * vermediği bir karar varmış gibi gösterilmez.
+     */
+    @Test
+    fun `mapper drops unknown stored aisle instead of guessing`() {
+        val mapper = ShoppingListItemMapper()
+        val entity = ShoppingListItemEntity(
+            id = "a",
+            name = "domates",
+            quantity = null,
+            unit = null,
+            isChecked = false,
+            sourceRecipeTitle = null,
+            addedAtEpochMillis = 1_000L,
+            aisleOverride = "KALDIRILMIS_REYON",
+        )
+
+        val domain = mapper.toDomain(entity)
+        assertNull(domain.aisleOverride)
+        assertEquals(GroceryAisle.PRODUCE, domain.aisle)
+    }
+
+    @Test
+    fun `aisle override round trips through the dao`() = runTest {
+        repository.addItemsMerging(listOf(item("a", "domates")))
+
+        repository.setAisleOverride("a", GroceryAisle.OTHER)
+        assertEquals(GroceryAisle.OTHER, repository.observeItems().first().single().aisle)
+
+        repository.setAisleOverride("a", null)
+        assertEquals(GroceryAisle.PRODUCE, repository.observeItems().first().single().aisle)
     }
 }
