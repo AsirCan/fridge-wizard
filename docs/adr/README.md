@@ -1,4 +1,3 @@
-| [0021](0021-istege-bagli-google-girisi.md) | İsteğe Bağlı Google ile Giriş: Kütüphanesiz ID Token Doğrulaması, Durumsuz Nonce ve Hesap Bağlı Kota | Kabul edildi | 4 Eylül 2026 |
 # Mimari Karar Kayıtları (ADR)
 
 > Süreç belgesi — issue #29. İlk dört ADR bu belge yazılmadan önce üretildi;
@@ -95,6 +94,7 @@ kararlar birbirinden bağımsız olarak numaralanır ve ayrı ayrı okunabilir.
 | [0019](0019-gorsel-tanima-stratejisi.md) | Görsel Tanıma: Sunucu Tarafı Multimodal Model, Kural Tabanlı Kanonikleştirme ve Cihaz Üstü Ön Kapı | Kabul edildi | 15 Ağustos 2026 |
 | [0020](0020-cokme-anr-izleme-araci.md) | Çökme/ANR İzleme SDK'sız Yapılır: Play Console Vitals, Rıza Gerekmemesi ve Yeniden Değerlendirme Koşulu | Kabul edildi | 2 Eylül 2026 |
 | [0021](0021-istege-bagli-google-girisi.md) | İsteğe Bağlı Google ile Giriş: Kütüphanesiz ID Token Doğrulaması, Durumsuz Nonce ve Hesap Bağlı Kota | Kabul edildi | 4 Eylül 2026 |
+| [0022](0022-uzun-pencereli-kota-hesaba-baglanir.md) | Uzun Pencereli Kota Yalnız Hesap Bağlı Kimliğe Uygulanır (ADR-0018'i genişletir; #107'nin ön koşulu) | Kabul edildi | 4 Eylül 2026 |
 
 İlgili süreç belgeleri: [CONTRIBUTING.md](../../CONTRIBUTING.md) ·
 [docs/ci-cd.md](../ci-cd.md) · [ROADMAP §18](../../ROADMAP.md)

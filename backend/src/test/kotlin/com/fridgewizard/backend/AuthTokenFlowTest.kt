@@ -5,6 +5,7 @@ import com.fridgewizard.backend.recipe.DeterministicRecipeGenerator
 import com.fridgewizard.backend.security.AccessTokenAuthenticator
 import com.fridgewizard.backend.security.AccessTokenService
 import com.fridgewizard.backend.security.AccountIdHasher
+import com.fridgewizard.backend.security.AccountQuota
 import com.fridgewizard.backend.security.AuthNonceService
 import com.fridgewizard.backend.security.GoogleIdTokenFixtures
 import com.fridgewizard.backend.security.GoogleIdTokenVerifier
@@ -33,6 +34,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,6 +42,7 @@ import java.security.interfaces.RSAPrivateKey
 import java.security.interfaces.RSAPublicKey
 import java.time.Duration
 import java.time.Instant
+import java.util.Base64
 
 /**
  * Kısa ömürlü belirteç akışının uçtan uca davranışı (issue #1, ADR-0008).
@@ -63,6 +66,7 @@ class AuthTokenFlowTest {
     private fun ApplicationTestBuilder.installIntegrityMode(
         ttl: Duration = Duration.ofMinutes(15),
         maxRequests: Int = 100,
+        accountQuota: AccountQuota? = null,
     ) {
         val accessTokenService = AccessTokenService(secret, ttl, clock = { now })
         application {
@@ -71,9 +75,17 @@ class AuthTokenFlowTest {
                 rateLimiter = InMemoryRateLimiter(maxRequests, Duration.ofMinutes(1)) { now },
                 recipeGenerator = DeterministicRecipeGenerator(),
                 tokenIssuer = TokenIssuer(PermissiveIntegrityVerifier(), accessTokenService),
+                accountQuota = accountQuota,
             )
         }
     }
+
+    /** Günlük pencereli, tek istekli hesap kotası; kapının işlediği anı görünür kılar. */
+    private fun dailyAccountQuota(limit: Int = 1) = AccountQuota(
+        limiter = InMemoryRateLimiter(limit, Duration.ofDays(1)) { now },
+        limit = limit,
+        window = Duration.ofDays(1),
+    )
 
     private suspend fun ApplicationTestBuilder.requestToken(
         integrityToken: String = "gecerli-butunluk-belirteci",
@@ -225,7 +237,9 @@ class AuthTokenFlowTest {
     private val googleKeyPair = GoogleIdTokenFixtures.generateKeyPair()
 
     /** Üretim modu + Google ile giriş etkin. */
-    private fun ApplicationTestBuilder.installGoogleSignIn(): AuthNonceService {
+    private fun ApplicationTestBuilder.installGoogleSignIn(
+        accountQuota: AccountQuota? = null,
+    ): AuthNonceService {
         val accessTokenService = AccessTokenService(secret, Duration.ofMinutes(15), clock = { now })
         val nonceService = AuthNonceService(secret, clock = { now })
         val engine = MockEngine {
@@ -251,6 +265,7 @@ class AuthTokenFlowTest {
                     accountIdHasher = AccountIdHasher("t".repeat(AccountIdHasher.MIN_SALT_LENGTH)),
                 ),
                 nonceService = nonceService,
+                accountQuota = accountQuota,
             )
         }
         return nonceService
@@ -266,11 +281,18 @@ class AuthTokenFlowTest {
     private suspend fun ApplicationTestBuilder.exchange(
         googleIdToken: String?,
         nonce: String?,
+        /**
+         * Play Integrity her çağrıda farklı bir belirteç döndürür ve cihaz
+         * kimliği onun özetidir (issue #146). Varsayılan sabit değer eski
+         * testleri değiştirmiyor; farklı değer vermek "başka bir cihaz / başka
+         * bir takas" demektir.
+         */
+        integrityToken: String = "gecerli-butunluk-belirteci",
     ): HttpResponse = client.post("/api/v1/auth/token") {
         contentType(ContentType.Application.Json)
         val google = googleIdToken?.let { ""","googleIdToken":"$it"""" }.orEmpty()
         val n = nonce?.let { ""","nonce":"$it"""" }.orEmpty()
-        setBody("""{"integrityToken":"gecerli-butunluk-belirteci"$google$n}""")
+        setBody("""{"integrityToken":"$integrityToken"$google$n}""")
     }
 
     @Test
@@ -367,6 +389,82 @@ class AuthTokenFlowTest {
         val token = response.body()["accessToken"]!!.jsonPrimitive.content
         val identity = AccessTokenService(secret, Duration.ofMinutes(15)) { now }.verify(token)
         assertTrue("Kimlik cihazdan türemeli, gelen: ${identity.id}", identity.id.startsWith("device:"))
+    }
+
+    // --- Uzun pencereli hesap kotası (issue #146, ADR-0022) ---
+
+    private suspend fun ApplicationTestBuilder.generateRecipe(accessToken: String): HttpResponse =
+        client.post("/api/v1/recipes/generate") {
+            header("Authorization", "Bearer $accessToken")
+            contentType(ContentType.Application.Json)
+            setBody(sampleRecipeRequest)
+        }
+
+    private suspend fun ApplicationTestBuilder.signedInToken(
+        integrityToken: String = "gecerli-butunluk-belirteci",
+    ): String {
+        val nonce = client.post("/api/v1/auth/nonce").body()["nonce"]!!.jsonPrimitive.content
+        return exchange(googleIdToken(nonce), nonce, integrityToken)
+            .body()["accessToken"]!!.jsonPrimitive.content
+    }
+
+    /** Belirteç yükündeki `sub`; cihaz kimliğinin gerçekten döndüğünü göstermek için. */
+    private fun deviceSubjectOf(accessToken: String): String {
+        val payload = String(Base64.getUrlDecoder().decode(accessToken.split('.')[1]))
+        return json.parseToJsonElement(payload).jsonObject["sub"]!!.jsonPrimitive.content
+    }
+
+    /**
+     * Kabul ölçütü: uzun pencereli kota anonim çağrıda **uygulanmaz**.
+     *
+     * Anonim çağıranın kimliği her takasta değiştiği için uzun pencereli bir
+     * kota ona zaten uygulanamaz; uygulanıyormuş gibi davranmak, kotanın
+     * çalıştığını sanmak olurdu. Bugünkü kısa pencereli davranış aynen kalır.
+     */
+    @Test
+    fun `uzun pencereli kota anonim cagriya uygulanmaz`() = testApplication {
+        installIntegrityMode(accountQuota = dailyAccountQuota(limit = 1))
+        val token = requestToken().body()["accessToken"]!!.jsonPrimitive.content
+
+        repeat(3) { index ->
+            assertEquals("${index + 1}. anonim istek geçmeliydi", HttpStatusCode.OK, generateRecipe(token).status)
+        }
+    }
+
+    @Test
+    fun `uzun pencereli kota giris yapmis cagirana uygulanir`() = testApplication {
+        installGoogleSignIn(accountQuota = dailyAccountQuota(limit = 1))
+        val token = signedInToken()
+
+        assertEquals(HttpStatusCode.OK, generateRecipe(token).status)
+        val limited = generateRecipe(token)
+
+        assertEquals(HttpStatusCode.TooManyRequests, limited.status)
+        assertNotNull("Retry-After başlığı olmalı", limited.headers["Retry-After"])
+    }
+
+    /**
+     * Kabul ölçütü: giriş yapmış kullanıcı **cihaz değişse bile** aynı kota
+     * anahtarına düşer.
+     *
+     * İki takas iki farklı bütünlük belirteciyle yapılıyor, yani iki farklı
+     * cihaz kimliği doğuyor (`sub` karşılaştırması bunu kanıtlıyor). Kota yine
+     * de tek kovada toplanıyor — uzun pencereli kotayı mümkün kılan tek şey bu.
+     */
+    @Test
+    fun `hesap kotasi cihaz degisince sifirlanmaz`() = testApplication {
+        installGoogleSignIn(accountQuota = dailyAccountQuota(limit = 1))
+
+        val firstDevice = signedInToken(integrityToken = "butunluk-belirteci-1")
+        val secondDevice = signedInToken(integrityToken = "butunluk-belirteci-2")
+        assertNotEquals(
+            "İki takas farklı cihaz kimliği üretmeliydi; test aksi halde bir şey kanıtlamaz",
+            deviceSubjectOf(firstDevice),
+            deviceSubjectOf(secondDevice),
+        )
+
+        assertEquals(HttpStatusCode.OK, generateRecipe(firstDevice).status)
+        assertEquals(HttpStatusCode.TooManyRequests, generateRecipe(secondDevice).status)
     }
 
     /** Mevcut paylaşılan anahtar yolu bu değişiklikle kırılmamalı. */
