@@ -30,7 +30,7 @@ zorunlu mu.*
 |---|---|---|
 | Ad, telefon, adres | **Hayır** | İstenmiyor; manifest'te ilgili izin yok |
 | E-posta | **Toplanmıyor, ama cihazda saklanıyor** | Google ile giriş **isteğe bağlıdır** (issue #103, ADR-0021). Giriş yapılırsa hesabın e-postası, hangi hesapla girildiği görünsün diye cihazdaki ayrı bir DataStore dosyasında tutulur. **Sunucuya gönderilmez ve yedeklenmez** (`backup_rules.xml` / `data_extraction_rules.xml` bu dosyayı dışlıyor). Giriş yapılmazsa hiç yazılmaz; "tüm verilerimi sil" ve çıkış siler |
-| Konum (yaklaşık/kesin) | **Hayır** | Konum izni beyan edilmiyor; `PrivacyPolicyClaimsTest` beyan edilen tek iznin CAMERA olduğunu denetliyor |
+| Konum (yaklaşık/kesin) | **Hayır** | Konum izni beyan edilmiyor; `PrivacyPolicyClaimsTest` beyan edilen izin listesini (CAMERA, POST_NOTIFICATIONS, SCHEDULE_EXACT_ALARM) sabitliyor — listeye bir şey eklenirse kapı kırmızıya döner 
 | Kişiler, takvim, SMS, telefon kaydı | **Hayır** | İlgili izinlerin hiçbiri yok |
 | Fotoğraflar ve videolar | **Hayır** — işleniyor ama toplanmıyor | Aşağıda ayrı bölüm |
 | Uygulama içi arama geçmişi | **Hayır** | Arama sorgusu yalnız bellekte; loglanmıyor (`RequestContext` MDC alanları: requestId/method/path/status/durationMs) |
@@ -39,7 +39,7 @@ zorunlu mu.*
 | Çökme günlükleri, tanılama | **Hayır** — uygulama toplamıyor | Aşağıda ayrı bölüm |
 | Sağlık ve fitness | **Hayır** | Beslenme tercihi kullanıcı tarafından girilir ve **cihazda kalır**; sunucuya yalnız tarif üretimi anında gider, saklanmaz |
 
-## Ayrı açıklama gereken üç kalem
+## Ayrı açıklama gereken dört kalem
 
 ### 1. Fotoğraf — "işleniyor" ile "toplanıyor" farkı
 
@@ -84,6 +84,26 @@ Log satırlarına gövde yazılmaz; bu `RequestLoggingTest` ile sabitlenmiştir.
 
 **Form açısından:** "Uygulama etkinliği" altında toplanan bir veri yok.
 
+
+### 4. Bildirim ve alarm izinleri — veri toplamıyor (issue #164)
+
+Pişirme sayacı, uygulama kapalıyken de süre dolduğunda haber verebilsin diye
+iki izin daha beyan ediliyor. **İkisi de Play formunda hiçbir veri türünü
+"toplanıyor" yapmıyor:** bildirim içeriği (tarif başlığı ve adım numarası)
+tümüyle cihazda üretiliyor, cihazdan çıkmıyor, hiçbir sunucuya gitmiyor ve
+kalıcı olarak da saklanmıyor.
+
+| İzin | Ne için | Verilmezse |
+|---|---|---|
+| `POST_NOTIFICATIONS` | Geri sayımı gösteren sessiz bildirim + süre sonu uyarısı | Sayaç yalnız uygulama ekranında çalışır; başka hiçbir davranış değişmez |
+| `SCHEDULE_EXACT_ALARM` | Uyarının **tam zamanında** çalması | Uyarı yine kurulur, ama derin Doze'da birkaç dakika gecikebilir |
+
+**`USE_EXACT_ALARM` bilerek beyan edilmiyor.** O izin kurulumda otomatik
+veriliyor ama Play politikası onu çekirdek işlevi alarm/takvim olan
+uygulamalara kısıtlıyor; bir tarif uygulamasının pişirme sayacı o tanıma
+girmiyor ve beyan edilmesi politika ihlali riski taşırdı. Beyan edilen
+`SCHEDULE_EXACT_ALARM` ise kullanıcının Ayarlar'dan verdiği, Play tarafında
+kısıtlı olmayan izindir.
 ## Güvenlik uygulamaları bölümü
 
 | Soru | Cevap | Dayanak |

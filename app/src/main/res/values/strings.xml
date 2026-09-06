@@ -141,6 +141,16 @@
     <string name="cooking_timer_dismiss_button">Close timer</string>
     <string name="cooking_timer_finished_snackbar">Timer finished.</string>
 
+    <!-- Cooking timer notifications (issue #164) -->
+    <string name="cooking_channel_running_name">Running timer</string>
+    <string name="cooking_channel_running_desc">Silent countdown shown while a cooking timer runs.</string>
+    <string name="cooking_channel_alert_name">Timer finished</string>
+    <string name="cooking_channel_alert_desc">Alerts you when a cooking timer runs out.</string>
+    <string name="cooking_notification_running_text">Step %1$d / %2$d</string>
+    <string name="cooking_notification_finished_title">Time is up</string>
+    <string name="cooking_notification_finished_fallback">Your cooking timer has finished.</string>
+    <string name="cooking_notification_rationale">Allow notifications so the timer can alert you when you leave this screen.</string>
+
     <!-- Portion scaling (saved recipe detail) -->
     <string name="saved_scale_original_note">Original recipe serves %1$d; quantities are scaled proportionally. Cooking times are not scaled.</string>
 

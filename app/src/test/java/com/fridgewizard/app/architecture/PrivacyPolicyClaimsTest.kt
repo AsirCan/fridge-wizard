@@ -3,6 +3,7 @@ package com.fridgewizard.app.architecture
 import com.fridgewizard.app.data.image.AndroidImageEncoder
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -125,22 +126,53 @@ class PrivacyPolicyClaimsTest {
             .toList()
 
     /**
-     * Politika "uygulamanın kendi talep ettiği tek izin kameradır" diyor.
-     * Manifest'e yeni bir izin eklenirse metin de değişmeli.
+     * Beyan edilen izin listesi **sabitlenmiştir**: politikanın "İzinler"
+     * bölümü bu üçünü tek tek sayıyor ve her biri için "verilmezse ne olur"
+     * yazıyor. Manifest'e bir izin eklenirse üç belge de değişmeli (issue #9).
+     *
+     * Liste #164'te bir kez genişledi (CAMERA → + POST_NOTIFICATIONS +
+     * SCHEDULE_EXACT_ALARM) ve genişlemesi **tam olarak buradan** görüldü:
+     * kapı, manifest değiştiği anda kırmızıya döndü ve belgeler onunla
+     * birlikte güncellendi. İşleyişin kanıtı bu.
      */
     @Test
-    fun `uygulamanin kendi beyan ettigi tek izin kamera`() {
+    fun `uygulamanin beyan ettigi izinler sabit listede`() {
         val manifest = repoRoot.resolve("app/src/main/AndroidManifest.xml")
         assertTrue("manifest bulunamadı", manifest.isFile)
 
         val declared = PERMISSION.findAll(manifest.readText())
             .map { it.groupValues[1] }
-            .toList()
+            .sorted()
 
-        assertTrue(
-            "Uygulamanın beyan ettiği izinler: $declared. Politika yalnız CAMERA " +
-                "diyor; yeni izin eklendiyse metin de güncellenmeli (issue #9).",
-            declared == listOf("android.permission.CAMERA"),
+        assertEquals(
+            "Uygulamanın beyan ettiği izinler değişmiş. Gizlilik politikasının " +
+                "(TR+EN) \"İzinler\" bölümü ve docs/data-safety.md yeni izni " +
+                "gerekçesiyle yazmalı, sonra bu liste güncellenmeli (issue #9, #164).",
+            DECLARED_PERMISSIONS.sorted(),
+            declared.toList(),
+        )
+    }
+
+    /**
+     * `USE_EXACT_ALARM` **beyan edilmemeli**.
+     *
+     * Kurulumda otomatik verildiği için `SCHEDULE_EXACT_ALARM`'ın kullanıcıyı
+     * Ayarlar'a göndermesinden kaçınmanın kolay yolu gibi görünüyor — ve tam
+     * bu yüzden bir kapı gerekiyor. Play politikası onu çekirdek işlevi
+     * alarm/takvim olan uygulamalara kısıtlıyor; bir tarif uygulamasının
+     * pişirme sayacı o tanıma girmiyor (issue #164). Beyan edilmesi mağaza
+     * incelemesinde reddedilme riski taşır ve bu, kod incelemesinde kolayca
+     * gözden kaçacak tek satırlık bir değişikliktir.
+     */
+    @Test
+    fun `Play tarafinda kisitli exact alarm izni beyan edilmiyor`() {
+        val manifest = repoRoot.resolve("app/src/main/AndroidManifest.xml").readText()
+
+        assertFalse(
+            "Manifest USE_EXACT_ALARM beyan ediyor. Bu izin Play politikasında " +
+                "çekirdek işlevi alarm/takvim olan uygulamalara kısıtlı; pişirme " +
+                "sayacı için SCHEDULE_EXACT_ALARM kullanılır (issue #164).",
+            manifest.contains("android.permission.USE_EXACT_ALARM"),
         )
     }
 
@@ -202,6 +234,18 @@ class PrivacyPolicyClaimsTest {
     }
 
     private companion object {
+
+        /**
+         * Manifestte beyan edilmesi **beklenen** izinler. Liste bilinçli
+         * olarak tam: eksiği kadar fazlası da kapıyı kırmızıya döndürür,
+         * çünkü sessizce eklenen bir izin gizlilik belgelerini yalancı yapar.
+         */
+        val DECLARED_PERMISSIONS = listOf(
+            "android.permission.CAMERA",
+            "android.permission.POST_NOTIFICATIONS",
+            "android.permission.SCHEDULE_EXACT_ALARM",
+        )
+
         /**
          * Google ile giriş varken mağaza metninde bulunamayacak ifadeler.
          *

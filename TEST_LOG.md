@@ -33,6 +33,107 @@
 
 ## Son Durum
 
+### 6 Eylül 2026 (beşinci giriş) — Sayaç uygulama dışına taşındı; iki kapı doğru yerde, biri yanlış yerde kırmızıya döndü (Issue #164)
+
+**Tetikleyici:** #149'daki sayaç `CookingModeViewModel` içinde yaşıyordu —
+dönmeden, arka plandan ve süreç ölümünden sağ çıkıyor ama uygulama tamamen
+kapatıldığında hiçbir şey çalmıyordu. Mutfakta asıl iş bu: kullanıcı fırını
+kurup odadan çıkıyor.
+
+Eklenen: geri sayımı **sistemin çizdiği** kalıcı bildirim + süre sonunda
+`AlarmManager` ile tetiklenen uyarı bildirimi.
+
+#### Foreground service neden yok
+
+API 34+ her foreground service'in tür beyan etmesini istiyor ve sayaca uyan
+tür yok: `shortService` ~3 dakikayla sınırlı (35 dakikalık fırın sayacı için
+işe yaramaz), `specialUse` Play'e ayrı gerekçe gerektiriyor. Bunun yerine iki
+parça: geri sayımı `setUsesChronometer` + `setChronometerCountDown` ile sistem
+çiziyor (uygulama hiç uyanmıyor), süre sonunu tek bir alarm uyanması haber
+veriyor.
+
+#### `USE_EXACT_ALARM` beyan edilmedi ve bu bir kapıya bağlandı
+
+O izin kurulumda otomatik veriliyor — yani `SCHEDULE_EXACT_ALARM`'ın kullanıcıyı
+Ayarlar'a göndermesinden kaçınmanın kolay yolu gibi görünüyor. Play politikası
+onu **çekirdek işlevi alarm/takvim olan** uygulamalara kısıtlıyor ve bir tarif
+uygulamasının pişirme sayacı o tanıma girmiyor; Android'in kendi belgesi de bu
+kullanımı `setAndAllowWhileIdle` tarafına yolluyor.
+
+Karar yazıyla bırakılmadı: `PrivacyPolicyClaimsTest`'e izni **yasaklayan** bir
+test eklendi. Tek satırlık, kod incelemesinde kolayca gözden kaçacak bir
+değişiklik mağaza reddine yol açabilirdi.
+
+#### Kapı zinciri beklendiği gibi çalıştı
+
+`PrivacyPolicyClaimsTest` "beyan edilen tek izin CAMERA" diyordu ve manifest
+değişince **kırmızıya döndü** — tam olarak olması gerektiği gibi. Üç belge
+(gizlilik politikası TR + EN, `docs/data-safety.md`) yeni izinleri ve
+"verilmezse ne olur" karşılıklarını yazacak biçimde güncellendi, sonra kapının
+listesi genişletildi. Kapı artık listeyi **tam** eşliyor: eksiği kadar fazlası
+da kırmızıya döndürüyor.
+
+`LayerDependencyTest` de kırmızıya döndü ve haklıydı: bildirim kodu `R`'yi
+okuyor, yani kullanıcı metni üretiyor, ve `data` katmanının kök paketi görmesi
+yasak. Kod `presentation/cooking/notification` altına taşındı — kamera uygunluk
+denetleyicisiyle aynı gerekçe. Katman haritasına dokunulmadı.
+
+#### Bir kapı yanlış yerde kırmızıya döndü
+
+`NavigationManifestTest` "başlatıcı dışında intent-filter yok" kuralını ham
+metin üzerinde sayıyor. Manifeste eklenen alıcının **yorumunda** `<intent-filter>`
+kelimesi geçtiği için kapı kırmızıya döndü — oysa alıcının filtresi yoktu,
+yorumun söylediği şey zaten "filtre yok"tu.
+
+Yön güvenliydi (kapı gevşemedi, gereksiz sıkıldı) ama zararı gerçek: yanlış
+yere kırmızıya dönen bir kapı bir dahaki sefere "yine yanlış alarmdır" diye
+geçiştirilir. Kapı artık XML yorumlarını ayıklıyor ve ayıklayıcının kendi kör
+noktası için ayrı bir test var — desen bozulursa kapı sessizce ham metne
+dönmesin.
+
+#### Ölü kod ölçümle bulundu
+
+`start()` içinde eski alarmı iptal eden bir satır vardı. İki korumayı birden
+kaldırıp A/B koşuldu:
+
+| Kaldırılan | Sonuç |
+|---|---|
+| `areNotificationsEnabled` koruması | **KIRMIZI** — "bildirim izni yokken hiçbir şey kurulmaz" düştü |
+| `start()` içindeki `cancelAlarm()` | **YEŞİL** — hiçbir test kıpırdamadı |
+
+İkincisi ölü koddu: `AlarmManager` aynı `PendingIntent` ile kurulan alarmı
+zaten değiştiriyor ve istek kodu sabit. Satır silindi; testin KDoc'u artık
+garantiyi platformun verdiğini söylüyor. Duran ölü kod, okuyana platformun
+vermediği bir güvenceyi kodun verdiğini düşündürürdü.
+
+#### Lint `runCatching`'i istisna yakalama saymıyor
+
+`notify` ve `setExactAndAllowWhileIdle` çağrıları `runCatching` ile
+sarılmıştı; `lintDebug` üçünde de `MissingPermission` hatası verdi. Kural
+haklı: `runCatching` her şeyi yutar, gerçek bir programlama hatasını da.
+Üçü de açık `catch (SecurityException)` ile yeniden yazıldı ve düşülen yol
+(kesin olmayan alarm) açıkça görünür hâle geldi.
+
+**Ölçülen**
+
+| Kapı | Sonuç |
+|---|---|
+| Birim testler (`:app`) | **675** test (658→675), 0 hata, 4 atlandı |
+| Lint (`lintDebug`) | yeşil, 0 hata (önce 3 `MissingPermission` hatası verdi) |
+| Release + R8 (`assembleRelease`) | yeşil |
+| Gizlilik/veri güvenliği kapıları | yeşil (izin listesi ve `USE_EXACT_ALARM` yasağı dâhil) |
+| Altın görüntüler | değişmedi — ekranın çizimi aynı, eklenen her şey ekran dışında |
+
+**Koşulmayanlar**
+
+- **Gerçek cihazda alarm.** Robolectric alarmın *kurulduğunu* görüyor,
+  *çaldığını* değil; Doze'da kesin olmayan alarmın ne kadar geciktiği de
+  yalnız gerçek donanımda ölçülebilir. Aşağıdaki "gerçek donanım gerektiren"
+  listesine eklendi.
+- **Bildirim izni istemi akışı.** `rememberNotificationPermissionRequest`
+  yalnız API 33+ cihazda sistem diyaloğunu açıyor; JVM kapılarında
+  denenemiyor.
+
 ### 6 Eylül 2026 (dördüncü giriş) — Pişirme modu: iki eşleştirme kararı ölçümle düzeltildi (Issue #149)
 
 **Tetikleyici:** Issue #149 — tarif detayı mutfakta kullanılamıyor: ekran
@@ -5143,3 +5244,4 @@ katman kırılımıdır; iş kuralının yaşadığı yer bugün şöyle:
 | Sertifika pinlemesinin **NSC katmanı** | Gerçek pinlenmiş bir konak gerekiyor; doğrulanan katman yalnız OkHttp pinleyicisi | Issue #37 → #17, ADR-0016 |
 | Temel akış tamamlama oranı | Uygulamada analitik yok (ADR-0020); closed testing'de testçilere sorularak toplanır | Issue #17 |
 | Ekranın gerçekten kararmaması (`FLAG_KEEP_SCREEN_ON`) | Robolectric yalnız görünüm bayrağının kurulup temizlendiğini görür; ekranın zaman aşımıyla kapanıp kapanmadığı gerçek cihaz davranışıdır | Issue #149, `KeepScreenOnTest` |
+| Pişirme sayacı alarmının gerçekten çalması ve Doze gecikmesi | Robolectric alarmın kurulduğunu görür, tetiklendiğini değil; kesin olmayan alarmın derin Doze gecikmesi yalnız gerçek donanımda ölçülür | Issue #164 |

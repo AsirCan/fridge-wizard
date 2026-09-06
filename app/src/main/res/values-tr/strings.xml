@@ -132,6 +132,16 @@
     <string name="cooking_timer_dismiss_button">Sayacı kapat</string>
     <string name="cooking_timer_finished_snackbar">Sayaç tamamlandı.</string>
 
+    <!-- Pişirme sayacı bildirimleri (issue #164) -->
+    <string name="cooking_channel_running_name">Çalışan sayaç</string>
+    <string name="cooking_channel_running_desc">Pişirme sayacı çalışırken gösterilen sessiz geri sayım.</string>
+    <string name="cooking_channel_alert_name">Süre doldu</string>
+    <string name="cooking_channel_alert_desc">Pişirme sayacının süresi dolduğunda uyarır.</string>
+    <string name="cooking_notification_running_text">Adım %1$d / %2$d</string>
+    <string name="cooking_notification_finished_title">Süre doldu</string>
+    <string name="cooking_notification_finished_fallback">Pişirme sayacınız tamamlandı.</string>
+    <string name="cooking_notification_rationale">Ekrandan çıktığınızda sayacın haber verebilmesi için bildirimlere izin verin.</string>
+
     <!-- Porsiyon ölçekleme (kayıtlı tarif detayı) -->
     <string name="saved_scale_original_note">Orijinal tarif %1$d porsiyon içindir; miktarlar oransal ölçeklendi. Pişirme süreleri ölçeklenmez.</string>
 

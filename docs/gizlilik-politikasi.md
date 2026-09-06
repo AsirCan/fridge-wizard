@@ -210,8 +210,21 @@ Hiçbir sistem tümüyle güvenli değildir; güvenlik açığı bildirimi için
 
 ## 12. İzinler
 
-Uygulamanın kendi talep ettiği tek izin **kameradır** ve yalnızca malzeme
-fotoğrafı çekmek içindir. İzni vermeden malzemeleri elle de girebilirsiniz.
+Uygulamanın kendi talep ettiği izinler şunlardır ve üçü de isteğe bağlıdır:
+
+- **Kamera** — yalnızca malzeme fotoğrafı çekmek için. İzni vermeden
+  malzemeleri elle de girebilirsiniz.
+- **Bildirimler** — yalnızca pişirme sayacının geri sayımını göstermek ve süre
+  dolduğunda haber vermek için. Bildirim izni verilmezse sayaç yalnız uygulama
+  ekranında çalışır; başka hiçbir davranış değişmez.
+- **Alarmlar ve hatırlatıcılar** (`SCHEDULE_EXACT_ALARM`) — yalnızca pişirme
+  sayacının süresi dolduğunda **tam zamanında** uyarabilmek için. Bu izin
+  Android 13 ve üzerinde kurulumda verilmez; siz Ayarlar'dan vermediğiniz
+  sürece sayaç uyarısı kurulur ama birkaç dakika gecikebilir.
+
+Bildirimler tümüyle cihazınızda üretilir; içeriği (tarif başlığı ve adım
+numarası) cihazdan çıkmaz ve hiçbir sunucuya gönderilmez.
+
 Ağ erişimi (internet ve ağ durumu), kullanılan kütüphaneler aracılığıyla
 sağlanır.
 

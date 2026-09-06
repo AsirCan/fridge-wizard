@@ -1,5 +1,10 @@
 package com.fridgewizard.app.presentation.cooking
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -30,13 +35,18 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
@@ -63,6 +73,7 @@ fun CookingModeScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val timerFinishedMessage = stringResource(R.string.cooking_timer_finished_snackbar)
+    val requestNotificationPermission = rememberNotificationPermissionRequest()
 
     // Bayrak **durumsuz gövdede değil burada**: gövdeyi görsel, erişilebilirlik
     // ve adaptif kapıları da çiziyor ve orada pencere/yaşam döngüsü sahibi
@@ -81,10 +92,49 @@ fun CookingModeScreen(
 
     CookingModeContent(
         state = state,
-        onAction = viewModel::onAction,
+        onAction = { action ->
+            // Bildirim izni **sayaç kurulurken** isteniyor, ekran açılırken
+            // değil: kullanıcı istemi ilk kez orada anlamlandırabiliyor
+            // (issue #164). Sonuç beklenmiyor — izin verilirse sonraki
+            // `start` çağrısı bildirimi gösterir, verilmezse uygulama içi
+            // sayaç aynen çalışmaya devam eder.
+            if (action == CookingModeAction.StartTimer) requestNotificationPermission()
+            viewModel.onAction(action)
+        },
         onNavigateBack = onNavigateBack,
         snackbarHostState = snackbarHostState,
     )
+}
+
+/**
+ * `POST_NOTIFICATIONS` istemi (API 33+). Altındaki sürümlerde bildirimler
+ * izinsiz gösterilir ve dönen lambda hiçbir şey yapmaz.
+ *
+ * İstem **en fazla bir kez** açılır: sistem zaten kalıcı reddi ikinci çağrıda
+ * sessizce yutuyor, ama her sayaç başlatışında yeniden denemek kullanıcının
+ * kararına saygısızlık olurdu.
+ */
+@Composable
+private fun rememberNotificationPermissionRequest(): () -> Unit {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return remember { {} }
+
+    val context = LocalContext.current
+    var requested by rememberSaveable { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { /* Sonuç ekranı değiştirmiyor: bildirim yoksa sayaç yalnız uygulama içinde çalışır. */ }
+
+    return {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (!granted && !requested) {
+            requested = true
+            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 }
 
 /**

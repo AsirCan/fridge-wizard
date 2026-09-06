@@ -6,6 +6,7 @@ import com.fridgewizard.app.core.common.EpochClock
 import com.fridgewizard.app.core.model.RecipeHistoryEntry
 import com.fridgewizard.app.core.model.RecipeIngredient
 import com.fridgewizard.app.core.model.RecipeStep
+import com.fridgewizard.app.testing.FakeCookingTimerNotifier
 import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
 import com.fridgewizard.app.testing.FakeSavedRecipeRepository
 import com.fridgewizard.app.testing.afterProcessDeath
@@ -63,6 +64,7 @@ class CookingModeViewModelTest {
 
     private val savedRecipes = FakeSavedRecipeRepository()
     private val history = FakeRecipeHistoryRepository(clock = { clock.nowMillis() })
+    private val notifier = FakeCookingTimerNotifier()
 
     private val steps = listOf(
         RecipeStep(order = 1, text = "Sebzeleri doğrayın."),
@@ -87,6 +89,7 @@ class CookingModeViewModelTest {
         historyRepository = history,
         dispatchers = TestDispatcherProvider(testDispatcher),
         clock = clock,
+        notifier = notifier,
         savedState = savedState,
     )
 
@@ -408,6 +411,136 @@ class CookingModeViewModelTest {
         assertEquals(1, history.observeHistory().first().size)
     }
 
+
+    // ── Bildirim ve alarm (issue #164) ──────────────────────────────────────
+
+    @Test
+    fun `sayac baslatilinca bildirim tarif ve adim bilgisiyle kurulur`() = runTest(testDispatcher) {
+        savedRecipes.save(recipe())
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        repeat(2) { viewModel.onAction(CookingModeAction.NextStep) }
+
+        viewModel.onAction(CookingModeAction.StartTimer)
+
+        val session = notifier.started.single()
+        assertEquals("Tarif $RECIPE_ID", session.recipeTitle)
+        assertEquals(3, session.stepNumber)
+        assertEquals(3, session.stepCount)
+        assertEquals(
+            clock.nowMillis() + 35 * 60 * 1000L,
+            session.deadlineEpochMillis,
+        )
+    }
+
+    @Test
+    fun `duraklat ve sayaci kapat bildirimi iptal eder`() = runTest(testDispatcher) {
+        savedRecipes.save(recipe())
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        repeat(2) { viewModel.onAction(CookingModeAction.NextStep) }
+
+        viewModel.onAction(CookingModeAction.StartTimer)
+        viewModel.onAction(CookingModeAction.PauseTimer)
+        assertEquals(1, notifier.cancelCount)
+
+        viewModel.onAction(CookingModeAction.StartTimer)
+        viewModel.onAction(CookingModeAction.DismissTimer)
+        assertEquals(2, notifier.cancelCount)
+    }
+
+    @Test
+    fun `tamamla bildirimi iptal eder`() = runTest(testDispatcher) {
+        savedRecipes.save(recipe())
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        repeat(2) { viewModel.onAction(CookingModeAction.NextStep) }
+        viewModel.onAction(CookingModeAction.StartTimer)
+
+        viewModel.onAction(CookingModeAction.Finish)
+
+        assertEquals(1, notifier.cancelCount)
+    }
+
+    /**
+     * Süre dolduğunda ViewModel bildirimi **iptal etmez**: uyarıyı alarm
+     * gönderiyor ve bu döngü uygulama arka plandayken de tikliyor. İptal
+     * etseydi tam ihtiyaç duyulan anda bildirim düşerdi.
+     */
+    @Test
+    fun `sure dolunca bildirim iptal edilmez`() = runTest(testDispatcher) {
+        savedRecipes.save(recipe())
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        repeat(2) { viewModel.onAction(CookingModeAction.NextStep) }
+
+        viewModel.onAction(CookingModeAction.StartTimer)
+        advanceTimeBy(35 * 60 * 1000L + 1_000L)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.timer!!.isFinished)
+        assertEquals(0, notifier.cancelCount)
+    }
+
+    /**
+     * Bildirim ve alarm sistemde duruyor; süreç ölümünden kendiliğinden sağ
+     * çıkıyorlar. Yeniden kurulsalardı aynı alarm ikinci kez planlanır ve
+     * bildirim yeniden gönderilirdi.
+     */
+    @Test
+    fun `surec olumunden donen sayac bildirimi yeniden kurmaz`() = runTest(testDispatcher) {
+        savedRecipes.save(recipe())
+        val savedState = handle()
+        val viewModel = createViewModel(savedState)
+        advanceUntilIdle()
+        repeat(2) { viewModel.onAction(CookingModeAction.NextStep) }
+        viewModel.onAction(CookingModeAction.StartTimer)
+        assertEquals(1, notifier.started.size)
+
+        val restored = createViewModel(savedState.afterProcessDeath())
+        runCurrent()
+
+        assertTrue(restored.state.value.timer!!.isRunning)
+        assertEquals(1, notifier.started.size)
+        assertEquals(0, notifier.cancelCount)
+    }
+
+    /**
+     * Tarif henüz yüklenmemişken sayaç kurulamaz zaten (adım yok), ama
+     * kurulabilseydi başlıksız bir bildirim kullanıcıya hangi yemeğin sayacı
+     * olduğunu söylemezdi. Kural tek satır ve kolayca kaybolur.
+     */
+    @Test
+    fun `tarif yokken bildirim kurulmaz`() = runTest(testDispatcher) {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.onAction(CookingModeAction.StartTimer)
+
+        assertTrue(notifier.started.isEmpty())
+    }
+
+    @Test
+    fun `sayac sondurulup yeniden kurulunca yeni bitis ani bildirilir`() = runTest(testDispatcher) {
+        savedRecipes.save(recipe())
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        repeat(2) { viewModel.onAction(CookingModeAction.NextStep) }
+
+        viewModel.onAction(CookingModeAction.StartTimer)
+        val first = notifier.started.single().deadlineEpochMillis
+        advanceTimeBy(5 * 60_000)
+        runCurrent()
+        viewModel.onAction(CookingModeAction.PauseTimer)
+        advanceTimeBy(10 * 60_000)
+        viewModel.onAction(CookingModeAction.StartTimer)
+
+        val second = notifier.started.last().deadlineEpochMillis
+        // Duraklamada geçen 10 dakika bitiş anını ileri taşır; eski alarm
+        // kalsaydı uyarı erken çalardı.
+        assertEquals(first + 10 * 60_000L, second)
+        assertEquals(listOf("start", "cancel", "start"), notifier.calls)
+    }
     private companion object {
         const val RECIPE_ID = "rcp-cooking"
     }
