@@ -33,6 +33,57 @@
 
 ## Son Durum
 
+### 7 Eylül 2026 (beşinci giriş) — İçe aktarma uç noktası: indirme, sınırlar ve kota (Issue #150, ADR-0023)
+
+**Tetikleyici:** ayrıştırıcı (#150 üçüncü giriş) ve SSRF koruması (dördüncü
+giriş) hazırdı; bu giriş ikisini bir uç noktada birleştiriyor.
+
+#### Sıra bozulursa koruma anlamsızlaşır — ve bu ölçülüyor
+
+`RecipeImporter` önce `ImportUrlGuard`'ı çağırıyor, sonra indiriyor. Guard'ın
+indirmeden **sonra** çalıştığı bir sıra korumanın tamamını anlamsız kılardı:
+istek çoktan gitmiş olurdu. Test bunu doğrudan ölçüyor — reddedilen adres için
+`MockEngine`'e hiç istek ulaşmadığı doğrulanıyor.
+
+#### Gövde sınırı `Content-Length`'e güvenmiyor
+
+Başlık yalancı olabilir ya da chunked yanıtta hiç gelmeyebilir. Okuma parça
+parça yapılıyor ve sınır aşıldığı anda kesiliyor. Test bunu kesmenin gerçekten
+olduğu üzerinden ölçüyor: JSON-LD bloğu sınırın **ötesine** konuluyor ve tarif
+bulunamıyor — sınır işlemeseydi bulunurdu.
+
+#### Kota bu uç noktada olağandan önemli
+
+`guard()` ilk satırda. Bu, dışarıya istek yapan **tek** uç nokta; kotasız
+bırakılsaydı sunucu, isteyenin isteğini taşıyan bir vekile dönerdi — yani
+ADR-0023 Karar 1'in BFF'i seçme gerekçesi kendi kendini çürütürdü. Test kotanın
+uç noktaya gerçekten uygulandığını görüyor.
+
+#### Reddin nedeni tek kod
+
+Biçimsiz adres ile iç ağa işaret eden adres **aynı** cevabı alıyor
+(`INVALID_IMPORT_URL`). Ayırmak saldırgana tarayıcı geri bildirimi vermek
+olurdu (Karar 2). Test ikisinin aynı kodu döndürdüğünü sabitliyor — "daha
+yardımcı hata mesajı" iyi niyetiyle bölünmesi kolay bir karar.
+
+#### Varsayılan `null`: uç nokta yayımlanmıyor
+
+`recipeImporter` verilmediğinde uç nokta hiç kaydedilmiyor. Sayfa indirme
+yeteneği, yapılandırılmamış bir dağıtımda açık durmamalı; mevcut kontrat
+testleri ve QA fikstürü de bu yolla kırılmadan koşuyor (aynı kalıp
+`tokenIssuer` ve `nonceService` için de kullanılmıştı).
+
+**Ölçülen**
+
+| Kapı | Sonuç |
+|---|---|
+| Birim testler (`:backend`) | **419** test (405→419), 0 hata |
+
+**Hâlâ yapılmayan:** `sourceUrl` Room migration'ı, paylaşım menüsü
+entegrasyonu, önizleme/düzeltme ekranı, malzeme normalizasyonu ve gizlilik
+politikasının § 3'üne "bağlantıdan tarif aktarırken" bölümü (ADR-0023 Karar 4
+bunu yayına girmeden şart koşuyor).
+
 ### 7 Eylül 2026 (dördüncü giriş) — İçe aktarmanın SSRF koruması kendi tipinde (Issue #150, ADR-0023 Karar 2)
 
 **Tetikleyici:** ADR-0023 BFF'in rastgele URL indireceğini karara bağladı. O
