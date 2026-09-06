@@ -302,7 +302,7 @@ class AdaptiveLayoutTest {
 
     @Test
     fun accountSignedIn() = auditAdaptive(
-        requiredTags = listOf("back_button", "sign_out_button", "account_email_text"),
+        requiredTags = listOf("back_button", "sign_out_button", "account_email_text", "delete_account_button"),
         topLevel = false,
     ) {
         AccountContent(

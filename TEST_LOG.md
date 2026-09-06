@@ -33,6 +33,86 @@
 
 ## Son Durum
 
+### 7 Eylül 2026 (ikinci giriş) — Hesap silme hesap ekranına taşındı (Issue #106)
+
+**Tetikleyici:** Play politikası hesap açan uygulamalardan **kolayca bulunur**
+bir hesap silme yolu istiyor (15 Nisan 2026'da yürürlükte). Ayarlardaki "tüm
+verilerimi sil" teknik olarak zaten aynı işi yapıyordu — oturumu da düşürüyor —
+ama kullanıcı hesabını silmeyi hesap ekranında arar ve "bir ekran ötede"
+kolayca bulunur sayılmaz.
+
+#### Aynı use-case, ikinci giriş noktası
+
+`AccountViewModel` **aynı** `ClearAllUserDataUseCase`'i çağırıyor. İkinci bir
+silme yolu yazmak `UserDataDeletionCoverageTest`'in koruduğu tek noktayı ikiye
+bölerdi: yeni bir depo eklendiğinde biri güncellenir, diğeri unutulurdu — ve bu
+deponun geçmişi tam olarak bu kalıbı iki kez üretti (kiler, tarif oturumu).
+
+Testte de sahte bir çağrı yerine **gerçek** use-case kuruluyor: sahte olsaydı
+silmenin depolara indiğini değil yalnız çağrıldığını ölçerdi. Depolara veri
+konup silme sonrası boşaldığı doğrulanıyor.
+
+#### Kullanıcıya doğru söylemek
+
+Onay diyaloğu ne silindiğini **ve ne silinmediğini** tek tek sayıyor. "Google
+hesabınız silinmez" ile "sunucularımızda hesap kaydı yok, orada silinecek bir
+şey de yok" ayrı cümleler: ikincisi olmadan kullanıcı, sunucuda bir kaydın
+kaldığını sanabilirdi. "Sunucudan da sildik" demek ise olmayan bir işi yapmış
+gibi görünmek olurdu.
+
+#### Politikaya "ne silinir, ne saklanır" tablosu
+
+Issue'nun kapsam maddesiydi ve #106'nın araştırma notu yasal saklama
+istisnalarının **yazılı olması** gerektiğini söylüyordu. Tablo TR/EN
+politikalara § 7.1 olarak girdi: dokuz veri kategorisi, nerede durduğu ve silme
+talebinde ne olduğu. Sonuç şu an için net — **yasal saklama nedeniyle istisna
+tutulan hiçbir kategori yok**, çünkü uygulamada satın alma/faturalama kaydı
+bulunmuyor. #105 geldiğinde bu tablo silme vaadinden **önce** güncellenmeli.
+
+Kota anahtarı meselesi de tabloya girdi. #106'nın yorumu bunun "hâlâ
+yazılmadığını" söylüyordu ama politikanın § 3.3'ü zaten yazıyordu (#9 yorumunda
+düzeltilmiş); tablo onu silme bağlamında tekrarlıyor: talep gerekmez, 60
+saniyede kendiliğinden düşer.
+
+
+#### Altın görüntü bir metin çelişkisi gösterdi
+
+Kayıt koştuktan sonra `account_signed_in` altınına bakıldığında görüldü:
+çıkışın ne olmadığını anlatan not ekranın en altında, **silme düğmesinden
+sonra** duruyordu ve kullanıcıyı *"cihazdaki verileri silmek için Ayarlar'daki
+'Tüm verilerimi sil' seçeneğini kullanın"* diye yolluyordu — hemen yukarıda
+duran düğmeyi görmezden gelerek.
+
+Notun kendi kodunda gerekçesi yazılıydı: *"#106 kapanana kadar dürüst cümle"*.
+#106'nın bu kısmı kapandığı an cümle dürüst olmaktan çıktı. Not çıkış
+düğmesinin hemen altına, yalnız giriş yapılmışken çizilecek biçimde taşındı ve
+metni düzeltildi.
+
+Bunu hiçbir test yakalayamazdı: iki metin de tek tek doğru, çelişki
+aralarında ve **sırada**. Görsel kapının insan tarafından incelenmesinin
+karşılığı tam olarak bu.
+**Ölçülen**
+
+| Kapı | Sonuç |
+|---|---|
+| Birim testler (`:app`) | **685** test (681→685), 0 hata, 4 atlandı |
+| Lint | yeşil |
+| Altın görüntüler | `account_signed_in` yenilenecek (silme satırı eklendi) |
+
+**Issue neden kapanmıyor**
+
+Kalan maddelerin tamamı ya sizde ya başka issue'lara bağlı:
+
+- **Web silme sayfası** — alan adı gerekiyor (#9 ile ortak). Bir seçenek:
+  hâlihazırda dağıtılan Ktor backend'inden servis etmek.
+- **Backend: kullanıcı/senkron/abonelik kaydı silme** — #104 ve #105 var
+  olmadan silinecek bir şey yok.
+- **"Verilerimi sil ama hesabımı tut"** — bugün ayrı bir anlamı yok: hesap
+  yalnız cihazdaki bir oturum ve sunucuda kaydı yok. #104 senkronu getirdiğinde
+  ayrım gerçek olacak.
+- **Aktif abonelikle hesap silme** — #105'e bağlı.
+- **Data Safety formunda silme URL'si beyanı** — #8, adres geldikten sonra.
+
 ### 7 Eylül 2026 — Gizlilik politikası bağlantısı: adres gelmeden çizilmeyen satır (Issue #9)
 
 **Tetikleyici:** #9 P0 ve yayını blokluyor. Politika metni 30 Ağustos'ta yazılıp
