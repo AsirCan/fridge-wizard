@@ -47,7 +47,10 @@ class ScreenGateCoverageTest {
         gates.mapValues { (label, path) ->
             val file = repoRoot.resolve(path)
             assertTrue("$label kapısı bulunamadı: ${file.absolutePath}", file.isFile)
-            TEST_FUNCTION.findAll(file.readText()).map { it.groupValues[1] }.toSet()
+            TEST_FUNCTION.findAll(file.readText())
+                .map { it.groupValues[1] }
+                .filterNot { it.endsWith(VISUAL_ONLY_SUFFIX) }
+                .toSet()
         }
     }
 
@@ -94,5 +97,24 @@ class ScreenGateCoverageTest {
          * dönmemeli.
          */
         val TEST_FUNCTION = Regex("""@Test\s+fun\s+(\w+)\s*\(""")
+
+        /**
+         * Yalnız **görsel** kapıya ait yakalamaların adı bununla biter
+         * (issue #161).
+         *
+         * Kaydırmalı uzun ekranların katlama altı, telefon oranındaki altınlara
+         * girmiyor (bkz. `ScreenshotMatrix`). Bu boşluk için ayrıca tam
+         * yükseklikte bir altın üretiliyor ve o yakalama diğer iki kapıda
+         * **karşılığı olmadan** duruyor — bilerek: erişilebilirlik ve adaptif
+         * kapılar `verticalScroll` içindeki tüm düğümleri zaten besteleyip
+         * denetliyor, yani onlarda katlama altı diye bir kör nokta yok.
+         * Ölçüldü (TEST_LOG, 6 Eylül 2026): anahtarın etiketi kaldırılınca
+         * `ScreenA11yTest` kırmızıya döndü.
+         *
+         * Bu muafiyet **yalnız bu ek yakalamaya** açık. Yeni bir *ekran* hâlâ
+         * üç kapıya birden eklenir; sonek onu istisna yapmaz çünkü ekranın
+         * kendi testi soneksiz adla ayrıca durur.
+         */
+        const val VISUAL_ONLY_SUFFIX = "Full"
     }
 }

@@ -5,13 +5,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.core.model.ThemeMode
 import com.fridgewizard.app.presentation.main.MainViewModel
 import com.fridgewizard.app.presentation.navigation.FridgeWizardNavHost
 import com.fridgewizard.app.ui.theme.FridgeWizardTheme
+import com.fridgewizard.app.ui.theme.resolvesToDarkTheme
 import dagger.hilt.android.AndroidEntryPoint
 
 // AppCompatActivity: uygulama içi dil seçimi (setApplicationLocales) API 33
@@ -31,12 +31,10 @@ class MainActivity : AppCompatActivity() {
             val themeMode by viewModel.themeMode.collectAsStateWithLifecycle(
                 initialValue = ThemeMode.SYSTEM,
             )
-            val darkTheme = when (themeMode) {
-                ThemeMode.SYSTEM -> isSystemInDarkTheme()
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
-            }
-            FridgeWizardTheme(darkTheme = darkTheme) {
+            // Eşleme burada değil `resolvesToDarkTheme` içinde (issue #160):
+            // aktivite kabuğu hiçbir JVM kapısında koşmadığı için buradaki
+            // mantık denetimsiz kalıyordu. Kabukta mantık bırakmamak kural.
+            FridgeWizardTheme(darkTheme = themeMode.resolvesToDarkTheme()) {
                 FridgeWizardNavHost()
             }
         }

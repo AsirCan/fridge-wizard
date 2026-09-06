@@ -43,14 +43,30 @@ internal object ScreenshotMatrix {
      * işe yaramıyor — bu yüzden gerçekçi orana dönüldü.
      *
      * Bedeli açık: katlamanın altında kalan içerik (uzun tarif ekranının alt
-     * yarısı gibi) kapının görüş alanı dışında. Tasarım kararlarının ezici
-     * çoğunluğu katlamanın üstünde yaşadığı için kabul edildi; kaydırmalı
-     * içeriğin tamamını kapsamak ayrı bir iş (issue #28).
+     * yarısı gibi) bu görüntülerin dışında kalıyor.
+     *
+     * O boşluk artık kapatıldı ama **bu oranı bozmadan** (issue #161): uzun
+     * kaydırmalı ekranlar için [captureFullHeightScreenshot] ile ayrıca tam
+     * yükseklikte bir altın üretiliyor. İki artefakt, iki iş — telefon
+     * oranındakiler tasarım onayı için, tam yükseklikteki yalnız regresyon
+     * kapısı için. Tek bir görüntüyle ikisini birden yapma denemesi tam da
+     * yukarıda anlatılan sonucu vermişti.
      *
      * xhdpi: mdpi'de metin telefondakine göre kaba görünüyordu. Dört kat piksel
      * depoya yansıyor ama görüntülerin bakılabilir olması buna değer.
      */
     const val DEVICE_QUALIFIERS = "w411dp-h891dp-xhdpi"
+
+    /**
+     * Tam yükseklik yakalamasının tuvali: aynı genişlik, kaydırmalı içeriğin
+     * tamamının sığmasına yetecek yükseklik (issue #161).
+     *
+     * Genişlik **bilerek** telefonunkiyle aynı: değişseydi yerleşim de değişir
+     * ve görüntü, kullanıcının gördüğü ekranın alt yarısı olmaktan çıkardı.
+     * Yoğunluk mdpi: bu görüntü onay için değil kapı için, dört kat piksel
+     * depoya bedava girmiyor.
+     */
+    const val FULL_HEIGHT_QUALIFIERS = "w411dp-h2400dp-mdpi"
 
     /**
      * Erişilebilirlik ayarlarındaki en büyük kademe. %200, Android'in
@@ -139,6 +155,46 @@ internal fun captureScreenshotMatrix(
                             content()
                         }
                     }
+                }
+            }
+        }
+    } finally {
+        Locale.setDefault(originalLocale)
+    }
+}
+
+/**
+ * Kaydırmalı uzun ekranın **tamamını** tek karede yakalar (issue #161).
+ *
+ * Neden ayrı bir fonksiyon ve ayrı bir dosya adı: telefon oranındaki altınlar
+ * proje sahibinin tasarımı onaylarken baktığı artefakt ve o oranın korunması
+ * bilinçli bir karar (bkz. [ScreenshotMatrix.DEVICE_QUALIFIERS]). Bu yakalama
+ * ise **yalnız kapı için**; onay sırasında ona bakılması beklenmez, adındaki
+ * `_full` eki de bunu söyler.
+ *
+ * **Tek varyant**, çünkü katlama altındaki *yerleşim* eksenleri (dil, yazı
+ * ölçeği, genişlik) zaten erişilebilirlik ve adaptif kapılarla korunuyor —
+ * o kapılar `verticalScroll` içindeki tüm düğümleri besteleyip denetliyor,
+ * onlarda katlama altı diye bir kör nokta yok (ölçüldü: TEST_LOG 6 Eylül
+ * 2026). Buranın eklediği şey **görsel sürüklenme** ve o dilden bağımsız.
+ * Matrisin tamamı burada da koşsaydı depoya sekiz kat ağır ikili dosya
+ * girerdi, karşılığında ölçülebilir bir kazanç olmadan.
+ */
+internal fun captureFullHeightScreenshot(
+    name: String,
+    content: @Composable () -> Unit,
+) {
+    val originalLocale = Locale.getDefault()
+    try {
+        Locale.setDefault(ScreenshotLanguage.TURKISH.locale)
+        RuntimeEnvironment.setQualifiers(
+            "+${ScreenshotLanguage.TURKISH.qualifier}-${ScreenshotMatrix.FULL_HEIGHT_QUALIFIERS}",
+        )
+
+        captureRoboImage("${ScreenshotMatrix.GOLDEN_DIR}/${name}_full.png") {
+            FridgeWizardTheme(darkTheme = false) {
+                CompositionLocalProvider(LocalReduceMotion provides true) {
+                    content()
                 }
             }
         }

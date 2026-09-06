@@ -208,6 +208,36 @@ class ScreenScreenshotTest {
         )
     }
 
+    /**
+     * Ayarların **tamamı** tek karede (issue #161).
+     *
+     * Telefon oranındaki `settings` altını ekranın yalnız üst kısmını
+     * yakalıyor; ekran büyüdükçe alt yarısı görsel kapının dışında kaldı.
+     * #155'te eklenen öğrenme anahtarı hiçbir altını değiştirmemişti — ölçüldü.
+     *
+     * Bu yakalama o boşluğu kapatıyor ve **onay için değil**: adındaki `_full`
+     * eki, proje sahibinin tasarımı onaylarken buna bakmasının beklenmediğini
+     * söylüyor. Telefon oranındaki altınlar olduğu gibi duruyor.
+     */
+    @Test
+    fun settingsFull() = captureFullHeightScreenshot("settings") {
+        SettingsContent(
+            state = SettingsUiState(
+                isLoading = false,
+                dietTags = setOf("vegetarian", "gluten_free"),
+                allergens = listOf("fındık"),
+                // Öğrenme açık: sıfırlama düğmesi de kareye girsin, yoksa
+                // kapının görmediği bir alt bölüm kalırdı.
+                isAisleOrderLearningEnabled = true,
+            ),
+            onAction = {},
+            onNavigateToOnboarding = {},
+            onNavigateToOssLicenses = {},
+            onNavigateToAisleSettings = {},
+            onNavigateToAccount = {},
+        )
+    }
+
     // -- Reyon yönetimi (issue #154) ---------------------------------------
 
     @Test

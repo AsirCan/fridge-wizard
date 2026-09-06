@@ -32,6 +32,75 @@
 
 ## Son Durum
 
+### 6 Eylül 2026 (üçüncü giriş) — İki kapı kör noktası ölçümle kapatıldı (Issue #160, #161)
+
+**Tetikleyici:** #157 ve #155 turlarında iki kör nokta ölçülmüştü ve TEST_LOG'a
+"bugün kusur üretmedi ama bir gün üretecek" diye yazılmıştı. Bu giriş onların
+karşılığı.
+
+#### #160 — `MainActivity` hiçbir JVM kapısında koşmuyordu
+
+Tema eşlemesi aktivite kabuğunun içindeydi ve üç ekran kapısı da ekranların
+**durumsuz gövdesini** çiziyor. Yani tercihin işe yaradığı tek yer denetimsizdi.
+
+Eşleme `ThemeMode.resolvesToDarkTheme()` bileşenine çıkarıldı; altı durumun
+tamamı (üç mod × sistem koyu/açık) Robolectric `night`/`notnight`
+niteleyicileriyle denetleniyor. `MainActivity`'de mantık kalmadı.
+
+Testin **kendi kör noktası** da kapatıldı: niteleyicinin gerçekten işlediği
+ayrıca doğrulanıyor. Doğrulanmasaydı `SYSTEM`'in iki testi de aynı değeri
+döndürüp ikisinden biri sessizce anlamsızlaşabilirdi — bu deponun daha önce
+üç kez (görsel kapı, erişilebilirlik kapısı, ekran kapısı listesi) yakaladığı
+kalıbın aynısı.
+
+#### #161 — görsel kapı katlama altını görmüyordu
+
+**Önce bir düzeltme: bu bir gözden kaçma değildi.** #155 girişinde "#154'te de
+olmuş, fark edilmemişti" diye yazılmıştı; yanlış. `ScreenshotMatrix` KDoc'u
+kararı ve gerekçesini zaten taşıyordu: 1400dp'lik uzun tuval denenmiş,
+altınlar "kimsenin telefonla ilişkilendiremediği, altı boş, uzatılmış
+görüntüler" hâline geldiği için gerçekçi orana dönülmüştü. Karar bilinçliydi,
+yazılıydı ve ertelenmişti.
+
+Bu yüzden uzun tuvale **dönülmedi** — dönmek, proje sahibinin görsel onay
+akışını bozmak olurdu (bkz. o karardaki gerekçe). Yerine **iki artefakt, iki
+iş**: telefon oranındaki altınlar onay için olduğu gibi duruyor, uzun
+kaydırmalı ekranlar için ayrıca tam yükseklikte bir altın üretiliyor
+(`settings_full`) ve o yalnız kapı için.
+
+**Ölçüm — iki yönlü A/B.** Ayarların katlama altındaki bir metnine kasten renk
+değişikliği yapıldı ve iki kapı ayrı ayrı koşuldu:
+
+| Kapı | Aynı katlama-altı değişiklik |
+|---|---|
+| Telefon oranındaki `settings` | **YEŞİL** — görmüyor |
+| Tam yükseklik `settingsFull` | **KIRMIZI** — yakalıyor |
+
+Tek yönlü ölçüm yetmezdi: yeni kapının kırmızıya dönmesi tek başına eskisinin
+kör olduğunu kanıtlamaz. İkisi birlikte hem boşluğun gerçek olduğunu hem
+kapandığını gösteriyor.
+
+Altın kaydı sonrası doğrulandı: **yalnız bir dosya eklendi**, mevcut altınların
+hiçbiri değişmedi. Onay akışı gerçekten bozulmadı.
+
+**Kapının kuralına açılan muafiyet.** `ScreenGateCoverageTest` üç kapının aynı
+ekran listesini denetlemesini şart koşuyor; tam yükseklik yakalaması yalnız
+görsel kapıda olduğu için `Full` sonekiyle muaf tutuldu. Gerekçe yazılı:
+erişilebilirlik ve adaptif kapılar `verticalScroll` içindeki tüm düğümleri
+zaten besteleyip denetliyor — onlarda katlama altı diye bir kör nokta yok
+(#155 girişinde ölçüldü). Muafiyet **yalnız bu ek yakalamaya** açık; yeni bir
+*ekran* hâlâ üç kapıya birden ekleniyor.
+
+**Ölçülen**
+
+| Kapı | Sonuç |
+|---|---|
+| Birim testler (`:app`) | **614** test (604→614), 0 hata, 4 atlandı |
+| Birim testler (`:core:model`) | 89 test, 0 hata |
+| Lint | yeşil |
+| Release + R8 | yeşil |
+| Altın görüntüler | 1 **yeni** dosya; mevcutların hiçbiri değişmedi |
+
 ### 6 Eylül 2026 (ikinci giriş) — Öğrenilen alışveriş sırası; bir test beklentisi çürüdü, bir kapının kör noktası ölçüldü (Issue #155)
 
 **Tetikleyici:** issue #155. #151 sırayı sözlükten, #154 kullanıcının elinden
