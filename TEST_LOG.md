@@ -33,6 +33,71 @@
 
 ## Son Durum
 
+### 7 Eylül 2026 (üçüncü giriş) — Bağlantıdan tarif: mimari karar ve JSON-LD ayrıştırıcısı (Issue #150, ADR-0023)
+
+**Tetikleyici:** #150'nin kapsam maddesi kararı açıkça istiyordu: *"Ayrıştırmanın
+istemcide mi yoksa BFF proxy üzerinden mi yapılacağının netleştirilmesi."*
+Karar verilmeden yazılacak her satır yanlış yere yazılabilirdi.
+
+#### Karar: BFF ayrıştırır (ADR-0023)
+
+Belirleyici olan üç şey ölçüldü, tercih edilmedi:
+
+| Kısıt | Bugünkü durum |
+|---|---|
+| Kota / kötüye kullanım koruması | **Yalnız BFF'te var** (`guard()`, ADR-0018). İstemcide indirme hiçbir sınıra tabi olmazdı |
+| İstemcide HTML ayrıştırıcı | **Yok** — eklemek APK'ya kütüphane ve `docs/licenses.md`'ye satır demek |
+| BFF'te HTTP + JSON | **Var** (`ktor-client-cio`, `kotlinx.serialization`) |
+
+Reddedilen seçeneğin gerçek üstünlüğü de yazıldı: istemcide ayrıştırma,
+kullanıcının URL'sinin sunucuya hiç uğramaması demek olurdu. Bedel ADR Karar
+4'te karşılanıyor (URL saklanmaz) ama *"uğramıyor"* ile *"uğrayıp saklanmıyor"*
+aynı şey değil ve politika bunu yazacak.
+
+#### Microdata bilinçli olarak ertelendi
+
+JSON-LD `<script>` bloğunun içinde durur ve çıkarılması **HTML ayrıştırıcısı
+gerektirmez**; Microdata ise HTML ağacına dağılmış niteliklerdir ve gerçek bir
+DOM ayrıştırıcısı ister. Yani Microdata desteği bir **bağımlılık kararıdır**,
+ayrıştırma kararı değil — ikisi aynı ADR'de birleştirilseydi karıştırılırdı.
+
+#### Ayrıştırıcı: 22 test, hiçbiri istisna fırlatmıyor
+
+Girdi tümüyle denetim dışı. Fikstürler gerçek dünyanın biçim çeşitliliğini
+taklit ediyor: tekil nesne / dizi / `@graph` sarmalı, dizi olabilen `@type`,
+düz metin / `HowToStep` / `HowToSection` adımlar, `ImageObject` içindeki görsel,
+ISO-8601 süreler. Biri atlansaydı o siteler sessizce "tarif bulunamadı" derdi —
+ayrıştırma işinin en pahalı hata biçimi, çünkü kullanıcı sayfanın
+desteklenmediğini sanır.
+
+Bozuk JSON, tarif olmayan yapılandırılmış veri, adsız tarif ve boş sayfa da
+denetleniyor; hepsi `null` dönüyor.
+
+#### Fikstürün kendi tuzağı
+
+"Düz metin adımlar satırlara bölünür" testi kırmızıya döndü ve ilk bakışta
+ayrıştırıcı hatası gibi göründü. Değildi: `String.replace(Regex, String)`
+değiştirme metnindeki `\` ve `$` karakterlerini **kaçış olarak yorumluyor** ve
+fikstürdeki JSON `\n`'i düz bir "n" harfine dönüşüyordu. Lambda'lı aşırı yükleme
+ile düzeltildi ve gerekçe testin içine yazıldı.
+
+Kayda değer, çünkü hata ayrıştırıcıda aranmaya başlanmıştı: kırmızı bir testin
+suçlusu her zaman test edilen kod değil.
+
+**Ölçülen**
+
+| Kapı | Sonuç |
+|---|---|
+| Birim testler (`:backend`) | **394** test (372→394), 0 hata |
+| Birim testler (`:app`) | 685, değişmedi |
+
+**Bu turda yapılmayan** — #150 açık kalıyor
+
+Uç noktanın kendisi (SSRF korumaları, boyut/zaman aşımı sınırları), `sourceUrl`
+Room migration'ı, paylaşım menüsü entegrasyonu, önizleme ekranı ve malzeme
+normalizasyonu. ADR ikisini de karara bağladı ama kod yalnız ayrıştırıcıya
+kadar geldi.
+
 ### 7 Eylül 2026 (ikinci giriş) — Hesap silme hesap ekranına taşındı (Issue #106)
 
 **Tetikleyici:** Play politikası hesap açan uygulamalardan **kolayca bulunur**
