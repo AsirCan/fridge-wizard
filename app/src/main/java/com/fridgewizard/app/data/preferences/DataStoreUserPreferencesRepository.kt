@@ -109,6 +109,11 @@ class DataStoreUserPreferencesRepository(
     // zaten anahtar yokken SYSTEM veriyor. Yazmak, kullanıcının varsayılana
     // dönmesini "bir tercih kaydetmek" hâline getirir ve `clear()` sonrası
     // davranışla ayrışırdı.
+    // Varsayılan **kapalı** (issue #155): öğrenme, kullanıcının #154'te elle
+    // kurduğu düzeni sessizce ezmemeli. Açmak kullanıcının kararı.
+    override val isAisleOrderLearningEnabled: Flow<Boolean> =
+        dataStore.data.map { preferences -> preferences[KEY_AISLE_ORDER_LEARNING] ?: false }
+
     override suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.edit { preferences ->
             if (mode == ThemeMode.SYSTEM) {
@@ -117,6 +122,10 @@ class DataStoreUserPreferencesRepository(
                 preferences[KEY_THEME_MODE] = mode.storageKey
             }
         }
+    }
+
+    override suspend fun setAisleOrderLearningEnabled(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[KEY_AISLE_ORDER_LEARNING] = enabled }
     }
 
     // "Tüm verilerimi sil" akışı (issue #18): tüm anahtarları kaldırır; okuma
@@ -133,5 +142,6 @@ class DataStoreUserPreferencesRepository(
         val KEY_PREFERRED_CUISINE = stringPreferencesKey("preferred_cuisine")
         val KEY_SHOPPING_GROUPED_BY_AISLE = booleanPreferencesKey("shopping_grouped_by_aisle")
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+        val KEY_AISLE_ORDER_LEARNING = booleanPreferencesKey("aisle_order_learning_enabled")
     }
 }

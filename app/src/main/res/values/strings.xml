@@ -201,6 +201,12 @@
     <string name="aisle_settings_cancel">Cancel</string>
     <string name="aisle_settings_operation_failed">The operation failed. Please try again.</string>
 
+    <!-- Learned shopping order (issue #155) -->
+    <string name="settings_aisle_learning_header">Learn my shopping order</string>
+    <string name="settings_aisle_learning_note">When on, the app watches which aisle you tick off first and gradually reorders your list to match. Only the order of aisles is kept, only on this phone, and it is never sent anywhere.</string>
+    <string name="settings_aisle_learning_toggle">Learn the order from my shopping</string>
+    <string name="settings_aisle_learning_reset">Forget what was learned</string>
+
     <!-- Recognition -->
     <string name="title_recognition">Recognize Ingredients</string>
     <string name="recognition_intro">Pick a photo of your fridge or ingredients; we will suggest what we recognize. Review the results before adding them.</string>

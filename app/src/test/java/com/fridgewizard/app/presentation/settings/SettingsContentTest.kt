@@ -113,6 +113,39 @@ class SettingsContentTest {
         onNodeWithTag("theme_option_dark").performScrollTo().assertIsNotSelected()
     }
 
+    // ── Öğrenilen alışveriş sırası (issue #155) ─────────────────────────────
+
+    @Test
+    fun `ogrenme anahtari aksiyon verir`() = runComposeUiTest {
+        val actions = mutableListOf<SettingsAction>()
+        setContent(content(loaded(), actions::add))
+
+        onNodeWithTag("aisle_learning_switch").performScrollTo().performClick()
+
+        assertEquals(listOf(SettingsAction.SetAisleOrderLearning(true)), actions)
+    }
+
+    /**
+     * Sıfırlama düğmesi yalnız öğrenme **açıkken** çizilir: kapalıyken
+     * silinecek bir şey yok ve düğme var olmayan bir durumu ima ederdi.
+     */
+    @Test
+    fun `ogrenme kapaliyken sifirlama dugmesi cizilmez`() = runComposeUiTest {
+        setContent(content(loaded()))
+
+        onNodeWithTag("aisle_learning_reset_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun `ogrenme acikken sifirlama aksiyon verir`() = runComposeUiTest {
+        val actions = mutableListOf<SettingsAction>()
+        setContent(content(loaded().copy(isAisleOrderLearningEnabled = true), actions::add))
+
+        onNodeWithTag("aisle_learning_reset_button").performScrollTo().performClick()
+
+        assertEquals(listOf(SettingsAction.ResetAisleOrderLearning), actions)
+    }
+
     @Test
     fun `diyet etiketi dokunusu toggle aksiyonu verir`() = runComposeUiTest {
         val actions = mutableListOf<SettingsAction>()

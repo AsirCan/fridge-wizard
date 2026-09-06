@@ -32,6 +32,90 @@
 
 ## Son Durum
 
+### 6 Eylül 2026 (ikinci giriş) — Öğrenilen alışveriş sırası; bir test beklentisi çürüdü, bir kapının kör noktası ölçüldü (Issue #155)
+
+**Tetikleyici:** issue #155. #151 sırayı sözlükten, #154 kullanıcının elinden
+alıyordu; üçüncü yol sırayı **davranıştan** öğrenmek.
+
+**İki tasarım kararı ve gerekçeleri**
+
+| Karar | Neden |
+|---|---|
+| Kalem değil **reyon** düzeyi | Yedi düğüm birkaç turda yakınsar; elli kalem seyrek veriyle gürültü olurdu |
+| Varsayılan **kapalı** | #154 ile elle düzen yeni verildi; onu istatistiksel tahminle sessizce ezmek, #151'den beri kaçınılan hatanın aynısı olurdu |
+
+**Topolojik sıralama yerine puanlama — ve bunun neden önemli olduğu**
+
+Beklenen çözüm ikili öncelikleri topolojik sıralamaktır. Gerçek veride grafik
+**çevrim** içeriyor: aynı kullanıcı bir gün sütü ekmekten önce, ertesi gün
+sonra işaretliyor. Topolojik sıralama çevrimi keyfî bir kenardan kırmak
+zorunda ve hangi kenarın kırıldığı veriye göre zıplıyor — kullanıcıya sıra
+sebepsiz oynak görünürdü. Yerine ağırlıklı Copeland puanı kullanıldı:
+
+    puan(a) = Σ_b ( ağırlık(a→b) − ağırlık(b→a) )
+
+Çelişki kendini götürür, çevrim yalnız düşük puan farkıdır, sonuç her zaman
+tanımlıdır. `cevrimli kanit sonsuz donguye girmez ve tanimli sonuc verir`
+bunu kapıya bağlıyor.
+
+**Bir test beklentisi ölçümle çürüdü**
+
+"Karşıt kanıt birbirini götürür, sıra değişmez" diye bir test yazıldı ve
+**düştü**. Sebep eskime: A→B ve B→A eşit **sayıda** gelse bile eşit
+**ağırlıkta** gelmiyor — en son tur en ağır. Yani dönüşümlü çelişkide en yeni
+davranış kazanıyor.
+
+Bu bir kusur değil; market değişimini yakalayan mekanizmanın ta kendisi ve
+kabul ölçütünün çelişkiden istediği şey de zaten "çökme ya da sonsuz döngü
+olmasın"dı. Test, kodun gerçekte yaptığını doğrulayacak biçimde yeniden
+yazıldı ve neden yanıldığı test gövdesine yazıldı. **Kod teste uydurulmadı,
+test ölçüme uyduruldu.**
+
+**Görsel kapının kör noktası — ölçüldü, varsayılmadı**
+
+Ayarlara yeni bir bölüm eklendi ama `Screenshot Record` **hiçbir altını
+değiştirmedi**. Sebep: ayarlar ekranı kaydırmalı ve yeni bölüm görüş alanının
+altında kalıyor (dosyada satır ~421). Aynı şey #154'te de olmuştu ve o zaman
+fark edilmemişti.
+
+Peki erişilebilirlik kapısı da kör mü? Varsayılmadı, **ölçüldü**: anahtarın
+etiketi geçici olarak kaldırıldı ve `ScreenA11yTest` kırmızıya döndü; etiket
+geri konunca yeşile. Yani:
+
+| Kapı | Görüş alanının altını görüyor mu |
+|---|---|
+| Görsel (Roborazzi) | **Hayır** — yalnız viewport'u yakalıyor |
+| Erişilebilirlik | **Evet** — `verticalScroll` içindeki tüm düğümler besteleniyor |
+| Adaptif | Evet, aynı nedenle |
+| Etkileşim testleri | Evet, `performScrollTo` ile |
+
+Sonuç: ayarlar ekranının alt yarısına eklenen hiçbir şey görsel regresyon
+kapısı tarafından korunmuyor. Bu, bilinmesi gereken bir sınır; bugün bir kusur
+üretmedi ama bir gün üretecek.
+
+**Ölçülen**
+
+| Kapı | Sonuç |
+|---|---|
+| Birim testler (`:app`) | **604** test (596→604), 0 hata, 4 atlandı |
+| Birim testler (`:core:model`) | **89** test (74→89), 0 hata |
+| Erişilebilirlik / adaptif / üç kapı tutarlılığı | yeşil |
+| Lint | yeşil |
+| Release + R8 | yeşil |
+| Altın görüntüler | değişiklik yok (yukarıdaki kör nokta) |
+
+**Gizlilik iddiası kapıya bağlandı.** "Tüm verilerimi sil" akışının (#18, #106)
+öğrenme verisini de sildiği `clear also wipes learned shopping order` ile
+doğrulanıyor. Tasarım buna bel bağlıyor: veri tercihlerle **aynı** DataStore
+dosyasında ve `clear()` tüm anahtarları siliyor. Biri veriyi ayrı bir dosyaya
+taşırsa o test kırmızıya döner — ayrı depoda olup silme akışına eklenmesi
+unutulan kiler vakası (30 Ağustos girişi) bir daha tekrarlanmasın diye.
+
+**Koşulmayan.** Öğrenmenin uçtan uca cihazda çalıştığı — gerçekten markette
+işaretleyip sıranın değiştiği — doğrulanmadı. Doğrulanan şey mantık: sıralama
+algoritması, tur sınırı, kayıt yolu, tercih ve silme. Gerçek kullanımdaki
+yakınsama ancak zamanla görülür.
+
 ### 6 Eylül 2026 — Depo temizliği iki kayıp iş buldu; biri diriltildi, biri gömüldü (Issue #157)
 
 **Tetikleyici:** dal temizliği. Yerelde 55 dal birikmişti; merge edilmiş 51

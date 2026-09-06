@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -32,6 +33,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -412,6 +414,51 @@ internal fun SettingsContent(
                     modifier = Modifier.testTag("open_account_button"),
                 ) {
                     Text(text = stringResource(R.string.account_settings_button))
+                }
+
+                // ── Öğrenilen alışveriş sırası (issue #155) ──
+                Text(
+                    text = stringResource(R.string.settings_aisle_learning_header),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Text(
+                    // Davranışsal veri işlendiği için ne toplandığı ve
+                    // cihazdan çıkmadığı **ekranda** yazılı; gizlilik
+                    // politikasına gömülü kalması yeterli olmazdı.
+                    text = stringResource(R.string.settings_aisle_learning_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = state.isAisleOrderLearningEnabled,
+                            onValueChange = { onAction(SettingsAction.SetAisleOrderLearning(it)) },
+                            role = Role.Switch,
+                        )
+                        .testTag("aisle_learning_switch"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Switch(checked = state.isAisleOrderLearningEnabled, onCheckedChange = null)
+                    Text(
+                        text = stringResource(R.string.settings_aisle_learning_toggle),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                // Sıfırlama yalnız öğrenme açıkken sunulur: kapalıyken
+                // silinecek bir şey görünmüyor ve düğme kullanıcıya var
+                // olmayan bir durumu ima ederdi.
+                if (state.isAisleOrderLearningEnabled) {
+                    FilledTonalButton(
+                        onClick = { onAction(SettingsAction.ResetAisleOrderLearning) },
+                        modifier = Modifier.testTag("aisle_learning_reset_button"),
+                    ) {
+                        Text(text = stringResource(R.string.settings_aisle_learning_reset))
+                    }
                 }
 
                 // Reyon yönetimi (issue #154): alışveriş listesinin sırası

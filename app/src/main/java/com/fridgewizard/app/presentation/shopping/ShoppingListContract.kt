@@ -39,6 +39,14 @@ data class ShoppingListUiState(
     val isGroupedByAisle: Boolean = true,
     /** Daraltılmış reyon **kimlikleri**. Varsayılan boş: liste açık başlar. */
     val collapsedAisleIds: Set<String> = emptySet(),
+    /**
+     * Sıra işaretleme davranışından öğreniliyor mu (issue #155).
+     *
+     * Varsayılan kapalı. Ekran bunu yalnız kullanıcıya bilgi vermek için
+     * biliyor — [aisles] zaten öğrenilmiş sırada geliyor, yani gruplama
+     * mantığının bu bayrağa bakması gerekmiyor.
+     */
+    val isAisleOrderLearningEnabled: Boolean = false,
 ) : UiState {
     val hasCheckedItems: Boolean
         get() = items.any { it.isChecked }

@@ -15,6 +15,7 @@ class FakeUserPreferencesRepository(
     initialCuisine: String? = null,
     initialShoppingGroupedByAisle: Boolean = true,
     initialThemeMode: ThemeMode = ThemeMode.SYSTEM,
+    initialAisleOrderLearning: Boolean = false,
 ) : UserPreferencesRepository {
 
     /** Yazma hatası yolunu sürmek için; okuma akışları etkilenmez. */
@@ -26,6 +27,7 @@ class FakeUserPreferencesRepository(
     private val _cuisine = MutableStateFlow(initialCuisine)
     private val _shoppingGroupedByAisle = MutableStateFlow(initialShoppingGroupedByAisle)
     private val _themeMode = MutableStateFlow(initialThemeMode)
+    private val _aisleOrderLearning = MutableStateFlow(initialAisleOrderLearning)
 
     override val preferredRecipeLanguage: Flow<RecipeLanguage?> = _language
     override val dietTags: Flow<Set<String>> = _dietTags
@@ -33,6 +35,7 @@ class FakeUserPreferencesRepository(
     override val preferredCuisine: Flow<String?> = _cuisine
     override val isShoppingGroupedByAisle: Flow<Boolean> = _shoppingGroupedByAisle
     override val themeMode: Flow<ThemeMode> = _themeMode
+    override val isAisleOrderLearningEnabled: Flow<Boolean> = _aisleOrderLearning
 
     override suspend fun setPreferredRecipeLanguage(language: RecipeLanguage?) {
         _language.value = language
@@ -60,6 +63,11 @@ class FakeUserPreferencesRepository(
         _themeMode.value = mode
     }
 
+    override suspend fun setAisleOrderLearningEnabled(enabled: Boolean) {
+        if (failOnWrite) throw IOException("simulated persistence failure")
+        _aisleOrderLearning.value = enabled
+    }
+
     override suspend fun clear() {
         _language.value = null
         _dietTags.value = emptySet()
@@ -70,5 +78,6 @@ class FakeUserPreferencesRepository(
         // davranışı doğrular.
         _shoppingGroupedByAisle.value = true
         _themeMode.value = ThemeMode.SYSTEM
+        _aisleOrderLearning.value = false
     }
 }

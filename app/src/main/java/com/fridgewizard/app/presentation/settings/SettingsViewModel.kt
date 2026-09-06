@@ -7,6 +7,7 @@ import com.fridgewizard.app.core.model.ThemeMode
 import com.fridgewizard.app.core.model.RecipeRequest
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.domain.repository.AccountRepository
+import com.fridgewizard.app.domain.repository.AisleOrderLearningRepository
 import com.fridgewizard.app.domain.usecase.ClearAllUserDataUseCase
 import com.fridgewizard.app.presentation.common.AppLocaleApplier
 import com.fridgewizard.app.presentation.mvi.MviViewModel
@@ -25,12 +26,14 @@ class SettingsViewModel @Inject constructor(
     private val localeApplier: AppLocaleApplier,
     private val clearAllUserData: ClearAllUserDataUseCase,
     private val account: AccountRepository,
+    private val aisleOrderLearning: AisleOrderLearningRepository,
 ) : MviViewModel<SettingsUiState, SettingsAction, SettingsEffect>(SettingsUiState()) {
 
     /** Ayarlar ekranını besleyen tek tercih anlık görüntüsü. */
     private data class PreferencesSnapshot(
         val language: RecipeLanguage?,
         val themeMode: ThemeMode,
+        val aisleOrderLearning: Boolean,
         val dietTags: Set<String>,
         val allergens: List<String>,
         val cuisine: String?,
@@ -38,14 +41,25 @@ class SettingsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch(dispatchers.io) {
-            combine(
+            // İç içe `combine`: `kotlinx.coroutines` yalnız beş akışa kadar
+            // tipli aşırı yükleme sunuyor, altıncıda `Array<Any?>` alan vararg
+            // sürümüne düşüyor ve tipler kayboluyor. Görünüm tercihleri
+            // (dil + tema + öğrenme) tek bir demette toplanıp dışta dörde
+            // indiriliyor; gruplama anlamlı, çünkü üçü de "ekran nasıl
+            // görünsün" sorusunun cevabı.
+            val appearance = combine(
                 userPreferences.preferredRecipeLanguage,
                 userPreferences.themeMode,
+                userPreferences.isAisleOrderLearningEnabled,
+            ) { language, themeMode, learning -> Triple(language, themeMode, learning) }
+
+            combine(
+                appearance,
                 userPreferences.dietTags,
                 userPreferences.allergens,
                 userPreferences.preferredCuisine,
-            ) { language, themeMode, dietTags, allergens, cuisine ->
-                PreferencesSnapshot(language, themeMode, dietTags, allergens, cuisine)
+            ) { (language, themeMode, learning), dietTags, allergens, cuisine ->
+                PreferencesSnapshot(language, themeMode, learning, dietTags, allergens, cuisine)
             }.collect { snapshot ->
                 setState {
                     copy(
@@ -56,6 +70,7 @@ class SettingsViewModel @Inject constructor(
                         isAllergenLimitReached = snapshot.allergens.size >= RecipeRequestLimits.MAX_ALLERGENS,
                         preferredCuisine = snapshot.cuisine,
                         themeMode = snapshot.themeMode,
+                        isAisleOrderLearningEnabled = snapshot.aisleOrderLearning,
                     )
                 }
             }
@@ -83,6 +98,12 @@ class SettingsViewModel @Inject constructor(
             is SettingsAction.RemoveAllergen -> removeAllergen(action.allergen)
             is SettingsAction.SetPreferredCuisine -> setCuisine(action.cuisine)
             is SettingsAction.SetThemeMode -> setThemeMode(action.mode)
+            is SettingsAction.SetAisleOrderLearning -> viewModelScope.launch(dispatchers.io) {
+                userPreferences.setAisleOrderLearningEnabled(action.enabled)
+            }
+            SettingsAction.ResetAisleOrderLearning -> viewModelScope.launch(dispatchers.io) {
+                aisleOrderLearning.reset()
+            }
             SettingsAction.RequestClearAllData -> setState { copy(isClearDataDialogVisible = true) }
             SettingsAction.DismissClearDataDialog -> setState { copy(isClearDataDialogVisible = false) }
             SettingsAction.ConfirmClearAllData -> clearAllData()
