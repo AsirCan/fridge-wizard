@@ -253,6 +253,7 @@ class AdaptiveLayoutTest {
             "allergen_input",
             "allergen_add_button",
             "show_onboarding_button",
+            "privacy_policy_button",
             "delete_all_data_button",
         ),
     ) {
@@ -260,10 +261,13 @@ class AdaptiveLayoutTest {
             state = SettingsUiState(
                 dietTags = setOf("vegetarian", "gluten_free"),
                 allergens = listOf("fındık"),
+                // Adres yapılandırılmış hâl: bağlantı satırı kapılara girsin (issue #9).
+                privacyPolicyUrl = "https://buzdolabisihirbazi.example/gizlilik",
             ),
             onAction = {},
             onNavigateToOnboarding = {},
             onNavigateToOssLicenses = {},
+            onOpenPrivacyPolicy = {},
             onNavigateToAisleSettings = {},
             onNavigateToAccount = {},
         )

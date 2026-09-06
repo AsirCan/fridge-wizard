@@ -6,6 +6,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -38,6 +39,7 @@ class SettingsContentTest {
     private fun content(
         state: SettingsUiState,
         onAction: (SettingsAction) -> Unit = {},
+        onOpenPrivacyPolicy: (String) -> Unit = {},
     ): @Composable () -> Unit = {
         FridgeWizardTheme {
             CompositionLocalProvider(LocalReduceMotion provides true) {
@@ -46,8 +48,9 @@ class SettingsContentTest {
                     onAction = onAction,
                     onNavigateToOnboarding = {},
                     onNavigateToOssLicenses = {},
+                    onOpenPrivacyPolicy = onOpenPrivacyPolicy,
                     onNavigateToAisleSettings = {},
-            onNavigateToAccount = {},
+                    onNavigateToAccount = {},
                 )
             }
         }
@@ -222,5 +225,39 @@ class SettingsContentTest {
         onNodeWithTag("delete_all_data_confirm").performClick()
 
         assertEquals(listOf(SettingsAction.ConfirmClearAllData), actions)
+    }
+
+    // ── Gizlilik politikası bağlantısı (issue #9) ───────────────────────────
+
+    /**
+     * Adres yapılandırılmadan satır **çizilmemeli**. Play politikayı herkese
+     * açık bir URL'de şart koşuyor; o adres gelmeden konacak bir bağlantı
+     * kullanıcıyı hiçbir yere götürmez ve "gizlilik" başlığı altında kırık bir
+     * bağlantı, hiç bağlantı olmamasından kötüdür.
+     */
+    @Test
+    fun `adres yapilandirilmamisken politika satiri cizilmez`() = runComposeUiTest {
+        setContent(content(loaded().copy(privacyPolicyUrl = null)))
+
+        assertEquals(0, onAllNodesWithTag("privacy_policy_button").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `adres varken politika satiri cizilir ve adresi iletir`() = runComposeUiTest {
+        val opened = mutableListOf<String>()
+        setContent(
+            content(
+                state = loaded().copy(privacyPolicyUrl = POLICY_URL),
+                onOpenPrivacyPolicy = { opened += it },
+            ),
+        )
+
+        onNodeWithTag("privacy_policy_button").performScrollTo().performClick()
+
+        assertEquals(listOf(POLICY_URL), opened)
+    }
+
+    private companion object {
+        const val POLICY_URL = "https://buzdolabisihirbazi.example/gizlilik"
     }
 }

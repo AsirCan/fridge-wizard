@@ -33,6 +33,68 @@
 
 ## Son Durum
 
+### 7 Eylül 2026 — Gizlilik politikası bağlantısı: adres gelmeden çizilmeyen satır (Issue #9)
+
+**Tetikleyici:** #9 P0 ve yayını blokluyor. Politika metni 30 Ağustos'ta yazılıp
+kapıya bağlanmıştı; kalan maddeler *"herkese açık URL"* ve *"uygulama içinden
+tek dokunuşla erişim"*di. İkincisi birincisini bekliyordu.
+
+#### Bağlantı satırı adres gelmeden **çizilmiyor**
+
+Ayarlara koşulsuz bir "Gizlilik politikası" satırı koymak, adres yokken
+kullanıcıyı hiçbir yere götürmeyen bir bağlantı demekti — "gizlilik" başlığı
+altında kırık bir bağlantı, hiç bağlantı olmamasından kötü. Satır
+`SettingsUiState.privacyPolicyUrl != null` iken çiziliyor.
+
+Adres `local.properties` / ortam değişkeninden geliyor
+(`privacy.policy.url` / `PRIVACY_POLICY_URL`), tanımlı değilse
+`https://privacy.invalid/` yer tutucusu kalıyor ve DI katmanı onu `null`'a
+çeviriyor. Kalıp `PLACEHOLDER_API_URL` ile birebir aynı (ADR-0010): `.invalid`
+IANA'nın çözünmeyeceğini garanti ettiği TLD, yanlışlıkla açılsa bile rastgele
+bir siteye gitmez.
+
+**Ölçüldü:** `if (privacyPolicyUrl != null)` koruması kaldırıldığında
+"adres yapılandırılmamışken satır çizilmez" testi kırmızıya döndü.
+
+#### `BuildConfig` doğrudan okunmadı
+
+Adres debug varyantında geliştiricinin `local.properties` dosyasına bağlı.
+ViewModel `BuildConfig`'i doğrudan okusaydı aynı test bir makinede yeşil,
+diğerinde kırmızı olurdu. `PrivacyPolicyUrlProvider` enjekte ediliyor —
+`CameraAvailabilityChecker` ile aynı gerekçe.
+
+#### Kapı doğru yerde kırmızıya döndü
+
+`ManifestSecurityTest`'in "build dosyasında sabit ortam adresi yok" kuralı yeni
+yer tutucuyu yakaladı. Kural haklı: build dosyasına yazılmış her adres, adresin
+sürüm kontrolüne sızması demek. Yer tutucu `api.invalid` ile aynı gerekçeyle
+izinli listeye eklendi ve listeye girme koşulu (`.invalid` TLD'si) oraya yazıldı
+— gerçek bir adres o listeye **eklenmez**.
+
+#### Satır kapılara gerçekten girdi
+
+Üç ekran kapısının `settings` fikstürüne adres eklendi; yani bağlantı satırı
+bugünden itibaren görsel, erişilebilirlik ve adaptif kapılarda çiziliyor.
+Adres yapılandırıldığı gün ekranda değişen bir şey olmayacak — kapılar onu
+zaten denetliyor olacak.
+
+**Ölçülen**
+
+| Kapı | Sonuç |
+|---|---|
+| Birim testler (`:app`) | **681** test (675→681), 0 hata, 4 atlandı |
+| Lint | yeşil |
+| Altın görüntüler | `settings` ve `settings_full` yenilendi (satır eklendi) |
+
+**Sizde kalan — bu issue kod tarafında bitti, yayın tarafında bitmedi**
+
+Politikanın künyesi hâlâ yer tutucu: `[VERİ SORUMLUSU]`, `[ADRES]`,
+`[E-POSTA]`, `[TARİH]`, `[BARINDIRMA BÖLGESİ]`. **Bunlar bilinçli olarak
+doldurulmadı** — hukuki bir belgeye uydurma veri sorumlusu bilgisi yazmak,
+belgeyi yanlış yapar. Künye dolmadan ve hukuki inceleme yapılmadan politika
+yayımlanmamalı; barındırma adresi de o zaman `privacy.policy.url` olarak
+tanımlanır ve ayarlardaki satır kendiliğinden görünür.
+
 ### 6 Eylül 2026 (altıncı giriş) — Cihaz testleri koşuldu; TEST_LOG'un cihaz testi sayısı iki turdur eskiymiş
 
 **Tetikleyici:** #149 ve #164 merge edildikten sonra nightly `Device Tests`

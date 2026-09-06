@@ -61,6 +61,12 @@ class SettingsViewModelTest {
     private val accountRepo = FakeAccountRepository()
     private val learningRepo = FakeAisleOrderLearningRepository()
 
+    /**
+     * Adres derleme zamanından geliyor; testte değiştirilebilir olması
+     * "yapılandırılmadı" hâlinin de denetlenebilmesi için (issue #9).
+     */
+    private var privacyPolicyUrl: String? = "https://ornek.test/gizlilik"
+
     private fun createViewModel(repository: FakeUserPreferencesRepository) = SettingsViewModel(
         userPreferences = repository,
         dispatchers = TestDispatcherProvider(testDispatcher),
@@ -78,6 +84,7 @@ class SettingsViewModelTest {
         ),
         account = accountRepo,
         aisleOrderLearning = learningRepo,
+        privacyPolicyUrlProvider = { privacyPolicyUrl },
     )
 
     @Before
@@ -340,5 +347,31 @@ class SettingsViewModelTest {
 
         assertEquals(ThemeMode.LIGHT, preferences.themeMode.first())
         assertEquals(ThemeMode.LIGHT, viewModel.state.value.themeMode)
+    }
+
+    // ── Gizlilik politikası adresi (issue #9) ───────────────────────────────
+
+    @Test
+    fun `yapilandirilmis adres duruma yansir`() = runTest(testDispatcher) {
+        privacyPolicyUrl = "https://ornek.test/gizlilik"
+
+        val viewModel = createViewModel(FakeUserPreferencesRepository())
+        advanceUntilIdle()
+
+        assertEquals("https://ornek.test/gizlilik", viewModel.state.value.privacyPolicyUrl)
+    }
+
+    /**
+     * Adres yoksa durum `null` kalmalı: ekran satırı o bayrağa göre çiziyor ve
+     * boş dize gibi ikinci bir "yok" temsili doğarsa iki kural ayrışır.
+     */
+    @Test
+    fun `adres yapilandirilmamissa durum null kalir`() = runTest(testDispatcher) {
+        privacyPolicyUrl = null
+
+        val viewModel = createViewModel(FakeUserPreferencesRepository())
+        advanceUntilIdle()
+
+        assertNull(viewModel.state.value.privacyPolicyUrl)
     }
 }

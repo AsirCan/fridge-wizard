@@ -83,7 +83,19 @@ class ManifestSecurityTest {
         val buildFile = File("build.gradle.kts").readText()
 
         // Yer tutucu ve yerel geliştirme adresleri beklenen istisnalardır.
-        val allowed = setOf("https://api.invalid/", "http://localhost:8090/")
+        //
+        // `.invalid` bilinçli: IANA'nın hiçbir zaman çözünmeyeceğini garanti
+        // ettiği TLD. Yer tutucu bir adres yanlışlıkla kullanılırsa istek
+        // çözünürlük aşamasında düşer, rastgele bir siteye gitmez — listeye
+        // girme koşulu da bu. Gerçek bir adres buraya **eklenmez**;
+        // `local.properties` ya da ortam değişkeninden okunur (ADR-0010).
+        val allowed = setOf(
+            "https://api.invalid/",
+            // Gizlilik politikası adresi henüz yok (issue #9); gelene kadar
+            // ayarlardaki bağlantı satırı hiç çizilmiyor.
+            "https://privacy.invalid/",
+            "http://localhost:8090/",
+        )
         // Kaynak dosyada adresi izleyen kaçış (`\"`), backtick ve parantez
         // eşleşmeye dahil olmamalı; aksi halde izinli liste tutmaz.
         val urls = Regex("""https?://[^"\s)\\`]+""").findAll(buildFile)

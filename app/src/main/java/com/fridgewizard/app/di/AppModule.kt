@@ -24,6 +24,7 @@ import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.RecipeSessionRepository
 import com.fridgewizard.app.presentation.cooking.notification.AndroidCookingTimerNotifier
 import com.fridgewizard.app.domain.repository.RecognitionSessionRepository
+import com.fridgewizard.app.presentation.settings.PrivacyPolicyUrlProvider
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
 import com.fridgewizard.app.domain.repository.ShoppingListRepository
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
@@ -177,4 +178,18 @@ object AppModule {
     fun provideCookingTimerNotifier(
         @ApplicationContext context: Context,
     ): CookingTimerNotifier = AndroidCookingTimerNotifier(context)
+
+    /**
+     * Gizlilik politikası adresi (issue #9).
+     *
+     * Yer tutucu (`https://privacy.invalid/`) burada **null'a çevriliyor**:
+     * "yapılandırılmadı" durumunun tek temsili null olsun ki ekran tarafında
+     * ikinci bir karşılaştırma kuralı doğmasın.
+     */
+    @Provides
+    @Singleton
+    fun providePrivacyPolicyUrlProvider(): PrivacyPolicyUrlProvider =
+        PrivacyPolicyUrlProvider {
+            BuildConfig.PRIVACY_POLICY_URL.takeIf { it.startsWith("https://") && !it.contains(".invalid") }
+        }
 }

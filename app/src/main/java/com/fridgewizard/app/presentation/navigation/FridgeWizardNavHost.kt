@@ -1,5 +1,8 @@
 package com.fridgewizard.app.presentation.navigation
 
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -264,7 +267,20 @@ private fun FridgeWizardNavHostContent(
                 ShoppingListScreen()
             }
             composable<SettingsRoute> {
+                val context = LocalContext.current
                 SettingsScreen(
+                    // Politika herkese açık bir URL'de barınıyor (issue #9);
+                    // uygulama içi bir kopya ikinci bir doğruluk kaynağı
+                    // olurdu. Tarayıcı adresi kullanıcıya da gösterir.
+                    //
+                    // `runCatching`: tarayıcısı olmayan cihazda
+                    // `ActivityNotFoundException` gelir ve ayarlar ekranında
+                    // çökmek, bağlantının açılmamasından kötüdür.
+                    onOpenPrivacyPolicy = { url ->
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+                        }
+                    },
                     onNavigateToOnboarding = { navController.navigate(OnboardingRoute) },
                     onNavigateToOssLicenses = { navController.navigate(OssLicensesRoute) },
                     onNavigateToAccount = { navController.navigate(AccountRoute) },

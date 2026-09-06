@@ -203,10 +203,13 @@ class ScreenScreenshotTest {
             state = SettingsUiState(
                 dietTags = setOf("vegetarian", "gluten_free"),
                 allergens = listOf("fındık"),
+                // Adres yapılandırılmış hâl: bağlantı satırı kapılara girsin (issue #9).
+                privacyPolicyUrl = "https://buzdolabisihirbazi.example/gizlilik",
             ),
             onAction = {},
             onNavigateToOnboarding = {},
             onNavigateToOssLicenses = {},
+            onOpenPrivacyPolicy = {},
             onNavigateToAisleSettings = {},
             onNavigateToAccount = {},
         )
@@ -230,6 +233,8 @@ class ScreenScreenshotTest {
                 isLoading = false,
                 dietTags = setOf("vegetarian", "gluten_free"),
                 allergens = listOf("fındık"),
+                // Adres yapılandırılmış hâl: bağlantı satırı kapılara girsin (issue #9).
+                privacyPolicyUrl = "https://buzdolabisihirbazi.example/gizlilik",
                 // Öğrenme açık: sıfırlama düğmesi de kareye girsin, yoksa
                 // kapının görmediği bir alt bölüm kalırdı.
                 isAisleOrderLearningEnabled = true,
@@ -237,6 +242,7 @@ class ScreenScreenshotTest {
             onAction = {},
             onNavigateToOnboarding = {},
             onNavigateToOssLicenses = {},
+            onOpenPrivacyPolicy = {},
             onNavigateToAisleSettings = {},
             onNavigateToAccount = {},
         )
