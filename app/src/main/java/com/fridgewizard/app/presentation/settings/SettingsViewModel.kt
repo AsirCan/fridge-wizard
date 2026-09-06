@@ -3,6 +3,7 @@ package com.fridgewizard.app.presentation.settings
 import androidx.lifecycle.viewModelScope
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.model.RecipeLanguage
+import com.fridgewizard.app.core.model.ThemeMode
 import com.fridgewizard.app.core.model.RecipeRequest
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.domain.repository.AccountRepository
@@ -16,7 +17,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Dil (arayüz + tarif), diyet ve alerjen tercihlerini DataStore üzerinden yönetir. */
+/** Dil (arayüz + tarif), tema, diyet ve alerjen tercihlerini DataStore üzerinden yönetir. */
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val userPreferences: UserPreferencesRepository,
@@ -29,6 +30,7 @@ class SettingsViewModel @Inject constructor(
     /** Ayarlar ekranını besleyen tek tercih anlık görüntüsü. */
     private data class PreferencesSnapshot(
         val language: RecipeLanguage?,
+        val themeMode: ThemeMode,
         val dietTags: Set<String>,
         val allergens: List<String>,
         val cuisine: String?,
@@ -38,11 +40,12 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch(dispatchers.io) {
             combine(
                 userPreferences.preferredRecipeLanguage,
+                userPreferences.themeMode,
                 userPreferences.dietTags,
                 userPreferences.allergens,
                 userPreferences.preferredCuisine,
-            ) { language, dietTags, allergens, cuisine ->
-                PreferencesSnapshot(language, dietTags, allergens, cuisine)
+            ) { language, themeMode, dietTags, allergens, cuisine ->
+                PreferencesSnapshot(language, themeMode, dietTags, allergens, cuisine)
             }.collect { snapshot ->
                 setState {
                     copy(
@@ -52,6 +55,7 @@ class SettingsViewModel @Inject constructor(
                         allergens = snapshot.allergens,
                         isAllergenLimitReached = snapshot.allergens.size >= RecipeRequestLimits.MAX_ALLERGENS,
                         preferredCuisine = snapshot.cuisine,
+                        themeMode = snapshot.themeMode,
                     )
                 }
             }
@@ -78,6 +82,7 @@ class SettingsViewModel @Inject constructor(
             SettingsAction.AddAllergen -> addAllergen()
             is SettingsAction.RemoveAllergen -> removeAllergen(action.allergen)
             is SettingsAction.SetPreferredCuisine -> setCuisine(action.cuisine)
+            is SettingsAction.SetThemeMode -> setThemeMode(action.mode)
             SettingsAction.RequestClearAllData -> setState { copy(isClearDataDialogVisible = true) }
             SettingsAction.DismissClearDataDialog -> setState { copy(isClearDataDialogVisible = false) }
             SettingsAction.ConfirmClearAllData -> clearAllData()
@@ -137,6 +142,14 @@ class SettingsViewModel @Inject constructor(
     private fun removeAllergen(allergen: String) {
         viewModelScope.launch(dispatchers.io) {
             userPreferences.setAllergens(state.value.allergens - allergen)
+        }
+    }
+
+    // Durum tercihten **akışla** döner, burada elle yazılmaz: tek doğruluk
+    // kaynağı DataStore kalsın (alışveriş gruplamasıyla aynı ilke).
+    private fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch(dispatchers.io) {
+            userPreferences.setThemeMode(mode)
         }
     }
 

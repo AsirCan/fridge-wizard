@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import com.fridgewizard.app.core.model.RecipeLanguage
+import com.fridgewizard.app.core.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -96,6 +97,64 @@ class DataStoreUserPreferencesRepositoryTest {
         assertEquals(emptySet<String>(), repository.dietTags.first())
         assertEquals(emptyList<String>(), repository.allergens.first())
         assertNull(repository.preferredCuisine.first())
+    }
+
+    // ── Tema tercihi ────────────────────────────────────────────────────────
+
+    @Test
+    fun `theme mode defaults to system`() = runTest {
+        assertEquals(ThemeMode.SYSTEM, repository.themeMode.first())
+    }
+
+    @Test
+    fun `theme mode round trips`() = runTest {
+        repository.setThemeMode(ThemeMode.DARK)
+        assertEquals(ThemeMode.DARK, repository.themeMode.first())
+
+        repository.setThemeMode(ThemeMode.LIGHT)
+        assertEquals(ThemeMode.LIGHT, repository.themeMode.first())
+    }
+
+    /**
+     * Varsayılan seçildiğinde anahtar **silinir**, "system" yazılmaz: okuma
+     * zaten anahtar yokken SYSTEM veriyor ve iki yol tek davranışta buluşuyor.
+     */
+    @Test
+    fun `choosing system removes the stored key`() = runTest {
+        val dataStore = InMemoryDataStore()
+        val repo = DataStoreUserPreferencesRepository(dataStore)
+        repo.setThemeMode(ThemeMode.DARK)
+
+        repo.setThemeMode(ThemeMode.SYSTEM)
+
+        assertEquals(ThemeMode.SYSTEM, repo.themeMode.first())
+        assertNull(
+            "SYSTEM tercihinde anahtar saklanmamalı",
+            dataStore.data.first()[DataStoreUserPreferencesRepository.KEY_THEME_MODE],
+        )
+    }
+
+    /** Tanınmayan saklı değer tahmin edilmez; sistem temasına düşer. */
+    @Test
+    fun `unknown stored theme falls back to system`() = runTest {
+        val dataStore = InMemoryDataStore()
+        val repo = DataStoreUserPreferencesRepository(dataStore)
+        dataStore.updateData { prefs ->
+            val mutable = prefs.toMutablePreferences()
+            mutable[DataStoreUserPreferencesRepository.KEY_THEME_MODE] = "solarized"
+            mutable
+        }
+
+        assertEquals(ThemeMode.SYSTEM, repo.themeMode.first())
+    }
+
+    @Test
+    fun `clear resets theme to system`() = runTest {
+        repository.setThemeMode(ThemeMode.DARK)
+
+        repository.clear()
+
+        assertEquals(ThemeMode.SYSTEM, repository.themeMode.first())
     }
 
     @Test

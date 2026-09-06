@@ -32,6 +32,61 @@
 
 ## Son Durum
 
+### 6 Eylül 2026 — Depo temizliği iki kayıp iş buldu; biri diriltildi, biri gömüldü (Issue #157)
+
+**Tetikleyici:** dal temizliği. Yerelde 55 dal birikmişti; merge edilmiş 51
+tanesi silindi, ikisi **push edilmemiş iş** taşıdığı için kaldı. İkisi de
+16 Ağustos'tan ve o günden beri develop 120 commit ilerlemişti.
+
+**İkisi aynı sonucu vermedi — ve ayrımı ölçüm yaptı**
+
+| Dal | Bulgu | Karar |
+|---|---|---|
+| `fix/15-recognition-font-scale-200` | Aynı düzeltme develop'a `13198d6 fix(a11y): %200 yazi olceginde ezilen ve kirpilan yerlesimler (Refs #15)` ile **zaten girmiş** | PR açılmadı; açılsaydı **regresyon** olurdu |
+| `feature/tema-secimi-ayarlari` | Tema tercihi develop'ta gerçekten yok | #157 açıldı, güncel develop üstünde yeniden kuruldu |
+
+Tanıma dalı için "merge edilmemiş görünüyor, öyleyse eksik" demek yanlış
+olurdu. Denetim şuydu: dalın dosyası ile develop'ınki karşılaştırıldı ve
+develop'ın **daha ileride** olduğu görüldü — `defaultMinSize(minHeight = 52.dp)`
+yerine `heightIn(min = 52.dp)`, üstüne `Arrangement.spacedBy(4.dp)`. Yani dal
+PR'a dönseydi develop'ı geriye alacaktı. Kaybolan bir iş yok; kaybolan sanılan
+iş zaten yapılmıştı.
+
+**Rebase değil yeniden yazım.** Tema dalının diff'i 126 dosyaydı ama 112'si o
+dönemin altın görüntüsüydü; araya modül ayrımı da girmişti (`ThemeMode`
+`app`'ten `core:model`'e taşındı). 120 commit'lik bir rebase'i 112 ikili
+çakışmayla sürüklemek yerine kaynak değişiklikler güncel develop üstünde
+yeniden kuruldu.
+
+**Ölçülen**
+
+| Kapı | Sonuç |
+|---|---|
+| Birim testler (`:app`) | **596** test (586→596), 0 hata, 4 atlandı (`StoreScreenshotGenerator`, opt-in) |
+| Birim testler (`:core:model`) | 74 test, 0 hata |
+| Lint | yeşil |
+| Release + R8 | yeşil |
+| Altın görüntüler | `Screenshot Record` (Linux); yalnız **8 `settings_*`** dosyası değişti |
+
+Altın kapsamının yalnız ayarlar ekranıyla sınırlı kalması beklenen sonuçtu:
+tema seçici oraya eklendi, `MainActivity` değişikliği ise kapıların çizdiği
+`SettingsContent` gövdesinin dışında.
+
+**Bu turda ölçülmeyen.** Temanın **gerçekten uygulandığı** yer
+`MainActivity`; kapılar `SettingsContent`'i Hilt'siz çizdiği için aktivite
+kabuğu hiçbir JVM testinde koşmuyor. Yani "seçim aksiyonu üretiyor ve tercih
+kalıcı" doğrulandı, "seçim ekranı gerçekten koyuya çeviriyor" **doğrulanmadı**
+— o, cihazda elle bakılacak bir şey. Koşulmamış test başarılı sayılmaz;
+koşulmamış doğrulama da doğrulanmış sayılmaz.
+
+**Depo durumu.** Uzakta 35, yerelde 51 merge edilmiş dal silindi; uzakta yalnız
+`develop` ve `main` kaldı. "PR merge sonrası dalı otomatik sil" ayarı açıldı,
+birikme bir daha olmayacak. Ayrıca `staging` ortamındaki kırmızı ❌'in bozuk bir
+şey olmadığı saptandı: 30 Ağustos 13:17'de düşen bir deployment kaydı, 13:20'de
+inen "sırlar yokken deploy'u atla" düzeltmesinden **3 dakika önce** oluşmuş ve
+o günden beri hiçbir yeni kayıt üstüne yazmamış. Beş kayıt `inactive`
+işaretlendi; workflow'a dokunulmadı.
+
 ### 5 Eylül 2026 (ikinci giriş) — Reyonlar kullanıcı verisine taşındı; bir denetim JVM'de koşamadı ve karşılığı iki yerde kuruldu (Issue #154)
 
 **Tetikleyici:** issue #154. #151 reyonu sabit bir enum olarak bırakmıştı ve

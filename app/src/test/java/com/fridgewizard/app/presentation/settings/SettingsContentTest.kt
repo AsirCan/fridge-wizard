@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -12,6 +14,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fridgewizard.app.core.model.DietTags
 import com.fridgewizard.app.core.model.RecipeLanguage
+import com.fridgewizard.app.core.model.ThemeMode
 import com.fridgewizard.app.ui.theme.FridgeWizardTheme
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
 import org.junit.Assert.assertEquals
@@ -78,6 +81,36 @@ class SettingsContentTest {
             listOf(SettingsAction.SetPreferredLanguage(RecipeLanguage.TURKISH)),
             actions,
         )
+    }
+
+    @Test
+    fun `tema secimi aksiyonu verir`() = runComposeUiTest {
+        val actions = mutableListOf<SettingsAction>()
+        setContent(content(loaded(), actions::add))
+
+        onNodeWithTag("theme_option_dark").performScrollTo().performClick()
+
+        assertEquals(listOf(SettingsAction.SetThemeMode(ThemeMode.DARK)), actions)
+    }
+
+    /**
+     * Yükleme sırasında hiçbir tema seçeneği işaretli görünmez: kullanıcı
+     * henüz okunmamış bir tercihi seçilmiş sanmamalı (dil seçicideki kuralın
+     * aynısı).
+     */
+    @Test
+    fun `yukleme sirasinda sistem secenegi isaretli degil`() = runComposeUiTest {
+        setContent(content(SettingsUiState(isLoading = true)))
+
+        onNodeWithTag("theme_option_system").performScrollTo().assertIsNotSelected()
+    }
+
+    @Test
+    fun `secili tema isaretli gorunur`() = runComposeUiTest {
+        setContent(content(loaded().copy(themeMode = ThemeMode.LIGHT)))
+
+        onNodeWithTag("theme_option_light").performScrollTo().assertIsSelected()
+        onNodeWithTag("theme_option_dark").performScrollTo().assertIsNotSelected()
     }
 
     @Test
