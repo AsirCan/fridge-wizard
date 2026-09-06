@@ -192,6 +192,12 @@
     <string name="aisle_settings_cancel">Vazgeç</string>
     <string name="aisle_settings_operation_failed">İşlem tamamlanamadı. Lütfen yeniden deneyin.</string>
 
+    <!-- Öğrenilen alışveriş sırası (issue #155) -->
+    <string name="settings_aisle_learning_header">Alışveriş sıramı öğren</string>
+    <string name="settings_aisle_learning_note">Açıkken uygulama hangi reyonu önce işaretlediğinize bakar ve listenizi zamanla o sıraya göre dizer. Yalnız reyonların sırası tutulur, yalnız bu telefonda kalır ve hiçbir yere gönderilmez.</string>
+    <string name="settings_aisle_learning_toggle">Sırayı alışverişlerimden öğren</string>
+    <string name="settings_aisle_learning_reset">Öğrenilenleri sil</string>
+
     <!-- Malzeme tanıma -->
     <string name="title_recognition">Malzeme Tanı</string>
     <string name="recognition_intro">Buzdolabınızın veya malzemelerinizin fotoğrafını seçin; tanıdıklarımızı önerelim. Eklemeden önce sonuçları gözden geçirin.</string>

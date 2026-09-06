@@ -17,6 +17,7 @@ import com.fridgewizard.app.data.local.GroceryAisleDao
 import com.fridgewizard.app.data.local.GroceryAisleMapper
 import com.fridgewizard.app.data.local.ShoppingListItemMapper
 import com.fridgewizard.app.data.preferences.DataStoreOnboardingRepository
+import com.fridgewizard.app.data.preferences.DataStoreAisleOrderLearningRepository
 import com.fridgewizard.app.data.preferences.DataStoreUserPreferencesRepository
 import com.fridgewizard.app.data.remote.auth.AccessTokenManager
 import com.fridgewizard.app.data.remote.auth.AndroidCredentialStateCleaner
@@ -35,6 +36,7 @@ import com.fridgewizard.app.domain.repository.OnboardingRepository
 import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
+import com.fridgewizard.app.domain.repository.AisleOrderLearningRepository
 import com.fridgewizard.app.domain.repository.ShoppingAisleRepository
 import com.fridgewizard.app.domain.repository.ShoppingListRepository
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
@@ -119,6 +121,20 @@ object DataModule {
     @Singleton
     fun provideUserPreferencesRepository(dataStore: DataStore<Preferences>): UserPreferencesRepository =
         DataStoreUserPreferencesRepository(dataStore)
+
+    /**
+     * Öğrenilen alışveriş sırası (issue #155) tercihlerle **aynı** DataStore
+     * dosyasında tutulur: `UserPreferencesRepository.clear()` tüm anahtarları
+     * sildiği için "tüm verilerimi sil" akışı (#18, #106) bu davranışsal veriyi
+     * ayrı bir adım gerektirmeden kapsıyor. Ayrı bir depoda olsaydı o akışa
+     * elle eklenmesi gerekir ve eklenmesi unutulabilirdi — kilerde tam olarak
+     * bu olmuştu (TEST_LOG, 30 Ağustos 2026).
+     */
+    @Provides
+    @Singleton
+    fun provideAisleOrderLearningRepository(
+        dataStore: DataStore<Preferences>,
+    ): AisleOrderLearningRepository = DataStoreAisleOrderLearningRepository(dataStore)
 
     @Provides
     @Singleton

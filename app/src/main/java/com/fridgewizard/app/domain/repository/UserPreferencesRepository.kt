@@ -32,12 +32,23 @@ interface UserPreferencesRepository {
      */
     val themeMode: Flow<ThemeMode>
 
+    /**
+     * Alışveriş sırası işaretleme davranışından öğrenilsin mi (issue #155).
+     *
+     * Varsayılan **kapalı**. Gerekçe #154: kullanıcıya reyon sırasını elle
+     * düzenleme yeni verildi; onu istatistiksel bir tahminle sessizce ezmek,
+     * "kullanıcının hiç vermediği kararı vermiş gibi göstermek" olurdu.
+     * Öğrenme bir öneridir, kullanıcı açar.
+     */
+    val isAisleOrderLearningEnabled: Flow<Boolean>
+
     suspend fun setPreferredRecipeLanguage(language: RecipeLanguage?)
     suspend fun setDietTags(tags: Set<String>)
     suspend fun setAllergens(allergens: List<String>)
     suspend fun setPreferredCuisine(cuisine: String?)
     suspend fun setShoppingGroupedByAisle(grouped: Boolean)
     suspend fun setThemeMode(mode: ThemeMode)
+    suspend fun setAisleOrderLearningEnabled(enabled: Boolean)
 
     /** Tüm tercihleri varsayılana döndürür ("tüm verilerimi sil" akışı — issue #18). */
     suspend fun clear()

@@ -22,6 +22,8 @@ data class SettingsUiState(
     val preferredCuisine: String? = null,
     /** Tema tercihi; varsayılan sistem teması. */
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    /** Alışveriş sırası öğrenilsin mi (issue #155); varsayılan kapalı. */
+    val isAisleOrderLearningEnabled: Boolean = false,
     // "Tüm verilerimi sil" akışı (issue #18): onay diyaloğu ve silme ilerlemesi.
     val isClearDataDialogVisible: Boolean = false,
     val isClearingData: Boolean = false,
@@ -41,6 +43,12 @@ sealed interface SettingsAction : UiAction {
 
     /** Tema tercihi (sistem / açık / koyu). */
     data class SetThemeMode(val mode: ThemeMode) : SettingsAction
+
+    /** Alışveriş sırası öğrenmesini aç/kapa (issue #155). */
+    data class SetAisleOrderLearning(val enabled: Boolean) : SettingsAction
+
+    /** Öğrenileni sil; sıra kullanıcının elle düzenine döner. */
+    data object ResetAisleOrderLearning : SettingsAction
 
     /** "Tüm verilerimi sil" akışı (issue #18). */
     data object RequestClearAllData : SettingsAction

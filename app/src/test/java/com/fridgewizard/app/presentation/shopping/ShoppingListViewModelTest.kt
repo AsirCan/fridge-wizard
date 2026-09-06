@@ -5,6 +5,8 @@ import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.core.model.GroceryAisle
 import com.fridgewizard.app.core.model.ShoppingListItem
+import com.fridgewizard.app.domain.repository.AisleOrderLearningRepository
+import com.fridgewizard.app.testing.FakeAisleOrderLearningRepository
 import com.fridgewizard.app.testing.FakeShoppingAisleRepository
 import com.fridgewizard.app.testing.FakeShoppingListRepository
 import com.fridgewizard.app.testing.FakeUserPreferencesRepository
@@ -37,10 +39,14 @@ class ShoppingListViewModelTest {
     private val repository = FakeShoppingListRepository()
     private val preferences = FakeUserPreferencesRepository()
     private val aisleRepository = FakeShoppingAisleRepository()
+    private val learningRepository = FakeAisleOrderLearningRepository()
+    private var now: Long = 1_000_000L
 
     private fun createViewModel(savedState: SavedStateHandle = SavedStateHandle()) = ShoppingListViewModel(
         shoppingListRepository = repository,
         shoppingAisleRepository = aisleRepository,
+        aisleOrderLearningRepository = learningRepository,
+        clock = { now },
         userPreferencesRepository = preferences,
         dispatchers = TestDispatcherProvider(testDispatcher),
         savedState = savedState,
@@ -133,6 +139,108 @@ class ShoppingListViewModelTest {
 
         assertEquals(1, viewModel.state.value.items.size)
         assertEquals(ShoppingListEffect.OperationFailed, viewModel.effects.first())
+    }
+
+    // --- Öğrenilen sıra (issue #155) ---
+
+    /** İşaretleme öğrenmenin girdisi; işaretin kaldırılması değil. */
+    @Test
+    fun `isaretleme tura kaydedilir isaretin kaldirilmasi kaydedilmez`() = runTest(testDispatcher) {
+        repository.addItemsMerging(listOf(item("a", "domates"), item("b", "süt")))
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.onAction(ShoppingListAction.SetChecked("a", true))
+        advanceUntilIdle()
+        viewModel.onAction(ShoppingListAction.SetChecked("b", true))
+        advanceUntilIdle()
+        viewModel.onAction(ShoppingListAction.SetChecked("a", false))
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(listOf(GroceryAisle.PRODUCE.name, GroceryAisle.DAIRY_DELI.name)),
+            learningRepository.trips.map { it.aisleIdsInOrder },
+        )
+    }
+
+    /** Eşiği aşan zaman farkı yeni tur açar. */
+    @Test
+    fun `zaman farki esigi asinca yeni tur acilir`() = runTest(testDispatcher) {
+        repository.addItemsMerging(listOf(item("a", "domates"), item("b", "süt")))
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.onAction(ShoppingListAction.SetChecked("a", true))
+        advanceUntilIdle()
+        now += AisleOrderLearningRepository.TRIP_GAP_MILLIS + 1
+        viewModel.onAction(ShoppingListAction.SetChecked("b", true))
+        advanceUntilIdle()
+
+        assertEquals(2, learningRepository.trips.size)
+    }
+
+    /**
+     * Öğrenme **kapalıyken** sıra kullanıcının elle düzeninde kalır — veri
+     * birikiyor olsa bile. #154'te verilen elle düzen sessizce ezilmemeli.
+     */
+    @Test
+    fun `ogrenme kapaliyken sira elle duzende kalir`() = runTest(testDispatcher) {
+        repository.addItemsMerging(listOf(item("a", "domates"), item("b", "süt")))
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        // Süt her turda önce işaretlenmiş: öğrenme açık olsaydı öne geçerdi.
+        repeat(4) {
+            learningRepository.recordCheck(GroceryAisle.DAIRY_DELI.name, now)
+            learningRepository.recordCheck(GroceryAisle.PRODUCE.name, now)
+            now += AisleOrderLearningRepository.TRIP_GAP_MILLIS + 1
+        }
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.isAisleOrderLearningEnabled)
+        assertEquals(
+            listOf(GroceryAisle.PRODUCE.name, GroceryAisle.DAIRY_DELI.name),
+            viewModel.state.value.groups.map { it.aisle.id },
+        )
+    }
+
+    @Test
+    fun `ogrenme acikken sira isaretleme davranisini izler`() = runTest(testDispatcher) {
+        repository.addItemsMerging(listOf(item("a", "domates"), item("b", "süt")))
+        preferences.setAisleOrderLearningEnabled(true)
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        repeat(4) {
+            learningRepository.recordCheck(GroceryAisle.DAIRY_DELI.name, now)
+            learningRepository.recordCheck(GroceryAisle.PRODUCE.name, now)
+            now += AisleOrderLearningRepository.TRIP_GAP_MILLIS + 1
+        }
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.isAisleOrderLearningEnabled)
+        assertEquals(
+            listOf(GroceryAisle.DAIRY_DELI.name, GroceryAisle.PRODUCE.name),
+            viewModel.state.value.groups.map { it.aisle.id },
+        )
+    }
+
+    /** Veri azken öğrenme açık olsa bile sıra değişmez. */
+    @Test
+    fun `veri azken ogrenme aciksa bile sira degismez`() = runTest(testDispatcher) {
+        repository.addItemsMerging(listOf(item("a", "domates"), item("b", "süt")))
+        preferences.setAisleOrderLearningEnabled(true)
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        learningRepository.recordCheck(GroceryAisle.DAIRY_DELI.name, now)
+        learningRepository.recordCheck(GroceryAisle.PRODUCE.name, now)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(GroceryAisle.PRODUCE.name, GroceryAisle.DAIRY_DELI.name),
+            viewModel.state.value.groups.map { it.aisle.id },
+        )
     }
 
     // --- Reyon gruplaması (issue #151) ---

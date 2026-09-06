@@ -157,6 +157,41 @@ class DataStoreUserPreferencesRepositoryTest {
         assertEquals(ThemeMode.SYSTEM, repository.themeMode.first())
     }
 
+    // ── Öğrenilen alışveriş sırası (issue #155) ─────────────────────────────
+
+    /**
+     * "Tüm verilerimi sil" akışı (#18, #106) öğrenilen sırayı da **siler**.
+     *
+     * Bu, tasarımın bel bağladığı davranış: öğrenme verisi tercihlerle aynı
+     * DataStore dosyasında tutuluyor ve `clear()` tüm anahtarları kaldırıyor.
+     * İki depo ayrı olsaydı silme akışına elle eklenmesi gerekirdi ve
+     * eklenmesi unutulabilirdi — kilerde tam olarak bu olmuştu (TEST_LOG,
+     * 30 Ağustos 2026). Test o bağı **kapıya** bağlıyor: biri veriyi ayrı bir
+     * dosyaya taşırsa burası kırmızıya döner.
+     */
+    @Test
+    fun `clear also wipes learned shopping order`() = runTest {
+        val dataStore = InMemoryDataStore()
+        val preferences = DataStoreUserPreferencesRepository(dataStore)
+        val learning = DataStoreAisleOrderLearningRepository(dataStore)
+
+        learning.recordCheck("PRODUCE", atEpochMillis = 1_000L)
+        learning.recordCheck("BAKERY", atEpochMillis = 2_000L)
+        assertEquals(1, learning.observeTrips().first().size)
+
+        preferences.clear()
+
+        assertEquals(emptyList<Any>(), learning.observeTrips().first())
+    }
+
+    @Test
+    fun `aisle order learning defaults to off and round trips`() = runTest {
+        assertEquals(false, repository.isAisleOrderLearningEnabled.first())
+
+        repository.setAisleOrderLearningEnabled(true)
+        assertEquals(true, repository.isAisleOrderLearningEnabled.first())
+    }
+
     @Test
     fun `unknown stored code is treated as null`() = runTest {
         val dataStore = InMemoryDataStore()
