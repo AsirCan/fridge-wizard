@@ -217,10 +217,13 @@ class ScreenA11yTest {
             state = SettingsUiState(
                 dietTags = setOf("vegetarian", "gluten_free"),
                 allergens = listOf("fındık"),
+                // Adres yapılandırılmış hâl: bağlantı satırı kapılara girsin (issue #9).
+                privacyPolicyUrl = "https://buzdolabisihirbazi.example/gizlilik",
             ),
             onAction = {},
             onNavigateToOnboarding = {},
             onNavigateToOssLicenses = {},
+            onOpenPrivacyPolicy = {},
             onNavigateToAisleSettings = {},
             onNavigateToAccount = {},
         )

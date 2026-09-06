@@ -37,6 +37,17 @@ plugins {
  */
 val PLACEHOLDER_API_URL = "https://api.invalid/"
 
+/**
+ * Gizlilik politikasının herkese açık adresi tanımlı değilken kullanılan yer
+ * tutucu (issue #9).
+ *
+ * `PLACEHOLDER_API_URL` ile aynı gerekçe: geçersiz bir TLD bilinçli seçildi.
+ * Uygulama bu adresi **hiç açmaz** — ayarlardaki bağlantı satırı yalnız gerçek
+ * bir adres yapılandırıldığında çizilir — ama yanlışlıkla açılsa bile
+ * çözünürlük aşamasında düşer, rastgele bir siteye gitmez.
+ */
+val PLACEHOLDER_PRIVACY_POLICY_URL = "https://privacy.invalid/"
+
 // Play Integrity zinciriyle gelen, Google tescilli lisanslı bağımlılıklar
 // (issue #7). Liste bilinçli olarak dar: yeni bir bağımlılık aynı lisansla
 // gelirse build kırılır ve ayrıca değerlendirilir (docs/licenses.md).
@@ -92,6 +103,28 @@ fun buildInput(propertyKey: String, envKey: String): String? =
  * Anahtarlar: `api.url.staging` / `API_URL_STAGING`,
  * `api.url.production` / `API_URL_PRODUCTION`.
  */
+
+/**
+ * Gizlilik politikasının herkese açık adresi (issue #9).
+ *
+ * Adres kaynak kodda **tutulmaz**, `local.properties` ya da ortam
+ * değişkeninden gelir — `environmentUrl` ile aynı gerekçe. Tanımlı değilse yer
+ * tutucu kalır ve ayarlardaki bağlantı satırı hiç çizilmez: kullanıcıya
+ * çalışmayan bir bağlantı göstermek, hiç göstermemekten kötüdür.
+ *
+ * Anahtar: `privacy.policy.url` / `PRIVACY_POLICY_URL`.
+ */
+fun privacyPolicyUrl(): String {
+    val raw = buildInput("privacy.policy.url", "PRIVACY_POLICY_URL")
+        ?: return PLACEHOLDER_PRIVACY_POLICY_URL
+
+    // Politika adresi kullanıcıya açılan bir bağlantıdır; cleartext bir adres
+    // hem release'te engelli hem de hukuki bir belge için uygunsuz.
+    require(raw.startsWith("https://")) {
+        "Gizlilik politikası adresi https:// ile başlamalı: $raw"
+    }
+    return raw
+}
 fun environmentUrl(environment: String): String {
     val raw = buildInput("api.url.$environment", "API_URL_${environment.uppercase()}")
         ?: return PLACEHOLDER_API_URL
@@ -394,6 +427,15 @@ android {
         // Artış yalnız release/* dalında, geliştirici tarafından yapılır.
         versionCode = 1
         versionName = "1.0.0"
+
+        // Gizlilik politikası adresi (issue #9). Tüm varyantlarda aynı: politika
+        // ortama göre değişmiyor. Yer tutucu kaldığında ayarlardaki bağlantı
+        // satırı çizilmez.
+        buildConfigField(
+            "String",
+            "PRIVACY_POLICY_URL",
+            "\"" + privacyPolicyUrl() + "\"",
+        )
     }
 
     buildTypes {

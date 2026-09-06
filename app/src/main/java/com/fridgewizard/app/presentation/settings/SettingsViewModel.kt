@@ -27,6 +27,7 @@ class SettingsViewModel @Inject constructor(
     private val clearAllUserData: ClearAllUserDataUseCase,
     private val account: AccountRepository,
     private val aisleOrderLearning: AisleOrderLearningRepository,
+    private val privacyPolicyUrlProvider: PrivacyPolicyUrlProvider,
 ) : MviViewModel<SettingsUiState, SettingsAction, SettingsEffect>(SettingsUiState()) {
 
     /** Ayarlar ekranını besleyen tek tercih anlık görüntüsü. */
@@ -40,6 +41,9 @@ class SettingsViewModel @Inject constructor(
     )
 
     init {
+        // Adres derleme zamanında sabit; akış içinde değişmiyor, bir kez okunuyor.
+        setState { copy(privacyPolicyUrl = privacyPolicyUrlProvider.url()) }
+
         viewModelScope.launch(dispatchers.io) {
             // İç içe `combine`: `kotlinx.coroutines` yalnız beş akışa kadar
             // tipli aşırı yükleme sunuyor, altıncıda `Array<Any?>` alan vararg

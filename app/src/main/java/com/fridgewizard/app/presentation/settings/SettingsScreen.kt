@@ -72,6 +72,7 @@ import com.fridgewizard.shared.contract.RecipeRequestLimits
 fun SettingsScreen(
     onNavigateToOnboarding: () -> Unit,
     onNavigateToOssLicenses: () -> Unit,
+    onOpenPrivacyPolicy: (String) -> Unit,
     onNavigateToAccount: () -> Unit,
     onNavigateToAisleSettings: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
@@ -95,6 +96,7 @@ fun SettingsScreen(
         onAction = viewModel::onAction,
         onNavigateToOnboarding = onNavigateToOnboarding,
         onNavigateToOssLicenses = onNavigateToOssLicenses,
+        onOpenPrivacyPolicy = onOpenPrivacyPolicy,
         onNavigateToAccount = onNavigateToAccount,
         onNavigateToAisleSettings = onNavigateToAisleSettings,
         snackbarHostState = snackbarHostState,
@@ -109,6 +111,7 @@ internal fun SettingsContent(
     onAction: (SettingsAction) -> Unit,
     onNavigateToOnboarding: () -> Unit,
     onNavigateToOssLicenses: () -> Unit,
+    onOpenPrivacyPolicy: (String) -> Unit,
     onNavigateToAccount: () -> Unit,
     onNavigateToAisleSettings: () -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
@@ -498,6 +501,30 @@ internal fun SettingsContent(
                     modifier = Modifier.testTag("show_onboarding_button"),
                 ) {
                     Text(text = stringResource(R.string.settings_onboarding_button))
+                }
+
+                // Gizlilik politikası (issue #9). Satır yalnız adres
+                // yapılandırıldığında çizilir: Play politikayı herkese açık bir
+                // URL'de şart koşuyor ve o adres gelmeden buraya konacak her
+                // şey kullanıcıyı çalışmayan bir bağlantıya götürürdü.
+                val privacyPolicyUrl = state.privacyPolicyUrl
+                if (privacyPolicyUrl != null) {
+                    Text(
+                        text = stringResource(R.string.settings_privacy_header),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_privacy_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FilledTonalButton(
+                        onClick = { onOpenPrivacyPolicy(privacyPolicyUrl) },
+                        modifier = Modifier.testTag("privacy_policy_button"),
+                    ) {
+                        Text(text = stringResource(R.string.settings_privacy_button))
+                    }
                 }
 
                 // Açık kaynak lisans bildirimleri (issue #19): liste derleme

@@ -29,6 +29,13 @@ data class SettingsUiState(
     val isClearingData: Boolean = false,
     /** Google ile giriş yapıldıysa hesabın e-postası (issue #103); null = giriş yok. */
     val accountEmail: String? = null,
+
+    /**
+     * Gizlilik politikasının herkese açık adresi (issue #9); `null` = adres
+     * henüz yapılandırılmadı ve bağlantı satırı çizilmez. Kullanıcıya
+     * çalışmayan bir bağlantı göstermek, hiç göstermemekten kötüdür.
+     */
+    val privacyPolicyUrl: String? = null,
 ) : UiState
 
 sealed interface SettingsAction : UiAction {
