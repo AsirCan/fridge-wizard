@@ -14,6 +14,8 @@ import com.fridgewizard.app.core.model.RecipeStep
 import com.fridgewizard.app.core.model.SavedRecipe
 import com.fridgewizard.app.core.model.ShoppingAisle
 import com.fridgewizard.app.core.model.ShoppingListItem
+import com.fridgewizard.app.presentation.cooking.CookingModeUiState
+import com.fridgewizard.app.presentation.cooking.CookingTimerState
 import com.fridgewizard.app.presentation.recognition.RecognitionUiState
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import kotlinx.coroutines.flow.flowOf
@@ -168,6 +170,37 @@ internal object ScreenshotFixtures {
             quantity = 2.0,
             unit = MeasurementUnit.KILOGRAM,
             addedAtEpochMillis = FIXED_NOW_MILLIS,
+        ),
+    )
+
+    /**
+     * Pişirme modunun üç hâli (issue #149). Üç kapı da bunları çiziyor;
+     * fikstür burada tekilleşiyor ki listeler ayrışmasın (CONTRIBUTING § kapılar).
+     *
+     * Adım seçimleri fikstür tarifinin kendi metinlerine bağlı, rastgele değil:
+     * 2. adımda ("kekiği ekleyip") malzeme rozeti çıkıyor ama süre yok; 3. adımda
+     * ("35 dakika pişirin") süre var ve adım sonuncusu — yani "Sonraki adım"
+     * yerine "Tamamla" çiziliyor. İkisi birlikte ekranın bütün eylemlerini
+     * kapıya sokuyor.
+     */
+    val cookingStep = CookingModeUiState(
+        isLoading = false,
+        recipe = recipe,
+        currentStepIndex = 1,
+    )
+
+    val cookingTimerIdle = CookingModeUiState(
+        isLoading = false,
+        recipe = recipe,
+        currentStepIndex = 2,
+    )
+
+    val cookingTimerRunning = cookingTimerIdle.copy(
+        timer = CookingTimerState(
+            stepIndex = 2,
+            totalSeconds = 35 * 60,
+            remainingSeconds = 20 * 60 + 12,
+            isRunning = true,
         ),
     )
 }

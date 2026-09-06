@@ -5,6 +5,7 @@ import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.presentation.account.AccountContent
 import com.fridgewizard.app.presentation.account.AccountSignInError
 import com.fridgewizard.app.presentation.account.AccountUiState
+import com.fridgewizard.app.presentation.cooking.CookingModeContent
 import com.fridgewizard.app.presentation.ingredients.IngredientInputError
 import com.fridgewizard.app.presentation.ingredients.IngredientsContent
 import com.fridgewizard.app.presentation.ingredients.IngredientsUiState
@@ -90,6 +91,7 @@ class ScreenScreenshotTest {
             state = RecipesUiState(recipe = ScreenshotFixtures.recipe),
             onAction = {},
             onNavigateBack = {},
+            onStartCooking = { _, _ -> },
         )
     }
 
@@ -99,6 +101,7 @@ class ScreenScreenshotTest {
             state = RecipesUiState(recipe = ScreenshotFixtures.recipe, isSaved = true),
             onAction = {},
             onNavigateBack = {},
+            onStartCooking = { _, _ -> },
         )
     }
 
@@ -108,6 +111,7 @@ class ScreenScreenshotTest {
             state = RecipesUiState(error = AppError.Network),
             onAction = {},
             onNavigateBack = {},
+            onStartCooking = { _, _ -> },
         )
     }
 
@@ -281,5 +285,34 @@ class ScreenScreenshotTest {
         )
     }
 
+
+    // -- Pişirme modu (issue #149) -----------------------------------------
+
+    @Test
+    fun cookingModeStep() = captureScreenshotMatrix("cooking_step") {
+        CookingModeContent(
+            state = ScreenshotFixtures.cookingStep,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }
+
+    @Test
+    fun cookingModeTimerIdle() = captureScreenshotMatrix("cooking_timer_idle") {
+        CookingModeContent(
+            state = ScreenshotFixtures.cookingTimerIdle,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }
+
+    @Test
+    fun cookingModeTimerRunning() = captureScreenshotMatrix("cooking_timer_running") {
+        CookingModeContent(
+            state = ScreenshotFixtures.cookingTimerRunning,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }
 }
 

@@ -64,6 +64,7 @@ import com.fridgewizard.shared.contract.RecipeRequestLimits
 fun SavedRecipeDetailScreen(
     recipeId: String,
     onNavigateBack: () -> Unit,
+    onStartCooking: (recipeId: String, servings: Int) -> Unit,
     viewModel: SavedRecipeDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -161,7 +162,10 @@ fun SavedRecipeDetailScreen(
                                 .testTag("scale_original_note"),
                         )
                     }
-                    RecipeContent(recipe = displayRecipe)
+                    RecipeContent(
+                        recipe = displayRecipe,
+                        onStartCooking = { onStartCooking(displayRecipe.id, displayRecipe.servings) },
+                    )
                 }
             }
         }

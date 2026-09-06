@@ -123,6 +123,24 @@
     <string name="recipe_share_content_desc">Share recipe</string>
     <string name="share_footer">Shared from Fridge Wizard</string>
 
+    <!-- Cooking mode (issue #149) -->
+    <string name="title_cooking_mode">Cooking Mode</string>
+    <string name="cooking_start_button">Start cooking</string>
+    <string name="cooking_close_content_desc">Exit cooking mode</string>
+    <string name="cooking_step_counter">Step %1$d / %2$d</string>
+    <string name="cooking_step_ingredients_header">In this step</string>
+    <string name="cooking_previous_button">Previous step</string>
+    <string name="cooking_next_button">Next step</string>
+    <string name="cooking_finish_button">Finish</string>
+    <string name="cooking_no_steps">This recipe has no steps to follow.</string>
+    <string name="cooking_timer_remaining">Time remaining</string>
+    <string name="cooking_timer_finished">Time is up</string>
+    <string name="cooking_timer_start_button">Start timer</string>
+    <string name="cooking_timer_resume_button">Resume timer</string>
+    <string name="cooking_timer_pause_button">Pause timer</string>
+    <string name="cooking_timer_dismiss_button">Close timer</string>
+    <string name="cooking_timer_finished_snackbar">Timer finished.</string>
+
     <!-- Portion scaling (saved recipe detail) -->
     <string name="saved_scale_original_note">Original recipe serves %1$d; quantities are scaled proportionally. Cooking times are not scaled.</string>
 

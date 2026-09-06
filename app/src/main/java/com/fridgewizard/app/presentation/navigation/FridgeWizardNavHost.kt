@@ -13,6 +13,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.fridgewizard.app.presentation.ingredients.IngredientsScreen
 import com.fridgewizard.app.presentation.account.AccountScreen
+import com.fridgewizard.app.presentation.cooking.CookingModeScreen
 import com.fridgewizard.app.presentation.onboarding.OnboardingScreen
 import com.fridgewizard.app.presentation.pantry.PantryScreen
 import com.fridgewizard.app.presentation.recognition.RecognitionScreen
@@ -45,6 +46,15 @@ data class SavedRecipeDetailRoute(val recipeId: String)
 
 @Serializable
 data class HistoryRecipeDetailRoute(val recipeId: String)
+
+/**
+ * Pişirme modu (issue #149). Tarif kimlikle çözülür (ROADMAP 11.5.2);
+ * [servings] o an ekranda görünen — kullanıcının ölçeklemiş olabileceği —
+ * porsiyondur, böylece adım kartındaki malzeme miktarları detaydakiyle aynı
+ * kalır. Alt gezinmede sekmesi yoktur, çubuk gizlenir.
+ */
+@Serializable
+data class CookingModeRoute(val recipeId: String, val servings: Int)
 
 @Serializable
 data object RecognitionRoute
@@ -210,6 +220,14 @@ private fun FridgeWizardNavHostContent(
             composable<RecipesRoute> {
                 RecipesScreen(
                     onNavigateBack = { navController.popBackStack() },
+                    onStartCooking = { recipeId, servings ->
+                        navController.navigate(CookingModeRoute(recipeId, servings))
+                    },
+                )
+            }
+            composable<CookingModeRoute> {
+                CookingModeScreen(
+                    onNavigateBack = { navController.popBackStack() },
                 )
             }
             composable<SavedRecipesRoute> {
@@ -227,6 +245,9 @@ private fun FridgeWizardNavHostContent(
                 SavedRecipeDetailScreen(
                     recipeId = route.recipeId,
                     onNavigateBack = { navController.popBackStack() },
+                    onStartCooking = { recipeId, servings ->
+                        navController.navigate(CookingModeRoute(recipeId, servings))
+                    },
                 )
             }
             composable<HistoryRecipeDetailRoute> { entry ->
@@ -234,6 +255,9 @@ private fun FridgeWizardNavHostContent(
                 HistoryRecipeDetailScreen(
                     recipeId = route.recipeId,
                     onNavigateBack = { navController.popBackStack() },
+                    onStartCooking = { recipeId, servings ->
+                        navController.navigate(CookingModeRoute(recipeId, servings))
+                    },
                 )
             }
             composable<ShoppingListRoute> {

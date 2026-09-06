@@ -52,6 +52,7 @@ import com.fridgewizard.app.presentation.common.shareRecipeText
 fun HistoryRecipeDetailScreen(
     recipeId: String,
     onNavigateBack: () -> Unit,
+    onStartCooking: (recipeId: String, servings: Int) -> Unit,
     viewModel: HistoryRecipeDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -137,7 +138,10 @@ fun HistoryRecipeDetailScreen(
                             modifier = Modifier.testTag("recipe_not_found"),
                         )
                     } else {
-                        RecipeContent(recipe = entry.recipe)
+                        RecipeContent(
+                            recipe = entry.recipe,
+                            onStartCooking = { onStartCooking(entry.recipe.id, entry.recipe.servings) },
+                        )
                         Button(
                             onClick = {
                                 viewModel.onAction(HistoryRecipeDetailAction.SaveRecipe(recipeId))

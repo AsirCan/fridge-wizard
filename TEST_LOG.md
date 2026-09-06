@@ -1,4 +1,5 @@
-# Buzdolabı Sihirbazı — Test Günlüğü
+
+| Ekranın gerçekten kararmaması (`FLAG_KEEP_SCREEN_ON`) | Robolectric yalnız görünüm bayrağının kurulup temizlendiğini görür; ekranın zaman aşımıyla kapanıp kapanmadığı gerçek cihaz davranışı | Issue #149, `KeepScreenOnTest` |# Buzdolabı Sihirbazı — Test Günlüğü
 
 > Bu belge; her kod, kütüphane entegrasyonu ve özellik değişikliğiyle birlikte güncellenir.  
 > Son güncelleme: 4 Eylül 2026
@@ -31,6 +32,116 @@
 | AndroidX Core | 1.19.0 |
 
 ## Son Durum
+
+### 6 Eylül 2026 (dördüncü giriş) — Pişirme modu: iki eşleştirme kararı ölçümle düzeltildi (Issue #149)
+
+**Tetikleyici:** Issue #149 — tarif detayı mutfakta kullanılamıyor: ekran
+kararıyor, punto küçük, kullanıcı listede yerini kaybediyor.
+
+Eklenen: tam ekran adım adım pişirme modu (`presentation/cooking`), ekranı
+açık tutma (`KeepScreenOn`), adım metninden okunan geri sayım sayacı ve adım
+kartında ölçeklenmiş malzeme rozetleri.
+
+#### Düz metin araması hiçbir malzemeyi bulmuyordu
+
+Adım kartındaki rozetler için ilk yazılan eşleştirme, malzeme adını adım
+metninde `contains` ile arıyordu. Fikstür tarifiyle ölçüldü: **üç adımın
+hiçbirinde tek bir eşleşme yok.** Sebep Türkçe: ünsüz yumuşaması adın **son
+harfini** değiştiriyor — "Kekik" ⊄ "kekiği ekleyip".
+
+Eşleştirme gövde önekine çevrildi (`RecipeStepIngredients`): adın son harfi
+atılıyor, adım kelimesinin o önekle başlaması aranıyor. Katlama
+`SearchText.fold` ile yapılıyor ki aksan ve noktalı/noktasız I kuralı arama
+ekranındakiyle aynı kalsın. Kısa adlar (< 4 harf) önek aramasından muaf: "un"
+→ "u" neredeyse her kelimeye uyardı ve "unutmayın" rozet üretirdi. Bu da
+testte duruyor.
+
+Kapsamadığı yazılı: eş anlamlılar ve tür adları eşleşmiyor. Yanlış rozet
+göstermektense göstermemek tercih edildi — adım metninin kendisi zaten
+ekranda ve asıl kaynak o.
+
+#### Sayaç aralıkta hangi ucu alır
+
+"35-40 dakika pişirin" için **alt sınır** seçildi. Üst sınır, yemeğin çoktan
+hazır olabileceği bir anda susan bir sayaç demek; fazla pişmenin geri dönüşü
+yok. "1 saat 30 dakika" bitişikse toplanıyor (yalnız ilk eşleşme alınsaydı
+sayaç 60 dakikaya kurulurdu), uzak iki süre toplanmıyor. Bir günü aşan
+mayalanma/marinasyon adımlarında sayaç hiç önerilmiyor.
+
+#### Süreç ölümünde sayaç: kalan süre değil bitiş anı
+
+`CookingModeViewModel` iki şey koruyor — bulunulan adım ve çalışan sayaç
+(ADR-0014). Sayaç için **kalan saniye değil bitiş anı** saklanıyor: kalan
+saniye saklansaydı fırındaki yemeğin sayacı, süreç ölü geçen süreyi saymadan
+durduğu yerden devam ederdi. Ölçüldü: 35 dakikalık sayaç 1 dakika koştuktan
+sonra süreç öldürülüp 10 dakika sonra geri dönüldüğünde 24 dakika kalıyor
+(34 değil).
+
+#### Tarif iki kaynaktan çözülüyor
+
+Rota yalnız kimlik ve porsiyon taşıyor. Kimlik önce kayıtlı tariflerde, sonra
+geçmişte aranıyor — çünkü ekran üç yerden açılıyor ve az önce üretilmiş
+tarifin kalıcı kaydı yok. `RecipesViewModel` süreç ölümünde zaten aynı yolu
+kullanıyordu. Ayrı bir "kaynak" parametresi, çağıranı kaydetme durumunu
+bilmeye zorlardı; kullanıcı pişirme modundayken tarifi kaydedebiliyor.
+
+#### Ekranı açık tutma: pencere bayrağı değil görünüm bayrağı
+
+`window.addFlags(FLAG_KEEP_SCREEN_ON)` yerine `View.keepScreenOn` seçildi.
+Fark güvenlik payı: bayrak görünüme bağlı olduğu için görünüm ağaçtan
+koptuğunda kendiliğinden düşüyor. Temizlemeyi unutan tek bir kod yolu, aksi
+hâlde ekranı uygulamanın geri kalanında sonsuza dek açık tutardı ve bu yalnız
+kullanıcının pilinden anlaşılırdı.
+
+Bileşen durumsuz gövdede **değil** ekran sarmalayıcısında: üç kapı gövdeyi
+çiziyor ve orada pencere/yaşam döngüsü sahibi üretimdeki gibi değil. Kendi
+kapısı ayrı (`KeepScreenOnTest`) ve yaşam döngüsünü sürebilmek için testte
+kendi `LifecycleOwner`'ı kuruluyor — `runComposeUiTest`'inki zaten STARTED
+doğuyor ve arka plana alınamıyor, oysa denetlenmesi gereken tam olarak o geçiş.
+
+#### ViewModel testi Robolectric'e alındı
+
+`SavedStateHandle.toRoute` rota argümanlarını gerçek bir `Bundle` üzerinden
+çözüyor; düz JVM koşusunda ViewModel daha kurucusunda
+`Method putCharSequence in android.os.Bundle not mocked` ile düşüyordu.
+Alternatif üretim kodunda anahtar adlarını elle okumaktı — rota tipiyle
+anahtarlar arasındaki bağı derleyicinin denetiminden çıkarırdı.
+
+#### Bir hipotez ölçümle çürüdü: kapı tipografiye üst sınır çizmiyor
+
+Adım metni `headlineMedium` seçilirken gerekçe "daha büyüğü erişilebilirlik
+kapısını kırmızıya döndürür" diye yazılmıştı. **Ölçüldü, yanlış çıktı:**
+`displayMedium` (45sp, %200 ölçekte 90sp) ile `ScreenA11yTest` **yeşil kaldı** —
+`TEXT_MID_WORD_WRAP` kuralının eşiği (satır başına ≥8 karakter) o puntoda da
+aşılmıyor.
+
+Yani "büyük punto"nun üst sınırını kapı çizmiyor; çizen şey tasarım: %200 yazı
+ölçeğinde kart, adım metninden başka bir şey göstermez hâle geliyor. Karar
+`headlineMedium`'da kaldı ama gerekçesi değişti ve kod yorumu düzeltildi —
+kapıya dayanan bir gerekçe, kapının aslında bakmadığı bir şeye güvenmek olurdu.
+
+**Ölçülen**
+
+| Kapı | Sonuç |
+|---|---|
+| Birim testler (`:app`) | **658** test (614→658), 0 hata, 4 atlandı |
+| Birim testler (`:core:model`) | **113** test (89→113), 0 hata |
+| Birim testler (`:core:common`, `:shared`) | 5 + 7 test, 0 hata |
+| Lint (`lintDebug`) | yeşil, 0 hata |
+| Release + R8 (`assembleRelease`) | yeşil |
+| Erişilebilirlik / adaptif / mimari kapıları | yeşil |
+| Altın görüntüler | **24 yeni** dosya (3 ekran × 8 varyant) + `recipe_*` altınları "Pişirmeye başla" düğmesi eklendiği için yenilendi |
+
+**Koşulmayanlar**
+
+- **Cihaz testleri.** Nightly `Device Tests` bu dalda elle tetiklenmedi;
+  pişirme modu yalnız JVM kapılarıyla doğrulandı. Ekranı açık tutma bayrağının
+  **gerçek cihazdaki** etkisi (ekranın kararmaması) Robolectric'te
+  ölçülemiyor — `KeepScreenOnTest` yalnız bayrağın kurulup temizlendiğini
+  görür. Bu, aşağıdaki "İnsan ya da gerçek donanım gerektiren" listesine
+  eklendi.
+- **Görsel kapı yerelde koşulmadı.** Altınlar `screenshot-record` workflow'u
+  ile Linux'ta üretiliyor (bilinen boşluk).
 
 ### 6 Eylül 2026 (üçüncü giriş) — İki kapı kör noktası ölçümle kapatıldı (Issue #160, #161)
 
@@ -5031,3 +5142,4 @@ katman kırılımıdır; iş kuralının yaşadığı yer bugün şöyle:
 | Android vitals uçtan uca doğrulama | Play Console + internal testing kanalı gerektiriyor | Issue #12, `docs/rollout-izleme.md` |
 | Sertifika pinlemesinin **NSC katmanı** | Gerçek pinlenmiş bir konak gerekiyor; doğrulanan katman yalnız OkHttp pinleyicisi | Issue #37 → #17, ADR-0016 |
 | Temel akış tamamlama oranı | Uygulamada analitik yok (ADR-0020); closed testing'de testçilere sorularak toplanır | Issue #17 |
+| Ekranın gerçekten kararmaması (`FLAG_KEEP_SCREEN_ON`) | Robolectric yalnız görünüm bayrağının kurulup temizlendiğini görür; ekranın zaman aşımıyla kapanıp kapanmadığı gerçek cihaz davranışıdır | Issue #149, `KeepScreenOnTest` |
