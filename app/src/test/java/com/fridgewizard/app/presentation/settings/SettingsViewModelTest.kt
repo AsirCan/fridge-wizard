@@ -4,6 +4,7 @@ import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.model.DietTags
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.RecipeRequest
+import com.fridgewizard.app.core.model.ThemeMode
 import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
 import com.fridgewizard.app.domain.usecase.ClearAllUserDataUseCase
 import com.fridgewizard.app.presentation.common.AppLocaleApplier
@@ -306,5 +307,35 @@ class SettingsViewModelTest {
         assertFalse(viewModel.state.value.isClearingData)
 
         job.cancel()
+    }
+
+    // ── Tema tercihi ────────────────────────────────────────────────────────
+
+    @Test
+    fun `theme mode defaults to system and is read from preferences`() = runTest(testDispatcher) {
+        val preferences = FakeUserPreferencesRepository(initialThemeMode = ThemeMode.DARK)
+        val viewModel = createViewModel(preferences)
+
+        advanceUntilIdle()
+
+        assertEquals(ThemeMode.DARK, viewModel.state.value.themeMode)
+    }
+
+    /**
+     * Durum tercihten **akışla** döner, aksiyonda elle yazılmaz: tek doğruluk
+     * kaynağı DataStore kalsın. Yazma düşerse ekran da değişmez.
+     */
+    @Test
+    fun `setting theme mode writes the preference and state follows`() = runTest(testDispatcher) {
+        val preferences = FakeUserPreferencesRepository()
+        val viewModel = createViewModel(preferences)
+        advanceUntilIdle()
+        assertEquals(ThemeMode.SYSTEM, viewModel.state.value.themeMode)
+
+        viewModel.onAction(SettingsAction.SetThemeMode(ThemeMode.LIGHT))
+        advanceUntilIdle()
+
+        assertEquals(ThemeMode.LIGHT, preferences.themeMode.first())
+        assertEquals(ThemeMode.LIGHT, viewModel.state.value.themeMode)
     }
 }

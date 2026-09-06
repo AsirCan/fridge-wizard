@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.fridgewizard.app.core.model.RecipeLanguage
+import com.fridgewizard.app.core.model.ThemeMode
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -49,6 +50,16 @@ class DataStoreUserPreferencesRepository(
     // `clear()` sonrası da doğru davranışı verir — "sıfırla" özelliği kapatmaz.
     override val isShoppingGroupedByAisle: Flow<Boolean> =
         dataStore.data.map { preferences -> preferences[KEY_SHOPPING_GROUPED_BY_AISLE] ?: true }
+
+    // Tanınmayan bir anahtar `SYSTEM`'e düşer: saklanan değer eski bir
+    // sürümden gelebilir ve o durumda sistem temasına uymak, uygulamayı
+    // kullanıcının hiç seçmediği bir temaya kilitlemekten iyidir.
+    override val themeMode: Flow<ThemeMode> =
+        dataStore.data.map { preferences ->
+            preferences[KEY_THEME_MODE]?.let { stored ->
+                ThemeMode.entries.firstOrNull { it.storageKey == stored }
+            } ?: ThemeMode.SYSTEM
+        }
 
     override suspend fun setPreferredRecipeLanguage(language: RecipeLanguage?) {
         dataStore.edit { preferences ->
@@ -94,8 +105,22 @@ class DataStoreUserPreferencesRepository(
         dataStore.edit { preferences -> preferences[KEY_SHOPPING_GROUPED_BY_AISLE] = grouped }
     }
 
+    // Varsayılan seçildiğinde anahtar **silinir**, "system" yazılmaz: okuma
+    // zaten anahtar yokken SYSTEM veriyor. Yazmak, kullanıcının varsayılana
+    // dönmesini "bir tercih kaydetmek" hâline getirir ve `clear()` sonrası
+    // davranışla ayrışırdı.
+    override suspend fun setThemeMode(mode: ThemeMode) {
+        dataStore.edit { preferences ->
+            if (mode == ThemeMode.SYSTEM) {
+                preferences.remove(KEY_THEME_MODE)
+            } else {
+                preferences[KEY_THEME_MODE] = mode.storageKey
+            }
+        }
+    }
+
     // "Tüm verilerimi sil" akışı (issue #18): tüm anahtarları kaldırır; okuma
-    // akışları böylece varsayılana (dil null, diyet/alerjen boş, mutfak null,
+    // akışları böylece varsayılana (dil null, diyet/alerjen boş, mutfak null, tema SYSTEM,
     // gruplama açık) döner.
     override suspend fun clear() {
         dataStore.edit { preferences -> preferences.clear() }
@@ -107,5 +132,6 @@ class DataStoreUserPreferencesRepository(
         val KEY_ALLERGENS_JSON = stringPreferencesKey("allergens_json")
         val KEY_PREFERRED_CUISINE = stringPreferencesKey("preferred_cuisine")
         val KEY_SHOPPING_GROUPED_BY_AISLE = booleanPreferencesKey("shopping_grouped_by_aisle")
+        val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
     }
 }

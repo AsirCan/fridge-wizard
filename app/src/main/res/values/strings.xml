@@ -221,6 +221,13 @@
     <string name="settings_language_turkish">Türkçe</string>
     <string name="settings_language_english">English</string>
     <string name="settings_language_note">The app and generated recipes use the selected language. Device language is used by default.</string>
+
+    <!-- Theme preference -->
+    <string name="settings_theme_header">Appearance</string>
+    <string name="settings_theme_note">Choose how the app looks. \"System\" follows your phone setting.</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
     <string name="settings_oss_licenses_title">Open Source Licenses</string>
     <string name="settings_oss_licenses_header">Licenses</string>
     <string name="settings_oss_licenses_note">Open source libraries used in the app and their license texts.</string>

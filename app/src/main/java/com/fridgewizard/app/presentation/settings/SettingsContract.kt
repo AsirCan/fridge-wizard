@@ -1,6 +1,7 @@
 package com.fridgewizard.app.presentation.settings
 
 import com.fridgewizard.app.core.model.RecipeLanguage
+import com.fridgewizard.app.core.model.ThemeMode
 import com.fridgewizard.app.presentation.mvi.UiAction
 import com.fridgewizard.app.presentation.mvi.UiEffect
 import com.fridgewizard.app.presentation.mvi.UiState
@@ -19,6 +20,8 @@ data class SettingsUiState(
     val isAllergenLimitReached: Boolean = false,
     // Tercih edilen mutfak; null = tercih yok (issue #23).
     val preferredCuisine: String? = null,
+    /** Tema tercihi; varsayılan sistem teması. */
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     // "Tüm verilerimi sil" akışı (issue #18): onay diyaloğu ve silme ilerlemesi.
     val isClearDataDialogVisible: Boolean = false,
     val isClearingData: Boolean = false,
@@ -35,6 +38,9 @@ sealed interface SettingsAction : UiAction {
 
     /** Mutfak tercihi (issue #23); null = tercihi kaldır. */
     data class SetPreferredCuisine(val cuisine: String?) : SettingsAction
+
+    /** Tema tercihi (sistem / açık / koyu). */
+    data class SetThemeMode(val mode: ThemeMode) : SettingsAction
 
     /** "Tüm verilerimi sil" akışı (issue #18). */
     data object RequestClearAllData : SettingsAction

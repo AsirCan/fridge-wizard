@@ -154,6 +154,11 @@ class ProcessDeathCoverageTest {
             "CameraViewModel" to
                 "Durumun tamamı geçici: izin durumu sistemden yeniden okunur, " +
                     "isCapturing süreçle birlikte ölen işe aittir (ADR-0014 Karar 2).",
+            "MainViewModel" to
+                "Aktivite kabuğu; tek alanı tema tercihi ve o DataStore'da " +
+                    "kalıcı, süreç yeniden doğduğunda akıştan yeniden okunuyor. " +
+                    "Kullanıcının bu ViewModel'de düzenlediği bir şey yok " +
+                    "(ADR-0014 Karar 2).",
             "HistoryRecipeDetailViewModel" to
                 "Tarif kimliğe göre Room'dan okunur; kimlik gezinme argümanıdır " +
                     "ve platform tarafından zaten korunur.",

@@ -1,6 +1,7 @@
 package com.fridgewizard.app.testing
 
 import com.fridgewizard.app.core.model.RecipeLanguage
+import com.fridgewizard.app.core.model.ThemeMode
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
@@ -13,6 +14,7 @@ class FakeUserPreferencesRepository(
     initialAllergens: List<String> = emptyList(),
     initialCuisine: String? = null,
     initialShoppingGroupedByAisle: Boolean = true,
+    initialThemeMode: ThemeMode = ThemeMode.SYSTEM,
 ) : UserPreferencesRepository {
 
     /** Yazma hatası yolunu sürmek için; okuma akışları etkilenmez. */
@@ -23,12 +25,14 @@ class FakeUserPreferencesRepository(
     private val _allergens = MutableStateFlow(initialAllergens)
     private val _cuisine = MutableStateFlow(initialCuisine)
     private val _shoppingGroupedByAisle = MutableStateFlow(initialShoppingGroupedByAisle)
+    private val _themeMode = MutableStateFlow(initialThemeMode)
 
     override val preferredRecipeLanguage: Flow<RecipeLanguage?> = _language
     override val dietTags: Flow<Set<String>> = _dietTags
     override val allergens: Flow<List<String>> = _allergens
     override val preferredCuisine: Flow<String?> = _cuisine
     override val isShoppingGroupedByAisle: Flow<Boolean> = _shoppingGroupedByAisle
+    override val themeMode: Flow<ThemeMode> = _themeMode
 
     override suspend fun setPreferredRecipeLanguage(language: RecipeLanguage?) {
         _language.value = language
@@ -51,6 +55,11 @@ class FakeUserPreferencesRepository(
         _shoppingGroupedByAisle.value = grouped
     }
 
+    override suspend fun setThemeMode(mode: ThemeMode) {
+        if (failOnWrite) throw IOException("simulated persistence failure")
+        _themeMode.value = mode
+    }
+
     override suspend fun clear() {
         _language.value = null
         _dietTags.value = emptySet()
@@ -60,5 +69,6 @@ class FakeUserPreferencesRepository(
         // varsayılana dönmeli, yoksa "sıfırla" testi gerçekten olmayan bir
         // davranışı doğrular.
         _shoppingGroupedByAisle.value = true
+        _themeMode.value = ThemeMode.SYSTEM
     }
 }

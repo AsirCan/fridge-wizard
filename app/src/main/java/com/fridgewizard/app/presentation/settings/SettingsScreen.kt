@@ -54,6 +54,7 @@ import com.fridgewizard.app.core.model.Cuisines
 import com.fridgewizard.app.core.model.DietTags
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.RecipeRequest
+import com.fridgewizard.app.core.model.ThemeMode
 import com.fridgewizard.app.presentation.common.PickerGroup
 import com.fridgewizard.app.presentation.common.SearchablePickerSheet
 import com.fridgewizard.app.presentation.common.TabHeader
@@ -194,13 +195,13 @@ internal fun SettingsContent(
                     modifier = Modifier.selectableGroup(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    LanguageOption(
+                    PreferenceRadioOption(
                         label = stringResource(R.string.settings_language_device),
                         selected = !state.isLoading && state.preferredLanguage == null,
                         testTag = "language_option_device",
                         onSelect = { onAction(SettingsAction.SetPreferredLanguage(null)) },
                     )
-                    LanguageOption(
+                    PreferenceRadioOption(
                         label = stringResource(R.string.settings_language_turkish),
                         selected = state.preferredLanguage == RecipeLanguage.TURKISH,
                         testTag = "language_option_turkish",
@@ -208,13 +209,55 @@ internal fun SettingsContent(
                             onAction(SettingsAction.SetPreferredLanguage(RecipeLanguage.TURKISH))
                         },
                     )
-                    LanguageOption(
+                    PreferenceRadioOption(
                         label = stringResource(R.string.settings_language_english),
                         selected = state.preferredLanguage == RecipeLanguage.ENGLISH,
                         testTag = "language_option_english",
                         onSelect = {
                             onAction(SettingsAction.SetPreferredLanguage(RecipeLanguage.ENGLISH))
                         },
+                    )
+                }
+
+                // ── Tema ──
+                // Dil seçiciyle aynı kalıp: `selectableGroup` + radyo satırları.
+                // TalkBack bunu "3 seçenekten 1'i" diye okur; ayrı bir anahtar
+                // ya da üç durumlu düğme aynı anlamı vermezdi.
+                Text(
+                    text = stringResource(R.string.settings_theme_header),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Text(
+                    text = stringResource(R.string.settings_theme_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Column(
+                    modifier = Modifier.selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PreferenceRadioOption(
+                        label = stringResource(R.string.settings_theme_system),
+                        // `!state.isLoading` koşulu dil seçicideki ile aynı
+                        // nedenle: yükleme sırasında hiçbir seçenek işaretli
+                        // görünmemeli, yoksa kullanıcı henüz okunmamış bir
+                        // tercihi seçilmiş sanır.
+                        selected = !state.isLoading && state.themeMode == ThemeMode.SYSTEM,
+                        testTag = "theme_option_system",
+                        onSelect = { onAction(SettingsAction.SetThemeMode(ThemeMode.SYSTEM)) },
+                    )
+                    PreferenceRadioOption(
+                        label = stringResource(R.string.settings_theme_light),
+                        selected = state.themeMode == ThemeMode.LIGHT,
+                        testTag = "theme_option_light",
+                        onSelect = { onAction(SettingsAction.SetThemeMode(ThemeMode.LIGHT)) },
+                    )
+                    PreferenceRadioOption(
+                        label = stringResource(R.string.settings_theme_dark),
+                        selected = state.themeMode == ThemeMode.DARK,
+                        testTag = "theme_option_dark",
+                        onSelect = { onAction(SettingsAction.SetThemeMode(ThemeMode.DARK)) },
                     )
                 }
 
@@ -490,7 +533,7 @@ private fun ClearDataConfirmationDialog(
 
 /** Seçilebilir dil kartı: seçiliyken birincil kapsayıcı renkle vurgulanır. */
 @Composable
-private fun LanguageOption(
+private fun PreferenceRadioOption(
     label: String,
     selected: Boolean,
     testTag: String,

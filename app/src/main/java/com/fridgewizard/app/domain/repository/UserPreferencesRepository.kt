@@ -1,6 +1,7 @@
 package com.fridgewizard.app.domain.repository
 
 import com.fridgewizard.app.core.model.RecipeLanguage
+import com.fridgewizard.app.core.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -25,11 +26,18 @@ interface UserPreferencesRepository {
      */
     val isShoppingGroupedByAisle: Flow<Boolean>
 
+    /**
+     * Tema tercihi; varsayılan [ThemeMode.SYSTEM] — yani kullanıcı bir şey
+     * seçmediği sürece sistem temasına uyulur.
+     */
+    val themeMode: Flow<ThemeMode>
+
     suspend fun setPreferredRecipeLanguage(language: RecipeLanguage?)
     suspend fun setDietTags(tags: Set<String>)
     suspend fun setAllergens(allergens: List<String>)
     suspend fun setPreferredCuisine(cuisine: String?)
     suspend fun setShoppingGroupedByAisle(grouped: Boolean)
+    suspend fun setThemeMode(mode: ThemeMode)
 
     /** Tüm tercihleri varsayılana döndürür ("tüm verilerimi sil" akışı — issue #18). */
     suspend fun clear()
