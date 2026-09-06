@@ -95,6 +95,7 @@ kararlar birbirinden bağımsız olarak numaralanır ve ayrı ayrı okunabilir.
 | [0020](0020-cokme-anr-izleme-araci.md) | Çökme/ANR İzleme SDK'sız Yapılır: Play Console Vitals, Rıza Gerekmemesi ve Yeniden Değerlendirme Koşulu | Kabul edildi | 2 Eylül 2026 |
 | [0021](0021-istege-bagli-google-girisi.md) | İsteğe Bağlı Google ile Giriş: Kütüphanesiz ID Token Doğrulaması, Durumsuz Nonce ve Hesap Bağlı Kota | Kabul edildi | 4 Eylül 2026 |
 | [0022](0022-uzun-pencereli-kota-hesaba-baglanir.md) | Uzun Pencereli Kota Yalnız Hesap Bağlı Kimliğe Uygulanır (ADR-0018'i genişletir; #107'nin ön koşulu) | Kabul edildi | 4 Eylül 2026 |
+| [0023](0023-baglantidan-tarif-ayristirma-yeri.md) | Bağlantıdan Tarif Ayrıştırma BFF'te Yapılır, İstemcide Değil (#150'nin ön koşulu) | Kabul edildi | 7 Eylül 2026 |
 
 İlgili süreç belgeleri: [CONTRIBUTING.md](../../CONTRIBUTING.md) ·
 [docs/ci-cd.md](../ci-cd.md) · [ROADMAP §18](../../ROADMAP.md)
