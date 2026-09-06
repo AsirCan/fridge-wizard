@@ -33,6 +33,50 @@
 
 ## Son Durum
 
+### 6 Eylül 2026 (altıncı giriş) — Cihaz testleri koşuldu; TEST_LOG'un cihaz testi sayısı iki turdur eskiymiş
+
+**Tetikleyici:** #149 ve #164 merge edildikten sonra nightly `Device Tests`
+elle tetiklendi (`workflow_dispatch`, `develop`). Pişirme modu cihaz
+davranışına dokunuyor — ekranı açık tutma, bildirim, alarm — ve bu iki PR
+yalnız JVM kapılarıyla doğrulanmıştı.
+
+**Sonuç: 69/69 yeşil, 0 atlandı, 0 hata** (koşu 34057257677, 9 dk 8 sn).
+`release-build` işi de yeşil. Yani iki özellik de mevcut cihaz setinde hiçbir
+şeyi kırmadı.
+
+#### Sayı karşılaştırınca bir tutarsızlık çıktı
+
+"Bilinen Test Boşlukları" bölümü cihaz testlerini **58** diye yazıyordu ve
+"son yeşil koşu 2 Eylül 2026" diyordu. Koşu 69 test raporladı. CLAUDE.md'nin
+kuralı tam da bunun için: *"Koşu sayısını karşılaştır: 18/18 ile 17/17 aynı
+şey değildir."* Sayı eşleşmeyince geçmiş koşulara bakıldı:
+
+| Koşu | Tarih | Test |
+|---|---|---|
+| 33848561069 | 4 Eylül nightly | 58 |
+| 33951613944 | 5 Eylül nightly | 62 |
+| 34018754290 | 6 Eylül nightly (bu iş **öncesi**) | 69 |
+| 34057257677 | 6 Eylül elle (bu iş **sonrası**) | 69 |
+
+İki şey birden görülüyor:
+
+1. **Bu turun katkısı sıfır cihaz testi.** 69 → 69; #149 ve #164 hiç
+   `androidTest` dosyası eklemedi (`git diff --name-only 0d3f9a1..develop --
+   app/src/androidTest` boş). Yani "yeşil" burada "yeni bir şey doğrulandı"
+   demek değil, "eskiler bozulmadı" demek — ve iki özelliğin cihaza özgü
+   yanları (bildirimin gerçekten görünmesi, alarmın gerçekten çalması) hâlâ
+   ölçülmedi. Aşağıdaki boşluk listesindeki iki satır bu yüzden duruyor.
+2. **Belgedeki sayı iki turdur eskiymiş.** #151 ve #154 turları cihaz testi
+   eklemiş ama bu bölümü güncellememiş. Sayı düzeltildi.
+
+Not: bu bölümün kendisi "son gözden geçirme: 3 Eylül 2026" diyordu ve o gün
+tam olarak aynı kusur bulunup düzeltilmişti (*"üç maddesi de artık doğru
+değildi"*). Üç gün sonra yeniden eskimesi, sayının **elle** tutulmasının
+sürdürülebilir olmadığını gösteriyor. Kapıya bağlanabilir mi: koşu sayısını
+bir dosyaya yazıp karşılaştıran bir denetim mümkün ama sayı her yeni testle
+değişeceği için kapı her PR'da kırmızıya döner — yani kapı değil, gürültü
+olurdu. Şimdilik disiplinde kalıyor; daha iyi bir fikir çıkarsa ayrı iş.
+
 ### 6 Eylül 2026 (beşinci giriş) — Sayaç uygulama dışına taşındı; iki kapı doğru yerde, biri yanlış yerde kırmızıya döndü (Issue #164)
 
 **Tetikleyici:** #149'daki sayaç `CookingModeViewModel` içinde yaşıyordu —
@@ -133,6 +177,11 @@ haklı: `runCatching` her şeyi yutar, gerçek bir programlama hatasını da.
 - **Bildirim izni istemi akışı.** `rememberNotificationPermissionRequest`
   yalnız API 33+ cihazda sistem diyaloğunu açıyor; JVM kapılarında
   denenemiyor.
+
+> **Sonradan:** `Device Tests` merge'den sonra elle koşuldu ve 69/69 yeşil
+> geçti (bkz. 6 Eylül altıncı giriş). Yukarıdaki iki madde yine de duruyor:
+> o koşu mevcut testlerin bozulmadığını gösteriyor, bildirimin gerçekten
+> görünüp alarmın gerçekten çaldığını **değil** — o setde öyle bir test yok.
 
 ### 6 Eylül 2026 (dördüncü giriş) — Pişirme modu: iki eşleştirme kararı ölçümle düzeltildi (Issue #149)
 
@@ -243,6 +292,11 @@ kapıya dayanan bir gerekçe, kapının aslında bakmadığı bir şeye güvenme
   eklendi.
 - **Görsel kapı yerelde koşulmadı.** Altınlar `screenshot-record` workflow'u
   ile Linux'ta üretiliyor (bilinen boşluk).
+
+> **Sonradan:** `Device Tests` merge'den sonra elle koşuldu ve 69/69 yeşil
+> geçti (bkz. 6 Eylül altıncı giriş). "Ekranın gerçekten kararmaması" boşluğu
+> kapanmadı: koşu eskilerin bozulmadığını gösteriyor, bu davranışı denetleyen
+> bir cihaz testi eklenmedi.
 
 ### 6 Eylül 2026 (üçüncü giriş) — İki kapı kör noktası ölçümle kapatıldı (Issue #160, #161)
 
@@ -5200,14 +5254,17 @@ katman kırılımıdır; iş kuralının yaşadığı yer bugün şöyle:
 > `domain.usecase` %99 ölçülürken hâlâ orada duruyordu.
 
 ### Otomatikleştirilmiş ama merge'i bloklamayan
-
-- **Cihaz testleri** (`Device Tests`, `ciPixel8` GMD): **58 test**, son yeşil
-  koşu 2 Eylül 2026. Nightly çalışır ve **required check değildir** — kırmızıya
-  döndüğünde hiçbir şeyi bloklamaz, yalnız e-posta atar. Cihaz davranışına
-  dokunan bir işe başlarken son koşuya bakılır
-  (`gh run list --workflow device-tests.yml`). Bu boşluk 26–27 Temmuz 2026'da
-  somut bir maliyet üretti: 18 testin 3'ü günlerce düşüyordu ve fark
+- **Cihaz testleri** (`Device Tests`, `ciPixel8` GMD): **69 test**, son yeşil
+  koşu 6 Eylül 2026 (elle tetiklenmiş, koşu 34057257677). Nightly çalışır ve
+  **required check değildir** — kırmızıya döndüğünde hiçbir şeyi bloklamaz,
+  yalnız e-posta atar. Cihaz davranışına dokunan bir işe başlarken son koşuya
+  bakılır (`gh run list --workflow device-tests.yml`). Bu boşluk 26–27 Temmuz
+  2026'da somut bir maliyet üretti: 18 testin 3'ü günlerce düşüyordu ve fark
   edilmemişti.
+
+  Buradaki sayı **elle** tutuluyor ve iki kez eskidi: 3 Eylül'de düzeltildi,
+  6 Eylül'de yine 58'de kalmışken gerçek 69'du (bkz. 6 Eylül altıncı giriş).
+  Sayıyı okurken koşunun kendisine bakmak, buraya güvenmekten güvenli.
 - **`assembleRelease` (R8)**: PR doğrulaması yalnız `assembleDebug` yapar.
   Release'te `isMinifyEnabled`/`isShrinkResources` açık ve `lintVitalRelease`
   yalnız orada koşar; R8 kırılmaları başka hiçbir yerde görünmez.
