@@ -34,6 +34,8 @@ class RecipeContractTest {
             "INVALID_CUISINE",
             "MISSING_IMAGE",
             "INVALID_BASE64",
+            "INVALID_IMPORT_URL",
+            "NO_RECIPE_FOUND",
         )
 
         assertEquals(expected, ValidationCode.entries.map { it.name })
