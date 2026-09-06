@@ -1,4 +1,4 @@
-
+| Altın görüntüler | **yalnız `settings_full`** değişti — aşağıya bakın 
 | Ekranın gerçekten kararmaması (`FLAG_KEEP_SCREEN_ON`) | Robolectric yalnız görünüm bayrağının kurulup temizlendiğini görür; ekranın zaman aşımıyla kapanıp kapanmadığı gerçek cihaz davranışı | Issue #149, `KeepScreenOnTest` |# Buzdolabı Sihirbazı — Test Günlüğü
 
 > Bu belge; her kod, kütüphane entegrasyonu ve özellik değişikliğiyle birlikte güncellenir.  
@@ -78,13 +78,25 @@ bugünden itibaren görsel, erişilebilirlik ve adaptif kapılarda çiziliyor.
 Adres yapılandırıldığı gün ekranda değişen bir şey olmayacak — kapılar onu
 zaten denetliyor olacak.
 
+
+#### #161'in eklediği tam yükseklik altını ilk kez işe yaradı
+
+Altınlar yenilendiğinde **yalnız `settings_full.png` değişti**; telefon
+oranındaki sekiz `settings_*` altını kıpırdamadı. Sebep, #161'de ölçülüp
+yazılan şeyin ta kendisi: bağlantı satırı katlamanın altında kalıyor ve o
+oranki altınlar orayı görmüyor.
+
+Yani bugün eklenen kullanıcıya görünür bir satır, #161 olmasaydı görsel kapıda
+**hiç** görünmeyecekti. O turda "bugün kusur üretmedi ama bir gün üretecek"
+diye yazılmıştı; ürettiği gün bugün.
+
 **Ölçülen**
 
 | Kapı | Sonuç |
 |---|---|
 | Birim testler (`:app`) | **681** test (675→681), 0 hata, 4 atlandı |
 | Lint | yeşil |
-| Altın görüntüler | `settings` ve `settings_full` yenilendi (satır eklendi) |
+| Altın görüntüler | **yalnız `settings_full`** değişti (yukarıdaki not) |
 
 **Sizde kalan — bu issue kod tarafında bitti, yayın tarafında bitmedi**
 
