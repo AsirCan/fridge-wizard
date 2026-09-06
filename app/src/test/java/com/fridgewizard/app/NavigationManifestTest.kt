@@ -21,6 +21,24 @@ class NavigationManifestTest {
         file.readText()
     }
 
+    /**
+     * Yorumları atılmış manifest.
+     *
+     * Kapı ham metin sayıyor ve bu, **yorumun içinde geçen** bir etiketi de
+     * beyan sanıyordu. Ölçüldü (issue #164): manifeste eklenen bir alıcının
+     * yorumunda `<intent-filter>` kelimesi geçtiği için kapı kırmızıya döndü —
+     * oysa alıcının filtresi yoktu, hatta yorumun söylediği şey tam olarak
+     * "filtre yok"tu.
+     *
+     * Yön güvenliydi (kapı gevşemedi, gereksiz sıkıldı) ama zararı gerçek:
+     * yanlış yere kırmızıya dönen bir kapı, bir dahaki sefere "yine yanlış
+     * alarmdır" diye geçiştirilir. Yorumlar ayıklanınca kapı yalnız gerçek
+     * beyanları sayıyor; yorumdaki metin zaten hiçbir davranış üretmiyor.
+     */
+    private val declarations: String by lazy {
+        manifest.replace(XML_COMMENT, "")
+    }
+
     @Test
     fun `predictive back opt-in manifestte acik`() {
         assertTrue(
@@ -50,10 +68,10 @@ class NavigationManifestTest {
         )
     }
 
-    /** Bir hedefin `<intent-filter>`'ı yok: deep link MVP'de bilinçli olarak dışarıda (ADR-0014 Karar 6). */
+    /** Bir hedefin niyet filtresi yok: deep link MVP'de bilinçli olarak dışarıda (ADR-0014 Karar 6). */
     @Test
     fun `launcher disinda intent filter yok`() {
-        val filterCount = Regex("<intent-filter").findAll(manifest).count()
+        val filterCount = Regex("<intent-filter").findAll(declarations).count()
         assertTrue(
             "Manifeste yeni bir intent-filter eklenmiş. Deep link kararı ADR-0014 " +
                 "Karar 6'da ertelendi; açılacaksa o karar güncellenmeli ve geri yığını " +
@@ -62,7 +80,40 @@ class NavigationManifestTest {
         )
         assertFalse(
             "Manifeste <data> (deep link) girdisi eklenmiş; ADR-0014 Karar 6 güncellenmeli.",
-            manifest.contains("<data "),
+            declarations.contains("<data "),
         )
+    }
+
+    /**
+     * Yorum ayıklayıcısının kendi kör noktası: bozulursa yukarıdaki test
+     * ham metni sayan eski hâline döner ve **bunu hiç söylemez**. Aynı kalıp
+     * deponun `ScreenGateCoverageTest` ve `CiTestCoverageTest` kapılarında da
+     * var — ayrıştırıcı sessizce bozulduğunda kapı yeşil ya da yanlış yerde
+     * kırmızı kalır.
+     */
+    @Test
+    fun `yorum ayiklayici calisiyor`() {
+        assertTrue(
+            "Manifestte hiç XML yorumu yok; ayıklayıcı ölçülemiyor.",
+            manifest.contains("<!--"),
+        )
+        assertFalse(
+            "Yorumlar ayıklanmamış; XML_COMMENT deseni bozulmuş olabilir.",
+            declarations.contains("<!--"),
+        )
+        assertTrue(
+            "Ayıklama gerçek beyanları da silmiş; desen fazla açgözlü olabilir.",
+            declarations.contains("<activity") && declarations.contains("<receiver"),
+        )
+    }
+
+    private companion object {
+        /**
+         * XML yorumu. `.*?` isteksiz: açgözlü olsaydı ilk `<!--` ile son
+         * `-->` arasındaki **her şeyi** — aradaki gerçek beyanlarla birlikte —
+         * silerdi ve kapı hiçbir şey sayamaz hâle gelirdi. Üstteki
+         * "beyanlar duruyor" iddiası tam olarak bunu ölçüyor.
+         */
+        val XML_COMMENT = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
     }
 }

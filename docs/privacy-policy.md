@@ -211,10 +211,23 @@ No system is completely secure. To report a vulnerability, see
 
 ## 12. Permissions
 
-The only permission the app itself requests is the **camera**, used solely to
-photograph your ingredients. You can enter ingredients by hand without granting
-it. Network access (internet and network state) comes from the libraries the
-app uses.
+The app itself requests these permissions, and all three are optional:
+
+- **Camera** — only to photograph your ingredients. You can enter ingredients
+  by hand without granting it.
+- **Notifications** — only to show the cooking timer countdown and to alert you
+  when the time is up. If you decline, the timer still runs on the cooking
+  screen; nothing else changes.
+- **Alarms & reminders** (`SCHEDULE_EXACT_ALARM`) — only so the cooking timer
+  can alert you **exactly** on time. On Android 13 and above this permission is
+  not granted at install; unless you grant it in Settings, the alert is still
+  scheduled but may be a few minutes late.
+
+Notifications are produced entirely on your device; their content (recipe title
+and step number) never leaves the device and is not sent to any server.
+
+Network access (internet and network state) comes from the libraries the app
+uses.
 
 ## 13. Changes to this policy
 

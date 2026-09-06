@@ -15,12 +15,14 @@ import com.fridgewizard.app.data.repository.RemoteRecipeRepository
 import com.fridgewizard.app.data.repository.ResilientRecipeRepository
 import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
 import com.fridgewizard.app.data.session.InMemoryRecognitionSessionRepository
+import com.fridgewizard.app.domain.repository.CookingTimerNotifier
 import com.fridgewizard.app.domain.repository.ImageEncoder
 import com.fridgewizard.app.domain.repository.AccountRepository
 import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.domain.repository.RecipeRepository
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.RecipeSessionRepository
+import com.fridgewizard.app.presentation.cooking.notification.AndroidCookingTimerNotifier
 import com.fridgewizard.app.domain.repository.RecognitionSessionRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
 import com.fridgewizard.app.domain.repository.ShoppingListRepository
@@ -157,4 +159,22 @@ object AppModule {
         com.fridgewizard.app.presentation.camera.CameraAvailabilityChecker {
             context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_ANY)
         }
+
+    /**
+     * Pişirme sayacının bildirim ve alarm yüzü (issue #164).
+     *
+     * `data` katmanında **değil**: bildirim metni kullanıcıya görünen metindir
+     * ve `R`'yi okur; katman haritası `data`nın kök paketi görmesine izin
+     * vermiyor (ADR-0017) ve haklı — veri katmanı kullanıcı metni üretmemeli.
+     * Bu yüzden `presentation` altında, kamera uygunluk denetleyicisiyle
+     * aynı gerekçeyle.
+     *
+     * Uygulama context'i yeterli: hiçbir çağrısı arayüz göstermiyor ve alarm
+     * uygulamanın ömrünü aşıyor.
+     */
+    @Provides
+    @Singleton
+    fun provideCookingTimerNotifier(
+        @ApplicationContext context: Context,
+    ): CookingTimerNotifier = AndroidCookingTimerNotifier(context)
 }

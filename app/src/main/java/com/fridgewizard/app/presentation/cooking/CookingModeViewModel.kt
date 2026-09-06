@@ -7,6 +7,8 @@ import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.common.EpochClock
 import com.fridgewizard.app.core.model.RecipeScaler
 import com.fridgewizard.app.core.model.StepDurationParser
+import com.fridgewizard.app.domain.repository.CookingTimerNotifier
+import com.fridgewizard.app.domain.repository.CookingTimerSession
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
 import com.fridgewizard.app.presentation.mvi.MviViewModel
@@ -55,6 +57,7 @@ class CookingModeViewModel @Inject constructor(
     private val historyRepository: RecipeHistoryRepository,
     private val dispatchers: DispatcherProvider,
     private val clock: EpochClock,
+    private val notifier: CookingTimerNotifier,
     private val savedState: SavedStateHandle,
 ) : MviViewModel<CookingModeUiState, CookingModeAction, CookingModeEffect>(CookingModeUiState()) {
 
@@ -77,6 +80,10 @@ class CookingModeViewModel @Inject constructor(
     init {
         deadlineMillis = if (restoredTimer?.isRunning == true) restoredDeadlineMillis else null
         setState { copy(currentStepIndex = restoredStepIndex, timer = restoredTimer) }
+        // Bildirim ve alarm süreç ölümünden **kendiliğinden** sağ çıkar: ikisi
+        // de sistemde durur, uygulamanın süreciyle ölmez. Burada yeniden
+        // kurulsalardı aynı alarm ikinci kez planlanır ve bildirim yeniden
+        // gönderilirdi (issue #164).
         if (restoredTimer?.isRunning == true) tickUntilDeadline()
         observeRecipe()
     }
@@ -95,7 +102,7 @@ class CookingModeViewModel @Inject constructor(
         when (action) {
             CookingModeAction.NextStep -> moveStep(+1)
             CookingModeAction.PreviousStep -> moveStep(-1)
-            CookingModeAction.Finish -> sendEffect(CookingModeEffect.Finished)
+            CookingModeAction.Finish -> finish()
             CookingModeAction.StartTimer -> startTimer()
             CookingModeAction.PauseTimer -> pauseTimer()
             CookingModeAction.DismissTimer -> dismissTimer()
@@ -168,7 +175,8 @@ class CookingModeViewModel @Inject constructor(
             remaining
         }
 
-        deadlineMillis = clock.nowMillis() + remaining * MILLIS_PER_SECOND
+        val deadline = clock.nowMillis() + remaining * MILLIS_PER_SECOND
+        deadlineMillis = deadline
         setState {
             copy(
                 timer = CookingTimerState(
@@ -179,6 +187,7 @@ class CookingModeViewModel @Inject constructor(
                 ),
             )
         }
+        notifyRunning(deadline)
         tickUntilDeadline()
     }
 
@@ -190,6 +199,7 @@ class CookingModeViewModel @Inject constructor(
         val remaining = remainingSeconds(timer.totalSeconds) ?: timer.remainingSeconds
         deadlineMillis = null
         setState { copy(timer = timer.copy(remainingSeconds = remaining, isRunning = false)) }
+        notifier.cancel()
     }
 
     private fun dismissTimer() {
@@ -197,6 +207,36 @@ class CookingModeViewModel @Inject constructor(
         timerJob = null
         deadlineMillis = null
         setState { copy(timer = null) }
+        notifier.cancel()
+    }
+
+    /**
+     * "Tamamla": pişirme bitti, sayaç da bitti. Ekrandan **çıkmak** sayacı
+     * durdurmaz (fırın hâlâ çalışıyor olabilir) ama pişirmeyi bitirmek durdurur
+     * — issue #164'teki ayrım tam olarak bu.
+     */
+    private fun finish() {
+        timerJob?.cancel()
+        timerJob = null
+        deadlineMillis = null
+        notifier.cancel()
+        sendEffect(CookingModeEffect.Finished)
+    }
+
+    /**
+     * Bildirimi kurar. Tarif henüz yüklenmediyse sessizce atlanır: başlıksız
+     * bir bildirim kullanıcıya hangi yemeğin sayacı olduğunu söylemezdi.
+     */
+    private fun notifyRunning(deadlineEpochMillis: Long) {
+        val recipe = state.value.recipe ?: return
+        notifier.start(
+            CookingTimerSession(
+                recipeTitle = recipe.title,
+                stepNumber = state.value.currentStepIndex + 1,
+                stepCount = state.value.stepCount,
+                deadlineEpochMillis = deadlineEpochMillis,
+            ),
+        )
     }
 
     /**
@@ -217,6 +257,11 @@ class CookingModeViewModel @Inject constructor(
                     copy(timer = timer.copy(remainingSeconds = remaining, isRunning = remaining > 0))
                 }
                 if (remaining <= 0) {
+                    // Alarm **iptal edilmiyor**: uyarıyı o gönderiyor ve
+                    // uygulama arka plandayken de tikleyen bu döngü onu
+                    // iptal etseydi, tam ihtiyaç duyulan anda bildirim
+                    // düşerdi. Çalışan bildirim kaldırmayı da alıcı yapıyor
+                    // (issue #164).
                     deadlineMillis = null
                     sendEffect(CookingModeEffect.TimerFinished)
                     break
