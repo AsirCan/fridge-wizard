@@ -56,6 +56,8 @@ fun AccountScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val signedInMessage = stringResource(R.string.account_signed_in_snackbar)
     val signedOutMessage = stringResource(R.string.account_signed_out_snackbar)
+    val deletedMessage = stringResource(R.string.account_deleted_snackbar)
+    val deleteFailedMessage = stringResource(R.string.account_delete_failed_snackbar)
     val requestIdToken = rememberGoogleIdTokenRequester()
 
     LaunchedEffect(viewModel) {
@@ -77,6 +79,8 @@ fun AccountScreen(
                 }
                 AccountEffect.SignedIn -> snackbarHostState.showSnackbar(signedInMessage)
                 AccountEffect.SignedOut -> snackbarHostState.showSnackbar(signedOutMessage)
+                AccountEffect.AccountDeleted -> snackbarHostState.showSnackbar(deletedMessage)
+                AccountEffect.AccountDeleteFailed -> snackbarHostState.showSnackbar(deleteFailedMessage)
             }
         }
     }
@@ -102,6 +106,14 @@ internal fun AccountContent(
         SignOutConfirmationDialog(
             onConfirm = { onAction(AccountAction.ConfirmSignOut) },
             onDismiss = { onAction(AccountAction.DismissSignOutDialog) },
+        )
+    }
+
+    if (state.isDeleteAccountDialogVisible) {
+        DeleteAccountConfirmationDialog(
+            isDeleting = state.isDeletingAccount,
+            onConfirm = { onAction(AccountAction.ConfirmDeleteAccount) },
+            onDismiss = { onAction(AccountAction.DismissDeleteAccountDialog) },
         )
     }
 
@@ -147,6 +159,7 @@ internal fun AccountContent(
                 state.isSignedIn -> SignedInSection(
                     email = requireNotNull(state.signedInEmail),
                     onSignOut = { onAction(AccountAction.SignOutRequested) },
+                    onDeleteAccount = { onAction(AccountAction.DeleteAccountRequested) },
                 )
 
                 else -> SignedOutSection(
@@ -170,7 +183,11 @@ internal fun AccountContent(
 }
 
 @Composable
-private fun SignedInSection(email: String, onSignOut: () -> Unit) {
+private fun SignedInSection(
+    email: String,
+    onSignOut: () -> Unit,
+    onDeleteAccount: () -> Unit,
+) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -199,6 +216,24 @@ private fun SignedInSection(email: String, onSignOut: () -> Unit) {
         modifier = Modifier.testTag("sign_out_button"),
     ) {
         Text(text = stringResource(R.string.account_sign_out_button))
+    }
+
+    // Hesap silme (issue #106). Play politikası hesap açan uygulamalardan
+    // **kolayca bulunur** bir silme yolu istiyor. Ayarlardaki "tüm verilerimi
+    // sil" teknik olarak aynı işi yapıyor ama kullanıcı hesabını silmeyi hesap
+    // ekranında arar ve "bir ekran ötede" kolayca bulunur sayılmaz.
+    Text(
+        text = stringResource(R.string.account_delete_note),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 16.dp),
+    )
+    TextButton(
+        onClick = onDeleteAccount,
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        modifier = Modifier.testTag("delete_account_button"),
+    ) {
+        Text(text = stringResource(R.string.account_delete_button))
     }
 }
 
@@ -303,5 +338,43 @@ private fun SignOutConfirmationDialog(onConfirm: () -> Unit, onDismiss: () -> Un
             }
         },
         modifier = Modifier.testTag("sign_out_dialog"),
+    )
+}
+
+/**
+ * Hesap silme onayı (issue #106).
+ *
+ * Metin **ne silindiğini ve ne silinmediğini** tek tek sayıyor: Play politikası
+ * geri alınamaz bir silme istiyor ama kullanıcıya "Google hesabınızı da
+ * sildik" izlenimi vermek yanlış olurdu — silinen şey bu cihazdaki oturum ve
+ * veridir. Sunucuda silinecek bir hesap kaydı yok; backend'de kullanıcı tablosu
+ * bulunmuyor (ADR-0018).
+ */
+@Composable
+private fun DeleteAccountConfirmationDialog(
+    isDeleting: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = { if (!isDeleting) onDismiss() },
+        title = { Text(text = stringResource(R.string.account_delete_dialog_title)) },
+        text = { Text(text = stringResource(R.string.account_delete_dialog_message)) },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = !isDeleting,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                modifier = Modifier.testTag("delete_account_confirm"),
+            ) {
+                Text(text = stringResource(R.string.account_delete_dialog_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isDeleting) {
+                Text(text = stringResource(R.string.account_delete_dialog_cancel))
+            }
+        },
+        modifier = Modifier.testTag("delete_account_dialog"),
     )
 }

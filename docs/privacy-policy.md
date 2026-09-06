@@ -169,6 +169,28 @@ salted, irreversible hash of your Google account id inside short-lived access
 tokens; it is never written to a database. Quota counter entries expire on their
 own within a minute.
 
+**By deleting your account:** Account → **"Delete my account"**. This signs you
+out on this device and performs the same deletion as "delete all my data" above.
+It does not delete your Google account — that is between you and Google.
+
+### 7.1 What is deleted, what is retained
+
+| Data | Where | On a deletion request |
+|---|---|---|
+| Saved recipes, history, shopping list, pantry | Device (Room) | **Deleted** — immediately and irreversibly |
+| Preferences (language, theme, diet, allergens, cuisine) | Device (DataStore) | **Deleted** |
+| In-session ingredient list and recipe request | Device (memory) | **Deleted** — being non-persistent does not justify keeping it |
+| Google account email | Device (DataStore) | **Deleted** |
+| Access token | Device (memory only) | **Deleted**; it lives at most 15 minutes anyway |
+| User account record | **None** | There is no user table on our servers; nothing to delete |
+| Quota counter key | Server (Redis) | No request needed: it is HMAC-hashed and lives for a **60-second window**, then expires on its own |
+| Server access logs | Server | Request bodies are not logged; the records contain no field identifying you |
+| Photos | Stored nowhere | Dropped from memory once recognition finishes; no copy is ever created |
+
+**No data category is exempt** for legal-retention reasons; the app has no
+purchase or billing records. If that changes, this table is updated before the
+deletion promise is.
+
 **By request:** write to `[EMAIL]`. Requests are answered within 30 days.
 
 ## 8. Your rights

@@ -18,6 +18,14 @@ data class AccountUiState(
     /** Nonce alma + Credential Manager + belirteç takası süren tek akış. */
     val isSigningIn: Boolean = false,
     val isSignOutDialogVisible: Boolean = false,
+    /**
+     * "Hesabımı sil" onay diyaloğu (issue #106). Play politikası hesap açan
+     * uygulamalardan **kolayca bulunur** bir silme yolu istiyor; ayarlardaki
+     * "tüm verilerimi sil" aynı işi yapıyordu ama kullanıcı hesabını silmeyi
+     * hesap ekranında arar.
+     */
+    val isDeleteAccountDialogVisible: Boolean = false,
+    val isDeletingAccount: Boolean = false,
     val signInError: AccountSignInError? = null,
     /** Nonce/takas yolundaki hatalar; ortak [AppError] modeliyle gösterilir. */
     val exchangeError: AppError? = null,
@@ -74,6 +82,11 @@ sealed interface AccountAction : UiAction {
     data object SignOutRequested : AccountAction
     data object ConfirmSignOut : AccountAction
     data object DismissSignOutDialog : AccountAction
+
+    /** "Hesabımı sil" akışı (issue #106); geri alınamaz ve onay ister. */
+    data object DeleteAccountRequested : AccountAction
+    data object ConfirmDeleteAccount : AccountAction
+    data object DismissDeleteAccountDialog : AccountAction
     data object DismissError : AccountAction
 }
 
@@ -86,4 +99,10 @@ sealed interface AccountEffect : UiEffect {
 
     data object SignedIn : AccountEffect
     data object SignedOut : AccountEffect
+
+    /** Hesap ve ilişkili cihaz verisi silindi (issue #106). */
+    data object AccountDeleted : AccountEffect
+
+    /** Silme kısmen başarısız oldu; kullanıcıya yeniden denemesi söylenir. */
+    data object AccountDeleteFailed : AccountEffect
 }

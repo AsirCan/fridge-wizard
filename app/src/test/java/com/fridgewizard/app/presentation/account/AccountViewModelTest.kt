@@ -4,6 +4,14 @@ import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.model.AccountSession
 import com.fridgewizard.app.testing.FakeAccountRepository
+import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
+import com.fridgewizard.app.domain.usecase.ClearAllUserDataUseCase
+import com.fridgewizard.app.testing.FakePantryRepository
+import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
+import com.fridgewizard.app.testing.FakeSavedRecipeRepository
+import com.fridgewizard.app.testing.FakeShoppingListRepository
+import com.fridgewizard.app.testing.FakeUserPreferencesRepository
+import com.fridgewizard.app.testing.sampleRecipe
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -50,12 +58,35 @@ class AccountViewModelTest {
         Dispatchers.resetMain()
     }
 
+
+    /**
+     * Hesap silme, ayarlardaki "tüm verilerimi sil" ile **aynı** use-case'i
+     * çağırıyor (issue #106). Testte de gerçek use-case kuruluyor: sahte bir
+     * çağrı, silmenin gerçekten depolara indiğini değil yalnız çağrıldığını
+     * ölçerdi.
+     */
+    private val savedRepo = FakeSavedRecipeRepository()
+    private val historyRepo = FakeRecipeHistoryRepository()
+    private val shoppingRepo = FakeShoppingListRepository()
+    private val pantryRepo = FakePantryRepository()
+    private val prefsRepo = FakeUserPreferencesRepository()
+
+    private fun clearAllUserData(account: FakeAccountRepository) = ClearAllUserDataUseCase(
+        savedRepo,
+        historyRepo,
+        shoppingRepo,
+        pantryRepo,
+        prefsRepo,
+        InMemoryRecipeSessionRepository(),
+        account,
+    )
     private fun createViewModel(
         repository: FakeAccountRepository = FakeAccountRepository(),
         available: Boolean = true,
     ) = AccountViewModel(
         accountRepository = repository,
         dispatchers = TestDispatcherProvider(testDispatcher),
+        clearAllUserData = clearAllUserData(repository),
         signInAvailability = { available },
     )
 
@@ -228,5 +259,77 @@ class AccountViewModelTest {
 
         assertNull(viewModel.state.value.exchangeError)
         assertNull(viewModel.state.value.signInError)
+    }
+
+    // ── Hesap silme (issue #106) ────────────────────────────────────────────
+
+    @Test
+    fun `silme istegi once onay diyalogunu acar`() = runTest {
+        val viewModel = createViewModel(FakeAccountRepository(AccountSession("ornek@gmail.com")))
+        advanceUntilIdle()
+
+        viewModel.onAction(AccountAction.DeleteAccountRequested)
+
+        assertTrue(viewModel.state.value.isDeleteAccountDialogVisible)
+        // Onaylanmadan hiçbir şey silinmemeli: geri alınamaz bir işlem.
+        assertTrue(viewModel.state.value.isSignedIn)
+    }
+
+    @Test
+    fun `vazgecmek hicbir sey silmez`() = runTest {
+        val repository = FakeAccountRepository(AccountSession("ornek@gmail.com"))
+        val viewModel = createViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.onAction(AccountAction.DeleteAccountRequested)
+        viewModel.onAction(AccountAction.DismissDeleteAccountDialog)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.isDeleteAccountDialogVisible)
+        assertTrue(viewModel.state.value.isSignedIn)
+    }
+
+    /**
+     * Silme, ayarlardaki akışla **aynı** use-case'i çağırıyor; burada
+     * denetlenen şey oturumun düşmesi değil, depoların gerçekten boşalması.
+     * Kısmi silme Play politikasının "ilişkili kullanıcı verisi de silinir"
+     * şartını karşılamaz.
+     */
+    @Test
+    fun `onaylanan silme oturumu ve tum depolari bosaltir`() = runTest {
+        val repository = FakeAccountRepository(AccountSession("ornek@gmail.com"))
+        savedRepo.save(sampleRecipe(id = "rcp-1"))
+        historyRepo.record(sampleRecipe(id = "rcp-1"))
+        val viewModel = createViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.onAction(AccountAction.DeleteAccountRequested)
+        viewModel.onAction(AccountAction.ConfirmDeleteAccount)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.isSignedIn)
+        assertFalse(viewModel.state.value.isDeleteAccountDialogVisible)
+        assertFalse(viewModel.state.value.isDeletingAccount)
+        assertTrue(savedRepo.saved.isEmpty())
+        assertTrue(historyRepo.entries.isEmpty())
+    }
+
+    @Test
+    fun `silme basarisiz olursa kullaniciya bildirilir`() = runTest {
+        val repository = FakeAccountRepository(AccountSession("ornek@gmail.com"))
+        savedRepo.failOnWrite = true
+        val viewModel = createViewModel(repository)
+        advanceUntilIdle()
+
+        val effects = mutableListOf<AccountEffect>()
+        val collector = launch { viewModel.effects.collect { effects += it } }
+
+        viewModel.onAction(AccountAction.DeleteAccountRequested)
+        viewModel.onAction(AccountAction.ConfirmDeleteAccount)
+        advanceUntilIdle()
+
+        assertEquals(listOf(AccountEffect.AccountDeleteFailed), effects)
+        assertFalse(viewModel.state.value.isDeletingAccount)
+        collector.cancel()
     }
 }

@@ -468,6 +468,15 @@
     <string name="account_signed_out_snackbar">Signed out</string>
     <string name="account_unavailable_note">Google sign-in is not available in this build.</string>
     <string name="account_deletion_note">Signing out does not delete anything on this device, and it does not delete your Google account. To remove local data, use &#8220;Delete all my data&#8221; in Settings.</string>
+    <!-- Account deletion (issue #106) -->
+    <string name="account_delete_note">Deleting your account signs you out on this device and removes everything the app stored here. It cannot be undone.</string>
+    <string name="account_delete_button">Delete my account</string>
+    <string name="account_delete_dialog_title">Delete your account?</string>
+    <string name="account_delete_dialog_message">This signs you out and permanently deletes everything on this device: saved recipes, history, shopping list, pantry and your preferences.\n\nIt does not delete your Google account. We keep no account record on our servers, so there is nothing left there to delete.</string>
+    <string name="account_delete_dialog_confirm">Delete permanently</string>
+    <string name="account_delete_dialog_cancel">Cancel</string>
+    <string name="account_deleted_snackbar">Your account and local data were deleted.</string>
+    <string name="account_delete_failed_snackbar">Deletion did not finish. Please try again.</string>
     <string name="onboarding_sign_in_note">Optional &#8212; you can also do this later from Settings.</string>
     <string name="account_settings_header">Account</string>
     <string name="account_settings_note">Optional. Sign in with Google to move your data to a new phone.</string>

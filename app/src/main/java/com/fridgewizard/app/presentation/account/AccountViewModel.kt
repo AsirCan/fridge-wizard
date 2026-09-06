@@ -5,6 +5,7 @@ import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.AppResult
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.domain.repository.AccountRepository
+import com.fridgewizard.app.domain.usecase.ClearAllUserDataUseCase
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -22,6 +23,7 @@ import kotlinx.coroutines.launch
 class AccountViewModel @Inject constructor(
     private val accountRepository: AccountRepository,
     private val dispatchers: DispatcherProvider,
+    private val clearAllUserData: ClearAllUserDataUseCase,
     signInAvailability: GoogleSignInAvailability,
 ) : MviViewModel<AccountUiState, AccountAction, AccountEffect>(
     AccountUiState(isSignInAvailable = signInAvailability()),
@@ -43,6 +45,10 @@ class AccountViewModel @Inject constructor(
             AccountAction.SignOutRequested -> setState { copy(isSignOutDialogVisible = true) }
             AccountAction.ConfirmSignOut -> signOut()
             AccountAction.DismissSignOutDialog -> setState { copy(isSignOutDialogVisible = false) }
+            AccountAction.DeleteAccountRequested -> setState { copy(isDeleteAccountDialogVisible = true) }
+            AccountAction.ConfirmDeleteAccount -> deleteAccount()
+            AccountAction.DismissDeleteAccountDialog ->
+                setState { copy(isDeleteAccountDialogVisible = false) }
             AccountAction.DismissError -> setState { copy(signInError = null, exchangeError = null) }
         }
     }
@@ -115,6 +121,35 @@ class AccountViewModel @Inject constructor(
             accountRepository.clear()
             setState { copy(isSignOutDialogVisible = false) }
             sendEffect(AccountEffect.SignedOut)
+        }
+    }
+
+    /**
+     * Hesabı ve ilişkili **cihaz** verisini siler (issue #106).
+     *
+     * Ayarlardaki "tüm verilerimi sil" ile **aynı** use-case çağrılıyor; ikinci
+     * bir silme yolu yazmak, `UserDataDeletionCoverageTest`'in koruduğu tek
+     * noktayı ikiye bölerdi ve yeni bir depo eklendiğinde biri güncellenip
+     * diğeri unutulurdu.
+     *
+     * Sunucuda silinecek bir hesap kaydı **yok**: backend'de kullanıcı tablosu
+     * bulunmuyor, kota sayacı 60 saniyelik pencerede HMAC'lı bir anahtar ve
+     * kendiliğinden düşüyor (ADR-0018). Kullanıcıya da bu söyleniyor —
+     * "sunucudan da sildik" demek, olmayan bir işi yapmış gibi görünmek olurdu.
+     */
+    private fun deleteAccount() {
+        if (state.value.isDeletingAccount) return
+        setState { copy(isDeletingAccount = true) }
+        launchCatching(
+            dispatchers.io,
+            onError = {
+                setState { copy(isDeletingAccount = false, isDeleteAccountDialogVisible = false) }
+                sendEffect(AccountEffect.AccountDeleteFailed)
+            },
+        ) {
+            clearAllUserData()
+            setState { copy(isDeletingAccount = false, isDeleteAccountDialogVisible = false) }
+            sendEffect(AccountEffect.AccountDeleted)
         }
     }
 

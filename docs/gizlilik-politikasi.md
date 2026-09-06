@@ -168,6 +168,28 @@ yalnızca Google hesap kimliğinizin **tuzlanmış, geri çevrilemez bir özetin
 kısa ömürlü erişim belirtecinin içinde taşır; hiçbir veritabanına yazılmaz. Kota
 sayacı kayıtları en geç bir dakika içinde kendiliğinden düşer.
 
+**Hesabınızı silerek:** Hesap → **"Hesabımı sil"**. Bu, bu cihazdaki oturumunuzu
+kapatır ve yukarıdaki "tüm verilerimi sil" ile aynı silmeyi yapar. Google
+hesabınızı silmez — o sizin ve Google'ın arasındadır.
+
+### 7.1 Ne silinir, ne saklanır
+
+| Veri | Nerede | Silme talebinde |
+|---|---|---|
+| Kayıtlı tarifler, geçmiş, alışveriş listesi, kiler | Cihaz (Room) | **Silinir** — anında ve geri alınamaz |
+| Tercihler (dil, tema, diyet, alerjen, mutfak) | Cihaz (DataStore) | **Silinir** |
+| Oturum içi malzeme listesi ve tarif isteği | Cihaz (bellek) | **Silinir** — kalıcı olmaması silinmemesini haklı çıkarmaz |
+| Google hesap e-postası | Cihaz (DataStore) | **Silinir** |
+| Erişim belirteci | Cihaz (yalnız bellek) | **Silinir**; zaten en çok 15 dakika yaşar |
+| Kullanıcı hesabı kaydı | **Yok** | Sunucuda kullanıcı tablosu bulunmuyor; silinecek kayıt yok |
+| Kota sayacı anahtarı | Sunucu (Redis) | Talep gerekmez: HMAC'lı ve **60 saniyelik pencere** kadar yaşar, kendiliğinden düşer |
+| Sunucu erişim kayıtları (log) | Sunucu | İstek gövdesi loglanmaz; kayıtlarda sizi tanımlayan bir alan yoktur |
+| Fotoğraflar | Hiçbir yerde saklanmaz | Tanıma isteği bitince bellekten düşer; silinecek bir kopya oluşmaz |
+
+Yasal saklama yükümlülüğü nedeniyle istisna tutulan **hiçbir veri kategorisi
+yoktur**; uygulamada satın alma ya da faturalama kaydı bulunmuyor. Bu değişirse
+bu tablo, silme vaadinden önce güncellenir.
+
 **Talep yoluyla:** `[E-POSTA]` adresine yazarak talepte bulunabilirsiniz.
 Talepler en geç 30 gün içinde yanıtlanır.
 
