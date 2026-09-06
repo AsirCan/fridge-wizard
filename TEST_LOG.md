@@ -33,6 +33,67 @@
 
 ## Son Durum
 
+### 7 Eylül 2026 (dördüncü giriş) — İçe aktarmanın SSRF koruması kendi tipinde (Issue #150, ADR-0023 Karar 2)
+
+**Tetikleyici:** ADR-0023 BFF'in rastgele URL indireceğini karara bağladı. O
+karar tek başına bir güvenlik açığı yaratır: sunucuyu, isteyenin isteğini
+taşıyan bir vekile çevirir.
+
+#### Ad kontrolü neden yetmez — ve kapının bunu ölçmesi
+
+`localhost` ya da `10.0.0.1` yazımlarını reddetmek işe yaramaz: saldırgan kendi
+alan adını 127.0.0.1'e çözdürebilir. Bu yüzden bütün kontroller **çözünen IP
+adresleri** üzerinde; testin tamamı da öyle kurulu — `https://saldirgan.test/`
+adresi dokuz farklı iç adrese çözdürülüp dokuzunda da reddedildiği
+doğrulanıyor (geri döngü, IPv4 özel A/B/C sınıfları, bağlantı-yerel/bulut meta
+veri `169.254.169.254`, çok noktaya yayın, benzersiz-yerel IPv6).
+
+Ayrıca **hepsi** genel olmak zorunda, biri değil: bir ad hem genel hem özel
+adrese çözülebilir ve istemci hangisine bağlanacağını seçmez.
+
+#### Kendi tipinde olması ADR'nin şartıydı
+
+ADR-0023 Karar 2 korumaların `Routing.kt` içinde bir `if` yığını olmamasını
+şart koşuyordu: bir korumanın atlanması tek satırlık bir değişikliktir ve kod
+incelemesinde kolayca gözden kaçar. `ImportUrlGuard` kendi tipinde ve her
+kuralın kendi testi var.
+
+DNS çözümleme enjekte ediliyor — gerçek çözümlemeye bağlı bir test ağ olmadan
+koşamaz ve kuralları değil ortamı ölçerdi.
+
+#### Reddin gerekçesi istemciye söylenmiyor
+
+Tek hata kodu (`INVALID_IMPORT_URL`). *"Bu adres özel aralıkta"* demek,
+saldırgana tarayıcı geri bildirimi vermek olurdu. Karar kodun içine yazıldı,
+çünkü ileride "daha yardımcı hata mesajı" iyi niyetiyle bölünmesi kolay.
+
+#### Bilinen sınır yazıldı, gizlenmedi
+
+Çözümleme ile isteğin kendisi arasında adres değişebilir (DNS rebinding /
+TOCTOU). Tam koruma çözünen IP'ye doğrudan bağlanıp `Host` başlığını elle
+vermeyi gerektirir; bugünkü istemci bunu kolay yapmıyor. Kalan risk kabul
+edildi ve `ImportUrlGuard` KDoc'una yazıldı — yanıt çağırana ham hâliyle
+iletilmiyor, yalnız `schema.org/Recipe` alanları çıkarılıyor.
+
+#### Sözleşme kapısı doğru yerde kırmızıya döndü
+
+`RecipeContractTest` doğrulama kodu vokabülerini birebir sabitliyor ve iki yeni
+kod eklenince kırmızıya döndü. Kural haklı: bu vokabüler istemci ile sunucunun
+**aynı olmak zorunda olduğu** sözleşme (ADR-0006 Karar 3). İstemci tarafı
+`ApiErrorMapper` kodları adla eşlediği için ek kod gerektirmedi.
+
+**Ölçülen**
+
+| Kapı | Sonuç |
+|---|---|
+| Birim testler (`:backend`) | **405** test (394→405), 0 hata |
+| Birim testler (`:shared`) | 7, güncellendi |
+| Birim testler (`:app`) | 685, değişmedi |
+
+**Hâlâ yapılmayan:** uç noktanın kendisi (indirme, boyut/zaman aşımı sınırları,
+`guard()` bağlanması), `sourceUrl` migration'ı, paylaşım menüsü, önizleme
+ekranı, malzeme normalizasyonu.
+
 ### 7 Eylül 2026 (üçüncü giriş) — Bağlantıdan tarif: mimari karar ve JSON-LD ayrıştırıcısı (Issue #150, ADR-0023)
 
 **Tetikleyici:** #150'nin kapsam maddesi kararı açıkça istiyordu: *"Ayrıştırmanın
