@@ -2,6 +2,7 @@ package com.fridgewizard.app.architecture
 
 import com.fridgewizard.app.data.image.AndroidImageEncoder
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -121,9 +122,115 @@ class DataSafetyConsistencyTest {
         }
     }
 
+    /**
+     * § Veri türü tablosunun satırları: *(Play veri türü, "Toplanıyor?" cevabı)*.
+     *
+     * Ayrıştırma **yalnız o bölüme** kapalı ve bu bir zorunluluk: belgede başka
+     * tablolar da var ve ikisi bu kuralı kasten çiğniyor gibi görünür —
+     * § Güvenlik uygulamaları bölümünde cevaplar "**Evet**", § Hesap, senkron
+     * ve abonelik geldiğinde ne değişir tablosunda ise hücreler "**toplanır**"
+     * diyor. Belge geneline bakan bir denetim, doğru yazılmış iki tablo
+     * yüzünden kırmızıya dönerdi.
+     */
+    private val dataTypeRows: List<Pair<String, String>> by lazy {
+        // `substringAfter` ayraç yoksa dizenin **tamamını** döndürür; başlık
+        // yeniden adlandırılırsa kapı sessizce tüm belgeyi taramaya başlardı.
+        // Aynı tuzak `CiTestCoverageTest`'te bir kez gerçekleşti, orada da
+        // yazılı.
+        assertTrue(
+            "docs/data-safety.md içinde '$DATA_TYPE_HEADING' başlığı yok. Başlık " +
+                "değiştiyse bu kapıdaki çapa da güncellenmeli; yoksa kapı yanlış " +
+                "bölümü tarar.",
+            dataSafety.contains(DATA_TYPE_HEADING),
+        )
+
+        dataSafety
+            .substringAfter(DATA_TYPE_HEADING)
+            .substringBefore("\n## ")
+            .lines()
+            .map { it.trim() }
+            .filter { it.startsWith("|") && it.endsWith("|") }
+            .map { line -> line.trim('|').split("|").map { it.trim() } }
+            .filter { it.size >= 2 }
+            .filterNot { it[0].startsWith("Play veri türü") }
+            .filterNot { cells -> cells.all { cell -> cell.all { it == '-' || it == ':' } } }
+            .map { it[0] to it[1] }
+    }
+
+    @Test
+    fun `tarayici bozulmadi`() {
+        // Ayrıştırıcı bozulursa aşağıdaki kural boş listeyle yeşil kalırdı.
+        assertTrue(
+            "§ Veri türü tablosundan hiç satır okunamadı; tablo biçimi değişmiş olabilir.",
+            dataTypeRows.size >= 8,
+        )
+        assertTrue(
+            "Beklenen bir satır okunamadı: ${dataTypeRows.map { it.first }}",
+            dataTypeRows.any { it.first.startsWith("E-posta") },
+        )
+        // Kapsamın gerçekten dar olduğunun kanıtı: başka tabloların satırları
+        // buraya sızmamalı.
+        listOf("Veri aktarımda", "Kişisel bilgi", "İzin").forEach { foreign ->
+            assertTrue(
+                "'$foreign' ile başlayan bir satır § Veri türü tablosu dışından " +
+                    "sızmış: ${dataTypeRows.map { it.first }}",
+                dataTypeRows.none { it.first.startsWith(foreign) },
+            )
+        }
+    }
+
+    /**
+     * Özet cevap ile tablo **aynı şeyi söylemeli**.
+     *
+     * Belge "uygulama kullanıcı verisi toplamıyor" diyor ve
+     * [toplanmiyor beyani belgede duruyor] o cümlenin durduğunu denetliyor.
+     * Ama bir satır sessizce "Evet"e çevrilse o test yine yeşil kalırdı:
+     * cümle yerinde, tablo onu yalanlıyor olurdu. Play açısından form ile
+     * gerçek davranış arasındaki her fark politika ihlali; belgenin kendi
+     * içinde çelişmesi de o ihlalin ilk adımı.
+     *
+     * "Hayır" tek kabul edilen yazım değil — e-posta satırı bilinçli olarak
+     * *"Toplanmıyor, ama cihazda saklanıyor"* diyor, çünkü ayrım tam olarak
+     * orada ve tek kelimeye indirilemez. Kural bu yüzden **olumsuzlukla
+     * başlamak**, sabit bir dize olmak değil.
+     */
+    @Test
+    fun `veri turu tablosunun her satiri toplanmiyor diyor`() {
+        val collecting = dataTypeRows
+            .filterNot { (_, answer) -> answer.isNegativeAnswer() }
+            .map { (type, answer) -> "$type → $answer" }
+
+        assertEquals(
+            "§ Veri türü tablosunda 'toplanıyor' diyen satır(lar) var ama belgenin " +
+                "özet cevabı hâlâ 'toplamıyor'. Bir veri türü gerçekten toplanmaya " +
+                "başladıysa sırasıyla: özet cevap, gizlilik politikası (TR+EN), Play " +
+                "formu yeniden doldurulur (issue #8, #9). Belge kendi içinde " +
+                "çelişemez.",
+            emptyList<String>(),
+            collecting,
+        )
+    }
+
+    /** Markdown vurgusundan arındırılmış cevap olumsuzlukla mı başlıyor. */
+    private fun String.isNegativeAnswer(): Boolean {
+        val plain = replace("*", "").trim().lowercase()
+        return NEGATIVE_PREFIXES.any { plain.startsWith(it) }
+    }
+
     private fun read(path: String): String {
         val file = repoRoot.resolve(path)
         assertTrue("belge bulunamadı: ${file.absolutePath}", file.isFile)
         return file.readText()
+    }
+
+    private companion object {
+        const val DATA_TYPE_HEADING = "## Veri türü tablosu"
+
+        /**
+         * Kabul edilen olumsuz cevap başlangıçları. Liste **dar** tutuluyor:
+         * genişledikçe kapı, "Evet"i olumsuz sayacak bir yazımı da kabul etme
+         * riskine yaklaşır.
+         */
+        val NEGATIVE_PREFIXES = listOf("hayır", "toplanmıyor")
     }
 }
