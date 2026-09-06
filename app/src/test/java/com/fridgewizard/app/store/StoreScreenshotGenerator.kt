@@ -77,6 +77,7 @@ class StoreScreenshotGenerator {
             state = RecipesUiState(recipe = ScreenshotFixtures.recipe),
             onAction = {},
             onNavigateBack = {},
+            onStartCooking = { _, _ -> },
         )
     }
 

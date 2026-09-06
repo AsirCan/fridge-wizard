@@ -114,6 +114,24 @@
     <string name="recipe_share_content_desc">Tarifi paylaş</string>
     <string name="share_footer">Buzdolabı Sihirbazı\'ndan paylaşıldı</string>
 
+    <!-- Pişirme modu (issue #149) -->
+    <string name="title_cooking_mode">Pişirme Modu</string>
+    <string name="cooking_start_button">Pişirmeye başla</string>
+    <string name="cooking_close_content_desc">Pişirme modundan çık</string>
+    <string name="cooking_step_counter">Adım %1$d / %2$d</string>
+    <string name="cooking_step_ingredients_header">Bu adımda</string>
+    <string name="cooking_previous_button">Önceki adım</string>
+    <string name="cooking_next_button">Sonraki adım</string>
+    <string name="cooking_finish_button">Tamamla</string>
+    <string name="cooking_no_steps">Bu tarifte izlenecek adım yok.</string>
+    <string name="cooking_timer_remaining">Kalan süre</string>
+    <string name="cooking_timer_finished">Süre doldu</string>
+    <string name="cooking_timer_start_button">Sayacı başlat</string>
+    <string name="cooking_timer_resume_button">Sayacı sürdür</string>
+    <string name="cooking_timer_pause_button">Sayacı duraklat</string>
+    <string name="cooking_timer_dismiss_button">Sayacı kapat</string>
+    <string name="cooking_timer_finished_snackbar">Sayaç tamamlandı.</string>
+
     <!-- Porsiyon ölçekleme (kayıtlı tarif detayı) -->
     <string name="saved_scale_original_note">Orijinal tarif %1$d porsiyon içindir; miktarlar oransal ölçeklendi. Pişirme süreleri ölçeklenmez.</string>
 

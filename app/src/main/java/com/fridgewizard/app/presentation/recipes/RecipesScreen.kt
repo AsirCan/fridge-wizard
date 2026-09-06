@@ -64,6 +64,7 @@ import com.fridgewizard.app.ui.theme.motionTween
 @Composable
 fun RecipesScreen(
     onNavigateBack: () -> Unit,
+    onStartCooking: (recipeId: String, servings: Int) -> Unit,
     viewModel: RecipesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -88,6 +89,7 @@ fun RecipesScreen(
         state = state,
         onAction = viewModel::onAction,
         onNavigateBack = onNavigateBack,
+        onStartCooking = onStartCooking,
         snackbarHostState = snackbarHostState,
     )
 }
@@ -104,6 +106,7 @@ internal fun RecipesContent(
     state: RecipesUiState,
     onAction: (RecipesAction) -> Unit,
     onNavigateBack: () -> Unit,
+    onStartCooking: (recipeId: String, servings: Int) -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val context = LocalContext.current
@@ -211,6 +214,7 @@ internal fun RecipesContent(
                             state = state,
                             onSave = { onAction(RecipesAction.SaveRecipe) },
                             onAddMissing = { onAction(RecipesAction.AddMissingToShoppingList) },
+                            onStartCooking = onStartCooking,
                         )
                     }
                 }
@@ -287,8 +291,12 @@ private fun ReadyStage(
     state: RecipesUiState,
     onSave: () -> Unit,
     onAddMissing: () -> Unit,
+    onStartCooking: (recipeId: String, servings: Int) -> Unit,
 ) {
-    RecipeContent(recipe = recipe)
+    RecipeContent(
+        recipe = recipe,
+        onStartCooking = { onStartCooking(recipe.id, recipe.servings) },
+    )
     Button(
         onClick = onSave,
         enabled = !state.isSaving && !state.isSaved,

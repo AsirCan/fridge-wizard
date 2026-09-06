@@ -1,0 +1,281 @@
+package com.fridgewizard.app.presentation.cooking
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import androidx.navigation.toRoute
+import com.fridgewizard.app.core.common.DispatcherProvider
+import com.fridgewizard.app.core.common.EpochClock
+import com.fridgewizard.app.core.model.RecipeScaler
+import com.fridgewizard.app.core.model.StepDurationParser
+import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
+import com.fridgewizard.app.domain.repository.SavedRecipeRepository
+import com.fridgewizard.app.presentation.mvi.MviViewModel
+import com.fridgewizard.app.presentation.navigation.CookingModeRoute
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * Pişirme modunun durumu (issue #149).
+ *
+ * ## Tarif nereden geliyor
+ *
+ * Rota yalnız kimlik ve hedef porsiyon taşıyor (ROADMAP 11.5.2). Kimlik
+ * **iki** kaynakta aranıyor: kayıtlı tarifler ve geçmiş. Sebep, ekranın üç
+ * ayrı yerden açılabilmesi — kayıtlı tarif detayı, geçmiş detayı ve az önce
+ * üretilmiş tarif. Üçüncüsünün kalıcı bir kaydı yok ama her başarılı üretim
+ * zaten geçmişe yazılıyor; `RecipesViewModel` süreç ölümünden dönerken de tam
+ * olarak bu yolu kullanıyor. Ayrı bir "hangi kaynaktan" parametresi taşımak
+ * çağıranı, kaydetme durumunu bilmeye zorlardı — kullanıcı tarifi pişirme
+ * modundayken kaydedebilir ve kaynak o anda değişirdi.
+ *
+ * Geçmiş kaydı en iyi çabadır ve kullanıcı geçmişi temizlemiş olabilir;
+ * bulunamayan tarif bir çökme değil, ekranın "bulunamadı" hâlidir.
+ *
+ * ## Süreç ölümü (ADR-0014)
+ *
+ * Korunan iki şey var ve ikisi de kullanıcının **kaybedemeyeceği** şeyler:
+ *
+ * - **Bulunulan adım.** Beşinci adımdayken arka planda öldürülen bir uygulama
+ *   dönüşte birinci adımı gösterirse kullanıcı tarifte yerini kaybeder.
+ * - **Çalışan sayaç.** Fırındaki yemeğin sayacı sessizce ölürse zarar
+ *   ekrandakinden büyüktür. Bu yüzden kalan süre değil **bitiş anı** saklanır:
+ *   süreç ölü geçen süre de sayılmalı, yoksa sayaç geri döndüğünde durduğu
+ *   yerden devam eder ve yemek yanar.
+ *
+ * Tarifin kendisi korunmaz; kimlikten yeniden okunuyor (ADR-0014 Karar 2).
+ */
+@HiltViewModel
+class CookingModeViewModel @Inject constructor(
+    private val savedRecipeRepository: SavedRecipeRepository,
+    private val historyRepository: RecipeHistoryRepository,
+    private val dispatchers: DispatcherProvider,
+    private val clock: EpochClock,
+    private val savedState: SavedStateHandle,
+) : MviViewModel<CookingModeUiState, CookingModeAction, CookingModeEffect>(CookingModeUiState()) {
+
+    private val route: CookingModeRoute = savedState.toRoute()
+
+    /**
+     * Kayıtlı alanlar **ilk** durum değişiminden önce okunur: [onStateChanged]
+     * ilk `setState` ile birlikte koşar ve o an okunmamış bir alanın üzerine
+     * varsayılanını yazardı (aynı tuzak `RecipesViewModel`'de bir kez yaşandı).
+     */
+    private val restoredStepIndex: Int = savedState[KEY_STEP_INDEX] ?: 0
+    private val restoredDeadlineMillis: Long? = savedState[KEY_TIMER_DEADLINE]
+    private val restoredTimer: CookingTimerState? = restoreTimer()
+
+    /** Çalışan sayacın bitiş anı; duraklatılmış ya da yokken `null`. */
+    private var deadlineMillis: Long? = null
+
+    private var timerJob: Job? = null
+
+    init {
+        deadlineMillis = if (restoredTimer?.isRunning == true) restoredDeadlineMillis else null
+        setState { copy(currentStepIndex = restoredStepIndex, timer = restoredTimer) }
+        if (restoredTimer?.isRunning == true) tickUntilDeadline()
+        observeRecipe()
+    }
+
+    override fun onStateChanged(state: CookingModeUiState) {
+        savedState[KEY_STEP_INDEX] = state.currentStepIndex
+        val timer = state.timer
+        savedState[KEY_TIMER_STEP] = timer?.stepIndex
+        savedState[KEY_TIMER_TOTAL] = timer?.totalSeconds
+        savedState[KEY_TIMER_REMAINING] = timer?.remainingSeconds
+        savedState[KEY_TIMER_RUNNING] = timer?.isRunning
+        savedState[KEY_TIMER_DEADLINE] = deadlineMillis
+    }
+
+    override fun onAction(action: CookingModeAction) {
+        when (action) {
+            CookingModeAction.NextStep -> moveStep(+1)
+            CookingModeAction.PreviousStep -> moveStep(-1)
+            CookingModeAction.Finish -> sendEffect(CookingModeEffect.Finished)
+            CookingModeAction.StartTimer -> startTimer()
+            CookingModeAction.PauseTimer -> pauseTimer()
+            CookingModeAction.DismissTimer -> dismissTimer()
+        }
+    }
+
+    /**
+     * Tarif iki kaynaktan birleşik olarak gözlenir; kullanıcı pişirme
+     * modundayken tarifi kaydederse (ya da kaydını silerse) kaynak sessizce
+     * değişir ve ekran çizilmeye devam eder.
+     */
+    private fun observeRecipe() {
+        viewModelScope.launch(dispatchers.io) {
+            combine(
+                savedRecipeRepository.observeSavedRecipe(route.recipeId),
+                historyRepository.observeHistory(),
+            ) { saved, history ->
+                saved?.recipe ?: history.firstOrNull { it.recipe.id == route.recipeId }?.recipe
+            }.collect { found ->
+                // Miktarlar hedef porsiyona ölçeklenir; süreler ve adım metni
+                // değişmez (RecipeScaler). Adım kartındaki malzeme rozetleri
+                // bu ölçekli listeden türediği için porsiyon değişikliği
+                // rozetlere de yansır (issue #149 kabul ölçütü).
+                val scaled = found?.let { RecipeScaler.scale(it, route.servings) }
+                val lastIndex = (scaled?.steps?.size ?: 0) - 1
+                setState {
+                    copy(
+                        isLoading = false,
+                        recipe = scaled,
+                        // Tarif değişip kısaldıysa (kayıt güncellendi) imleç
+                        // var olmayan bir adımda kalmasın.
+                        currentStepIndex = currentStepIndex.coerceIn(0, maxOf(0, lastIndex)),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun moveStep(delta: Int) {
+        val state = state.value
+        if (!state.hasSteps) return
+        val target = (state.currentStepIndex + delta).coerceIn(0, state.stepCount - 1)
+        if (target == state.currentStepIndex) return
+        // Sayaç bilinçli olarak durdurulmaz: fırın çalışırken bir sonraki adımı
+        // okumak olağan. Sayaç hangi adıma ait olduğunu kendisi taşıyor.
+        setState { copy(currentStepIndex = target) }
+    }
+
+    /**
+     * Bu adımın sayacını başlatır. Duraklatılmış **aynı adım** sayacı varsa
+     * kaldığı yerden sürer; başka bir adımın sayacı varsa onun yerini alır.
+     * Adımda süre yoksa hiçbir şey olmaz — düğme zaten çizilmez.
+     */
+    private fun startTimer() {
+        val current = state.value
+        val step = current.currentStep ?: return
+        val existing = current.timer
+
+        val remaining = if (existing != null &&
+            existing.stepIndex == current.currentStepIndex &&
+            !existing.isFinished
+        ) {
+            existing.remainingSeconds
+        } else {
+            StepDurationParser.parseSeconds(step.text) ?: return
+        }
+        val total = if (existing != null && existing.stepIndex == current.currentStepIndex) {
+            existing.totalSeconds
+        } else {
+            remaining
+        }
+
+        deadlineMillis = clock.nowMillis() + remaining * MILLIS_PER_SECOND
+        setState {
+            copy(
+                timer = CookingTimerState(
+                    stepIndex = currentStepIndex,
+                    totalSeconds = total,
+                    remainingSeconds = remaining,
+                    isRunning = true,
+                ),
+            )
+        }
+        tickUntilDeadline()
+    }
+
+    private fun pauseTimer() {
+        val timer = state.value.timer ?: return
+        if (!timer.isRunning) return
+        timerJob?.cancel()
+        timerJob = null
+        val remaining = remainingSeconds(timer.totalSeconds) ?: timer.remainingSeconds
+        deadlineMillis = null
+        setState { copy(timer = timer.copy(remainingSeconds = remaining, isRunning = false)) }
+    }
+
+    private fun dismissTimer() {
+        timerJob?.cancel()
+        timerJob = null
+        deadlineMillis = null
+        setState { copy(timer = null) }
+    }
+
+    /**
+     * Saniyede bir kalan süreyi **bitiş anından** hesaplar; tik sayarak değil.
+     * Fark, kullanıcının uygulamayı arka plana aldığı (ya da sistemin tikleri
+     * geciktirdiği) durumda ortaya çıkar: tik sayan bir sayaç orada geride
+     * kalırdı, bitiş anından hesaplayan kalmaz.
+     */
+    private fun tickUntilDeadline() {
+        timerJob?.cancel()
+        timerJob = viewModelScope.launch(dispatchers.main) {
+            while (isActive) {
+                delay(TICK_MILLIS)
+                val total = state.value.timer?.totalSeconds ?: break
+                val remaining = remainingSeconds(total) ?: break
+                setState {
+                    val timer = timer ?: return@setState this
+                    copy(timer = timer.copy(remainingSeconds = remaining, isRunning = remaining > 0))
+                }
+                if (remaining <= 0) {
+                    deadlineMillis = null
+                    sendEffect(CookingModeEffect.TimerFinished)
+                    break
+                }
+            }
+        }
+    }
+
+    /** Bitiş anına kalan saniye, yukarı yuvarlanmış; sayaç çalışmıyorsa `null`. */
+    private fun remainingSeconds(totalSeconds: Int): Int? {
+        val deadline = deadlineMillis ?: return null
+        val remainingMillis = deadline - clock.nowMillis()
+        return ((remainingMillis + MILLIS_PER_SECOND - 1) / MILLIS_PER_SECOND)
+            .coerceIn(0L, totalSeconds.toLong())
+            .toInt()
+    }
+
+    /**
+     * Süreç ölümünden dönen sayaç. Çalışıyorken ölmüşse kalan süre **bitiş
+     * anından** yeniden hesaplanır: ölü geçen zaman da sayılmalı.
+     */
+    private fun restoreTimer(): CookingTimerState? {
+        val stepIndex: Int = savedState[KEY_TIMER_STEP] ?: return null
+        val total: Int = savedState[KEY_TIMER_TOTAL] ?: return null
+        val storedRemaining: Int = savedState[KEY_TIMER_REMAINING] ?: return null
+        val wasRunning: Boolean = savedState[KEY_TIMER_RUNNING] ?: false
+
+        val remaining = if (wasRunning && restoredDeadlineMillis != null) {
+            ((restoredDeadlineMillis - clock.nowMillis() + MILLIS_PER_SECOND - 1) / MILLIS_PER_SECOND)
+                .coerceIn(0L, total.toLong())
+                .toInt()
+        } else {
+            storedRemaining
+        }
+
+        return CookingTimerState(
+            stepIndex = stepIndex,
+            totalSeconds = total,
+            remainingSeconds = remaining,
+            // Süresi dolmuş olarak dönen sayaç "çalışıyor" sayılmaz; kullanıcı
+            // bittiğini ekranda görür ve sayacı kaldırır.
+            isRunning = wasRunning && remaining > 0,
+        )
+    }
+
+    private companion object {
+        const val KEY_STEP_INDEX = "cooking_step_index"
+        const val KEY_TIMER_STEP = "cooking_timer_step"
+        const val KEY_TIMER_TOTAL = "cooking_timer_total"
+        const val KEY_TIMER_REMAINING = "cooking_timer_remaining"
+        const val KEY_TIMER_RUNNING = "cooking_timer_running"
+        const val KEY_TIMER_DEADLINE = "cooking_timer_deadline"
+
+        const val MILLIS_PER_SECOND = 1_000L
+
+        /**
+         * Tik aralığı. Saniyede bir: gösterilen en küçük birim saniye ve daha
+         * sık uyanmak, ekranı zaten açık tutan bir modda pili boşuna yer.
+         */
+        const val TICK_MILLIS = 1_000L
+    }
+}

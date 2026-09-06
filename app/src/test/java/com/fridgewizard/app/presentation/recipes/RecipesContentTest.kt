@@ -50,6 +50,7 @@ class RecipesContentTest {
                     state = state,
                     onAction = onAction,
                     onNavigateBack = {},
+                    onStartCooking = { _, _ -> },
                 )
             }
         }

@@ -17,6 +17,7 @@ fun sampleRecipe(
     ),
     missingIngredients: List<RecipeIngredient> = emptyList(),
     dietTags: List<String> = emptyList(),
+    steps: List<RecipeStep> = listOf(RecipeStep(order = 1, text = "Pişir.")),
 ): Recipe = Recipe(
     id = id,
     title = title,
@@ -27,7 +28,7 @@ fun sampleRecipe(
     cookTimeMinutes = 15,
     usedIngredients = usedIngredients,
     missingIngredients = missingIngredients,
-    steps = listOf(RecipeStep(order = 1, text = "Pişir.")),
+    steps = steps,
     difficulty = "easy",
     cuisine = "Türk mutfağı",
     dietTags = dietTags,

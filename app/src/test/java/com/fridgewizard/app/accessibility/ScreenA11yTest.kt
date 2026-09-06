@@ -5,6 +5,7 @@ import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.presentation.account.AccountContent
 import com.fridgewizard.app.presentation.account.AccountSignInError
 import com.fridgewizard.app.presentation.account.AccountUiState
+import com.fridgewizard.app.presentation.cooking.CookingModeContent
 import com.fridgewizard.app.presentation.ingredients.IngredientInputError
 import com.fridgewizard.app.presentation.ingredients.IngredientsContent
 import com.fridgewizard.app.presentation.ingredients.IngredientsUiState
@@ -104,6 +105,7 @@ class ScreenA11yTest {
             state = RecipesUiState(recipe = ScreenshotFixtures.recipe),
             onAction = {},
             onNavigateBack = {},
+            onStartCooking = { _, _ -> },
         )
     }.assertNoViolations("Tarif — hazır")
 
@@ -113,6 +115,7 @@ class ScreenA11yTest {
             state = RecipesUiState(recipe = ScreenshotFixtures.recipe, isSaved = true),
             onAction = {},
             onNavigateBack = {},
+            onStartCooking = { _, _ -> },
         )
     }.assertNoViolations("Tarif — kaydedilmiş")
 
@@ -122,6 +125,7 @@ class ScreenA11yTest {
             state = RecipesUiState(error = AppError.Network),
             onAction = {},
             onNavigateBack = {},
+            onStartCooking = { _, _ -> },
         )
     }.assertNoViolations("Tarif — hata")
 
@@ -265,4 +269,33 @@ class ScreenA11yTest {
         )
     }.assertNoViolations("Hesap -- giris hatasi")
 
+
+    // -- Pişirme modu (issue #149) -----------------------------------------
+
+    @Test
+    fun cookingModeStep() = auditScreen {
+        CookingModeContent(
+            state = ScreenshotFixtures.cookingStep,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Pişirme — adım")
+
+    @Test
+    fun cookingModeTimerIdle() = auditScreen {
+        CookingModeContent(
+            state = ScreenshotFixtures.cookingTimerIdle,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Pişirme — sayaç kurulmamış")
+
+    @Test
+    fun cookingModeTimerRunning() = auditScreen {
+        CookingModeContent(
+            state = ScreenshotFixtures.cookingTimerRunning,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Pişirme — sayaç çalışıyor")
 }

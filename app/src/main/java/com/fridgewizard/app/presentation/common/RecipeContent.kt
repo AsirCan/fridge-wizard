@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,11 +30,19 @@ import com.fridgewizard.app.core.model.RecipeIngredient
 /**
  * Tarifin tam içeriğini gösteren paylaşılan bileşen; hem üretim
  * sonucu hem kayıtlı tarif detayı ekranlarında kullanılır (Faz 5b).
+ *
+ * @param onStartCooking verilirse rozetlerin hemen altına "Pişirmeye başla"
+ *   düğmesi çizilir (issue #149). Varsayılan `null`, çünkü bileşen tarifi
+ *   yalnız **göstermek** için de kullanılıyor (paylaşım metni denetimi,
+ *   erişilebilirlik kapısının renk kuralı); oralarda eylemi olmayan bir düğme
+ *   yanıltıcı olurdu. Düğmenin tek yerde olması bilinçli: üç detay ekranı da
+ *   aynı bileşeni çiziyor, üç kopya zamanla ayrışırdı.
  */
 @Composable
 fun RecipeContent(
     recipe: Recipe,
     modifier: Modifier = Modifier,
+    onStartCooking: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -73,6 +83,22 @@ fun RecipeContent(
                 ) {
                     recipe.dietTags.forEach { tag -> DietChip(text = dietTagLabel(tag)) }
                 }
+            }
+        }
+
+        // Pişirme moduna giriş (issue #149) **malzemelerden önce**: mutfağa
+        // geçen kullanıcı tarifi baştan sona okumak zorunda kalmadan, tek
+        // dokunuşla adım adım moda girebilmeli.
+        if (onStartCooking != null) {
+            Button(
+                onClick = onStartCooking,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .testTag("start_cooking_button"),
+            ) {
+                Text(text = stringResource(R.string.cooking_start_button))
             }
         }
 

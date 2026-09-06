@@ -5,6 +5,7 @@ import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.presentation.account.AccountContent
 import com.fridgewizard.app.presentation.account.AccountSignInError
 import com.fridgewizard.app.presentation.account.AccountUiState
+import com.fridgewizard.app.presentation.cooking.CookingModeContent
 import com.fridgewizard.app.presentation.ingredients.IngredientInputError
 import com.fridgewizard.app.presentation.ingredients.IngredientsContent
 import com.fridgewizard.app.presentation.ingredients.IngredientsUiState
@@ -102,25 +103,33 @@ class AdaptiveLayoutTest {
 
     @Test
     fun recipeReady() = auditAdaptive(
-        requiredTags = listOf("back_button", "share_button", "save_button", "add_to_shopping_button"),
+        requiredTags = listOf(
+            "back_button",
+            "share_button",
+            "save_button",
+            "add_to_shopping_button",
+            "start_cooking_button",
+        ),
         topLevel = false,
     ) {
         RecipesContent(
             state = RecipesUiState(recipe = ScreenshotFixtures.recipe),
             onAction = {},
             onNavigateBack = {},
+            onStartCooking = { _, _ -> },
         )
     }.assertNoViolations("Tarif — hazır")
 
     @Test
     fun recipeSaved() = auditAdaptive(
-        requiredTags = listOf("back_button", "save_button"),
+        requiredTags = listOf("back_button", "save_button", "start_cooking_button"),
         topLevel = false,
     ) {
         RecipesContent(
             state = RecipesUiState(recipe = ScreenshotFixtures.recipe, isSaved = true),
             onAction = {},
             onNavigateBack = {},
+            onStartCooking = { _, _ -> },
         )
     }.assertNoViolations("Tarif — kaydedilmiş")
 
@@ -133,6 +142,7 @@ class AdaptiveLayoutTest {
             state = RecipesUiState(error = AppError.Network),
             onAction = {},
             onNavigateBack = {},
+            onStartCooking = { _, _ -> },
         )
     }.assertNoViolations("Tarif — hata")
 
@@ -312,6 +322,49 @@ class AdaptiveLayoutTest {
             onNavigateBack = {},
         )
     }.assertNoViolations("Hesap — giriş hatası")
+
+    // ── Pişirme modu (issue #149) ───────────────────────────────────────────
+
+    @Test
+    fun cookingModeStep() = auditAdaptive(
+        requiredTags = COOKING_NAVIGATION + listOf("cooking_next_button", "cooking_step_text"),
+        topLevel = false,
+    ) {
+        CookingModeContent(
+            state = ScreenshotFixtures.cookingStep,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Pişirme — adım")
+
+    @Test
+    fun cookingModeTimerIdle() = auditAdaptive(
+        requiredTags = COOKING_NAVIGATION + listOf("cooking_finish_button", "cooking_timer_start"),
+        topLevel = false,
+    ) {
+        CookingModeContent(
+            state = ScreenshotFixtures.cookingTimerIdle,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Pişirme — sayaç kurulmamış")
+
+    @Test
+    fun cookingModeTimerRunning() = auditAdaptive(
+        requiredTags = COOKING_NAVIGATION + listOf(
+            "cooking_finish_button",
+            "cooking_timer_pause",
+            "cooking_timer_dismiss",
+            "cooking_timer_remaining",
+        ),
+        topLevel = false,
+    ) {
+        CookingModeContent(
+            state = ScreenshotFixtures.cookingTimerRunning,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Pişirme — sayaç çalışıyor")
 }
 
 /** Malzeme girişinin her pencerede ayakta kalması gereken çekirdeği. */
@@ -329,3 +382,14 @@ private val INGREDIENT_ACTIONS = listOf(
 )
 
 private val SAVED_SECTIONS = listOf("saved_section_saved", "saved_section_history")
+
+/**
+ * Pişirme modunun her pencerede ayakta kalması gereken çekirdeği: kullanıcı
+ * ekrandan çıkabilmeli, kaçıncı adımda olduğunu görebilmeli ve geri
+ * dönebilmeli (issue #149).
+ */
+private val COOKING_NAVIGATION = listOf(
+    "back_button",
+    "cooking_step_counter",
+    "cooking_previous_button",
+)
