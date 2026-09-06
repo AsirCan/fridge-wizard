@@ -74,6 +74,23 @@ yazılmadığını" söylüyordu ama politikanın § 3.3'ü zaten yazıyordu (#9
 düzeltilmiş); tablo onu silme bağlamında tekrarlıyor: talep gerekmez, 60
 saniyede kendiliğinden düşer.
 
+
+#### Altın görüntü bir metin çelişkisi gösterdi
+
+Kayıt koştuktan sonra `account_signed_in` altınına bakıldığında görüldü:
+çıkışın ne olmadığını anlatan not ekranın en altında, **silme düğmesinden
+sonra** duruyordu ve kullanıcıyı *"cihazdaki verileri silmek için Ayarlar'daki
+'Tüm verilerimi sil' seçeneğini kullanın"* diye yolluyordu — hemen yukarıda
+duran düğmeyi görmezden gelerek.
+
+Notun kendi kodunda gerekçesi yazılıydı: *"#106 kapanana kadar dürüst cümle"*.
+#106'nın bu kısmı kapandığı an cümle dürüst olmaktan çıktı. Not çıkış
+düğmesinin hemen altına, yalnız giriş yapılmışken çizilecek biçimde taşındı ve
+metni düzeltildi.
+
+Bunu hiçbir test yakalayamazdı: iki metin de tek tek doğru, çelişki
+aralarında ve **sırada**. Görsel kapının insan tarafından incelenmesinin
+karşılığı tam olarak bu.
 **Ölçülen**
 
 | Kapı | Sonuç |

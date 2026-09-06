@@ -170,14 +170,6 @@ internal fun AccountContent(
             }
 
             AccountErrorMessage(state = state, onDismiss = { onAction(AccountAction.DismissError) })
-
-            // #106 kapanana kadar dürüst cümle: buradaki çıkış hesabı silmez.
-            Text(
-                text = stringResource(R.string.account_deletion_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag("account_deletion_note"),
-            )
         }
     }
 }
@@ -217,6 +209,19 @@ private fun SignedInSection(
     ) {
         Text(text = stringResource(R.string.account_sign_out_button))
     }
+
+    // Çıkışın ne olmadığını söyleyen not, çıkış düğmesinin **hemen altında**
+    // ve yalnız giriş yapılmışken: çıkış yapamayan bir kullanıcıya çıkışın ne
+    // yapmadığını anlatmak gürültü. Önceden ekranın en altında koşulsuz
+    // duruyordu ve silme düğmesi eklenince ondan **sonra** kalıyordu — yani
+    // kullanıcıyı, hemen yukarıda duran düğme için Ayarlar'a yolluyordu
+    // (issue #106).
+    Text(
+        text = stringResource(R.string.account_deletion_note),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag("account_deletion_note"),
+    )
 
     // Hesap silme (issue #106). Play politikası hesap açan uygulamalardan
     // **kolayca bulunur** bir silme yolu istiyor. Ayarlardaki "tüm verilerimi

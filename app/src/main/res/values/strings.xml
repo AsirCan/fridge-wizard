@@ -467,7 +467,7 @@
     <string name="account_signed_in_snackbar">Signed in</string>
     <string name="account_signed_out_snackbar">Signed out</string>
     <string name="account_unavailable_note">Google sign-in is not available in this build.</string>
-    <string name="account_deletion_note">Signing out does not delete anything on this device, and it does not delete your Google account. To remove local data, use &#8220;Delete all my data&#8221; in Settings.</string>
+    <string name="account_deletion_note">Signing out deletes nothing; it only ends the session. To delete, use &#8220;Delete my account&#8221; below.</string>
     <!-- Account deletion (issue #106) -->
     <string name="account_delete_note">Deleting your account signs you out on this device and removes everything the app stored here. It cannot be undone.</string>
     <string name="account_delete_button">Delete my account</string>
