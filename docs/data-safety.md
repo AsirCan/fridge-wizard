@@ -21,7 +21,7 @@ cevaplanmasın.
 Bu cümle bugün doğrudur ve üç yerde birden denetlenir: gizlilik politikası
 metni, `PrivacyPolicyClaimsTest` ve bu belge.
 
-## Veri türü türü tablosu
+## Veri türü tablosu
 
 Play formu her veri türü için üç soru sorar: *toplanıyor mu, paylaşılıyor mu,
 zorunlu mu.*
@@ -130,9 +130,95 @@ kısıtlı olmayan izindir.
 | **Silme URL'si** | **Zorunlu olur** — Play, hesap açan uygulamalarda uygulama içi *ve* web üzerinden silme yolu istiyor (issue #106) |
 | İki kullanım kipi | Girişsiz kullanıcıda veri cihazda kalıyor; form bunu ayırt edebiliyorsa ayrılmalı |
 
+## Play Console'a girme adımları
+
+> Kaynak: [Play Console yardımı — Provide information for Google Play's Data
+> safety section](https://support.google.com/googleplay/android-developer/answer/10787469).
+> Console'un bölüm adları zaman zaman değişiyor; **cevaplar** yukarıdaki
+> tablolardan, **yol** oradan okunur.
+
+### Önce: bugün form bitirilemez
+
+İki iş açık ve ikisi de doğrudan formun içine giriyor. Adımlara geçmeden
+durumlarını kontrol edin (`gh issue view 9`, `gh issue view 106`):
+
+| Tıkanma | Etkisi |
+|---|---|
+| **#9** — gizlilik politikasının herkese açık URL'si | Politika URL'si, *"veri toplamıyorum"* diyen uygulamalar için bile **formu tamamlamanın ön koşulu**. Depoda politika iki dilde markdown olarak var, yayımlanmış URL yok. |
+| **#106** — web üzerinden veri silme | Yukarıdaki güvenlik tablosunda "ZORUNLU — henüz yok" diye işaretli. Formun kendi silme sorusu uygulama içi yolla cevaplanabiliyor; Play'in **hesap silme** gereksinimi ise ayrıca web ayağı istiyor ve ADR-0021 Karar 7 production'ı ona bağlıyor. |
+
+Yani: #9 kapanmadan form **gönderilemez**, #106 kapanmadan **production'a
+çıkılmaz**. İkisi de bu belgeyi değil, formun dışındaki işi bekletiyor.
+
+### 1. Navigasyon
+
+Play Console → uygulamayı seç → sol menü **App content** → "Data safety" →
+**Start**.
+
+### 2. Overview
+
+Bilgilendirme ekranı; cevaplanacak bir şey yok.
+
+### 3. Data collection and security
+
+| Console sorusu | Cevap | Nereden |
+|---|---|---|
+| Uygulama gerekli veri türlerinden herhangi birini topluyor veya paylaşıyor mu? | **Hayır** | § Özet cevap |
+| Toplanan veri aktarımda şifreleniyor mu? | **Evet** | § Güvenlik uygulamaları bölümü |
+| Kullanıcı verisinin silinmesini talep edebiliyor mu? | **Evet** (uygulama içi) | § Güvenlik uygulamaları bölümü |
+
+### 4. Data types
+
+Önceki adımda "Hayır" dendiği için Console bu adımı atlar. Atlamazsa
+§ Veri türü tablosundaki **her satır "Hayır"** işaretlenir.
+
+Formu doldururken en kolay yanlış yapılan üç satır bunlar ve üçünün de doğru
+cevabı **Hayır**. Gerekçeleri § Ayrı açıklama gereken dört kalem'de:
+
+| Satır | Neden "Hayır" |
+|---|---|
+| **E-posta** | Giriş yapılırsa cihazda saklanıyor ama **cihazdan çıkmıyor**. Play'in "toplama" tanımı sunucuya gönderilip saklanmak. |
+| **Fotoğraflar** | Sunucuya gidiyor ama diske hiç yazılmadan bellekten düşüyor — Play'in geçici işleme istisnası. |
+| **Çökme günlükleri** | Uygulamada SDK yok (ADR-0020). Android vitals Play'in kendi altyapısı, uygulamanın veri toplaması değil. |
+
+### 5. Data usage and handling
+
+Toplama beyan edilmediği için içerik çıkmaz.
+
+### 6. Store listing preview
+
+Kullanıcıya görünecek metni **okuyun**. Beklenen cümle: uygulamanın veri
+toplamadığı ve paylaşmadığı. Bu adımda § Kontrol listesindeki çapraz okuma
+yapılır: form ↔ gizlilik politikası ↔ uygulamanın gerçek davranışı ↔
+[store-listing.md](store-listing.md).
+
+### 7. Submit
+
+Gönderdikten sonra § Hesap, senkron ve abonelik geldiğinde ne değişir
+bölümünü okuyun: bu beyan **bugünün** cevabıdır ve #103/#104/#105 yayına
+girdiğinde geçersizleşir.
+
+> [!NOTE]
+> Buraya bilinçli olarak **satır sayısı yazılmadı** ("şu tabloda 10 satır var"
+> gibi). Elle tutulan sayılar bu depoda iki kez eskidi — en son 6 Eylül
+> 2026'da cihaz testi sayısı iki tur geride kalmıştı (bkz. `TEST_LOG.md`).
+> Sayı yerine tabloya bakılır.
+
 ## Kontrol listesi (ürün sahibi)
 
-- [ ] Form yukarıdaki tabloya göre dolduruldu
+Adımların kendisi § Play Console'a girme adımları'nda; bu liste **bitti mi**
+sorusunun cevabı.
+
+Önce iki tıkanma:
+
+- [ ] **#9 kapandı** — gizlilik politikasının herkese açık URL'si var
+      (bu olmadan form gönderilemez)
+- [ ] **#106 kapandı** — web üzerinden veri silme yolu var
+      (bu olmadan production'a çıkılmaz; ADR-0021 Karar 7)
+
+Sonra form:
+
+- [ ] Form yukarıdaki tablolara göre dolduruldu
 - [ ] Gizlilik politikası URL'si girildi (#9)
 - [ ] Form ↔ gizlilik politikası ↔ uygulamanın gerçek davranışı çapraz okundu
 - [ ] Uygulama içi feragat metinleri ile mağaza metni tutarlı
