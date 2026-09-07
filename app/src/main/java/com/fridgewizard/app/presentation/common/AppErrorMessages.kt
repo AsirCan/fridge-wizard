@@ -33,6 +33,9 @@ fun AppError.toMessageRes(): Int = when (this) {
     AppError.NoFoodInImage -> R.string.error_no_food_in_image
     AppError.RecognitionUnclear -> R.string.error_recognition_unclear
     AppError.CameraUnavailable -> R.string.error_camera_unavailable
+    // Bağlantı açıldı, sayfa okundu, tarif verisi yok (issue #150). Metin
+    // kullanıcıyı suçlamıyor: yapabileceği tek şey başka bir site denemek.
+    AppError.NoRecipeAtLink -> R.string.error_no_recipe_at_link
     is AppError.Unknown -> R.string.error_unknown
 }
 
