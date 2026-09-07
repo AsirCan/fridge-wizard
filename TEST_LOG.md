@@ -17,7 +17,7 @@
 
 | Bileşen | Sürüm |
 |---|---:|
-| Android Gradle Plugin | 9.3.2 — IDE sync için Android Studio Quail 2 (2026.1.2) veya üstü şart |
+| Android Gradle Plugin | 9.4.0 — IDE sync için Android Studio Quail 2 (2026.1.2) veya üstü şart |
 | Gradle Wrapper | 9.7.1 |
 | JDK runtime / bytecode hedefi | Temurin 17.0.19 / Java 17 |
 | Kotlin / Compose Compiler | 2.4.10 |
@@ -32,6 +32,50 @@
 | AndroidX Core | 1.19.0 |
 
 ## Son Durum
+
+### 7 Eylül 2026 (yedinci giriş) — Toolchain: AGP 9.3.2 → 9.4.0 (PR #177)
+
+Dependabot `build-toolchain` grubu AGP'yi 9.4.0'a çekti. CI **kırmızı geldi** ve
+kırmızılığın sebebi bir regresyon değil, kapının kendisiydi:
+`ToolchainVersionConsistencyTest > TEST_LOG surum tablosu katalogla ayni`
+düştü — Dependabot yalnız `libs.versions.toml`'u günceller, yukarıdaki
+"Ortam ve Sabitlenen Sürümler" tablosunu bilmez.
+
+Kapı 3 Eylül'de tam bu senaryo için yazılmıştı (AGP 9.3.1 → 9.3.2'de tablo
+9.3.1'de kalmış ve elle düzeltilmişti). **İlk gerçek bump'ında ısırdı.**
+
+**CLAUDE.md § "Toolchain PR'ında zorunlu iki ekstra kontrol" uygulandı**
+
+| Kontrol | Sonuç |
+|---|---|
+| `gradlew.bat :app:testDebugUnitTest :app:assembleRelease` | **BUILD SUCCESSFUL** (7m 53s) — `minifyReleaseWithR8`, `lintVitalRelease`, `packageRelease` dahil |
+| `:app:testDebugUnitTest` | **685 test, 0 hata, 4 atlandı** (atlananlar bilinen dördü, değişmedi) |
+| `Device Tests` (nightly, required değil) | Elle tetiklendi — sonuç aşağıda |
+
+**Bağlı girdiler elle denetlendi** (CLAUDE.md § "libs.versions.toml'da elle
+eşitlenecek girdiler"):
+
+| Girdi | Durum |
+|---|---|
+| `agp` ↔ `gradle` | AGP 9.4.0 **Gradle ≥ 9.6.0** istiyor; wrapper 9.7.1 — sağlanıyor |
+| `[versions] gradle` ↔ `gradle-wrapper.properties` | İkisi de 9.7.1; bu PR wrapper'a dokunmadı |
+| `kotlin` ↔ `ksp` | Bu PR ikisine de dokunmadı |
+| JDK / compileSdk | AGP 9.4.0 JDK 17 istiyor (kurulu 17), desteklediği **en yüksek API 37** — depo 37'de |
+
+**Sürüm notlarından okunan iki davranış değişikliği ve neden bu depoya değmiyor**
+
+| Değişiklik | Bu depoya etkisi |
+|---|---|
+| AGP 10'da yeni Variant API zorunlu olacak; 9.4 `android.newDsl.optOut` ile geçici muafiyet veriyor | Bugün bir şey yapmayı gerektirmiyor. **AGP 10 için not:** muafiyet bayrağı eklenmedi — eklenseydi geçişi ertelemiş olurduk |
+| Dinamik özellik modülleriyle flavor boyutu pariteliği denetimi (9.4'te **uyarı**, 10'da ölümcül) | Depoda dinamik özellik modülü **yok** (`settings.gradle.kts`: app, core:model, core:common, shared, backend, macrobenchmark) — denetim boşta çalışıyor |
+
+Kaynak: [AGP 9.4.0 sürüm notları](https://developer.android.com/build/releases/agp-9-4-0-release-notes).
+
+**Aynı turda merge edilen ikinci PR**
+
+| PR | İçerik | Nasıl doğrulandı |
+|---|---|---|
+| #176 | `softprops/action-gh-release` 3.0.2 → **3.0.3** (patch) | Changelog okundu: tek düzeltme, bozuk GitHub API hatalarının güvenli sınıflandırılması (upstream #822) — davranış değişikliği yok. Yalnız `release.yml`'de kullanılıyor; `build-test-lint`, `gitleaks`, `backend-contract` yeşil |
 
 ### 7 Eylül 2026 (altıncı giriş) — ADR-0023 Karar 4 kapıya bağlandı (Issue #150, #9)
 
