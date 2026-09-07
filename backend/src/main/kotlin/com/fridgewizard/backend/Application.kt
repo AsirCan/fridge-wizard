@@ -2,6 +2,7 @@ package com.fridgewizard.backend
 
 import com.fridgewizard.backend.recipe.DeterministicRecipeGenerator
 import com.fridgewizard.backend.recipe.LlmRecipeGenerator
+import com.fridgewizard.backend.importer.RecipeImporter
 import com.fridgewizard.backend.recipe.RecipeGenerator
 import com.fridgewizard.backend.recognition.DeterministicIngredientRecognizer
 import com.fridgewizard.backend.recognition.IngredientRecognizer
@@ -594,6 +595,12 @@ fun Application.bffModule(
      * kapalı ve kota bugünkü kısa pencereli davranışın aynısı.
      */
     accountQuota: AccountQuota? = null,
+    /**
+     * Bağlantıdan tarif içe aktarma (issue #150, ADR-0023). Varsayılan `null`:
+     * uç nokta yayımlanmaz. Sayfa indirme yeteneği, yapılandırılmamış bir
+     * dağıtımda açık durmamalı.
+     */
+    recipeImporter: RecipeImporter? = null,
 ) {
     // İstek kimliği, gecikme ve erişim satırı bu eklentide (bkz. Plugins.kt).
     install(RequestContext)
@@ -607,5 +614,6 @@ fun Application.bffModule(
         tokenIssuer = tokenIssuer,
         nonceService = nonceService,
         accountQuota = accountQuota,
+        recipeImporter = recipeImporter,
     )
 }

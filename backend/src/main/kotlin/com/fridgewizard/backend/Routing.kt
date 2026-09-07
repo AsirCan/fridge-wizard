@@ -8,6 +8,9 @@ import com.fridgewizard.backend.contract.AuthTokenResponse
 import com.fridgewizard.backend.contract.GenerateRecipeRequest
 import com.fridgewizard.backend.contract.HealthResponse
 import com.fridgewizard.backend.contract.RecognizeRequest
+import com.fridgewizard.backend.contract.ImportRecipeRequest
+import com.fridgewizard.backend.contract.ImportedRecipeResponse
+import com.fridgewizard.backend.importer.RecipeImporter
 import com.fridgewizard.backend.recipe.DeterministicRecipeGenerator
 import com.fridgewizard.backend.recipe.RecipeGenerator
 import com.fridgewizard.backend.recognition.IngredientRecognizer
@@ -84,6 +87,12 @@ fun Application.configureRouting(
      * testler ve QA fikstürü bu yolla kırılmadan koşar.
      */
     accountQuota: AccountQuota? = null,
+    /**
+     * Bağlantıdan tarif içe aktarma (issue #150, ADR-0023). `null` verildiğinde
+     * uç nokta **yayımlanmaz**: sayfa indirme yeteneği yapılandırılmamış bir
+     * dağıtımda açık durmamalı.
+     */
+    recipeImporter: RecipeImporter? = null,
 ) {
     routing {
         get("/health") {
@@ -159,6 +168,60 @@ fun Application.configureRouting(
             call.respond(recipeGenerator.generate(validated))
         }
 
+
+        if (recipeImporter != null) {
+            /**
+             * Bağlantıdan tarif içe aktarır (issue #150, ADR-0023).
+             *
+             * `guard()` **ilk satırda**: bu uç nokta dışarıya istek yapan tek
+             * uç nokta ve kotasız bırakılırsa sunucu, isteyenin isteğini
+             * taşıyan bir vekile döner (ADR-0023 Karar 1'in gerekçesi).
+             *
+             * Reddin nedeni tek kodla dönüyor; hangi kuralın ısırdığını
+             * söylemek iç ağ hakkında bilgi sızdırırdı (Karar 2).
+             */
+            post("/api/v1/recipes/import") {
+                call.guard(authenticator, rateLimiter, accountQuota)
+                val body = call.receiveJson<ImportRecipeRequest>(MAX_JSON_BODY_BYTES)
+                val url = body.url?.trim()
+                if (url.isNullOrEmpty()) {
+                    throw ApiException(
+                        ValidationCode.INVALID_IMPORT_URL.name,
+                        HttpStatusCode.BadRequest,
+                        "url is required.",
+                    )
+                }
+
+                when (val result = recipeImporter.import(url)) {
+                    is RecipeImporter.Result.Imported -> call.respond(
+                        ImportedRecipeResponse(
+                            title = result.recipe.title,
+                            sourceUrl = result.sourceUrl,
+                            description = result.recipe.description,
+                            imageUrl = result.recipe.imageUrl,
+                            servings = result.recipe.servings,
+                            prepTimeMinutes = result.recipe.prepTimeMinutes,
+                            cookTimeMinutes = result.recipe.cookTimeMinutes,
+                            totalTimeMinutes = result.recipe.totalTimeMinutes,
+                            ingredients = result.recipe.ingredients,
+                            steps = result.recipe.steps,
+                        ),
+                    )
+
+                    RecipeImporter.Result.RejectedUrl -> throw ApiException(
+                        ValidationCode.INVALID_IMPORT_URL.name,
+                        HttpStatusCode.BadRequest,
+                        "This link is not supported.",
+                    )
+
+                    RecipeImporter.Result.NoRecipe -> throw ApiException(
+                        ValidationCode.NO_RECIPE_FOUND.name,
+                        HttpStatusCode.UnprocessableEntity,
+                        "No structured recipe data found on this page.",
+                    )
+                }
+            }
+        }
         post("/api/v1/ingredients/recognize") {
             call.guard(authenticator, rateLimiter, accountQuota)
             // Base64 genişlemesi (~%37) nedeniyle ham gövde sınırı daha yüksek.
