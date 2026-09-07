@@ -82,7 +82,7 @@ bilinçli olarak dışarıda.
 | Doğrulama | Sonuç |
 |---|---|
 | `gradlew.bat :app:compileDebugAndroidTestKotlin` | BUILD SUCCESSFUL |
-| `Device Tests` (bu dal) | PR'da tetiklendi — sonuç PR'da |
+| `Device Tests` (bu dal, elle tetiklendi) | **69 test, 0 hata, 0 atlandı** — `gmd-android-test` ve `release-build` yeşil |
 
 **Cihaz testi sayısı 58 → 69'a çıkmış** ve bu artış hiçbir kayıtta yoktu; yeni
 sayı buraya yazıldı ki bir sonraki karşılaştırma tabanı olsun.
