@@ -49,6 +49,29 @@ eklendiğinde `assembleDebug` **BUILD SUCCESSFUL** verirken `assembleRelease`
 `minifyReleaseWithR8` görevinde düşüyor (3 Eylül 2026, issue #132). Aynı commit,
 iki farklı cevap.
 
+#### `skipped` ≠ `success`
+
+Yukarıdaki iki satır pipeline'ın **koşmadıklarını** anlatıyor. Üçüncü ve daha
+sinsi bir kategori var: iş **tanımlı**, koşu **yeşil**, ama iş hiç koşmadı.
+
+`Backend Deploy` 39 koşunun hepsinde yeşildi. `backend-deploy` işi
+**hepsinde `skipped`**, çünkü `if: needs.verify.outputs.deploy_configured == 'true'`
+ve depoda hiç Actions secret'ı yok. Yani **backend bugüne kadar hiç dağıtılmadı**
+ve bunu kimse fark etmedi (7 Eylül 2026, issue #178). Birkaç issue yorumu
+"hâlihazırda dağıtılan Ktor backend" varsayımı üzerine kurulmuştu.
+
+Workflow bunu saklamıyor, `::warning::` ile söylüyor — ama uyarı anotasyonu
+koşu listesinde görünmüyor ve kimse okumuyor. Koşu listesi iş ayrıntısını
+göstermez; `conclusion: success` ile `conclusion: skipped` aynı yeşil noktayı
+verir.
+
+Dağıtıma ya da sırlara bağlı bir işin gerçekten koştuğundan emin olman
+gerekiyorsa **işlere bak, koşuya değil**:
+
+```bash
+gh run view <run-id> --json jobs --jq '.jobs[] | "\(.name): \(.conclusion)"'
+```
+
 ### 3. Nightly `Device Tests` kırmızıysa fark et
 
 Bu iş required check olmadığı için kırmızıya döndüğünde **hiçbir şeyi
@@ -56,7 +79,19 @@ bloklamaz**; yalnız sessizce mail atar. 26–27 Tem 2026'da 18 testin 3'ü
 günlerce düşüyordu ve fark edilmemişti — feragat guardrail'i (issue #10) için
 yazılmış test hiç koşmamıştı.
 
-Cihaz davranışına dokunan bir işe başlarken son koşuya bak:
+**7 Eylül 2026'da aynısı tekrarlandı.** #171 (issue #106) hesap ekranındaki
+çıkış notunu "yalnız giriş yapılmışken" hâline getirdi; `AccountSignInFlowTest`
+notun koşulsuz görünmesini bekliyordu ve debug'da giriş kapalı olduğu için
+kırıldı. Nightly bir geceden fazla kırmızı kaldı ve ancak **başka bir işi
+doğrularken tesadüfen** görüldü (PR #179).
+
+Bu, kuralın işlemediğini gösteriyor: "işe başlarken bak" demek, kimse o alana
+dokunmadığında hiç bakılmaması demek. Kırığın hangi commit'ten geldiğini
+bulmanın yolu, şüpheliyi `develop`'ın kendi koşusuyla karşılaştırmak — AGP
+bump'ı bu sayede temize çıktı.
+
+Cihaz davranışına dokunan bir işe başlarken **ve her Dependabot/toolchain
+turunda** son koşuya bak:
 `gh run list --workflow device-tests.yml --limit 5`.
 
 ### 4. Testi dışlayarak yeşile boyama
