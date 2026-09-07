@@ -190,12 +190,24 @@ Bu belge metni ve beyanları hazırlar; aşağıdakiler üretilemez:
 - [ ] **Uygulama adı çakışma taraması.** "Buzdolabı Sihirbazı" ve "Fridge
       Wizard" için Play Store ve marka tescili araması — hukuki sonucu olan bir
       kontrol, tahminle yapılmaz.
-- [ ] **512×512 ikon PNG'si.** Uygulamada adaptive icon vektör olarak var
-      (`ic_launcher_foreground.xml` + arka plan); mağaza ikonu ondan
-      dışa aktarılır (Android Studio → Image Asset ya da vektörün 512 px
-      rasterizasyonu).
-- [ ] **1024×500 öne çıkan görsel.** Tasarım kararı;
-      [design/workflow.md](design/workflow.md) akışıyla üretilebilir.
+- [x] **512×512 ikon PNG'si.** `StoreIconGenerator` üretiyor.
+      ⚠️ Buradaki eski not yanlıştı: *"adaptive icon vektör olarak var, ondan
+      dışa aktarılır"* — `ic_launcher_foreground` **vektör değil**, yoğunluk
+      kovalarına serpilmiş raster webp ve en büyük hâli `xxxhdpi`'de
+      **432×432**, yani Play'in istediği 512'nin altında. Ondan üretmek
+      büyütme olurdu. Kaynak bu yüzden
+      [`images/fridge_wizard_logo_transparent.png`](images/fridge_wizard_logo_transparent.png)
+      (1024×1024); kaynağın yeterliliği `StoreAssetSpecTest` ile kapıya bağlı.
+- [x] **1024×500 öne çıkan görsel.** `StoreFeatureGraphicGenerator` üretiyor,
+      TR ve EN ayrı. Başlık ve kısa açıklama bu belgeden okunuyor — ikinci bir
+      metin kopyası yok. Alfa kanalı yok (Play saydamlık kabul etmiyor) ve
+      üretici bunu yazdığı dosyada denetliyor.
 - [ ] **Tanıtım videosu kararı** — isteğe bağlı.
-- [ ] Ekran görüntülerinin Play Console'a yüklenmesi (üretim tek komut:
-      `gradlew.bat :app:recordRoborazziDebug --tests "com.fridgewizard.app.store.*"`).
+- [ ] Mağaza varlıklarının Play Console'a yüklenmesi. Üretim **tek komut** ve
+      ekran görüntüleri, ikon, öne çıkan görsel birlikte çıkıyor:
+      `gradlew.bat :app:recordRoborazziDebug --tests "com.fridgewizard.app.store.*"`
+      → `app/build/outputs/store-screenshots/`.
+
+> Üretilen ikon ve öne çıkan görsel **tasarım onayı bekliyor**: kapılar
+> boyut/biçim kurallarını denetliyor, "güzel mi" sorusunu denetlemiyor.
+> Beğenilmezse değiştirilecek yer üreticilerdeki düzen sabitleri.

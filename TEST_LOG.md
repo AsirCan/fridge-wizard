@@ -33,6 +33,93 @@
 
 ## Son Durum
 
+### 7 Eylül 2026 (onuncu giriş) — Mağaza ikonu ve öne çıkan görsel üretildi (Issue #8)
+
+İki P0 kapsam maddesi kapandı. İkisi de "üret ve bitir" işi değildi; yol boyunca
+**üç kusur** çıktı ve üçü de yalnız Play Console'da görülebilecek türdendi.
+
+#### 1. İkonun kaynağı yanlış belgelenmişti
+
+`docs/store-listing.md` ve issue #8 *"adaptive icon vektör olarak var, mağaza
+ikonu ondan dışa aktarılır"* diyordu. **Yarısı doğru:**
+
+| Katman | Biçim | En büyük hâli |
+|---|---|---|
+| `ic_launcher_background` | vektör | sınırsız |
+| `ic_launcher_monochrome` | vektör | sınırsız |
+| `ic_launcher_foreground` | **raster webp** | `xxxhdpi` → **432×432** |
+
+Play 512 istiyor. 432'den üretmek **büyütme** demekti ve sonucu bulanık bir
+mağaza ikonu olurdu — hiçbir derlemede görünmeyen, ilk kullanıcının göreceği
+bir kusur. Ölçüldü: webp başlığından okunan gerçek boyut.
+
+Kaynak `docs/images/fridge_wizard_logo_transparent.png` (**1024×1024**) olarak
+değiştirildi; yani 512'ye **küçültülüyor**.
+
+**Kapıya bağlandı:** `StoreAssetSpecTest > magaza ikonu kaynagi 512'den kucuk
+degil`. Kaynak bir gün daha küçük bir dosyayla değiştirilirse build durur.
+PNG başlığı elle okunuyor — `ImageIO` bütün görseli belleğe açardı, kapının
+ihtiyacı iki sayı.
+
+#### 2. Kırpma olmadan logo görselin içinde kayboluyordu
+
+Kaynak görselde logo kareye ortalanmış değil ve çevresinde geniş saydam boşluk
+var. Öne çıkan görselin **ilk üretiminde ölçüldü**: logo, beyaz karonun
+ortasında karonun üçte biri kadar kaldı.
+
+Logo artık alfa sınırlarına göre kırpılıyor. Eşik sıfır değil (`ALPHA_THRESHOLD
+= 8`): kenar yumuşatmasından kalan neredeyse saydam pikseller kırpma kutusunu
+görünmez biçimde büyütür ve kırpma hiçbir işe yaramamış olurdu.
+
+Kırpma **tek yerde** (`StoreLogoSource`) çünkü iki üretici de kullanıyor. Ayrı
+ayrı yazılsaydı biri düzeltilir, diğeri eski hâlinde kalırdı.
+
+#### 3. Başlık afişten taşıyordu
+
+İlk üretimde punto sabitti ve "Buzdolabı Sihirbazı" sağ kenardan taştı — son
+harf kesikti. EN başlığı ("Fridge Wizard") sığdığı için tek dilde bakılsa
+görülmezdi.
+
+Başlık artık sığana kadar küçültülüyor (68 → en az 40 px). Sarma yapılmıyor:
+iki satıra bölünmüş bir uygulama adı afişte kötü durur.
+
+#### Üretilenler
+
+| Dosya | Boyut | Denetlenen |
+|---|---|---|
+| `icon_512.png` | 512×512 | boyut, **tam opak**, ≤1024 KB |
+| `feature_graphic_tr.png` | 1024×500 | boyut, **alfa kanalı yok** |
+| `feature_graphic_en.png` | 1024×500 | aynı |
+
+Üreticiler yazdıkları dosyayı **geri okuyup** denetliyor, bellekteki nesneyi
+değil: aradaki fark, kodlayıcının bir gün boyut ya da renk modeli değiştirmesi.
+`StoreScreenshotGenerator`'ın *"bilinçli olarak hiçbir şeyi doğrulamaz"*
+duruşu burada tekrarlanmadı — o duruş `tablet7`'nin 900 piksel üretip Play'de
+reddedilmesiyle bitmişti.
+
+Öne çıkan görselin metinleri `docs/store-listing.md`'den okunuyor; ikinci bir
+kopya yok.
+
+#### Koşu sonuçları
+
+| Kontrol | Sonuç |
+|---|---|
+| `gradlew.bat :app:testDebugUnitTest` | **688 test, 0 hata, 6 atlandı** (taban 685 → +3) |
+| `gradlew.bat :app:lintDebug` | ✅ yeşil |
+| `gradlew.bat :app:recordRoborazziDebug --tests "com.fridgewizard.app.store.*"` | 24 ekran görüntüsü + ikon + 2 öne çıkan görsel |
+
+**Atlanan test sayısı 4 → 6** ve bunun nedeni kayda geçiyor (CLAUDE.md kural 4):
+eklenen iki test `StoreIconGenerator.storeIcon` ve
+`StoreFeatureGraphicGenerator.featureGraphic` **üreticidir**, kapı değildir.
+`roborazzi.test.record` bayrağı yokken `assumeTrue` ile atlanıyorlar — var olan
+dört atlamayla aynı gerekçe. Sıradan koşuda üretecekleri bir şey yok.
+
+#### Kapanmayan
+
+Görseller **tasarım onayı bekliyor**: kapılar boyut ve biçim kurallarını
+denetliyor, "güzel mi" sorusunu denetlemiyor. Beğenilmezse değiştirilecek yer
+üreticilerdeki düzen sabitleri.
+
 ### 7 Eylül 2026 (dokuzuncu giriş) — Backend hiç dağıtılmamış; "skipped ≠ success" kurala bağlandı (Issue #178)
 
 **Bulgu.** Depoda **hiç GitHub Actions secret'ı yok** (`actions/secrets` →

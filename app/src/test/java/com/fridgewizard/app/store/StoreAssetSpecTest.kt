@@ -1,5 +1,7 @@
 package com.fridgewizard.app.store
 
+import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.max
@@ -85,6 +87,45 @@ class StoreAssetSpecTest {
         }
     }
 
+    /**
+     * Mağaza ikonunun kaynağı **büyütülmeden** 512'ye inebilmeli.
+     *
+     * Bu kapı ölçülmüş bir kusurdan doğdu: ilk plan ikonu
+     * `ic_launcher_foreground`'dan dışa aktarmaktı, ama o katman vektör değil ve
+     * en büyük hâli `xxxhdpi`'de **432×432** — Play'in istediği 512'nin altında.
+     * Fark hiçbir derlemede görünmezdi; yalnız mağaza ikonu bulanık çıkardı ve
+     * bunu ilk gören de kullanıcı olurdu.
+     *
+     * Kaynak bugün 1024×1024. Daha küçük bir dosyayla değiştirilirse burada
+     * durur.
+     *
+     * PNG başlığı elle okunuyor: `ImageIO` bütün görseli belleğe açardı ve bu
+     * kapının tek ihtiyacı iki sayı.
+     */
+    @Test
+    fun `magaza ikonu kaynagi 512'den kucuk degil`() {
+        val logo = File(StoreLogoSource.REPO_ROOT, StoreLogoSource.SOURCE_LOGO)
+        assertTrue("mağaza ikonu kaynağı bulunamadı: ${logo.absolutePath}", logo.isFile)
+
+        val (width, height) = logo.readPngSize()
+        assertTrue(
+            "${StoreLogoSource.SOURCE_LOGO} → ${width}×$height px. Mağaza ikonu " +
+                "${StoreAssetSpec.ICON_PX} px isteniyor; bu kaynaktan üretmek " +
+                "büyütme (upscale) olurdu.",
+            min(width, height) >= StoreAssetSpec.ICON_PX,
+        )
+    }
+
+    /** PNG `IHDR` bloğu: 8 baytlık imzadan sonra uzunluk+tip, sonra genişlik ve yükseklik. */
+    private fun File.readPngSize(): Pair<Int, Int> = inputStream().use { stream ->
+        val header = ByteArray(24)
+        assertEquals("PNG başlığı okunamadı: $name", 24, stream.read(header))
+        fun intAt(offset: Int): Int = (0..3).fold(0) { acc, i ->
+            (acc shl 8) or (header[offset + i].toInt() and 0xFF)
+        }
+        intAt(16) to intAt(20)
+    }
+
     /** Play yayın için farklı cihaz türlerinden en az iki görüntü istiyor. */
     @Test
     fun `telefon ve tablet profilleri birlikte var`() {
@@ -132,6 +173,9 @@ internal object StoreAssetSpec {
 
     /** İkon: 32-bit PNG (alfa kanallı), en fazla 1024 KB. */
     const val ICON_PX = 512
+
+    /** İkon dosyası üst sınırı: 1024 KB. */
+    const val MAX_ICON_BYTES = 1024L * 1024L
 
     /** Öne çıkan görsel: JPEG ya da 24-bit PNG, alfa **yok**. */
     const val FEATURE_GRAPHIC_WIDTH_PX = 1024
