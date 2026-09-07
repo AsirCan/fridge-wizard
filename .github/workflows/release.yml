@@ -185,7 +185,7 @@ jobs:
         # Depodaki tek üçüncü taraf action ve `contents: write` ile koşuyor;
         # GitHub'ın kendi sertleştirme rehberi gereği tam commit SHA'sına
         # sabitlendi (diğer action'lar GitHub/Gradle resmî — bkz. docs/ci-cd.md).
-        uses: softprops/action-gh-release@3d0d9888cb7fd7b750713d6e236d1fcb99157228 # v3.0.2
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           name: "Release ${{ steps.version.outputs.tag }}"
           body: |
