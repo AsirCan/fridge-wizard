@@ -33,6 +33,44 @@
 
 ## Son Durum
 
+### 7 Eylül 2026 (altıncı giriş) — ADR-0023 Karar 4 kapıya bağlandı (Issue #150, #9)
+
+**Tetikleyici:** içe aktarma uç noktası üretimde **kapalı** (`recipeImporter`
+varsayılanı `null`, üretim başlangıcı değer vermiyor). Politika da henüz o
+özelliği anlatmıyor ve bu **doğru sıra** — var olmayan bir özelliği anlatan
+politika da yalan olurdu.
+
+Tehlike sıranın ikinci yarısında: biri üretim başlangıcına `recipeImporter = ...`
+satırını eklediği gün kullanıcının bağlantısı sunucuya gitmeye başlar ve
+politika bundan hiç söz etmez. O satır **tek satırlıktır** ve kod incelemesinde
+kolayca gözden kaçar — bu deponun defalarca ödediği "yazıydı, kapı değildi"
+bedelinin aynısı.
+
+Kural tek yönlü: **uç nokta üretimde açıldıysa** politika (TR+EN) bunu anlatmak
+zorunda. Kapanırsa kapı kendiliğinden gevşer.
+
+**Ölçüldü — iki yönlü:**
+
+| Durum | Kapı |
+|---|---|
+| Bugünkü hâl (uç nokta kapalı, politika sessiz) | **YEŞİL** |
+| Üretim başlangıcına `recipeImporter = ...` eklendi | **KIRMIZI** |
+
+Tek yönlü ölçüm yetmezdi: kapının bugün yeşil olması, açıldığında kırmızıya
+döneceğini kanıtlamaz.
+
+Kapının kendi kör noktası da kapatıldı: çapalar (`embeddedServer(Netty` …
+`.start(wait = true)`) doğrulanıyor ve ayrılan bölümün fonksiyon **tanımını**
+kapsamadığı ayrıca denetleniyor. `substringAfter` ayraç yoksa dizenin tamamını
+döndürür ve kapı sessizce yanlış cevap verirdi — aynı tuzak
+`CiTestCoverageTest`'te bir kez gerçekleşmişti.
+
+**Ölçülen**
+
+| Kapı | Sonuç |
+|---|---|
+| Birim testler (`:backend`) | **421** test (419→421), 0 hata |
+
 ### 7 Eylül 2026 (beşinci giriş) — İçe aktarma uç noktası: indirme, sınırlar ve kota (Issue #150, ADR-0023)
 
 **Tetikleyici:** ayrıştırıcı (#150 üçüncü giriş) ve SSRF koruması (dördüncü
