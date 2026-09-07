@@ -33,6 +33,58 @@
 
 ## Son Durum
 
+### 7 Eylül 2026 (dokuzuncu giriş) — Backend hiç dağıtılmamış; "skipped ≠ success" kurala bağlandı (Issue #178)
+
+**Bulgu.** Depoda **hiç GitHub Actions secret'ı yok** (`actions/secrets` →
+`total_count: 0`, `actions/variables` → `0`). `Backend Deploy` 39 kez koştu ve
+listede hepsi yeşil; ama iş ayrıntısında `backend-deploy` **her koşuda
+`skipped`**:
+
+| Koşu | `backend-verify` | `backend-deploy` |
+|---|---|---|
+| 34069380331 | success | **skipped** |
+| 34068557055 | success | **skipped** |
+| 33965409240 | success | **skipped** |
+
+`release.yml` ise **hiç koşmadı** — tek bir `v*` etiketi atılmamış, yani bugüne
+kadar imzalı bir AAB üretilmedi.
+
+**Sonuç: "hâlihazırda dağıtılan Ktor backend" diye bir şey yok** ve birkaç issue
+yorumu (#9, #106) bu varsayımın üstüne kurulmuştu. Yorumlar düzeltildi.
+
+**Workflow suçlu değil.** Sır yokken dağıtımı denemek her merge'de kırmızı
+pipeline demek olurdu; iş bilinçli olarak atlanıyor ve `::warning::` ile
+söyleniyor. Kusur, uyarının **görünmediği yerde** olması: koşu listesi iş
+ayrıntısını göstermez ve `conclusion: success` ile `conclusion: skipped` aynı
+yeşil noktayı verir.
+
+Bu, CLAUDE.md kural 2'nin tarif ettiği kusur ailesinin üçüncü üyesi ve en
+sinsisi: ilk ikisi *"pipeline bunu koşmuyor"*, bu ise *"pipeline bunu koşuyor
+görünüyor"*.
+
+**Tüm workflow'lar tarandı**, aynı desende başka bir sessiz atlama yok:
+`if:` ile koşullanmış tek iş `backend-deploy` (bir de aynı dosyada
+`quota_configured` adımı).
+
+**Kurala bağlandı.** CLAUDE.md § 2'ye "`skipped` ≠ `success`" alt bölümü
+eklendi, doğrulama komutuyla:
+
+```bash
+gh run view <run-id> --json jobs --jq '.jobs[] | "\(.name): \(.conclusion)"'
+```
+
+**Kural 3 de güncellendi.** Nightly cihaz testinin kırık kalması 26–27 Tem
+2026'dan sonra 7 Eyl 2026'da tekrarladı (sekizinci giriş). Kuralın "işe
+başlarken bak" biçimi, kimse o alana dokunmadığında hiç bakılmaması anlamına
+geliyor; metne **her Dependabot/toolchain turunda** bakma yükümlülüğü eklendi
+ve kırığın kaynağını bulma yöntemi yazıldı (şüpheli dalı `develop`'ın kendi
+koşusuyla karşılaştır — AGP 9.4.0 bu sayede temize çıktı).
+
+**Neden kapı değil de yazı.** Sırlar tanımlanmadan `deploy_configured == false`
+durumunu kırmızıya boyamak, bugün her merge'i bloklardı. Doğru sıra: önce
+sırlar kurulsun (#178), **sonra** o durum bir regresyon hâline gelsin. #178'in
+son maddesi bunu yazıyor.
+
 ### 7 Eylül 2026 (sekizinci giriş) — Nightly cihaz testi kırıktı, fark edilmemişti (Issue #106, #103)
 
 **CLAUDE.md kural 3 yine ısırdı.** `Device Tests` required check değil; kırmızıya
