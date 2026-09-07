@@ -33,6 +33,74 @@
 
 ## Son Durum
 
+### 7 Eylül 2026 (on ikinci giriş) — İçe aktarılan malzeme satırı ayrıştırıcısı (Issue #150)
+
+ADR-0023'ün *"kanonik birime çevirme istemcinin önizleme adımında yapılıyor"*
+kararının motoru. Saf Kotlin, `:core:model`'de — `StepDurationParser` ile aynı
+gerekçe: mutfak metnine dair kararlar tek yerde.
+
+#### Ayrıştırma bir öneri, bir gerçek değil
+
+`ParsedIngredientLine.raw` **her zaman dolu** ve ayrıştırma başarısız olsa bile
+kaybolmuyor. Ekran ham satırı da gösterebilmeli ki kullanıcı neyin yanlış
+anlaşıldığını görsün; ayrıştırmanın çıktısını tek gerçek saymak, ADR-0023'ün
+kaçınmak istediği şeyin ta kendisi olurdu.
+
+`needsReview` bayrağı, miktar ya da birim anlaşılamayan satırı işaretliyor —
+önizlemede kullanıcıyı doğru satıra bakmaya çağıracak olan bu.
+
+#### Uydurmama kararı üç yerde
+
+| Girdi | Ne yapılmıyor | Neden |
+|---|---|---|
+| `1 tutam tuz` | `PIECE` varsayılmıyor | Kanonik tabloda yok; varsaymak kullanıcıya yanlış kesinlik satmak |
+| `2 su bardağı un (250 g)` | İki ölçü birleştirilmiyor | Hangisinin asıl olduğuna karar gerekirdi ve yanlış olduğunda kullanıcı fark edemezdi |
+| `2-3 adet soğan` | Aralık okunmuyor | Alt/üst sınır seçimi bir mutfak kararı; satır ham hâliyle geçiyor |
+
+Üçünde de satır **kaybolmuyor**: miktarsız bir malzeme olarak listeye giriyor.
+
+#### Yol boyunca çıkan yerel tuzağı
+
+Birim tablosu (`MeasurementUnit.fromRaw`) küçük harfle arıyor. Ama:
+
+| Girdi | Kök yerelde | Türkçe yerelde |
+|---|---|---|
+| `SU BARDAĞI` | `su bardaği` ✗ | `su bardağı` ✓ |
+| `PIECE` | `piece` ✓ | `pıece` ✗ |
+
+Yani **tek yerelle yetinmek bir dili sessizce kaybetmek** demekti. İkisi de
+deneniyor, ilk eşleşen kazanıyor. Ölçüldü: `2 SU BARDAĞI UN` → `CUP`,
+`3 PIECE EGG` → `PIECE`.
+
+`MeasurementUnit`'e dokunulmadı: o tablo istemci ile sunucunun **ortak
+sözleşmesi** (ADR-0006 Karar 3) ve yerel davranışını değiştirmek sunucunun
+ayrıştırmasını da değiştirirdi.
+
+#### Sözcük penceresi neden iki
+
+En uzun kanonik takma adlar iki sözcüklü ("su bardağı", "yemek kaşığı", "çay
+kaşığı"). Üçe çıkarmak `1 kg taze fasulye`de "kg taze fasulye"yi birim adayı
+yapardı — hiç eşleşmez ama boşuna arama.
+
+Aday **uzundan kısaya** deneniyor. Ters sırada "yemek" ve "kaşığı" ayrı ayrı
+denenir, ikisi de eşleşmez ve `yemek kaşığı` hiç denenmeden ada düşerdi.
+
+#### Koşu sonuçları
+
+| Kontrol | Sonuç |
+|---|---|
+| `gradlew.bat :core:model:test` | **127 test, 0 hata, 0 atlandı** (taban 113 → +14) |
+| `gradlew.bat :app:testDebugUnitTest` | **699 test, 0 hata, 6 atlandı** (değişmedi — ayrıştırıcı henüz çağrılmıyor) |
+| `gradlew.bat :app:lintDebug` | ✅ yeşil |
+
+#### Henüz çağıran yok — bilinçli
+
+Ayrıştırıcı önizleme ekranının motoru ve o ekran bir sonraki iş. Bugün
+çağrılmaması onu ölü ağırlık yapmıyor: ekran yazılırken ayrıştırma kararlarının
+**zaten test edilmiş** olması, o PR'ın yalnız yerleşim ve durum yönetimine
+odaklanabilmesi demek. Ters sırada, ekranla birlikte yazılan bir ayrıştırıcının
+uç durumları (kesirler, yereller, aralıklar) gözden kaçardı.
+
 ### 7 Eylül 2026 (on birinci giriş) — İçe aktarmanın istemci veri katmanı (Issue #150)
 
 Sunucu tarafı #172–#175'te bitmişti; bu giriş istemcinin karşılığını ekliyor.
