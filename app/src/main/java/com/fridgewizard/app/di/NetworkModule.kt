@@ -13,7 +13,9 @@ import com.fridgewizard.app.data.remote.auth.AuthNonceApi
 import com.fridgewizard.app.data.remote.auth.IntegrityTokenProvider
 import com.fridgewizard.app.data.remote.auth.PlayIntegrityTokenProvider
 import com.fridgewizard.app.data.repository.RemoteIngredientRecognitionRepository
+import com.fridgewizard.app.data.repository.RemoteRecipeImportRepository
 import com.fridgewizard.app.domain.repository.IngredientRecognitionRepository
+import com.fridgewizard.app.domain.repository.RecipeImportRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -168,6 +170,20 @@ object NetworkModule {
         api: RecipeApiService,
         errorMapper: ApiErrorMapper,
     ): IngredientRecognitionRepository = RemoteIngredientRecognitionRepository(api, errorMapper)
+
+    /**
+     * Bağlantıdan tarif içe aktarma (issue #150, ADR-0023).
+     *
+     * Bağlanması, özelliğin **açık olduğu** anlamına gelmiyor: uç nokta
+     * sunucuda varsayılan olarak kapalı ve kapalıyken 404 dönüyor. Yani bu
+     * satır bir anahtar değil, yalnız istemci tarafındaki yol.
+     */
+    @Provides
+    @Singleton
+    fun provideRecipeImportRepository(
+        api: RecipeApiService,
+        errorMapper: ApiErrorMapper,
+    ): RecipeImportRepository = RemoteRecipeImportRepository(api, errorMapper)
 
     /**
      * Sertifika pinlemesi (issue #37). Pin yapılandırılmamış derlemelerde —

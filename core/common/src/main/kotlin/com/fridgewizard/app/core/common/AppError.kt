@@ -68,5 +68,21 @@ sealed interface AppError {
     /** Cihazda kamera donanımı yok veya erişilemiyor (issue #4). */
     data object CameraUnavailable : AppError
 
+    /**
+     * Bağlantı açıldı ve okundu ama sayfada `schema.org/Recipe` yapılandırılmış
+     * verisi yok (422 `NO_RECIPE_FOUND` — issue #150, ADR-0023).
+     *
+     * [Validation]'dan ayrı tutuluyor çünkü **kullanıcı bir şeyi yanlış
+     * yapmadı**: adres geçerli, sayfa açıldı, yalnız o sayfa tarifini makine
+     * okunur biçimde yayımlamıyor. Doğrulama hatası gibi sunmak kullanıcıya
+     * düzeltebileceği bir şey varmış izlenimi verirdi; oysa yapabileceği tek
+     * şey başka bir site denemek.
+     *
+     * [ContentBlocked]'dan da ayrı, aynı HTTP durumunu paylaşsalar bile: biri
+     * "bu içeriği işlemeyi reddediyoruz", diğeri "bu sayfada işlenecek bir şey
+     * bulamadık".
+     */
+    data object NoRecipeAtLink : AppError
+
     data class Unknown(val cause: Throwable? = null) : AppError
 }

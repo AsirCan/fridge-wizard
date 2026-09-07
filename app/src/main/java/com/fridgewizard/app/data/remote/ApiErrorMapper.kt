@@ -16,32 +16,47 @@ class ApiErrorMapper(private val json: Json) {
     fun map(response: Response<*>): AppError = when (response.code()) {
         400 -> parseValidationError(response)
         401, 403 -> AppError.Unauthorized
-        422 -> parseContentBlocked(response)
+        422 -> parseUnprocessable(response)
         429 -> AppError.RateLimited(response.headers()["Retry-After"]?.toIntOrNull())
         else -> AppError.Unknown()
     }
 
     /**
-     * 422 = içerik güvenliği reddi (issue #10). Sunucu mesajı bilerek yok
-     * sayılır: kullanıcı yalnız istemcinin yerelleştirilmiş metnini görür.
+     * 422'nin **iki ayrı anlamı** var ve ikisi kullanıcıya farklı şey söyler:
+     *
+     * | Kod | Anlam | Kullanıcının yapabileceği |
+     * |---|---|---|
+     * | `CONTENT_BLOCKED` (issue #10) | İçerik güvenliği reddi | İsteği değiştirmek |
+     * | `NO_RECIPE_FOUND` (issue #150) | Sayfa açıldı, tarif verisi yok | Başka bir site denemek |
+     *
+     * `NO_RECIPE_FOUND` bu ayrım yapılmadan önce `InvalidResponse`'a
+     * düşüyordu — yani sunucu "bu sayfada tarif yok" derken kullanıcı
+     * "sunucudan geçersiz yanıt geldi" görürdü. Sunucu tarafı #174'te
+     * yayımlandığında istemcide karşılığı yoktu; boşluk bu uç nokta istemciye
+     * bağlanırken görüldü.
+     *
+     * Sunucu mesajı her iki durumda da bilerek yok sayılır: kullanıcı yalnız
+     * istemcinin yerelleştirilmiş metnini görür (issue #10).
      */
-    private fun parseContentBlocked(response: Response<*>): AppError {
-        val rawBody = response.errorBody()?.string() ?: return AppError.InvalidResponse
-        val code = try {
+    private fun parseUnprocessable(response: Response<*>): AppError =
+        when (errorCode(response)) {
+            "CONTENT_BLOCKED" -> AppError.ContentBlocked
+            ValidationCode.NO_RECIPE_FOUND.name -> AppError.NoRecipeAtLink
+            else -> AppError.InvalidResponse
+        }
+
+    /** Hata gövdesindeki kod; gövde yoksa ya da çözümlenemezse `null`. */
+    private fun errorCode(response: Response<*>): String? {
+        val rawBody = response.errorBody()?.string() ?: return null
+        return try {
             json.decodeFromString<ErrorResponseDto>(rawBody).error.code
         } catch (e: SerializationException) {
-            return AppError.InvalidResponse
+            null
         }
-        return if (code == "CONTENT_BLOCKED") AppError.ContentBlocked else AppError.InvalidResponse
     }
 
     private fun parseValidationError(response: Response<*>): AppError {
-        val rawBody = response.errorBody()?.string() ?: return AppError.InvalidResponse
-        val code = try {
-            json.decodeFromString<ErrorResponseDto>(rawBody).error.code
-        } catch (e: SerializationException) {
-            return AppError.InvalidResponse
-        }
+        val code = errorCode(response) ?: return AppError.InvalidResponse
         val validationCode = ValidationCode.entries.firstOrNull { it.name == code }
             ?: return AppError.InvalidResponse
         return AppError.Validation(validationCode)

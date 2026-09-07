@@ -33,6 +33,95 @@
 
 ## Son Durum
 
+### 7 Eylül 2026 (on birinci giriş) — İçe aktarmanın istemci veri katmanı (Issue #150)
+
+Sunucu tarafı #172–#175'te bitmişti; bu giriş istemcinin karşılığını ekliyor.
+UI yok — önizleme ekranı bir tasarım kararı ve #31'in pilotu olarak ayrıldı.
+
+#### Bulunan kusur: 422'nin iki anlamı vardı, istemci birini bilmiyordu
+
+`ApiErrorMapper` 422'yi tek bir şey sanıyordu:
+
+```kotlin
+422 -> parseContentBlocked(response)   // CONTENT_BLOCKED değilse InvalidResponse
+```
+
+Ama içe aktarma uç noktası (#174) **422 `NO_RECIPE_FOUND`** de döndürüyor.
+Yani sunucu *"bu sayfada tarif verisi yok"* derken kullanıcı *"sunucudan
+geçersiz yanıt geldi"* görürdü.
+
+| Kod | Anlam | Kullanıcının yapabileceği |
+|---|---|---|
+| `CONTENT_BLOCKED` (#10) | İçerik güvenliği reddi | İsteği değiştirmek |
+| `NO_RECIPE_FOUND` (#150) | Sayfa açıldı, tarif verisi yok | Başka bir site denemek |
+
+Boşluk sunucu tarafı yazılırken **doğmuş** ama görülmemişti: uç nokta hiçbir
+istemciden çağrılmıyordu. Ancak istemciye bağlanırken ortaya çıktı.
+
+Yeni `AppError.NoRecipeAtLink` eklendi ve TR/EN metinleri yazıldı. Metin
+kullanıcıyı suçlamıyor — adres geçerli, sayfa açıldı; yapabileceği tek şey
+başka bir site denemek.
+
+**Derleyici burada kapı görevi gördü:** `AppErrorMessages.toMessageRes()`
+tükenmiş bir `when`; yeni hata eklenince derleme durdu ve kullanıcı metni
+yazılmadan geçilemedi. Bu, deponun daha önce yazdığı kalıbın karşılığı —
+"kural değil kapı".
+
+#### İstemci tarafı adres elemesi: sunucunun tekrarı değil
+
+`ImportUrlGuard` sunucuda **SSRF'e** karşı. İstemcideki eleme **kotaya** karşı
+ve gerekçesi paylaşım menüsüyle (`ACTION_SEND`, kalan kapsam maddesi) görünür
+oluyor: o kaydedildiğinde herhangi bir uygulama bize metin gönderebilir ve
+gönderilen her metin bir sunucu çağrısına dönseydi, üçüncü bir uygulama
+kullanıcının kotasını istediği kadar harcatabilirdi.
+
+Eleme bilerek **dar**: yalnız biçimsel olarak adres olmayan girdiyi kesiyor
+(`http`/`https` şeması + boş olmayan konak). Hangi sitenin tarif yayımladığına
+karar vermek istemcinin işi değil; denenseydi çalışan bir bağlantıyı
+yanlışlıkla reddetmek, sunucuya boşuna gitmekten kötü bir deneyim olurdu.
+
+**Ölçüldü:** reddedilen altı girdi (`""`, boşluk, `merhaba`, `ftp://…`,
+`about:blank`, `https://`) için `MockWebServer`'a **hiç istek gitmiyor**
+(`requestCount == 0`). Sav "hata döndü" değil, "çağrı yapılmadı" — kotayı
+koruyan şey bu.
+
+`java.net.URI` kullanıldı, `URL` değil: `URL` tanımadığı şema için istisna
+fırlatır ve bir denetim fonksiyonunun istisnaya dayanması, `about:blank` gibi
+girdilerde denetimi kontrol akışına çevirirdi.
+
+#### Uydurulmayan alanlar
+
+Sayfada yazmayan alan `null` kalıyor: porsiyon yoksa "4" yazmak olmayan bir
+bilgiyi varmış gibi göstermek olurdu. `servings = 0` da `null`'a çevriliyor —
+sıfır porsiyonluk tarif bir veri değil, bir ayrıştırma artığı.
+
+Boş malzeme/adım satırları eleniyor: yalnız boşluk taşıyan `<li>` sayfa
+ayrıştırmasının sık artığı ve önizlemede kullanıcıya silmesi gereken bir şey
+vermek olurdu.
+
+Malzemeler **dize** kalıyor (ADR-0023): kanonik birime çevirme önizleme
+adımında, kullanıcının düzeltebileceği yerde. Bir test bu kararı sabitliyor —
+bir gün burada ayrıştırma yapılırsa kırılır.
+
+#### Koşu sonuçları
+
+| Kontrol | Sonuç |
+|---|---|
+| `gradlew.bat :app:testDebugUnitTest` | **699 test, 0 hata, 6 atlandı** (taban 688 → +11) |
+| `gradlew.bat :app:lintDebug` | ✅ yeşil |
+
+Atlanan altı test değişmedi: dördü var olan Roborazzi üreticileri, ikisi onuncu
+girişteki mağaza varlığı üreticileri.
+
+#### Doğrulanamayan — açıkça yazılıyor
+
+Bu katmanın tamamı **MockWebServer'a karşı** koşuyor. Gerçek bir staging'e
+karşı hiç çalışmadı ve çalışamaz: backend bugüne kadar hiç dağıtılmadı (#178).
+
+Bu, deponun #3 ve #11'de ödediği bedelin aynı riski: canlı koşu açıldığında o
+iki işte **beş üretim kusuru** çıkmıştı. Burada da çıkabilir. Kayda geçiyor ki
+"testler yeşildi" cümlesi ileride yanlış okunmasın.
+
 ### 7 Eylül 2026 (onuncu giriş) — Mağaza ikonu ve öne çıkan görsel üretildi (Issue #8)
 
 İki P0 kapsam maddesi kapandı. İkisi de "üret ve bitir" işi değildi; yol boyunca

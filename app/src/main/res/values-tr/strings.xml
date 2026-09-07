@@ -239,6 +239,7 @@
     <string name="error_image_unreadable">Görsel okunamadı. Lütfen farklı bir fotoğraf deneyin.</string>
     <string name="error_no_food_in_image">Bu fotoğrafta yiyecek göremedik. Buzdolabınızın veya kilerinizin fotoğrafını deneyin.</string>
     <string name="error_recognition_unclear">Fotoğraf malzemeleri ayırt etmeye yetecek kadar net değil. Biraz yaklaşmayı veya ışığı artırmayı deneyin.</string>
+    <string name="error_no_recipe_at_link">Bu sayfa tarifini okuyabileceğimiz bir biçimde yayımlamıyor. Başka bir siteden bağlantı deneyin.</string>
 
     <!-- Ayarlar -->
     <string name="settings_language_header">Dil</string>
