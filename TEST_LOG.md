@@ -33,6 +33,60 @@
 
 ## Son Durum
 
+### 7 Eylül 2026 (sekizinci giriş) — Nightly cihaz testi kırıktı, fark edilmemişti (Issue #106, #103)
+
+**CLAUDE.md kural 3 yine ısırdı.** `Device Tests` required check değil; kırmızıya
+döndüğünde hiçbir şeyi bloklamıyor. Bu sefer kırılma AGP 9.4.0 bump'ını
+doğrularken **tesadüfen** görüldü.
+
+| Koşu | Dal | `gmd-android-test` |
+|---|---|---|
+| 34057257677 (6 Eyl 20:12 UTC) | develop | success — 58 test |
+| 34095434382 (7 Eyl 07:26 UTC) | toolchain PR'ı | **failure** — 69 testin 1'i |
+| 34095911567 (7 Eyl 07:31 UTC) | develop (nightly) | **failure** — aynı test |
+
+İkinci satır AGP'yi şüpheli gösteriyordu; üçüncü satır onu temize çıkardı.
+Kırık `develop`'ta zaten duruyordu ve **AGP ile ilgisi yok**.
+
+**Kırığın kaynağı ve zamanı ölçüldü:** son yeşil koşu 6 Eyl 23:12 (+03),
+`AccountScreen.kt`'nin ilgili iki commit'i 7 Eyl 01:40 ve 01:50 (+03) — yani
+kırık, yeşil koşudan **sonra** girdi ve o günden beri ilk kez bakıldı.
+
+**Ne kırıldı:** `AccountSignInFlowTest.cikisUyarisiHesabinSilinmediginiSoyler`
+`account_deletion_note`'un **koşulsuz** görünmesini bekliyordu. #106 notu çıkış
+düğmesinin altına, **yalnız giriş yapılmışken** çizilecek biçimde taşıdı; debug
+derlemesinde giriş kapalı (`AUTH_MODE=shared-key`), dolayısıyla not hiç
+çizilmiyor.
+
+```
+java.lang.AssertionError: Action performScrollTo() failed.
+Reason: Expected exactly '1' node but could not find any node that satisfies:
+(TestTag = 'account_deletion_note')
+```
+
+**Kırılan şey ürün davranışı değil, testin varsayımıydı.** Ekranın yeni hâli
+doğru: çıkış yapamayan kullanıcıya çıkışın ne yapmadığını anlatmak gürültü.
+
+**Düzeltme — sav eşleşmeye taşındı.** Test artık notun görünürlüğünü tek başına
+değil, **çıkış düğmesiyle birlikte** denetliyor: ikisi birlikte var olur ya da
+birlikte yok olur. Not tekrar koşulsuz hâle getirilirse kapı kırmızıya döner ve
+bu sefer doğru sebeple.
+
+Yalnız eşitlik yetmezdi — iki `false` da eşittir, yani ekran tamamen boşalsa
+test yeşil kalırdı. Beklenen taraf ayrıca sabitlendi (`assertFalse`).
+
+Giriş yapılmış hâldeki eşleşmeyi `ScreenScreenshotTest.accountSignedIn` altını
+koruyor; o durum emülatörde Google hesabı gerektirdiği için cihaz testinden
+bilinçli olarak dışarıda.
+
+| Doğrulama | Sonuç |
+|---|---|
+| `gradlew.bat :app:compileDebugAndroidTestKotlin` | BUILD SUCCESSFUL |
+| `Device Tests` (bu dal, elle tetiklendi) | **69 test, 0 hata, 0 atlandı** — `gmd-android-test` ve `release-build` yeşil |
+
+**Cihaz testi sayısı 58 → 69'a çıkmış** ve bu artış hiçbir kayıtta yoktu; yeni
+sayı buraya yazıldı ki bir sonraki karşılaştırma tabanı olsun.
+
 ### 7 Eylül 2026 (yedinci giriş) — Toolchain: AGP 9.3.2 → 9.4.0 (PR #177)
 
 Dependabot `build-toolchain` grubu AGP'yi 9.4.0'a çekti. CI **kırmızı geldi** ve

@@ -8,6 +8,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fridgewizard.app.MainActivity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -70,10 +72,38 @@ class AccountSignInFlowTest {
         composeRule.onNodeWithTag("account_unavailable_note").performScrollTo().assertIsDisplayed()
     }
 
+    /**
+     * Çıkış notu ile çıkış düğmesi **birlikte** var olur ya da birlikte yok
+     * olur; biri diğeri olmadan çizilmez.
+     *
+     * Test önceden notun **koşulsuz** görünmesini bekliyordu ve #106 notu
+     * çıkış düğmesinin altına, yalnız giriş yapılmışken çizilecek biçimde
+     * taşıyınca kırıldı. Kırılan şey ürün davranışı değil, testin varsayımıydı:
+     * çıkış yapamayan kullanıcıya çıkışın ne yapmadığını anlatmak gürültü.
+     *
+     * Bu yüzden sav **eşleşme** üzerinden kuruluyor. Debug derlemesinde giriş
+     * kapalı olduğu için beklenen eşleşme "ikisi de yok"; not tekrar koşulsuz
+     * hâle getirilirse burası kırmızıya döner ve bu sefer doğru sebeple.
+     *
+     * Giriş yapılmış hâldeki eşleşmeyi `ScreenScreenshotTest.accountSignedIn`
+     * altını koruyor — o durum emülatörde Google hesabı gerektirdiği için
+     * buradan denenmiyor (sınıf KDoc'undaki gerekçe).
+     */
     @Test
-    fun cikisUyarisiHesabinSilinmediginiSoyler() {
-        // #106 kapanana kadar bu cümle dürüstlüğün tek taşıyıcısı.
-        composeRule.onNodeWithTag("account_deletion_note").performScrollTo().assertIsDisplayed()
+    fun cikisNotuCikisDugmesiyleBirlikteVarOlur() {
+        val notDrawn = isDisplayed("account_deletion_note")
+        val signOutDrawn = isDisplayed("sign_out_button")
+
+        assertEquals(
+            "Çıkış notu ile çıkış düğmesi ayrıştı: not=$notDrawn, düğme=$signOutDrawn. " +
+                "Not yalnız giriş yapılmışken çizilmeli (issue #106).",
+            signOutDrawn,
+            notDrawn,
+        )
+        // Yalnız eşitliği denetlemek, ekran tamamen boşalsa da yeşil kalırdı:
+        // iki `false` da eşittir. Beklenen tarafın hangisi olduğu ayrıca
+        // sabitleniyor — debug'da AUTH_MODE=shared-key, giriş kapalı.
+        assertFalse("debug derlemesinde çıkış düğmesi çizilmemeli", signOutDrawn)
     }
 
     @Test
