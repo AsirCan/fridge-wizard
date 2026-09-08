@@ -36,6 +36,9 @@ class RecipeContractTest {
             "INVALID_BASE64",
             "INVALID_IMPORT_URL",
             "NO_RECIPE_FOUND",
+            "IMPORT_REFUSED_BY_SITE",
+            "IMPORT_PAGE_NOT_FOUND",
+            "IMPORT_SITE_ERROR",
         )
 
         assertEquals(expected, ValidationCode.entries.map { it.name })

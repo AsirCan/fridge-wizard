@@ -190,7 +190,12 @@ class RecipeImporterTest {
 
         val result = RecipeImporter(HttpClient(engine), publicGuard()).import("https://ornek.test/basla")
 
-        assertEquals(RecipeImporter.Result.NoRecipe, result)
+        // Sayfaya hiç ulaşılamadı; "sayfada tarif yok" demek bilinmeyeni
+        // iddia etmek olurdu.
+        assertEquals(
+            RecipeImporter.Result.Unreachable(RecipeImporter.Result.Reason.SITE_ERROR),
+            result,
+        )
         assertTrue(
             "Yönlendirme zinciri sınırlanmadı: $hops istek yapıldı",
             hops <= RecipeImporter.MAX_REDIRECTS + 1,
@@ -239,18 +244,81 @@ class RecipeImporterTest {
         assertEquals(RecipeImporter.Result.NoRecipe, result)
     }
 
+    /**
+     * Ağ hatası çökme üretmemeli — ve `NoRecipe` de dönmemeli: sayfa hiç
+     * alınmadı, içinde ne olduğu **bilinmiyor**.
+     */
     @Test
     fun `ag hatasi cokme uretmez`() = runTest {
         val engine = MockEngine { throw java.io.IOException("bağlantı koptu") }
         val importer = RecipeImporter(HttpClient(engine), publicGuard())
 
-        assertEquals(RecipeImporter.Result.NoRecipe, importer.import("https://ornek.test/"))
+        assertEquals(
+            RecipeImporter.Result.Unreachable(RecipeImporter.Result.Reason.SITE_ERROR),
+            importer.import("https://ornek.test/"),
+        )
     }
 
+    // ── Ulaşılamayan sayfa (issue #150) ─────────────────────────────────────
+
+    /**
+     * 2xx olmayan yanıt `NoRecipe` **değil** `Unreachable` dönmeli.
+     *
+     * Ölçüldü (8 Eyl 2026, canlı sunucu): 403, 404, 500, 429 ve gerçekten ölü
+     * bir bağlantı, beşi de kullanıcıya *"bu sayfa tarifini okunabilir biçimde
+     * yayımlamıyor"* diyordu. **Beşinde de sayfa hiç okunmamıştı** — yani beş
+     * farklı durum tek bir yanlış cümleye çöküyordu.
+     *
+     * Ayrımın kullanıcı için karşılığı var: reddedilmişse başka site denemek,
+     * sayfa yoksa bağlantıyı kontrol etmek, site hatasıysa sonra tekrar
+     * denemek.
+     */
     @Test
-    fun `sunucu hatasi cokme uretmez`() = runTest {
-        val result = importer(body = "", status = HttpStatusCode.InternalServerError)
-            .import("https://ornek.test/")
+    fun `2xx olmayan yanit ulasilamadi olarak ayrilir`() = runTest {
+        mapOf(
+            HttpStatusCode.Unauthorized to RecipeImporter.Result.Reason.REFUSED,
+            HttpStatusCode.Forbidden to RecipeImporter.Result.Reason.REFUSED,
+            HttpStatusCode.TooManyRequests to RecipeImporter.Result.Reason.REFUSED,
+            // Ktor'da sabiti yok; 451 yasal engelleme (RFC 7725).
+            HttpStatusCode(451, "Unavailable For Legal Reasons") to
+                RecipeImporter.Result.Reason.REFUSED,
+            HttpStatusCode.NotFound to RecipeImporter.Result.Reason.NOT_FOUND,
+            HttpStatusCode.Gone to RecipeImporter.Result.Reason.NOT_FOUND,
+            HttpStatusCode.InternalServerError to RecipeImporter.Result.Reason.SITE_ERROR,
+            HttpStatusCode.BadGateway to RecipeImporter.Result.Reason.SITE_ERROR,
+        ).forEach { (status, expected) ->
+            val result = importer(body = "", status = status).import("https://ornek.test/")
+
+            assertEquals(
+                "durum ${status.value}",
+                RecipeImporter.Result.Unreachable(expected),
+                result,
+            )
+        }
+    }
+
+    /**
+     * Reddeden bir sayfa gövdesinde tarif taşısa bile okunmuyor.
+     *
+     * Bot duvarları bazen tam sayfayı döndürüp 403 veriyor. Onu ayrıştırmak,
+     * sitenin açıkça reddettiği bir isteği yerine getirmek olurdu.
+     */
+    @Test
+    fun `reddedilen yanitin govdesi ayristirilmaz`() = runTest {
+        val result = importer(body = recipeHtml, status = HttpStatusCode.Forbidden)
+            .import("https://ornek.test/tarif")
+
+        assertEquals(
+            RecipeImporter.Result.Unreachable(RecipeImporter.Result.Reason.REFUSED),
+            result,
+        )
+    }
+
+    /** Sayfa **okundu** ama tarif yoksa ayrım korunmalı: bu `NoRecipe`. */
+    @Test
+    fun `okunan ama tarifsiz sayfa ulasilamadi degil`() = runTest {
+        val result = importer(body = "<html><body>Tarif yok</body></html>")
+            .import("https://ornek.test/yazi")
 
         assertEquals(RecipeImporter.Result.NoRecipe, result)
     }

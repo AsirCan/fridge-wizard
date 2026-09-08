@@ -175,6 +175,30 @@ class RemoteRecipeImportRepositoryTest {
         assertEquals(AppError.NoRecipeAtLink, (result as AppResult.Failure).error)
     }
 
+    /**
+     * Sayfanın **hiç okunamadığı** üç hâl ayrı hatalara eşlenmeli.
+     *
+     * Ölçüldü (8 Eyl 2026, canlı sunucu): 403, 404, 500, 429 ve gerçekten ölü
+     * bir bağlantı, beşi de kullanıcıya *"bu sayfa tarifini okunabilir biçimde
+     * yayımlamıyor"* diyordu — beşinde de sayfa okunmamıştı. Kullanıcının
+     * yapabileceği şey üçünde farklı: başka site denemek / bağlantıyı kontrol
+     * etmek / sonra tekrar denemek.
+     */
+    @Test
+    fun `ulasilamayan sayfa uc ayri hataya eslenir`() = runTest {
+        mapOf(
+            "IMPORT_REFUSED_BY_SITE" to AppError.ImportRefusedBySite,
+            "IMPORT_PAGE_NOT_FOUND" to AppError.ImportPageNotFound,
+            "IMPORT_SITE_ERROR" to AppError.ImportSiteError,
+        ).forEach { (code, expected) ->
+            enqueue(422, """{"error":{"code":"$code","message":"x"}}""")
+
+            val result = repository.import("https://ornek.com/tarif")
+
+            assertEquals("kod: $code", expected, (result as AppResult.Failure).error)
+        }
+    }
+
     /** 422'nin diğer anlamı bozulmamalı (issue #10). */
     @Test
     fun `icerik reddi ContentBlocked kalmaya devam ediyor`() = runTest {

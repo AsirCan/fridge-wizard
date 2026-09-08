@@ -36,6 +36,9 @@ fun AppError.toMessageRes(): Int = when (this) {
     // Bağlantı açıldı, sayfa okundu, tarif verisi yok (issue #150). Metin
     // kullanıcıyı suçlamıyor: yapabileceği tek şey başka bir site denemek.
     AppError.NoRecipeAtLink -> R.string.error_no_recipe_at_link
+    AppError.ImportRefusedBySite -> R.string.error_import_refused_by_site
+    AppError.ImportPageNotFound -> R.string.error_import_page_not_found
+    AppError.ImportSiteError -> R.string.error_import_site_error
     is AppError.Unknown -> R.string.error_unknown
 }
 

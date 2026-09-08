@@ -33,6 +33,79 @@
 
 ## Son Durum
 
+### 8 Eylül 2026 (yirminci giriş) — Beş farklı durum kullanıcıya aynı **yanlış** cümleyi söylüyordu (Issue #150)
+
+Bir önceki girişteki canlı koşunun bıraktığı kusur. Ölçüldü (canlı sunucu):
+
+| Gönderilen | Kullanıcıya söylenen |
+|---|---|
+| HTTP 403 | *"Bu sayfa tarifini okuyabileceğimiz bir biçimde yayımlamıyor"* |
+| HTTP 404 | aynı |
+| HTTP 500 | aynı |
+| HTTP 429 | aynı |
+| Gerçekten ölü bir bbcgoodfood bağlantısı | aynı |
+
+**Beşinde de sayfa hiç okunmamıştı.** Yani cümle yalnız işe yaramaz değil,
+**yanlış**: sayfanın ne yayımladığı bilinmiyordu. Bir tarif sitesi bizi
+engellediğinde kullanıcıya *"o sitenin tarifi okunamaz"* demek, çalışan bir
+sayfayı onun gözünde kusurlu göstermek demek.
+
+#### Yapılan
+
+`RecipeImporter` durum kodunu **gövdeden önce** denetliyor ve yeni bir sonuç
+tipi dönüyor: `Unreachable(reason)`.
+
+| HTTP | Sebep | Kod | Kullanıcının yapabileceği |
+|---|---|---|---|
+| 401, 403, 429, 451 | `REFUSED` | `IMPORT_REFUSED_BY_SITE` | Başka bir siteden bağlantı denemek |
+| 404, 410 | `NOT_FOUND` | `IMPORT_PAGE_NOT_FOUND` | Bağlantıyı kontrol etmek |
+| diğer 2xx olmayan | `SITE_ERROR` | `IMPORT_SITE_ERROR` | Sonra tekrar denemek |
+| 2xx + Recipe yok | — | `NO_RECIPE_FOUND` (değişmedi) | Başka site |
+
+Ağ hatası, bozuk `Location`, zincir sınırı aşımı da artık `NoRecipe` değil
+`SITE_ERROR`: hepsinde sayfa alınamadı.
+
+**Reddedilen yönlendirme** de `SITE_ERROR` dönüyor. `NoRecipe` örtüsü ADR-0023
+Karar 2 gereği sebebi gizlemek içindi ve gizlemesi doğru — ama örtü **yanlış
+bir cümle pahasına** olmamalı. `SITE_ERROR` da aynı ölçüde vagu: iç ağ hakkında
+hiçbir şey söylemiyor, sayfa hakkında da bilinmeyeni iddia etmiyor.
+
+#### Reddedilen sayfanın gövdesi ayrıştırılmıyor
+
+Bot duvarları bazen tam sayfayı döndürüp 403 veriyor. Gövdeyi yine de
+ayrıştırmak, sitenin **açıkça reddettiği** bir isteği yerine getirmek olurdu;
+testi var.
+
+#### Sözleşme kapısı öttü — ve haklıydı
+
+`RecipeContractTest > dogrulama kodu vokabuleri sabittir` kırmızıya döndü.
+Kapı tam bunun için var (ADR-0006 Karar 3): `ValidationCode` adları tel
+üzerinde taşınıyor ve istemci eşlemesi ile mock fikstürünün de güncellenmesi
+gerektiğini hatırlatıyor. Üçü de güncellendi.
+
+#### Koşu sonuçları
+
+| Kontrol | Sonuç |
+|---|---|
+| `gradlew.bat :backend:test` | **441 test, 0 hata, 12 atlandı** (taban 439 → +2) |
+| `gradlew.bat :shared:test` | ✅ yeşil (vokabüler güncellendi) |
+| `gradlew.bat :app:testDebugUnitTest` | **738 test, 0 hata, 6 atlandı** |
+| `gradlew.bat :app:lintDebug` | ✅ yeşil |
+
+**Canlı doğrulandı** — aynı beş adres yeniden gönderildi:
+
+```
+403 -> IMPORT_REFUSED_BY_SITE
+404 -> IMPORT_PAGE_NOT_FOUND
+500 -> IMPORT_SITE_ERROR
+429 -> IMPORT_REFUSED_BY_SITE
+ölü bbcgoodfood bağlantısı -> IMPORT_PAGE_NOT_FOUND
+```
+
+Regresyon yok: bbcgoodfood tarifi hâlâ geliyor (12 porsiyon), gerçekten
+tarifsiz bir sayfa (`example.com`, 200 OK) hâlâ `NO_RECIPE_FOUND` dönüyor —
+yani ayrım gerçek, kod sayısı artmış değil.
+
 ### 8 Eylül 2026 (on dokuzuncu giriş) — İçe aktarma ilk kez **canlı sitelere** karşı koşuldu (Issue #150)
 
 Zincir (#174 → #182 → #183 → #184 → #185) bugüne kadar yalnız fikstürlere karşı
