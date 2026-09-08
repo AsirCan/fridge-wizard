@@ -41,6 +41,40 @@ enum class ValidationCode {
      */
     INVALID_IMPORT_URL,
 
-    /** Sayfada `schema.org/Recipe` yapılandırılmış verisi bulunamadı. */
+    /**
+     * Sayfa **okundu** ama içinde `schema.org/Recipe` yapılandırılmış verisi
+     * yok.
+     *
+     * Aşağıdaki üç koddan farkı burada: bu kod sayfayı gerçekten aldığımızı
+     * söyler. Sayfa hiç alınamadıysa bunu söylemek **yalan** olurdu — ölçüldü
+     * (8 Eyl 2026): 403, 404, 500, 429 ve gerçekten ölü bir bağlantı, beşi de
+     * kullanıcıya *"bu sayfa tarifini okunabilir biçimde yayımlamıyor"*
+     * diyordu. Beşinde de sayfa hiç okunmamıştı.
+     */
     NO_RECIPE_FOUND,
+
+    /**
+     * Site isteği **reddetti** (401/403/429/451).
+     *
+     * Sayfa büyük olasılıkla tarifini yayımlıyor; bize vermiyor. Bazı siteler
+     * tarayıcı olmayan istemcileri engelliyor.
+     *
+     * Bu engeli tarayıcı taklidiyle aşmak **bilinçli olarak yapılmıyor**: site
+     * bir erişim tercihi bildiriyor ve onu taklitle aşmak, ADR-0023'ün
+     * dayandığı *"yalnız kamuya açık veri, toplu kazıma yok"* duruşuyla
+     * çelişir. Doğru davranış kullanıcıya olanı söylemek.
+     */
+    IMPORT_REFUSED_BY_SITE,
+
+    /** Adres çalışıyor ama sayfa yok (404/410): bağlantı ölü ya da yanlış. */
+    IMPORT_PAGE_NOT_FOUND,
+
+    /**
+     * Site hata döndürdü (5xx ve diğer 2xx olmayan yanıtlar).
+     *
+     * Geçici olma ihtimali yüksek; kullanıcıya *"sonra tekrar dene"* demek
+     * doğru olan. Kalıcı bir kusur gibi sunmak, çalışan bir bağlantıyı
+     * kullanıcının gözünde bozuk gösterirdi.
+     */
+    IMPORT_SITE_ERROR,
 }

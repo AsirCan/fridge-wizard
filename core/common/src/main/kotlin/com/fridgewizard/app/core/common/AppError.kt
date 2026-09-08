@@ -84,5 +84,21 @@ sealed interface AppError {
      */
     data object NoRecipeAtLink : AppError
 
+    /**
+     * Site isteği **reddetti** (issue #150).
+     *
+     * [NoRecipeAtLink]'ten ayrı olması şart ve fark kullanıcı için gerçek:
+     * orada sayfa okundu ve içinde tarif yoktu, burada sayfa **hiç
+     * okunmadı**. İkisini aynı mesaja toplamak, çalışan bir tarif sayfasını
+     * kullanıcının gözünde kusurlu göstermek olurdu.
+     */
+    data object ImportRefusedBySite : AppError
+
+    /** Adres çalışıyor ama sayfa yok: bağlantı ölü ya da yanlış (issue #150). */
+    data object ImportPageNotFound : AppError
+
+    /** Site hata döndürdü; büyük olasılıkla geçici (issue #150). */
+    data object ImportSiteError : AppError
+
     data class Unknown(val cause: Throwable? = null) : AppError
 }

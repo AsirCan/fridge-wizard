@@ -219,6 +219,24 @@ fun Application.configureRouting(
                         HttpStatusCode.UnprocessableEntity,
                         "No structured recipe data found on this page.",
                     )
+
+                    // Sayfa hiç okunamadı; "sayfada tarif yok" demek yalan
+                    // olurdu (issue #150). Durum yine 422: istek geçerliydi,
+                    // yerine getiremedik — istemci ayrımı **koda** göre yapıyor.
+                    is RecipeImporter.Result.Unreachable -> {
+                        val (code, message) = when (result.reason) {
+                            RecipeImporter.Result.Reason.REFUSED ->
+                                ValidationCode.IMPORT_REFUSED_BY_SITE to
+                                    "The site refused the request."
+                            RecipeImporter.Result.Reason.NOT_FOUND ->
+                                ValidationCode.IMPORT_PAGE_NOT_FOUND to
+                                    "The page was not found."
+                            RecipeImporter.Result.Reason.SITE_ERROR ->
+                                ValidationCode.IMPORT_SITE_ERROR to
+                                    "The site returned an error."
+                        }
+                        throw ApiException(code.name, HttpStatusCode.UnprocessableEntity, message)
+                    }
                 }
             }
         }

@@ -249,6 +249,9 @@
     <string name="error_no_food_in_image">We couldn\'t find any food in this photo. Try a photo of your fridge or pantry.</string>
     <string name="error_recognition_unclear">The photo isn\'t clear enough to identify ingredients. Try getting closer or adding more light.</string>
     <string name="error_no_recipe_at_link">This page doesn\'t publish its recipe in a format we can read. Try a link from another site.</string>
+    <string name="error_import_refused_by_site">This site doesn\'t allow importing. Its recipe is probably fine — it just won\'t share it with us. Try a link from another site.</string>
+    <string name="error_import_page_not_found">We couldn\'t find this page. Check that the link is complete and still works.</string>
+    <string name="error_import_site_error">The site isn\'t responding right now. Please try again in a little while.</string>
     <!-- Import from link (issue #150) -->
     <string name="title_import_recipe">Import from a link</string>
     <string name="import_url_label">Recipe page address</string>

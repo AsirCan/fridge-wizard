@@ -42,6 +42,12 @@ class ApiErrorMapper(private val json: Json) {
         when (errorCode(response)) {
             "CONTENT_BLOCKED" -> AppError.ContentBlocked
             ValidationCode.NO_RECIPE_FOUND.name -> AppError.NoRecipeAtLink
+            // Sayfanın hiç okunamadığı üç ayrı hâl. Hepsini NO_RECIPE_FOUND'a
+            // toplamak kullanıcıya yanlış bir cümle söylemek olurdu: sayfa
+            // okunmadı, dolayısıyla "sayfada tarif yok" bilinmiyor (issue #150).
+            ValidationCode.IMPORT_REFUSED_BY_SITE.name -> AppError.ImportRefusedBySite
+            ValidationCode.IMPORT_PAGE_NOT_FOUND.name -> AppError.ImportPageNotFound
+            ValidationCode.IMPORT_SITE_ERROR.name -> AppError.ImportSiteError
             else -> AppError.InvalidResponse
         }
 

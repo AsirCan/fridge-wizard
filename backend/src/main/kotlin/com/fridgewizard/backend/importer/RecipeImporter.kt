@@ -37,6 +37,29 @@ class RecipeImporter(
 
         /** Sayfa indirildi ama kullanılabilir tarif verisi yok. */
         data object NoRecipe : Result
+
+        /**
+         * Sayfa **hiç okunamadı**: site 2xx dışında bir yanıt verdi.
+         *
+         * [NoRecipe]'ten ayrı olması şart. Ölçüldü (8 Eyl 2026): 403, 404,
+         * 500, 429 ve gerçekten ölü bir bağlantı, beşi de kullanıcıya *"bu
+         * sayfa tarifini okunabilir biçimde yayımlamıyor"* diyordu — beşinde
+         * de sayfa hiç okunmamıştı. Yani beş farklı durum tek bir **yanlış**
+         * cümleye çöküyordu.
+         */
+        data class Unreachable(val reason: Reason) : Result
+
+        /** Ulaşılamama sebebi; kullanıcıya farklı şeyler söylerler. */
+        enum class Reason {
+            /** Site reddetti (401/403/429/451): sayfa var, bize verilmiyor. */
+            REFUSED,
+
+            /** Sayfa yok (404/410): bağlantı ölü ya da yanlış. */
+            NOT_FOUND,
+
+            /** Site hata döndürdü; büyük olasılıkla geçici. */
+            SITE_ERROR,
+        }
     }
 
     /**
@@ -64,12 +87,20 @@ class RecipeImporter(
 
         // Yönlendirme zinciri: her adım **yeniden** denetleniyor.
         repeat(MAX_REDIRECTS + 1) {
+            // Ağ hatası da `NoRecipe` **değil**: sayfa hiç alınmadı, içinde ne
+            // olduğu bilinmiyor.
             val response = runCatching { client.get(uri.toString()) { importHeaders() } }
-                .getOrNull() ?: return Result.NoRecipe
+                .getOrNull() ?: return Result.Unreachable(Result.Reason.SITE_ERROR)
 
             val location = response.redirectLocation()
             if (location == null) {
-                val html = runCatching { response.readLimited() }.getOrNull() ?: return Result.NoRecipe
+                // Durum kodu gövdeden **önce** denetleniyor: 2xx değilse
+                // okunacak bir tarif sayfası yok ve "sayfada tarif bulunamadı"
+                // demek yalan olurdu.
+                response.unreachableReason()?.let { return Result.Unreachable(it) }
+
+                val html = runCatching { response.readLimited() }.getOrNull()
+                    ?: return Result.Unreachable(Result.Reason.SITE_ERROR)
                 val parsed = JsonLdRecipeParser.parse(html) ?: return Result.NoRecipe
 
                 // Adımsız/malzemesiz bir "tarif" kullanıcıya boş bir kart
@@ -83,17 +114,24 @@ class RecipeImporter(
             }
 
             // Göreli `Location` yaygın; mutlaklaştırıp yeniden denetliyoruz.
-            val next = runCatching { uri.resolve(location) }.getOrNull() ?: return Result.NoRecipe
+            val next = runCatching { uri.resolve(location) }.getOrNull()
+                ?: return Result.Unreachable(Result.Reason.SITE_ERROR)
 
-            // Reddedilen bir yönlendirme `RejectedUrl` değil `NoRecipe`
-            // döndürüyor: kullanıcının **verdiği** adres geçerliydi ve reddin
-            // gerçek sebebini söylemek, saldırganın iç ağı yoklamak için
-            // kullanabileceği bir gösterge olurdu (ADR-0023 Karar 2).
-            uri = guard.accept(next.toString()) ?: return Result.NoRecipe
+            // Reddedilen bir yönlendirme `RejectedUrl` **değil**: kullanıcının
+            // verdiği adres geçerliydi ve reddin gerçek sebebini söylemek,
+            // saldırganın iç ağı yoklamak için kullanabileceği bir gösterge
+            // olurdu (ADR-0023 Karar 2).
+            //
+            // `SITE_ERROR` seçildi, `NoRecipe` değil: ikisi de sebebi
+            // gizliyor ama `NoRecipe` *"sayfada tarif yok"* diyor ve bu
+            // **bilinmiyor** — sayfa hiç okunmadı. Örtü, yanlış bir cümle
+            // pahasına olmamalı.
+            uri = guard.accept(next.toString())
+                ?: return Result.Unreachable(Result.Reason.SITE_ERROR)
         }
 
         // Zincir sınırı aşıldı; döngüde asılı kalmaktansa vazgeçiliyor.
-        return Result.NoRecipe
+        return Result.Unreachable(Result.Reason.SITE_ERROR)
     }
 
     private fun HttpRequestBuilder.importHeaders() {
@@ -101,6 +139,20 @@ class RecipeImporter(
         // döndürüyor; kim olduğumuzu açıkça söylemek hem dürüst hem işe yarar.
         header(HttpHeaders.UserAgent, USER_AGENT)
         header(HttpHeaders.Accept, "text/html,application/xhtml+xml")
+    }
+
+    /**
+     * Yanıt 2xx değilse **neden** ulaşılamadığı, 2xx ise `null`.
+     *
+     * Ayrım kullanıcının yapabileceği şeye göre: reddedilmişse başka bir site
+     * denemek, sayfa yoksa bağlantıyı kontrol etmek, site hatasıysa sonra
+     * tekrar denemek. Tek bir "olmadı" mesajı üçünü de aynı çıkmaza sokardı.
+     */
+    private fun HttpResponse.unreachableReason(): Result.Reason? = when (status.value) {
+        in 200..299 -> null
+        401, 403, 429, 451 -> Result.Reason.REFUSED
+        404, 410 -> Result.Reason.NOT_FOUND
+        else -> Result.Reason.SITE_ERROR
     }
 
     /** 3xx ise `Location`, değilse `null`. */
