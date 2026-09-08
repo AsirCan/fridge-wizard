@@ -33,6 +33,52 @@
 
 ## Son Durum
 
+### 8 Eylül 2026 (yirmi birinci giriş) — İçe aktarma ekranının gezinme bağlantısı cihazda koşuyor (Issue #150)
+
+Ekranın JVM testleri durumsuz gövdeyi (`ImportPreviewContent`) ve ViewModel'i
+**ayrı ayrı** doğruluyor. İkisini birbirine bağlayan şey — `SavedRecipesScreen`
+içindeki `onImportFromLink`, `NavHost`'taki `composable<ImportPreviewRoute>` ve
+Hilt'in ViewModel'i kurması — hiçbirinde koşmuyordu.
+
+Bunun gerçek bir kusur biçimi olduğu aynı gün ölçüldü: sunucu rotası `main()`
+içinde hiç bağlanmamıştı, dört katmanın testleri yeşilken zincir uçtan uca
+**404** dönüyordu (#185). Aynı sessizlik istemci tarafında da mümkün — bağlantı
+kopsa hiçbir birim testi kırılmazdı.
+
+Alt gezinme çubuğunun **gizlendiği** de burada doğrulanıyor:
+`ImportPreviewRoute` `topLevelDestinations` listesinde olmadığı için çubuk
+kendiliğinden kalkmalı. Bu, rota tanımının KDoc'unda yazılı bir **iddiaydı** ve
+hiçbir yerde ölçülmüyordu.
+
+#### İlk koşu kırmızıydı — ve kusur testin kendisindeydi
+
+```
+java.lang.AssertionError: Semantic Node has no parent layout
+with a Scroll SemanticsAction
+    at NavigationResilienceTest.importScreenOpensFromSavedTabAndBackReturns:128
+```
+
+`performScrollTo()` çağrısı, düğmenin kaydırılabilir bir atası olduğunu
+varsayıyordu. Düğme Kayıtlı sekmesinin **başlık satırında** ve öyle bir atası
+yok; her zaman görünür olması da zaten istenen davranış. Çağrı kaldırıldı.
+
+Ürün kusuru değil, testin kusuruydu — ama **yalnız gerçek cihazda** görüldü.
+Robolectric kapıları ekranı çizerken bu satır hiç çalışmıyor.
+
+#### Koşu sonuçları
+
+Cihaz testi elle tetiklendi (`gh workflow run device-tests.yml --ref
+test/150-gezinme-cihaz-testi`), çünkü nightly **required check değil**
+(CLAUDE.md § 3). Rapor artefaktı indirilip sayıldı; koşunun yeşil noktasına
+güvenilmedi.
+
+| Kontrol | Sonuç |
+|---|---|
+| `gmd-android-test` | **71 test, 0 hata, 0 atlandı** (taban 70 → +1) |
+| `NavigationResilienceTest` | **4 test, 0 hata, 0 atlandı** (taban 3 → +1) |
+| `importScreenOpensFromSavedTabAndBackReturns` | ✅ **passed (10,288 s)** — gerçekten koştu |
+| `release-build` | ✅ yeşil |
+
 ### 8 Eylül 2026 (yirminci giriş) — Beş farklı durum kullanıcıya aynı **yanlış** cümleyi söylüyordu (Issue #150)
 
 Bir önceki girişteki canlı koşunun bıraktığı kusur. Ölçüldü (canlı sunucu):
