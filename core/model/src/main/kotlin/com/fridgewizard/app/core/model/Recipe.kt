@@ -2,7 +2,7 @@
 
 import com.fridgewizard.shared.measurement.MeasurementUnit
 
-/** Tarif Ã¼retiminde desteklenen iÃ§erik dilleri. */
+/** Tarif üretiminde desteklenen içerik dilleri. */
 enum class RecipeLanguage(val code: String) {
     TURKISH("tr"),
     ENGLISH("en"),
@@ -21,8 +21,8 @@ data class RecipeIngredient(
 )
 
 /**
- * Tarif domain modeli (ROADMAP 10.1). Backend API kontratÄ±nÄ±n
- * (qa/mock-backend â€” TestSprite koÅŸusu â„–1 ile doÄŸrulandÄ±) domain karÅŸÄ±lÄ±ÄŸÄ±dÄ±r.
+ * Tarif domain modeli (ROADMAP 10.1). Backend API kontratının
+ * (qa/mock-backend — TestSprite koşusu №1 ile doğrulandı) domain karşılığıdır.
  */
 data class Recipe(
     val id: String,

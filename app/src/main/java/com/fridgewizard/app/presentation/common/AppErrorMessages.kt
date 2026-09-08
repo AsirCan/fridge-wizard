@@ -7,11 +7,11 @@ import com.fridgewizard.shared.contract.ValidationCode
 import com.fridgewizard.app.presentation.account.AccountSignInError
 import com.fridgewizard.app.presentation.ingredients.IngredientInputError
 
-/** Domain hatasÄ±nÄ± kullanÄ±cÄ±ya gÃ¶sterilecek yerelleÅŸtirilmiÅŸ metne eÅŸler (ROADMAP 8.2.1). */
+/** Domain hatasını kullanıcıya gösterilecek yerelleştirilmiş metne eşler (ROADMAP 8.2.1). */
 @StringRes
 fun AppError.toMessageRes(): Int = when (this) {
-    // Injection guardrail'i (issue #10): kullanÄ±cÄ±ya nedeni anlaÅŸÄ±lÄ±r, model/sunucu
-    // metni iÃ§ermeyen yerelleÅŸtirilmiÅŸ mesaj gÃ¶sterilir.
+    // Injection guardrail'i (issue #10): kullanıcıya nedeni anlaşılır, model/sunucu
+    // metni içermeyen yerelleştirilmiş mesaj gösterilir.
     is AppError.Validation ->
         if (code == ValidationCode.SUSPICIOUS_INGREDIENT_NAME) {
             R.string.error_suspicious_ingredient
@@ -19,8 +19,8 @@ fun AppError.toMessageRes(): Int = when (this) {
             R.string.error_validation
         }
     AppError.Network -> R.string.error_network
-    // Ham SSL istisnasÄ± hiÃ§bir zaman UI'a taÅŸÄ±nmaz (issue #37): kullanÄ±cÄ±
-    // yalnÄ±z yerelleÅŸtirilmiÅŸ, eyleme dÃ¶nÃ¼k metni gÃ¶rÃ¼r.
+    // Ham SSL istisnası hiçbir zaman UI'a taşınmaz (issue #37): kullanıcı
+    // yalnız yerelleştirilmiş, eyleme dönük metni görür.
     AppError.InsecureConnection -> R.string.error_insecure_connection
     AppError.Timeout -> R.string.error_timeout
     is AppError.RateLimited -> R.string.error_rate_limited
@@ -42,7 +42,7 @@ fun AppError.toMessageRes(): Int = when (this) {
     is AppError.Unknown -> R.string.error_unknown
 }
 
-/** Form girdi hatasÄ±nÄ± yerelleÅŸtirilmiÅŸ metne eÅŸler. */
+/** Form girdi hatasını yerelleştirilmiş metne eşler. */
 @StringRes
 fun IngredientInputError.toMessageRes(): Int = when (this) {
     IngredientInputError.NAME_REQUIRED -> R.string.input_error_name_required

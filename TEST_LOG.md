@@ -33,6 +33,92 @@
 
 ## Son Durum
 
+### 8 Eylül 2026 (yirmi ikinci giriş) — Çift kodlanmış açıklamalar onarıldı ve kapıya bağlandı
+
+`AppErrorMessages.kt` okunurken fark edildi: açıklamalardaki Türkçe harfler
+bozuktu. Ölçüldü — `ı` harfi `C4 B1` yerine `C3 84 C2 B1` olarak duruyordu,
+yani **iki kat** kodlanmıştı. Dosya bir kez UTF-8 yazılmış, sonra bir araç onu
+cp1252 sanıp yeniden UTF-8'e yazmış.
+
+İki dosyada toplam **dokuz satır**: `AppErrorMessages.kt` (6),
+`Recipe.kt` (3). Hepsi **açıklama**; tek satır kod ya da kullanıcıya görünen
+metin etkilenmemişti.
+
+#### Neden düzeltmeye değer
+
+Kusur derlemeyi bozmuyor ve hiçbir test kırmıyor — yalnız **okunamıyor**. Bu
+depoda bunun bedeli sıradan bir projedekinden büyük: açıklamalar kararların
+**tek** yazılı kaynağı ve okunamayan bir gerekçe, olmayan bir gerekçeyle aynı
+kapıya çıkıyor.
+
+#### Onarım ilk denemede eksik kaldı
+
+İlk düzeltme Latin-1 varsayımıyla yazıldı ve `ı`, `ü`, `ç` gibi harfleri
+düzeltti ama `ğ` ve `ş`'yi **düzeltemedi**. Sebep: bozulma cp1252 üzerinden
+olmuş ve cp1252'de `0x9F` baytı `U+009F` değil `U+0178`'e karşılık geliyor —
+yani `ğ`'nin bozuk hâli beklenen iki baytlık desene uymuyordu. Em dash ve `№`
+gibi üç baytlık karakterler de aynı sebeple kaçmıştı.
+
+Dosyalar geri alınıp dönüşüm doğru yönle yeniden yapıldı: metni **cp1252'ye**
+geri yaz, sonucu UTF-8 olarak çöz.
+
+#### Kapı: desen listesi değil, dönüşümün kendisi
+
+`SourceEncodingTest` bir bozuk-desen listesi tutmuyor. Bir metni cp1252'ye
+yazmak **ve** sonucu UTF-8 olarak çözmek başarılı olur ve farklı bir metin
+verirse, o metin çift kodlanmıştır.
+
+Desen listesi bu depoda yanlış alarm üretirdi: Türkçe'de `Â` (*ZEKÂ*,
+`store-listing.md`'de geçiyor) ve `â` (*kâğıt*) meşru harfler. Dönüşüm denemesi
+onları kendiliğinden eliyor:
+
+| Girdi | cp1252'ye yazılabilir mi | UTF-8 olarak çözülür mü | Sonuç |
+|---|---|---|---|
+| çift kodlanmış `ı` | ✅ `C4 B1` | ✅ → `ı` | **bozuk** |
+| doğru `ı` | ❌ cp1252'de yok | — | temiz |
+| doğru `ö` | ✅ `F6` | ❌ tek başına geçersiz | temiz |
+| `Â` | ✅ `C2` | ❌ tek başına geçersiz | temiz |
+
+Testin **kendi** örnekleri kaynakta düz metin olarak yazılmıyor, üretiliyor.
+Bozuk diziyi dosyaya elle yazmak kapıyı kendi dosyasında kırmızıya döndürür ve
+tek çare bir muafiyet listesi olurdu — kapının ilk deliği. Aynı sebeple bu
+TEST_LOG girişi de bozuk diziyi bayt gösterimiyle anlatıyor.
+
+Kapsam: modül kaynakları + `docs/` + `.github/` + **kök dizindeki** belgeler.
+Sonuncusu ayrı ele alındı çünkü `CLAUDE.md`, `CONTRIBUTING.md` ve `TEST_LOG.md`
+deponun en yoğun Türkçe metinleri ve hiçbiri bir kaynak dizininde değil.
+
+#### Yol boyunca çıkan bulgu: bu kapı lokalde **sessizce atlanabiliyor**
+
+Kapıyı negatif yönde doğrularken `Recipe.kt`'nin bir açıklaması bilerek
+bozuldu ve `:app:testDebugUnitTest --tests "*SourceEncodingTest*"` **BUILD
+SUCCESSFUL** verdi. `--rerun-tasks` ile aynı koşu kusuru dosya ve satır
+numarasıyla yakaladı.
+
+Sebep: Gradle bu testlerin çalışma anında dosya okuduğunu **bilmiyor**. Taranan
+dosya değiştiğinde derleme çıktısı değişmiyorsa görev `UP-TO-DATE` sayılıyor.
+
+Bu yalnız bu kapının sorunu değil — aynı biçimde metin tarayan
+`CiTestCoverageTest`, `NavigationManifestTest`, `ProcessDeathCoverageTest`,
+`ScreenGateCoverageTest`, `BackendDeploySecretCoverageTest` ve
+`BffModuleWiringTest` için de geçerli. **CI'da sorun değil** (her koşu temiz
+checkout), ama lokal bir "yeşil" bu kapılar için kanıt değil — deponun kendi
+*"yeşil CI doğrulandı demek değildir"* uyarısının lokal karşılığı.
+
+#### Koşu sonuçları
+
+| Kontrol | Sonuç |
+|---|---|
+| `SourceEncodingTest` | **4 test, 0 hata** (yeni kapı) |
+| `gradlew.bat :app:testDebugUnitTest` | ✅ yeşil |
+| `gradlew.bat :app:lintDebug` | ✅ yeşil |
+
+**Negatif yönde doğrulandı** (`--rerun-tasks` ile): bozulma geri konduğunda kapı
+dosyayı ve satırı adıyla bildiriyor. Ayrıca kapının kendi öz testleri, meşru
+Türkçe'nin (`ZEKÂ`, `kâğıt`, `№1`) bozuk sayılmadığını gösteriyor.
+
+Kod satırı değişmedi: `git diff` yalnız açıklama satırları gösteriyor.
+
 ### 8 Eylül 2026 (yirmi birinci giriş) — İçe aktarma ekranının gezinme bağlantısı cihazda koşuyor (Issue #150)
 
 Ekranın JVM testleri durumsuz gövdeyi (`ImportPreviewContent`) ve ViewModel'i
