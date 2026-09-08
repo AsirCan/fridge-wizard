@@ -33,6 +33,7 @@ import com.fridgewizard.app.ui.theme.LocalReduceMotion
  * | [Rule.TOUCH_TARGET] | Dokunma sınırı en az [A11yAudit.MIN_TOUCH_TARGET_DP] dp mi | birleştirilmiş |
  * | [Rule.STATE] | Açılır/seçilir düğüm durumunu duyuruyor mu | birleştirilmiş |
  * | [Rule.DUPLICATE_NAME] | Aynı ad birden çok etkileşimli düğümde tekrarlıyor mu | birleştirilmiş |
+ * | [Rule.FIELD_NAMED_BY_CONTENT] | Giriş alanının adı yalnız kendi içeriğinden mi geliyor | birleştirilmiş |
  * | [Rule.TEXT_TRUNCATED] | Metin kullanıcıya hiçbir işaret vermeden kırpılıyor mu | ayrık |
  * | [Rule.TEXT_MID_WORD_WRAP] | Satır sonu bir kelimenin **ortasına** düşüyor mu | ayrık |
  *
@@ -88,6 +89,7 @@ internal enum class Rule(val label: String) {
     TEXT_TRUNCATED("metin sessizce kırpıldı"),
     TEXT_MID_WORD_WRAP("kelime ortasından sarılıyor"),
     DUPLICATE_NAME("aynı ad birden çok yerde"),
+    FIELD_NAMED_BY_CONTENT("giriş alanının adı yalnız kendi içeriği"),
 }
 
 internal data class A11yViolation(
@@ -240,7 +242,56 @@ private fun SemanticsNode.violations(fontScale: Float, densityPx: Float): List<A
         )
     }
 
+    violations += fieldNamedByContentViolation(fontScale, label)
+
     return violations
+}
+
+/**
+ * Adı **yalnız kendi içeriğinden** gelen giriş alanını bildirir (issue #15).
+ *
+ * [Rule.NAME] bu kusuru göremez ve sebebi [accessibleName]'in kendisi: ad
+ * hesabına `EditableText` de giriyor. Yani etiketsiz bir metin alanı, içine
+ * kullanıcı bir şey yazdığı **anda** adlı sayılıyor.
+ *
+ * Boş hâlde kapı zaten ötüyor (ad boş). Dolu hâlde susuyor — oysa TalkBack
+ * kullanıcısının durumu tam tersi: alanın ne işe yaradığını en çok içi
+ * doluyken bilmesi gerekir, çünkü düzeltme yapacaksa o an yapar.
+ *
+ * Ölçüldü (8 Eyl 2026): içe aktarma önizlemesindeki malzeme satırı alanı
+ * `label` taşımıyordu. TalkBack *"3 adet kabak, düzenleme kutusu"* diyordu —
+ * metnin bir **malzeme satırı** olduğunu ve düzeltilebileceğini hiç
+ * söylemeden. Kapı 24 ekranı yeşil geçmişti.
+ *
+ * Kural, adın kaynağına bakıyor: `ContentDescription` ya da (etiketten gelen)
+ * `Text` varsa alan adlıdır; ikisi de yoksa ad yalnız içeriktir ve bu bir
+ * etiket değildir.
+ */
+private fun SemanticsNode.fieldNamedByContentViolation(
+    fontScale: Float,
+    label: String,
+): List<A11yViolation> {
+    val editable = config.getOrNull(SemanticsProperties.EditableText)?.text
+    if (editable.isNullOrBlank()) return emptyList()
+
+    val hasDescription = config.getOrNull(SemanticsProperties.ContentDescription)
+        .orEmpty()
+        .any { it.isNotBlank() }
+    val hasLabelText = config.getOrNull(SemanticsProperties.Text)
+        .orEmpty()
+        .any { it.text.isNotBlank() }
+    if (hasDescription || hasLabelText) return emptyList()
+
+    return listOf(
+        A11yViolation(
+            rule = Rule.FIELD_NAMED_BY_CONTENT,
+            fontScale = fontScale,
+            node = label,
+            detail = "alanın adı yalnız içeriği (\"${editable.singleLine()}\"); " +
+                "TalkBack alanın ne işe yaradığını söyleyemez. label ya da " +
+                "contentDescription eklenmeli",
+        ),
+    )
 }
 
 /**
