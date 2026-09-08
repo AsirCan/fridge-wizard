@@ -75,6 +75,128 @@ class RecipeImporterTest {
         assertTrue("Guard reddetmesine rağmen istek yapıldı", !requested)
     }
 
+    // ── Yönlendirme (issue #150) ────────────────────────────────────────────
+
+    /**
+     * **Yönlendirme hedefi de guard'dan geçmeli.**
+     *
+     * Guard yalnız ilk adresi denetleseydi koruma tek bir `302` ile aşılırdı:
+     * saldırgan kendi genel sunucusunu (`https://kotu.test/`) verir, sunucu
+     * onu `http://169.254.169.254/…` (bulut meta veri servisi) adresine
+     * yönlendirir ve BFF oraya kendisi gider. DNS oyunu bile gerekmez —
+     * `ImportUrlGuard`'ın belgelediği TOCTOU riskinden çok daha ucuz bir yol.
+     *
+     * Ölçülen şey iç adrese **hiç istek yapılmadığı**; dönen sonucun ne olduğu
+     * ikincil.
+     */
+    @Test
+    fun `yonlendirme ic aga gidiyorsa istek yapilmaz`() = runTest {
+        val requested = mutableListOf<String>()
+        val guard = ImportUrlGuard(
+            resolve = { host ->
+                // Yalnız saldırganın kendi adı genel; meta veri adresi değil.
+                if (host == "kotu.test") {
+                    listOf(InetAddress.getByName("93.184.216.34"))
+                } else {
+                    listOf(InetAddress.getByName("169.254.169.254"))
+                }
+            },
+        )
+        val engine = MockEngine { request ->
+            requested += request.url.toString()
+            respond(
+                content = "",
+                status = HttpStatusCode.Found,
+                headers = headersOf(HttpHeaders.Location, "https://meta-veri.test/latest/meta-data/"),
+            )
+        }
+
+        RecipeImporter(HttpClient(engine), guard).import("https://kotu.test/tarif")
+
+        assertTrue(
+            "Yönlendirme hedefine istek yapıldı: $requested",
+            requested.none { it.contains("meta-veri.test") },
+        )
+    }
+
+    /** Genel bir adrese yönlendirme izlenmeli: siteler `www`'ye yönlendiriyor. */
+    @Test
+    fun `genel adrese yonlendirme izlenir`() = runTest {
+        var hop = 0
+        val engine = MockEngine {
+            hop++
+            if (hop == 1) {
+                respond(
+                    content = "",
+                    status = HttpStatusCode.MovedPermanently,
+                    headers = headersOf(HttpHeaders.Location, "https://www.ornek.test/tarif"),
+                )
+            } else {
+                respond(
+                    content = recipeHtml,
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "text/html; charset=utf-8"),
+                )
+            }
+        }
+
+        val result = RecipeImporter(HttpClient(engine), publicGuard()).import("https://ornek.test/tarif")
+
+        assertTrue("Yönlendirme izlenmedi", result is RecipeImporter.Result.Imported)
+        result as RecipeImporter.Result.Imported
+        assertEquals("Mercimek çorbası", result.recipe.title)
+        assertEquals(
+            "Kaynak adresi **son** adres olmalı: kullanıcı gerçekten okunan sayfayı görmeli",
+            "https://www.ornek.test/tarif",
+            result.sourceUrl,
+        )
+    }
+
+    /** Göreli `Location` başlığı yaygın; mutlaklaştırılıp yine denetlenmeli. */
+    @Test
+    fun `goreli yonlendirme mutlaklastirilir`() = runTest {
+        var hop = 0
+        val engine = MockEngine {
+            hop++
+            if (hop == 1) {
+                respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "/tarifler/mercimek"))
+            } else {
+                respond(recipeHtml, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/html"))
+            }
+        }
+
+        val result = RecipeImporter(HttpClient(engine), publicGuard()).import("https://ornek.test/eski")
+
+        assertTrue(result is RecipeImporter.Result.Imported)
+        assertEquals("https://ornek.test/tarifler/mercimek", (result as RecipeImporter.Result.Imported).sourceUrl)
+    }
+
+    /**
+     * Yönlendirme döngüsü sunucuyu süresiz meşgul etmemeli. Sınır sayıya
+     * bakıyor, tekrar eden adrese değil: adres her seferinde değişen bir
+     * döngü de aynı işi görürdü.
+     */
+    @Test
+    fun `yonlendirme zinciri sinirli`() = runTest {
+        var hops = 0
+        val engine = MockEngine {
+            hops++
+            respond(
+                content = "",
+                status = HttpStatusCode.Found,
+                headers = headersOf(HttpHeaders.Location, "https://ornek.test/adim-$hops"),
+            )
+        }
+
+        val result = RecipeImporter(HttpClient(engine), publicGuard()).import("https://ornek.test/basla")
+
+        assertEquals(RecipeImporter.Result.NoRecipe, result)
+        assertTrue(
+            "Yönlendirme zinciri sınırlanmadı: $hops istek yapıldı",
+            hops <= RecipeImporter.MAX_REDIRECTS + 1,
+        )
+    }
+
     @Test
     fun `tarif verisi olmayan sayfa NoRecipe doner`() = runTest {
         val result = importer(body = "<html><body>Tarif yok</body></html>")

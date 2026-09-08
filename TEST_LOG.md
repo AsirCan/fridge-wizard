@@ -33,6 +33,120 @@
 
 ## Son Durum
 
+### 8 Eylül 2026 (on dördüncü giriş) — Yönlendirme güvenliği ve uç noktanın bağlanması (Issue #150)
+
+Bu giriş bir **karşılaştırmadan** doğdu. KitchenOwl (masaüstündeki AGPL-3.0
+depo; fikir alınır, kod kopyalanmaz) aynı işi nasıl yapıyor diye bakıldı ve
+scraper'ının HTTP yöneticisi şuydu:
+
+```python
+Config(default_timeout=(2, 10), never_redirect=False,
+       ip_filter_enable=True, ip_filter_allow_loopback_ips=False, ...)
+```
+
+*Yönlendirmeyi izle, ama **her adımı** IP filtresinden geçir.* Bu satır bizim
+tarafa bakmayı gerektirdi ve iki kusur çıktı.
+
+#### 1. SSRF: yönlendirme guard'ı atlıyordu
+
+`ImportUrlGuard` yalnız **ilk** adresi denetliyordu. `RecipeImporter` paylaşılan
+Ktor istemcisini kullanıyor, Ktor'un `HttpRedirect` eklentisi ise varsayılan
+olarak kurulu — yani yönlendirme sessizce izleniyordu.
+
+Saldırı ucuz: `https://saldirgan.example/tarif` adresi verilir, sunucu `302` ile
+`http://169.254.169.254/latest/meta-data/` (bulut meta veri servisi) adresine
+yönlendirir, BFF oraya **kendisi** gider. `ImportUrlGuard`'ın belgelediği
+TOCTOU/DNS rebinding riskinden çok daha ucuz: orada "çözümleme ile istek
+arasında adres değişebilir" deniyordu, burada adres değişmiyor — sunucuya
+gitmesi söyleniyor, o da gidiyor.
+
+**ADR-0023 Karar 2 bunu zaten şart koşmuştu:** *"Yönlendirme takibi kapalı ya da
+her adımda aynı kontrol."* İkisi de sağlanmamıştı. Karar 2'nin diğer dört
+maddesinin (`https`, port, çözünen IP, gövde sınırı) testi vardı; yönlendirme
+maddesinin yoktu — ve kapısı olmayan madde, yazılmış olmasına rağmen
+uygulanmamıştı.
+
+Düzeltme: `httpClient.config { followRedirects = false }` ile **türetilmiş**
+istemci (motor ve bağlantı havuzu ortak kalıyor, paylaşılan istemcinin model
+çağrıları etkilenmiyor) ve zinciri elle yürüyen bir döngü — her adımda guard
+yeniden koşuyor, göreli `Location` mutlaklaştırılıyor, en çok 5 adım. Kaynak
+adresi artık **son** adres: kullanıcı gerçekten okunan sayfayı görüyor.
+
+Reddedilen bir yönlendirme `RejectedUrl` değil `NoRecipe` dönüyor: kullanıcının
+verdiği adres geçerliydi ve reddin gerçek sebebini söylemek, iç ağı yoklamak
+için kullanılabilecek bir gösterge olurdu (Karar 2).
+
+**Ölçüldü:** yönlendirme takibi açıkken dört yeni testin dördü de düşüyor
+(meta veri servisine istek yapılanı dahil), kapalıyken `RecipeImporterTest`
+12/12 geçiyor.
+
+#### 2. Uç nokta üretimde hiç yayımlanmamıştı
+
+`Routing.kt` rotayı yalnız `if (recipeImporter != null)` iken kaydediyor ve
+`main()` içindeki `bffModule(...)` çağrısı o parametreyi **hiç geçmiyordu**.
+Yani `/api/v1/recipes/import` üretimde var olmadı.
+
+Zincirin dört halkası ayrı ayrı yazılmıştı ve **her birinin testleri yeşildi**:
+
+| Halka | Issue | Testleri |
+|---|---|---|
+| Sunucu rotası | #174 | ✅ `RecipeImportRouteTest` |
+| İstemci veri katmanı | #182 | ✅ `RemoteRecipeImportRepositoryTest` |
+| Ayrıştırıcı | #183 | ✅ `ImportedIngredientParserTest` |
+| Önizleme ekranı | #184 | ✅ `ImportPreviewViewModelTest` |
+
+Dördü yeşil, uçtan uca **404**. Rota testinin importer'ı **elle** geçmesi
+kusuru görünmez kılan şeyin ta kendisiydi: test, üretimin kurmadığı bir dünyayı
+kuruyordu.
+
+Bu, `CLAUDE.md` § *"skipped ≠ success"*in bir katman aşağıdaki hâli: orada
+`Backend Deploy` 39 koşu yeşildi ve `backend-deploy` işi hepsinde atlanmıştı.
+Burada her parça yeşil, bütün çalışmıyor.
+
+Yeni kapı `BffModuleWiringTest`: `bffModule`'ün her parametresi `main()`
+çağrısında adıyla geçilmeli ya da gerekçeli `DELIBERATELY_UNWIRED` listesinde
+olmalı. Negatif yönde doğrulandı — `recipeImporter` satırı silindiğinde kapı
+tam olarak bu kusuru adıyla bildiriyor.
+
+#### Üçüncü kapı kendiliğinden ötti — ve haklıydı
+
+Uç nokta bağlanınca `ImportPrivacyDisclosureTest` kırmızıya döndü. O kapı tam
+bunun için yazılmıştı: *"uç nokta üretimde açıldıysa gizlilik politikası (TR+EN)
+bunu anlatmak zorunda"* (ADR-0023 Karar 4, issue #9).
+
+Politikaya § 3.3 *"Bağlantıdan tarif aktarırken"* eklendi (TR ve EN). Yazılanlar:
+adresin sunucuya **uğradığı** ve neden uğradığı; sayfayı telefonun değil
+sunucunun indirdiği, dolayısıyla tarif sitesinin kullanıcının değil bizim IP
+adresimizi gördüğü; adresin saklanmadığı ve kayıtlara girmediği (kayıtlara
+yalnız istek **yolu** giriyor, adres ise gövdede); kaydedilen tarifin kaynak
+adresinin **cihazda** durduğu; ve bu işlemde yapay zekâ sağlayıcısına **hiçbir
+şey gönderilmediği**.
+
+Eski § 3.3/3.4 birer aşağı kaydı; § 3 girişi de üç akışı sayacak biçimde
+güncellendi.
+
+#### Koşu sonuçları
+
+| Kontrol | Sonuç |
+|---|---|
+| `gradlew.bat :backend:test` | **428 test, 0 hata, 12 atlandı** |
+| `gradlew.bat :shared:test` | ✅ yeşil |
+| `RecipeImporterTest` | 12/12 (taban 8 → +4 yönlendirme testi) |
+| `BffModuleWiringTest` | 3/3 (yeni kapı) |
+| `ImportPrivacyDisclosureTest` | 2/2 — artık **gerçekten** denetliyor: uç nokta açık olduğu için kuralın `if`i ilk kez geçiliyor |
+
+`:backend:test`in 12 atlanan testi bu girişten önce de atlanıyordu (Redis
+gerektiren kota testleri; `QUOTA_REDIS_TEST_URL` yokken atlanıyorlar).
+
+#### KitchenOwl'dan alınmayanlar
+
+- **LLM ile malzeme ayrıştırma** (`parseLLM`, hedef dile çeviriyle): ADR-0023
+  ayrıştırmayı bilerek istemciye, kullanıcının **düzeltebileceği** yere koydu.
+  Her malzeme satırını modelden geçirmek hem içe aktarma başına maliyet ekler
+  hem de düzeltilemeyen tahmin sorununu geri getirir.
+- **Ayrıştırılan malzemeyi kilerdeki ürünlerle eşleştirme**: iyi bir fikir ama
+  bu işin kapsamı değil; istenirse ayrı issue.
+
 ### 8 Eylül 2026 (on üçüncü giriş) — Bağlantıdan içe aktarma önizleme ekranı (Issue #150)
 
 Sunucu (#172–#175), istemci veri katmanı (on birinci giriş) ve ayrıştırıcı (on

@@ -118,6 +118,37 @@ kütüphane girmiyor; ayrıştırıcı düzeltmeleri mağaza güncellemesi bekle
 sunucumuza uğruyor. Karar 4 bunu saklamamaya bağlıyor ama "uğramıyor" ile
 "uğrayıp saklanmıyor" aynı şey değildir ve politika bunu açıkça yazmalıdır.
 
-**Açık kalan:** Microdata (ayrı issue), yönlendirme politikasının kesin hâli
-(uygulama sırasında ölçülecek) ve önizleme ekranında kullanıcının düzeltme
-yapabilmesi (issue #150 kapsamında, bu ADR'nin konusu değil).
+**Açık kalan:** Microdata (ayrı issue) ve paylaşım menüsü girişi — o, manifeste
+bir `intent-filter` eklemek demek ve deep link kararı ADR-0014 Karar 6'da
+ertelenmiş durumda.
+
+## Ek — 8 Eylül 2026: yönlendirme politikası kesinleşti
+
+Karar 2 yönlendirme için iki seçenek bırakmıştı: *"takip kapalı **ya da** her
+adımda aynı kontrol"*. Seçilen: **her adımda aynı kontrol**, en çok 5 adım.
+
+`http`→`https` ve kök→`www` yönlendirmeleri gerçek tarif sitelerinde o kadar
+yaygın ki takibi tamamen kapatmak, sıradan sayfaları "desteklenmiyor" saymak
+olurdu.
+
+**Uygulama bu kararı ihlal etmişti.** `RecipeImporter` paylaşılan Ktor
+istemcisini kullanıyordu; Ktor'un `HttpRedirect` eklentisi varsayılan olarak
+kuruludur, yani yönlendirme **takip ediliyordu** ve guard yalnız ilk adresi
+görüyordu. İkisinden hiçbiri sağlanmamıştı.
+
+Sonuç, Karar 2'nin kapatmak için yazıldığı kapının açık kalmasıydı ve bu kez
+DNS oyunu bile gerekmiyordu: saldırgan kendi genel sunucusunu verir, sunucu
+`302` ile `http://169.254.169.254/…` adresine yönlendirir, BFF oraya kendisi
+gider. `ImportUrlGuard`'ın **kabul edilmiş** TOCTOU riskinden çok daha ucuz bir
+yol — o risk "çözümleme ile istek arasında adres değişebilir" diyordu; burada
+adres değişmiyor, sunucu başka bir adrese gitmesi söylendiği için gidiyor.
+
+Ölçüldü: yönlendirme takibi açıkken dört testin dördü de düşüyor, kapalıyken
+12/12 geçiyor.
+
+**Alınan ders kararın kendisinde değil, kararın kapıya bağlanmamasında.** Karar
+2'nin diğer dört maddesinin (`https`, port, çözünen IP, gövde sınırı) hepsinin
+`ImportUrlGuardTest` ve `RecipeImporterTest`'te testi vardı; yönlendirme
+maddesinin yoktu. Kapısı olmayan madde, yazılmış olmasına rağmen uygulanmadı ve
+bunu kimse fark etmedi — deponun `CLAUDE.md`'de tekrarladığı *"yazıydı, kapı
+değildi"* kalıbının aynısı, bu kez bir ADR maddesinde.

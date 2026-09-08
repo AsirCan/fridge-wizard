@@ -2,6 +2,7 @@ package com.fridgewizard.backend.importer
 
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.header
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
@@ -16,6 +17,11 @@ import io.ktor.utils.io.readAvailable
  * Sırayı bozmamak önemli: **önce** [ImportUrlGuard], sonra indirme. Guard'ın
  * indirmeden sonra çalıştığı bir sıra, korumanın tamamını anlamsız kılardı —
  * istek çoktan gitmiş olurdu.
+ *
+ * Aynı kural **her yönlendirme adımı** için geçerli ve bu, sırayı korumaktan
+ * daha az belirgin: Ktor yönlendirmeyi varsayılan olarak kendiliğinden izler,
+ * yani guard doğru sırada çağrılsa bile yalnız ilk adresi görürdü. Bu yüzden
+ * yönlendirme burada elle işleniyor (bkz. [client]).
  */
 class RecipeImporter(
     private val httpClient: HttpClient,
@@ -33,17 +39,74 @@ class RecipeImporter(
         data object NoRecipe : Result
     }
 
+    /**
+     * Yönlendirmeyi **kendisi** izleyen istemci.
+     *
+     * Ktor'un `HttpRedirect` eklentisi varsayılan olarak kuruludur ve
+     * yönlendirmeyi sessizce izler — yani [guard] yalnız **ilk** adresi
+     * denetlemiş olurdu. O hâlde korumanın tamamı tek bir `302` ile aşılırdı:
+     * saldırgan kendi genel sunucusunu verir, sunucu onu
+     * `http://169.254.169.254/…` (bulut meta veri servisi) adresine
+     * yönlendirir ve BFF oraya kendisi gider. [ImportUrlGuard]'ın belgelediği
+     * TOCTOU/DNS rebinding riskinden **çok daha ucuz** bir yol; o risk kabul
+     * edilmişti, bu edilmiyor.
+     *
+     * Bu yüzden yönlendirme kapatılıyor ve [import] her adımda guard'ı yeniden
+     * çalıştırıyor. `config` paylaşılan istemciden **türetilmiş** bir istemci
+     * veriyor: motor ve bağlantı havuzu ortak kalıyor, yalnız bu kullanım için
+     * yönlendirme davranışı değişiyor. Paylaşılan istemcinin kendisini
+     * değiştirmek, model çağrılarının yönlendirme davranışını da bozardı.
+     */
+    private val client: HttpClient = httpClient.config { followRedirects = false }
+
     suspend fun import(rawUrl: String): Result {
-        val uri = guard.accept(rawUrl) ?: return Result.RejectedUrl
+        var uri = guard.accept(rawUrl) ?: return Result.RejectedUrl
 
-        val html = runCatching { fetch(uri.toString()) }.getOrNull() ?: return Result.NoRecipe
-        val parsed = JsonLdRecipeParser.parse(html) ?: return Result.NoRecipe
+        // Yönlendirme zinciri: her adım **yeniden** denetleniyor.
+        repeat(MAX_REDIRECTS + 1) {
+            val response = runCatching { client.get(uri.toString()) { importHeaders() } }
+                .getOrNull() ?: return Result.NoRecipe
 
-        // Adımsız/malzemesiz bir "tarif" kullanıcıya boş bir kart göstermek
-        // olurdu; desteklenmeyen sayfa sayılıyor (issue #150 kabul ölçütü).
-        if (!parsed.isUsable) return Result.NoRecipe
+            val location = response.redirectLocation()
+            if (location == null) {
+                val html = runCatching { response.readLimited() }.getOrNull() ?: return Result.NoRecipe
+                val parsed = JsonLdRecipeParser.parse(html) ?: return Result.NoRecipe
 
-        return Result.Imported(parsed, uri.toString())
+                // Adımsız/malzemesiz bir "tarif" kullanıcıya boş bir kart
+                // göstermek olurdu; desteklenmeyen sayfa sayılıyor
+                // (issue #150 kabul ölçütü).
+                if (!parsed.isUsable) return Result.NoRecipe
+
+                // Kaynak adresi **son** adres: kullanıcı gerçekten okunan
+                // sayfayı görmeli, yönlendiren aracıyı değil.
+                return Result.Imported(parsed, uri.toString())
+            }
+
+            // Göreli `Location` yaygın; mutlaklaştırıp yeniden denetliyoruz.
+            val next = runCatching { uri.resolve(location) }.getOrNull() ?: return Result.NoRecipe
+
+            // Reddedilen bir yönlendirme `RejectedUrl` değil `NoRecipe`
+            // döndürüyor: kullanıcının **verdiği** adres geçerliydi ve reddin
+            // gerçek sebebini söylemek, saldırganın iç ağı yoklamak için
+            // kullanabileceği bir gösterge olurdu (ADR-0023 Karar 2).
+            uri = guard.accept(next.toString()) ?: return Result.NoRecipe
+        }
+
+        // Zincir sınırı aşıldı; döngüde asılı kalmaktansa vazgeçiliyor.
+        return Result.NoRecipe
+    }
+
+    private fun HttpRequestBuilder.importHeaders() {
+        // Bazı siteler tarayıcı olmayan istemcilere HTML yerine boş sayfa
+        // döndürüyor; kim olduğumuzu açıkça söylemek hem dürüst hem işe yarar.
+        header(HttpHeaders.UserAgent, USER_AGENT)
+        header(HttpHeaders.Accept, "text/html,application/xhtml+xml")
+    }
+
+    /** 3xx ise `Location`, değilse `null`. */
+    private fun HttpResponse.redirectLocation(): String? {
+        if (status.value !in REDIRECT_STATUS_RANGE) return null
+        return headers[HttpHeaders.Location]?.trim()?.takeIf { it.isNotEmpty() }
     }
 
     /**
@@ -54,13 +117,8 @@ class RecipeImporter(
      * yapılıyor ve sınır aşıldığı anda kesiliyor — sunucunun belleğini
      * karşıdaki sayfanın boyutuna teslim etmemek için.
      */
-    private suspend fun fetch(url: String): String {
-        val response: HttpResponse = httpClient.get(url) {
-            // Bazı siteler tarayıcı olmayan istemcilere HTML yerine boş sayfa
-            // döndürüyor; kim olduğumuzu açıkça söylemek hem dürüst hem işe yarar.
-            header(HttpHeaders.UserAgent, USER_AGENT)
-            header(HttpHeaders.Accept, "text/html,application/xhtml+xml")
-        }
+    private suspend fun HttpResponse.readLimited(): String {
+        val response = this
 
         // İçerik türü HTML değilse ayrıştıracak bir şey yok; indirmeye devam
         // etmek boşuna bant genişliği.
@@ -95,5 +153,18 @@ class RecipeImporter(
         private val HTML_SUBTYPES = setOf("html", "xhtml+xml")
 
         private const val USER_AGENT = "FridgeWizardBot/1.0 (+recipe import; respects robots)"
+
+        /**
+         * İzlenecek en çok yönlendirme.
+         *
+         * Beş, çünkü gerçek tarif siteleri iki-üç adımı rahatça kullanıyor
+         * (`http`→`https`, kök→`www`, eski yol→yeni yol) ama beşten fazlası
+         * neredeyse her zaman bir döngü. Sınır adres **tekrarına** değil
+         * sayıya bakıyor: adresi her adımda değiştiren bir döngü de aynı işi
+         * görürdü.
+         */
+        const val MAX_REDIRECTS = 5
+
+        private val REDIRECT_STATUS_RANGE = 300..399
     }
 }
