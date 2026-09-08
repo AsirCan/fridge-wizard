@@ -1,0 +1,294 @@
+package com.fridgewizard.app.presentation.importrecipe
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.LaunchedEffect
+import com.fridgewizard.app.R
+import com.fridgewizard.app.presentation.common.toMessageRes
+
+/**
+ * Bağlantıdan tarif içe aktarma önizlemesi (issue #150, ADR-0023).
+ *
+ * Ekranın omurgası ADR-0023'ün kararı: sunucu malzemeleri **ham dize**
+ * döndürüyor, kanonik birime çevirme burada yapılıyor ve kullanıcı burada
+ * düzeltiyor. Bu yüzden her malzeme satırı **düzenlenebilir bir metin alanı**
+ * ve altında ayrıştırmanın ne anladığı yazıyor — ikisi birden görünmezse
+ * kullanıcı neyi düzelteceğini bilemez.
+ */
+@Composable
+fun ImportPreviewScreen(
+    onNavigateBack: () -> Unit,
+    viewModel: ImportPreviewViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                ImportPreviewEffect.Saved -> onNavigateBack()
+            }
+        }
+    }
+
+    ImportPreviewContent(
+        state = state,
+        onAction = viewModel::onAction,
+        onNavigateBack = onNavigateBack,
+    )
+}
+
+/** Ekranın durumsuz gövdesi (issue #14): ekran görüntüsü kapısı bunu çiziyor. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ImportPreviewContent(
+    state: ImportPreviewUiState,
+    onAction: (ImportPreviewAction) -> Unit,
+    onNavigateBack: () -> Unit,
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(text = stringResource(R.string.title_import_recipe)) },
+                navigationIcon = {
+                    IconButton(
+                        onClick = onNavigateBack,
+                        modifier = Modifier.testTag("back_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.back_content_desc),
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            OutlinedTextField(
+                value = state.url,
+                onValueChange = { onAction(ImportPreviewAction.UrlChanged(it)) },
+                label = { Text(text = stringResource(R.string.import_url_label)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("import_url_field"),
+            )
+
+            Button(
+                onClick = { onAction(ImportPreviewAction.ImportClicked) },
+                enabled = state.canImport,
+                modifier = Modifier.testTag("import_button"),
+            ) {
+                Text(text = stringResource(R.string.import_action))
+            }
+
+            if (state.isImporting) {
+                CircularProgressIndicator(modifier = Modifier.testTag("import_progress"))
+            }
+
+            state.error?.let { error ->
+                Text(
+                    text = stringResource(error.toMessageRes()),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.testTag("import_error"),
+                )
+            }
+
+            state.recipe?.let { recipe ->
+                ImportedRecipeHeader(state = state)
+
+                // Düzeltme çağrısı listenin **üstünde**: altta olsaydı uzun bir
+                // malzeme listesinde hiç görülmezdi ve kullanıcı, anlaşılmamış
+                // satırları fark etmeden kaydederdi.
+                if (state.reviewCount > 0) {
+                    Text(
+                        text = stringResource(R.string.import_review_hint, state.reviewCount),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.testTag("import_review_hint"),
+                    )
+                }
+
+                Text(
+                    text = stringResource(R.string.import_ingredients_header),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                state.ingredientLines.forEachIndexed { index, line ->
+                    IngredientLineRow(
+                        index = index,
+                        line = line,
+                        onAction = onAction,
+                    )
+                }
+
+                if (recipe.steps.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.import_steps_header),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    recipe.steps.forEachIndexed { index, step ->
+                        Text(
+                            text = "${index + 1}. $step",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = { onAction(ImportPreviewAction.SaveClicked) },
+                    enabled = state.canSave,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("import_save_button"),
+                ) {
+                    Text(text = stringResource(R.string.import_save_action))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImportedRecipeHeader(state: ImportPreviewUiState) {
+    val recipe = state.recipe ?: return
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = recipe.title,
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.testTag("import_title"),
+            )
+            recipe.description?.let {
+                Text(text = it, style = MaterialTheme.typography.bodyMedium)
+            }
+            // Kaynak adresi görünür: kullanıcı neyi kaydettiğini ve nereden
+            // geldiğini bilmeli. Tek satıra sığmayan adres kesiliyor —
+            // sarmalayarak kartı ele geçirmesindense.
+            Text(
+                text = recipe.sourceUrl,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("import_source_url"),
+            )
+        }
+    }
+}
+
+/**
+ * Tek malzeme satırı: düzenlenebilir ham metin + ayrıştırmanın anladığı.
+ *
+ * Anlaşılamayan satırda özet yerine bir uyarı yazıyor. Sessizce boş bırakmak,
+ * kullanıcıya "her şey yolunda" demek olurdu.
+ */
+@Composable
+private fun IngredientLineRow(
+    index: Int,
+    line: EditableIngredientLine,
+    onAction: (ImportPreviewAction) -> Unit,
+) {
+    val includeDescription = stringResource(R.string.import_line_include_content_desc, line.raw)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Onay kutusunun etiketi **satırın kendi metni**. Etiketsiz bırakılsaydı
+        // TalkBack her satırda aynı "onay kutusu"nu okurdu ve dört malzemelik
+        // bir listede hangisinin kapatıldığı ekranı göremeyen kullanıcı için
+        // ayırt edilemez olurdu (issue #15 kapısının bulgusu).
+        //
+        // Ham satır kullanılıyor, ayrıştırmanın özeti değil: kullanıcı listede
+        // yazdığı metni arıyor.
+        Checkbox(
+            checked = line.isIncluded,
+            onCheckedChange = { onAction(ImportPreviewAction.LineToggled(index)) },
+            modifier = Modifier
+                .semantics {
+                    contentDescription = includeDescription
+                }
+                .testTag("import_line_toggle_$index"),
+        )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = line.raw,
+                onValueChange = { onAction(ImportPreviewAction.LineEdited(index, it)) },
+                enabled = line.isIncluded,
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("import_line_field_$index"),
+            )
+            Text(
+                text = if (line.parsed.needsReview) {
+                    stringResource(R.string.import_line_not_understood)
+                } else {
+                    stringResource(
+                        R.string.import_line_understood,
+                        formatQuantity(line.parsed.quantity),
+                        line.parsed.unit?.canonical.orEmpty(),
+                        line.parsed.name,
+                    )
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (line.parsed.needsReview) {
+                    MaterialTheme.colorScheme.secondary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.testTag("import_line_summary_$index"),
+            )
+        }
+    }
+}
+
+/** Tam sayı miktarlarda ondalık gösterilmez: "2 cup", "2.0 cup" değil. */
+private fun formatQuantity(quantity: Double?): String = when {
+    quantity == null -> ""
+    quantity == quantity.toLong().toDouble() -> quantity.toLong().toString()
+    else -> "%.2f".format(quantity).trimEnd('0').trimEnd('.', ',')
+}

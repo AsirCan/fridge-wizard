@@ -71,6 +71,7 @@ import com.fridgewizard.app.presentation.common.rememberSkeletonVisible
 fun SavedRecipesScreen(
     onOpenRecipe: (String) -> Unit,
     onOpenHistoryRecipe: (String) -> Unit,
+    onImportFromLink: () -> Unit,
     viewModel: SavedRecipesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -96,6 +97,7 @@ fun SavedRecipesScreen(
         onAction = viewModel::onAction,
         onOpenRecipe = onOpenRecipe,
         onOpenHistoryRecipe = onOpenHistoryRecipe,
+        onImportFromLink = onImportFromLink,
         snackbarHostState = snackbarHostState,
     )
 }
@@ -114,6 +116,11 @@ internal fun SavedRecipesContent(
     onAction: (SavedRecipesAction) -> Unit,
     onOpenRecipe: (String) -> Unit,
     onOpenHistoryRecipe: (String) -> Unit,
+    // Varsayılanı **yalnız gövdede** var: çağıranları ekran görüntüsü,
+    // erişilebilirlik ve yerleşim kapıları ve hiçbiri gezinmeyi denemiyor.
+    // Durumlu `SavedRecipesScreen`'de varsayılan yok — orada unutulan bir
+    // bağlantı, düğmeyi sessizce ölü bırakırdı.
+    onImportFromLink: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     Scaffold(
@@ -125,11 +132,33 @@ internal fun SavedRecipesContent(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            TabHeader(
-                emoji = stringResource(R.string.saved_header_emoji),
-                title = stringResource(R.string.title_saved_recipes),
+            // `Row` değil `FlowRow`: %200 yazı ölçeğinde başlık ile düğme tek
+            // satıra sığmıyor ve sığmayan düğme alt satıra inmeli
+            // (Alışveriş sekmesinde ölçülen aynı davranış, issue #14).
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-            )
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                TabHeader(
+                    emoji = stringResource(R.string.saved_header_emoji),
+                    title = stringResource(R.string.title_saved_recipes),
+                )
+                // Giriş noktası Kayıtlı sekmesinde, çünkü içe aktarmanın
+                // varış yeri burası: kullanıcı tarifi kaydettiğinde onu bu
+                // listede arayacak. Bölüm ayrımına bakmadan her zaman
+                // görünüyor — Geçmiş'teyken düğmenin kaybolması, kullanıcıya
+                // içe aktarmanın o sekmeye ait bir yetenek olduğunu
+                // düşündürürdü (issue #150).
+                TextButton(
+                    onClick = onImportFromLink,
+                    modifier = Modifier
+                        .padding(end = 20.dp, bottom = 8.dp)
+                        .testTag("import_from_link_button"),
+                ) {
+                    Text(text = stringResource(R.string.title_import_recipe))
+                }
+            }
 
             SingleChoiceSegmentedButtonRow(
                 modifier = Modifier

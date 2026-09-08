@@ -21,7 +21,11 @@ class SavedRecipeMapper(
     private val stepListSerializer = ListSerializer(RecipeStepDto.serializer())
     private val stringListSerializer = ListSerializer(String.serializer())
 
-    fun toEntity(recipe: Recipe, savedAtEpochMillis: Long): SavedRecipeEntity = SavedRecipeEntity(
+    fun toEntity(
+        recipe: Recipe,
+        savedAtEpochMillis: Long,
+        sourceUrl: String? = null,
+    ): SavedRecipeEntity = SavedRecipeEntity(
         id = recipe.id,
         title = recipe.title,
         description = recipe.description,
@@ -40,6 +44,7 @@ class SavedRecipeMapper(
         savedAtEpochMillis = savedAtEpochMillis,
         // Arama SQL'de çalıştığı için katlama yazım anında yapılır (issue #34).
         searchableText = SearchText.fold(recipe.title),
+        sourceUrl = sourceUrl,
     )
 
     fun toDomain(entity: SavedRecipeEntity): SavedRecipe = SavedRecipe(
@@ -62,6 +67,7 @@ class SavedRecipeMapper(
             safetyNotes = json.decodeFromString(stringListSerializer, entity.safetyNotesJson),
         ),
         isFavorite = entity.isFavorite,
+        sourceUrl = entity.sourceUrl,
     )
 
     private fun RecipeIngredient.toDto() = RecipeIngredientDto(

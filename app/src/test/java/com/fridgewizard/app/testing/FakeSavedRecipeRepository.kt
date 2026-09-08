@@ -67,11 +67,15 @@ class FakeSavedRecipeRepository : SavedRecipeRepository {
     override fun observeSavedRecipe(recipeId: String): Flow<SavedRecipe?> =
         _saved.map { all -> all.firstOrNull { it.recipe.id == recipeId } }
 
-    override suspend fun save(recipe: Recipe) {
+    override suspend fun save(recipe: Recipe, sourceUrl: String?) {
         if (failOnWrite) throw IOException("simulated persistence failure")
         val existing = _saved.value.firstOrNull { it.recipe.id == recipe.id }
         _saved.value = _saved.value.filterNot { it.recipe.id == recipe.id } +
-            SavedRecipe(recipe = recipe, isFavorite = existing?.isFavorite ?: false)
+            SavedRecipe(
+                recipe = recipe,
+                isFavorite = existing?.isFavorite ?: false,
+                sourceUrl = sourceUrl,
+            )
     }
 
     override suspend fun delete(recipeId: String) {

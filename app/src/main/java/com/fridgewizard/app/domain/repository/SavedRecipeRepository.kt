@@ -34,7 +34,13 @@ interface SavedRecipeRepository {
     /** Detay ekranının tek satırlık kaynağı; kayıt silinirse `null` yayar. */
     fun observeSavedRecipe(recipeId: String): Flow<SavedRecipe?>
 
-    suspend fun save(recipe: Recipe)
+    /**
+     * [sourceUrl] yalnız **içe aktarılan** tariflerde dolu (issue #150):
+     * kullanıcı kaydettiği tarifin nereden geldiğini görebilmeli. Üretilen
+     * tariflerde `null` ve varsayılan da o — çağıranların çoğu bu alanı hiç
+     * bilmek zorunda değil.
+     */
+    suspend fun save(recipe: Recipe, sourceUrl: String? = null)
     suspend fun delete(recipeId: String)
     suspend fun setFavorite(recipeId: String, isFavorite: Boolean)
 

@@ -6,6 +6,8 @@ import com.fridgewizard.app.presentation.account.AccountContent
 import com.fridgewizard.app.presentation.account.AccountSignInError
 import com.fridgewizard.app.presentation.account.AccountUiState
 import com.fridgewizard.app.presentation.cooking.CookingModeContent
+import com.fridgewizard.app.presentation.importrecipe.ImportPreviewContent
+import com.fridgewizard.app.presentation.importrecipe.ImportPreviewUiState
 import com.fridgewizard.app.presentation.ingredients.IngredientInputError
 import com.fridgewizard.app.presentation.ingredients.IngredientsContent
 import com.fridgewizard.app.presentation.ingredients.IngredientsUiState
@@ -369,6 +371,61 @@ class AdaptiveLayoutTest {
             onNavigateBack = {},
         )
     }.assertNoViolations("Pişirme — sayaç çalışıyor")
+
+
+    // -- Bağlantıdan içe aktarma (issue #150) -------------------------------
+
+    @Test
+    fun importPreviewEmpty() = auditAdaptive(
+        requiredTags = IMPORT_ENTRY,
+        topLevel = false,
+    ) {
+        ImportPreviewContent(
+            state = ImportPreviewUiState(),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("İçe aktarma — boş")
+
+    /**
+     * Dolu hâlde denetlenen şey satırın **iki parçası**: düzenlenebilir metin
+     * alanı ve altındaki özet. Dar pencerede özet kesilirse kullanıcı, neyin
+     * anlaşıldığını göremeden kaydeder — ekranın varlık sebebi kaybolur.
+     */
+    @Test
+    fun importPreviewLoaded() = auditAdaptive(
+        requiredTags = IMPORT_ENTRY + listOf(
+            "import_title",
+            "import_source_url",
+            "import_review_hint",
+            "import_line_field_0",
+            "import_line_toggle_0",
+            "import_line_summary_0",
+            "import_save_button",
+        ),
+        topLevel = false,
+    ) {
+        ImportPreviewContent(
+            state = ScreenshotFixtures.importPreview,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("İçe aktarma — önizleme")
+
+    @Test
+    fun importPreviewError() = auditAdaptive(
+        requiredTags = IMPORT_ENTRY + "import_error",
+        topLevel = false,
+    ) {
+        ImportPreviewContent(
+            state = ImportPreviewUiState(
+                url = "https://ornek-yemek-tarifleri.com/blog/mutfak-notlari",
+                error = AppError.NoRecipeAtLink,
+            ),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("İçe aktarma — hata")
 }
 
 /** Malzeme girişinin her pencerede ayakta kalması gereken çekirdeği. */
@@ -396,4 +453,14 @@ private val COOKING_NAVIGATION = listOf(
     "back_button",
     "cooking_step_counter",
     "cooking_previous_button",
+)
+
+/**
+ * İçe aktarma ekranının her pencerede ayakta kalması gereken çekirdeği:
+ * kullanıcı çıkabilmeli, adres yazabilmeli ve getirebilmeli (issue #150).
+ */
+private val IMPORT_ENTRY = listOf(
+    "back_button",
+    "import_url_field",
+    "import_button",
 )

@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.paging.PagingData
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
+import com.fridgewizard.app.core.model.ImportedIngredientParser
+import com.fridgewizard.app.core.model.ImportedRecipe
 import com.fridgewizard.app.core.model.Ingredient
 import com.fridgewizard.app.core.model.PantryItem
 import com.fridgewizard.app.core.model.Recipe
@@ -16,6 +18,8 @@ import com.fridgewizard.app.core.model.ShoppingAisle
 import com.fridgewizard.app.core.model.ShoppingListItem
 import com.fridgewizard.app.presentation.cooking.CookingModeUiState
 import com.fridgewizard.app.presentation.cooking.CookingTimerState
+import com.fridgewizard.app.presentation.importrecipe.EditableIngredientLine
+import com.fridgewizard.app.presentation.importrecipe.ImportPreviewUiState
 import com.fridgewizard.app.presentation.recognition.RecognitionUiState
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import kotlinx.coroutines.flow.flowOf
@@ -202,6 +206,49 @@ internal object ScreenshotFixtures {
             remainingSeconds = 20 * 60 + 12,
             isRunning = true,
         ),
+    )
+
+    /**
+     * Bağlantıdan içe aktarma önizlemesi (issue #150, ADR-0023).
+     *
+     * Satırlar bilinçli olarak **karışık**: ikisi eksiksiz ayrıştırılıyor, biri
+     * ayrıştırılamıyor ("bir tutam tuz" — `tutam` kanonik birim değil) ve biri
+     * kullanıcı tarafından listeden çıkarılmış. Ekranın anlattığı şey tam da bu
+     * ayrım; hepsi başarıyla ayrıştırılmış bir fikstür, ekranın **varlık
+     * sebebi** olan "gözden geçir" durumunu hiç çizmezdi.
+     *
+     * Uzun ve Türkçe karakterli kaynak adresi de kasıtlı: adres kartta tek
+     * satıra sığmıyor ve kırpma davranışı ancak sığmayan bir adresle görünür.
+     */
+    val importPreview: ImportPreviewUiState = ImportPreviewUiState(
+        url = "https://ornek-yemek-tarifleri.com/tarifler/firinda-kabak-mucveri",
+        recipe = ImportedRecipe(
+            title = "Fırında Kabak Mücveri",
+            sourceUrl = "https://ornek-yemek-tarifleri.com/tarifler/firinda-kabak-mucveri",
+            description = "Kızartmadan, fırında pişen hafif bir mücver tarifi.",
+            servings = 4,
+            prepTimeMinutes = 20,
+            cookTimeMinutes = 30,
+            ingredients = emptyList(),
+            steps = listOf(
+                "Kabakları rendeleyip suyunu iyice sıkın.",
+                "Yumurta, un ve baharatlarla karıştırıp harç hazırlayın.",
+                "Yağlı kâğıt serili tepsiye kaşıkla dökün.",
+                "Önceden ısıtılmış 190 derece fırında 30 dakika pişirin.",
+            ),
+        ),
+        ingredientLines = listOf(
+            "3 adet kabak",
+            "2 yemek kaşığı un",
+            "bir tutam tuz",
+            "1 demet taze dereotu",
+        ).map { line ->
+            EditableIngredientLine(
+                raw = line,
+                parsed = ImportedIngredientParser.parse(line),
+                isIncluded = line != "1 demet taze dereotu",
+            )
+        },
     )
 }
 

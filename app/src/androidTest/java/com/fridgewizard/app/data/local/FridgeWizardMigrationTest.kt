@@ -386,6 +386,78 @@ class FridgeWizardMigrationTest {
     }
 
     /**
+     * v9: içe aktarılan tarifin kaynak adresi (issue #150).
+     *
+     * Sütun **nullable ve varsayılansız** ve bu testin asıl konusu o: var olan
+     * satırların hiçbiri içe aktarılmadı, yani doldurulacak bir değer yok.
+     * `DEFAULT ''` verilseydi *"kaynağı boş"* ile *"kaynağı yok"* ayrımı
+     * kaybolurdu ve ekran, üretilmiş bir tarifin altında boş bir kaynak satırı
+     * çizmeye çalışırdı.
+     */
+    @Test
+    fun migrate8To9_addsNullableSourceUrlAndKeepsExistingRecipes() {
+        helper.createDatabase(TEST_DB, 8).apply {
+            execSQL(
+                """
+                INSERT INTO saved_recipes (
+                    id, title, description, languageCode, servings,
+                    prepTimeMinutes, cookTimeMinutes, difficulty, cuisine,
+                    usedIngredientsJson, missingIngredientsJson, stepsJson,
+                    dietTagsJson, allergenWarningsJson, safetyNotesJson,
+                    savedAtEpochMillis, isFavorite, searchableText
+                ) VALUES (
+                    'rcp-uretilen', 'Menemen', 'Açıklama', 'tr', 2,
+                    5, 10, 'easy', 'Türk mutfağı',
+                    '[]', '[]', '[]',
+                    '[]', '[]', '[]', 1000, 1, 'menemen'
+                )
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB,
+            9,
+            true,
+            FridgeWizardDatabase.MIGRATION_8_9,
+        )
+
+        db.query("SELECT title, isFavorite, sourceUrl FROM saved_recipes WHERE id = 'rcp-uretilen'")
+            .use { cursor ->
+                assertTrue("kayıtlı tarif migration sonrası durmalı", cursor.moveToFirst())
+                assertEquals("Menemen", cursor.getString(0))
+                assertEquals("favori işareti korunmalı", 1, cursor.getInt(1))
+                assertTrue(
+                    "üretilen tarifin kaynağı NULL kalmalı, boş dize değil",
+                    cursor.isNull(2),
+                )
+            }
+
+        // Yeni sütun yazılabilir ve okunan değer aynen geri geliyor.
+        db.execSQL(
+            """
+            INSERT INTO saved_recipes (
+                id, title, description, languageCode, servings,
+                prepTimeMinutes, cookTimeMinutes, difficulty, cuisine,
+                usedIngredientsJson, missingIngredientsJson, stepsJson,
+                dietTagsJson, allergenWarningsJson, safetyNotesJson,
+                savedAtEpochMillis, isFavorite, searchableText, sourceUrl
+            ) VALUES (
+                'rcp-ice-aktarilan', 'Kek', '', 'tr', 4,
+                15, 45, '', '',
+                '[]', '[]', '[]',
+                '[]', '[]', '[]', 2000, 0, 'kek', 'https://ornek.com/kek'
+            )
+            """.trimIndent(),
+        )
+        db.query("SELECT sourceUrl FROM saved_recipes WHERE id = 'rcp-ice-aktarilan'").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("https://ornek.com/kek", cursor.getString(0))
+        }
+    }
+
+    /**
      * **Tam zincir**: v1'de kurulmuş bir veritabanı, aradaki her adım sırayla
      * uygulanarak bugünkü sürüme çıkar (issue #28).
      *
@@ -397,7 +469,7 @@ class FridgeWizardMigrationTest {
      * kullanıcı yolu da budur: v1'den kurup bugüne gelen cihaz.
      */
     @Test
-    fun migrate1To8_appliesEveryStepInOrder() {
+    fun migrate1To9_appliesEveryStepInOrder() {
         helper.createDatabase(TEST_DB, 1).apply {
             execSQL(
                 """
@@ -419,7 +491,7 @@ class FridgeWizardMigrationTest {
 
         val db = helper.runMigrationsAndValidate(
             TEST_DB,
-            8,
+            9,
             true,
             *FridgeWizardDatabase.ALL_MIGRATIONS,
         )

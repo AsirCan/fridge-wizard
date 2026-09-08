@@ -37,4 +37,21 @@ data class SavedRecipeEntity(
      * satırlar migration içinde Kotlin tarafında dolduruldu.
      */
     @ColumnInfo(defaultValue = "") val searchableText: String = "",
+    /**
+     * Tarif bir web bağlantısından içe aktarıldıysa **kaynak adresi**
+     * (issue #150, ADR-0023). Üretilen tariflerde `null`.
+     *
+     * ADR-0023 Karar 4 sunucunun adresi **saklamamasını** şart koşuyor; bu
+     * sütun o kararı çiğnemiyor çünkü sakladığı yer kullanıcının **kendi
+     * cihazı**. Aradaki fark gizlilik politikasının dayandığı ayrımın ta
+     * kendisi: cihazda kalan veri ile sunucuya giden veri.
+     *
+     * Kullanıcı açısından gerekçesi basit — kaydettiği tarifin nereden
+     * geldiğini görebilmeli ve kaynağa dönebilmeli. Saklanmasaydı, kaydedilen
+     * tarif kökeni bilinmeyen bir metin olurdu.
+     *
+     * v9'da `ALTER TABLE` ile eklendi; mevcut satırlar `NULL` kalıyor —
+     * doldurulacak bir değer yok, hiçbiri içe aktarılmadı.
+     */
+    val sourceUrl: String? = null,
 )

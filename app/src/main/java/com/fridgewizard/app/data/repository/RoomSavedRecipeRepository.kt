@@ -42,8 +42,10 @@ class RoomSavedRecipeRepository(
     override fun observeSavedRecipe(recipeId: String): Flow<SavedRecipe?> =
         dao.observeById(recipeId).map { entity -> entity?.let(mapper::toDomain) }
 
-    override suspend fun save(recipe: Recipe) {
-        dao.upsertPreservingFavorite(mapper.toEntity(recipe, savedAtEpochMillis = clock()))
+    override suspend fun save(recipe: Recipe, sourceUrl: String?) {
+        dao.upsertPreservingFavorite(
+            mapper.toEntity(recipe, savedAtEpochMillis = clock(), sourceUrl = sourceUrl),
+        )
     }
 
     override suspend fun delete(recipeId: String) {
