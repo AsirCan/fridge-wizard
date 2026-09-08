@@ -6,6 +6,8 @@ import com.fridgewizard.app.presentation.account.AccountContent
 import com.fridgewizard.app.presentation.account.AccountSignInError
 import com.fridgewizard.app.presentation.account.AccountUiState
 import com.fridgewizard.app.presentation.cooking.CookingModeContent
+import com.fridgewizard.app.presentation.importrecipe.ImportPreviewContent
+import com.fridgewizard.app.presentation.importrecipe.ImportPreviewUiState
 import com.fridgewizard.app.presentation.ingredients.IngredientInputError
 import com.fridgewizard.app.presentation.ingredients.IngredientsContent
 import com.fridgewizard.app.presentation.ingredients.IngredientsUiState
@@ -316,6 +318,48 @@ class ScreenScreenshotTest {
     fun cookingModeTimerRunning() = captureScreenshotMatrix("cooking_timer_running") {
         CookingModeContent(
             state = ScreenshotFixtures.cookingTimerRunning,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }
+
+    // -- Bağlantıdan içe aktarma (issue #150) -------------------------------
+
+    /**
+     * Boş hâl ayrı çiziliyor: ekran ilk açıldığında yalnız adres alanı ve
+     * "Getir" düğmesi görünür. Yalnız dolu hâli kapıya sokmak, kullanıcının
+     * **her zaman** gördüğü ilk kareyi kapının dışında bırakırdı.
+     */
+    @Test
+    fun importPreviewEmpty() = captureScreenshotMatrix("import_preview_empty") {
+        ImportPreviewContent(
+            state = ImportPreviewUiState(),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }
+
+    @Test
+    fun importPreviewLoaded() = captureScreenshotMatrix("import_preview_loaded") {
+        ImportPreviewContent(
+            state = ScreenshotFixtures.importPreview,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }
+
+    /**
+     * Hata hâli: sayfa okunabilir bir tarif yayımlamıyor. Kabul ölçütü
+     * "uygulama çökmez, yerelleştirilmiş mesaj gösterir" diyor ve bir mesajın
+     * gerçekten **çizildiğini** ancak görsel kapı gösterir.
+     */
+    @Test
+    fun importPreviewError() = captureScreenshotMatrix("import_preview_error") {
+        ImportPreviewContent(
+            state = ImportPreviewUiState(
+                url = "https://ornek-yemek-tarifleri.com/blog/mutfak-notlari",
+                error = AppError.NoRecipeAtLink,
+            ),
             onAction = {},
             onNavigateBack = {},
         )

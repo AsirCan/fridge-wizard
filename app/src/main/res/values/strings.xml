@@ -249,6 +249,17 @@
     <string name="error_no_food_in_image">We couldn\'t find any food in this photo. Try a photo of your fridge or pantry.</string>
     <string name="error_recognition_unclear">The photo isn\'t clear enough to identify ingredients. Try getting closer or adding more light.</string>
     <string name="error_no_recipe_at_link">This page doesn\'t publish its recipe in a format we can read. Try a link from another site.</string>
+    <!-- Import from link (issue #150) -->
+    <string name="title_import_recipe">Import from a link</string>
+    <string name="import_url_label">Recipe page address</string>
+    <string name="import_action">Fetch</string>
+    <string name="import_save_action">Save recipe</string>
+    <string name="import_ingredients_header">Ingredients</string>
+    <string name="import_steps_header">Steps</string>
+    <string name="import_review_hint">Lines needing your review: %1$d</string>
+    <string name="import_line_understood">Understood: %1$s %2$s %3$s</string>
+    <string name="import_line_not_understood">Amount not understood — you can correct it above.</string>
+    <string name="import_line_include_content_desc">Include %1$s in the recipe</string>
 
     <!-- Settings -->
     <string name="settings_language_header">Language</string>

@@ -17,6 +17,7 @@ import androidx.navigation.toRoute
 import com.fridgewizard.app.presentation.ingredients.IngredientsScreen
 import com.fridgewizard.app.presentation.account.AccountScreen
 import com.fridgewizard.app.presentation.cooking.CookingModeScreen
+import com.fridgewizard.app.presentation.importrecipe.ImportPreviewScreen
 import com.fridgewizard.app.presentation.onboarding.OnboardingScreen
 import com.fridgewizard.app.presentation.pantry.PantryScreen
 import com.fridgewizard.app.presentation.recognition.RecognitionScreen
@@ -49,6 +50,23 @@ data class SavedRecipeDetailRoute(val recipeId: String)
 
 @Serializable
 data class HistoryRecipeDetailRoute(val recipeId: String)
+
+/**
+ * Bağlantıdan tarif içe aktarma önizlemesi (issue #150, ADR-0023).
+ *
+ * Kayıtlı sekmesinden açılır; alt gezinmede sekmesi **yoktur** ve
+ * `topLevelDestinations` listesinde olmadığı için gezinme çubuğu kendiliğinden
+ * gizlenir — Kiler ve Hesap ile aynı mekanizma.
+ *
+ * Rota **argümansız**: adres ekranda yazılıyor. Adresi rota argümanı yapmak
+ * ancak paylaşım menüsü girişiyle (issue #150 kapsamında, ayrı iş) anlam
+ * kazanır; o iş manifeste bir `intent-filter` eklemek demek ve deep link
+ * kararı ADR-0014 Karar 6'da ertelendi — `NavigationManifestTest` o kararı
+ * kapıya bağlamış durumda. Bugün var olmayan bir giriş için argüman taşımak,
+ * kullanılmayan bir yolu bakımda tutmak olurdu.
+ */
+@Serializable
+data object ImportPreviewRoute
 
 /**
  * Pişirme modu (issue #149). Tarif kimlikle çözülür (ROADMAP 11.5.2);
@@ -241,6 +259,17 @@ private fun FridgeWizardNavHostContent(
                     onOpenHistoryRecipe = { recipeId ->
                         navController.navigate(HistoryRecipeDetailRoute(recipeId))
                     },
+                    onImportFromLink = { navController.navigate(ImportPreviewRoute) },
+                )
+            }
+            composable<ImportPreviewRoute> {
+                ImportPreviewScreen(
+                    // Kayıt tamamlandığında da buraya dönülüyor (`Saved` etkisi
+                    // aynı geri çağrıya bağlı): içe aktarılan tarifin gideceği
+                    // yer Kayıtlı listesi ve kullanıcı ekranı tam da oradan
+                    // açtı. Ayrı bir hedefe gitmek, geri yığınında önizlemeyi
+                    // bırakırdı.
+                    onNavigateBack = { navController.popBackStack() },
                 )
             }
             composable<SavedRecipeDetailRoute> { entry ->

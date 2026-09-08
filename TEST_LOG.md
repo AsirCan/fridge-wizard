@@ -33,6 +33,137 @@
 
 ## Son Durum
 
+### 8 Eylül 2026 (on üçüncü giriş) — Bağlantıdan içe aktarma önizleme ekranı (Issue #150)
+
+Sunucu (#172–#175), istemci veri katmanı (on birinci giriş) ve ayrıştırıcı (on
+ikinci giriş) hazırdı; bu giriş ADR-0023'ün *"kullanıcı düzeltir"* adımını,
+yani zincirin ortasındaki asıl kararı ekranla birlikte kapatıyor. Ayrıştırıcı
+artık **çağrılıyor**: bir önceki girişteki "henüz çağıran yok" notu kapandı.
+
+Ekran Kayıtlı sekmesinden açılıyor. Paylaşım menüsü (`ACTION_SEND`) girişi
+**bu işin dışında** ve kapsam listesinde açık kaldı — gerekçesi aşağıda.
+
+#### Ekranın omurgası: iki metin birden görünür
+
+Her malzeme satırında **düzenlenebilir ham metin** ve altında **ayrıştırmanın
+ne anladığı** yazıyor. Yalnız biri gösterilseydi kullanıcı ya neyi
+düzelteceğini ya da düzelttiğinin işe yarayıp yaramadığını bilemezdi.
+Düzenleme her tuş vuruşunda yeniden ayrıştırılıyor — ayrıştırıcı saf ve ucuz,
+bir "kaydet" adımı beklemenin kazancı yok.
+
+Çıkarılan satır **silinmiyor**, yalnız işaretleniyor: sayfadan gelen bir
+malzemeyi yanlışlıkla çıkarmak geri alınabilir olmalı.
+
+#### Uydurmama kararı kayıt anında da geçerli
+
+`ImportedRecipe` → `Recipe` çevriminde üretim hattının doldurduğu alanlar
+**boş bırakılıyor**:
+
+| Alan | Değer | Neden |
+|---|---|---|
+| `allergenWarnings`, `dietTags`, `safetyNotes` | boş | Bunlar modelin ürettiği ve ürünün *"uyarı üretmeye çalışırız"* vaadine bağlı alanlar. Yabancı bir sayfadan gelen tarife doldurmak, **yapmadığımız bir denetimi yapmış gibi görünmek** olurdu — alerjende bu, mağaza metnindeki feragati yalancı çıkarır (issue #10 ile aynı gerekçe) |
+| `difficulty`, `cuisine` | `""` | Sayfadan gelmiyor; doldurmak üretim ile içe aktarmayı ayırt edilemez kılardı |
+| `missingIngredients` | boş | "Elde var / eksik" kullanıcının kilerine göre yapılan bir hesap ve içe aktarma anında böyle bir hesap yapılmadı |
+| `servings` | yoksa 4 | Bir tahmin değil **taban**: alan `Int` ve porsiyon ölçekleyici sıfıra bölemez |
+
+Sayfa yalnız **toplam** süre veriyorsa (schema.org'da yaygın) kalan kısım
+pişirmeye yazılıyor, `coerceAtLeast(0)` ile: hazırlık/pişirme ayrımını
+uydurmak, pişirme modundaki sayaçları yanlış kurardı.
+
+#### Üç kapı üç ayrı kusur buldu — hiçbiri ekranın kendi testlerinde görünmedi
+
+Bu, bu oturumun asıl bulgusu. `ImportPreviewViewModelTest` 14/14 yeşilken tam
+suite koşturulduğunda **üç meta-kapı birden** kırmızıya döndü:
+
+| Kapı | Bulduğu | Yapılan |
+|---|---|---|
+| `ScreenA11yTest` | **7 ihlal**: malzeme satırlarındaki onay kutuları etiketsiz. TalkBack dört satırda da aynı "onay kutusu"nu okurdu ve ekranı göremeyen kullanıcı hangisini kapattığını ayırt edemezdi | Onay kutusuna satırın **ham metni** `contentDescription` olarak verildi; TR/EN kaynak eklendi |
+| `ProcessDeathCoverageTest` | `ImportPreviewViewModel` süreç ölümünde ne olacağına dair karar taşımıyor (ADR-0014) | Karar verildi ve yazıldı — aşağıda |
+| `ScreenGateCoverageTest` | Ekran görsel kapıya eklenip erişilebilirlik ve adaptif kapılara eklenmemişti | Üçüne de aynı fikstürlerle eklendi (3×3 = 9 yeni ekran testi) |
+
+Üçü de `CONTRIBUTING.md`'de zaten **yazıyordu**. Kapıya bağlı olmasalardı
+üçü de atlanırdı — ve a11y kusuru, ekranı TalkBack ile kullanan biri
+şikâyet edene kadar görünmezdi.
+
+#### Dördüncü kusuru altın görüntü buldu: birim yanlış dilde yazılıyordu
+
+Üç meta-kapı geçildikten **sonra**, altınlar Linux'ta üretilip görüntüye
+bakılınca çıktı. Türkçe ekranda özet satırı şöyleydi:
+
+> Anlaşılan: 3 **piece** kabak · 2 **tbsp** un · 1 **bunch** taze dereotu
+
+`MeasurementUnit.canonical` tel biçiminin İngilizce kodu; uygulamanın geri
+kalanı aynı birimi `toLabelRes()` ile *"adet"*, *"yemek kaşığı"*, *"demet"*
+diye yazıyor. #150'nin kabul ölçütü açıkça *"hard-coded metin içermez"* diyor.
+
+**Neden hiçbir test görmedi:** ViewModel testleri `MeasurementUnit.TEASPOON`
+**enum'ını** karşılaştırıyor, ekranda hangi metnin çizildiğini değil. A11y ve
+adaptif kapılar da metnin *varlığına* ve ölçüsüne bakıyor, *içeriğine* değil.
+Kusuru gören tek şey, insanın altın görüntüye bakması oldu.
+
+Bu, görsel kapının otomasyona indirgenemeyen tarafı: kapı "değişti mi" diye
+sorar, "doğru mu" diye değil.
+
+#### Süreç ölümü kararı: adres korunur, önizleme korunmaz
+
+`onStateChanged` yalnız `url`'i yazıyor. Gerekçe iki taraflı:
+
+- **Neden önizleme değil:** Yabancı bir sayfanın başlık/açıklama/adım
+  uzunluğuna dair **üst sınırımız yok** — `MAX_INGREDIENTS` tavanı olan
+  Malzemeler ekranından farkı bu. Bundle'a serileştirmek, ADR-0014 Karar 3'ün
+  ~1 MB'lık Binder bütçesini sınırı bilinmeyen bir veriye açardı ve taşma
+  yalnız uzun tarifli bir sayfayı içe aktaran kullanıcıda,
+  `TransactionTooLargeException` olarak görünürdü.
+- **Neden yeniden getirmek dürüst:** ADR-0014 Karar 4 üretilmiş tarifi yeniden
+  istemeyi reddediyor çünkü **model aynı girdiye başka bir tarif dönebilir**.
+  Bir web sayfası dönmez. Adres duruyor, tek dokunuşla aynı tarif geliyor.
+
+Bedeli gerçek: kullanıcının satır düzeltmeleri kayboluyor. Ama düzeltmeler
+zaten getirilen tarife bağlı — tarifi taşımadan onları taşımanın anlamı yok,
+tarifi taşımanın bedeli ise sınırsız.
+
+#### Paylaşım menüsü neden bu işte değil
+
+Kapsam listesindeki `ACTION_SEND` girişi manifeste bir `intent-filter` eklemek
+demek ve deep link kararı **ADR-0014 Karar 6'da ertelenmiş** durumda;
+`NavigationManifestTest` o kararı kapıya bağlamış (launcher dışında filtre
+sayısı = 0). Yani paylaşım girişi, ekranın yanına iliştirilecek bir satır
+değil: ADR güncellemesi + geri yığını sentezleme davranışının testi demek.
+Rota bu yüzden bilinçli olarak **argümansız** — bugün var olmayan bir giriş
+için argüman taşımak, kullanılmayan bir yolu bakımda tutmak olurdu.
+
+#### Koşu sonuçları
+
+| Kontrol | Sonuç |
+|---|---|
+| `gradlew.bat :app:testDebugUnitTest` | **723 test, 0 hata, 6 atlandı** (taban 699 → +24) |
+| `gradlew.bat :app:lintDebug` | ✅ yeşil |
+| `gradlew.bat :shared:test` / `:backend:test` / `:core:model:test` | ✅ yeşil (değişmedi) |
+| `gradlew.bat assembleRelease` | ✅ yeşil — R8/shrinker kırılması yok |
+
+**Cihaz testleri elle tetiklendi** (`gh workflow run device-tests.yml --ref
+feature/150-onizleme-ekrani`, koşu 34203277523). Nightly `Device Tests`
+required check değil, yani merge'i bloklamaz — CLAUDE.md § 3'ün kuralı gereği
+dalda koşturuldu. İşe başlarken son nightly de kontrol edildi: `develop`,
+8 Eyl 2026 koşusu yeşil.
+
+| İş | Sonuç |
+|---|---|
+| `gmd-android-test` | **70 test, 0 hata, 0 atlandı** |
+| `release-build` | ✅ yeşil |
+
+Rapor artefaktı indirilip sayıldı, koşunun yeşil noktasına güvenilmedi:
+`FridgeWizardMigrationTest` **10 test, 0 hata, 0 atlandı** ve içinde
+`migrate8To9` ile `migrate1To9` **gerçekten koştu**. `saved_recipes.sourceUrl`
+sütunu ve v9 migration'ı bir önceki oturumda yazılmıştı; bu girişte hem ilk kez
+**gerçek bir yazıcısı** oldu hem de ilk kez **cihazda koştu**.
+
+**Koşulmayan** (koşulmamış test başarılı sayılmaz):
+
+| Koşulmayan | Neden | Ne zaman koşacak |
+|---|---|---|
+| `verifyRoborazziDebug` (lokal) | Altınlar Linux'ta üretilir; Windows'ta glif rasterizasyonu farklı ve kapı toptan kırmızı olur | `Screenshot Record` workflow'u dalda tetiklendi (48 altın üretildi, birim etiketi düzeltilince yenilendi); doğrulama PR'daki görsel kapıda |
+
 ### 7 Eylül 2026 (on ikinci giriş) — İçe aktarılan malzeme satırı ayrıştırıcısı (Issue #150)
 
 ADR-0023'ün *"kanonik birime çevirme istemcinin önizleme adımında yapılıyor"*

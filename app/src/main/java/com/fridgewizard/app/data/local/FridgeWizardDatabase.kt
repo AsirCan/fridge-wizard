@@ -14,7 +14,7 @@ import com.fridgewizard.app.core.common.SearchText
         PantryItemEntity::class,
         GroceryAisleEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 abstract class FridgeWizardDatabase : RoomDatabase() {
@@ -174,6 +174,27 @@ abstract class FridgeWizardDatabase : RoomDatabase() {
         }
 
         /**
+         * v9: içe aktarılan tarifin kaynak adresi (issue #150, ADR-0023).
+         *
+         * Sütun **nullable ve varsayılansız**: var olan satırların hiçbiri
+         * içe aktarılmadı, yani doldurulacak bir değer yok. `DEFAULT ''`
+         * verilseydi "kaynağı boş" ile "kaynağı yok" ayrımı kaybolurdu ve
+         * ekran, üretilmiş bir tarifin altında boş bir kaynak satırı çizmeye
+         * çalışırdı.
+         *
+         * ADR-0023 Karar 4 sunucunun adresi saklamamasını şart koşuyor; burası
+         * kullanıcının kendi cihazı ve o karar cihaz üstü depolamayı
+         * kapsamıyor — ayrım gizlilik politikasının dayandığı ayrımın aynısı.
+         */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `saved_recipes` ADD COLUMN `sourceUrl` TEXT",
+                )
+            }
+        }
+
+        /**
          * Kayıtlı tüm migration'lar, sürüm sırasıyla.
          *
          * Liste tek yerde tutulur çünkü iki ayrı yer onu bilmek zorunda: Room
@@ -191,6 +212,7 @@ abstract class FridgeWizardDatabase : RoomDatabase() {
                 MIGRATION_5_6,
                 MIGRATION_6_7,
                 MIGRATION_7_8,
+                MIGRATION_8_9,
             )
     }
 }

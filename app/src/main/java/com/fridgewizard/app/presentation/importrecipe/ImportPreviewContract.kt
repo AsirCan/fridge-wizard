@@ -1,0 +1,74 @@
+package com.fridgewizard.app.presentation.importrecipe
+
+import com.fridgewizard.app.core.common.AppError
+import com.fridgewizard.app.core.model.ImportedRecipe
+import com.fridgewizard.app.core.model.ParsedIngredientLine
+import com.fridgewizard.app.presentation.mvi.UiAction
+import com.fridgewizard.app.presentation.mvi.UiEffect
+import com.fridgewizard.app.presentation.mvi.UiState
+
+/**
+ * Bağlantıdan tarif içe aktarma önizlemesinin MVI sözleşmesi
+ * (issue #150, ADR-0023).
+ *
+ * Ekranın varlık sebebi ADR-0023'ün kararı: sunucu malzemeleri **ham dize**
+ * döndürüyor ve kanonik birime çevirme burada, **kullanıcının
+ * düzeltebileceği** yerde yapılıyor. Sunucunun tahminini kesinmiş gibi
+ * kaydetmek, düzeltilemeyen bir yanlış üretirdi.
+ */
+data class ImportPreviewUiState(
+    val url: String = "",
+    val isImporting: Boolean = false,
+    val isSaving: Boolean = false,
+    val recipe: ImportedRecipe? = null,
+    val ingredientLines: List<EditableIngredientLine> = emptyList(),
+    val error: AppError? = null,
+) : UiState {
+
+    val canImport: Boolean get() = url.isNotBlank() && !isImporting && !isSaving
+
+    /**
+     * Kaydetmek için en az bir malzeme gerekiyor: malzemesiz bir tarif
+     * kaydedilirse kullanıcı, geri dönüp neyi kaybettiğini anlayamaz.
+     */
+    val canSave: Boolean
+        get() = recipe != null && !isSaving && ingredientLines.any { it.isIncluded }
+
+    /** Ayrıştırmanın anlayamadığı satır sayısı; kullanıcıyı doğru yere çağırır. */
+    val reviewCount: Int
+        get() = ingredientLines.count { it.isIncluded && it.parsed.needsReview }
+}
+
+/**
+ * Önizlemedeki tek malzeme satırı.
+ *
+ * [raw] kullanıcının **düzenlediği** metin; [parsed] onun her değişiklikte
+ * yeniden ayrıştırılmış hâli. İkisinin ayrı tutulması ADR-0023'ün gereği:
+ * kullanıcı ne yazdığını görebilmeli **ve** bizim ne anladığımızı.
+ *
+ * [isIncluded] `false` ise satır kaydedilmez ama **silinmez**: sayfadan gelen
+ * bir malzemeyi yanlışlıkla çıkarmak geri alınabilir olmalı.
+ */
+data class EditableIngredientLine(
+    val raw: String,
+    val parsed: ParsedIngredientLine,
+    val isIncluded: Boolean = true,
+)
+
+sealed interface ImportPreviewAction : UiAction {
+    data class UrlChanged(val url: String) : ImportPreviewAction
+    data object ImportClicked : ImportPreviewAction
+    data class LineEdited(val index: Int, val text: String) : ImportPreviewAction
+    data class LineToggled(val index: Int) : ImportPreviewAction
+    data object SaveClicked : ImportPreviewAction
+
+    // Ayrı bir "hatayı kapat" aksiyonu **yok**. Hata, adres değiştiğinde ve
+    // yeni bir getirme başladığında kendiliğinden temizleniyor — kullanıcının
+    // hatayı gördükten sonra yapacağı iki şey de bunlar. Kapatma düğmesi
+    // eklemek, mesajı okumakla düzeltmek arasına üçüncü bir adım koyardı.
+}
+
+sealed interface ImportPreviewEffect : UiEffect {
+    /** Kayıt tamamlandı; ekran kapanır ve kayıtlı tarifler listesine dönülür. */
+    data object Saved : ImportPreviewEffect
+}

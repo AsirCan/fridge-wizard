@@ -6,6 +6,8 @@ import com.fridgewizard.app.presentation.account.AccountContent
 import com.fridgewizard.app.presentation.account.AccountSignInError
 import com.fridgewizard.app.presentation.account.AccountUiState
 import com.fridgewizard.app.presentation.cooking.CookingModeContent
+import com.fridgewizard.app.presentation.importrecipe.ImportPreviewContent
+import com.fridgewizard.app.presentation.importrecipe.ImportPreviewUiState
 import com.fridgewizard.app.presentation.ingredients.IngredientInputError
 import com.fridgewizard.app.presentation.ingredients.IngredientsContent
 import com.fridgewizard.app.presentation.ingredients.IngredientsUiState
@@ -301,4 +303,42 @@ class ScreenA11yTest {
             onNavigateBack = {},
         )
     }.assertNoViolations("Pişirme — sayaç çalışıyor")
+
+
+    // -- Bağlantıdan içe aktarma (issue #150) -------------------------------
+
+    @Test
+    fun importPreviewEmpty() = auditScreen {
+        ImportPreviewContent(
+            state = ImportPreviewUiState(),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("İçe aktarma — boş")
+
+    /**
+     * Dolu hâl denetimin asıl konusu: ekranın her satırında bir onay kutusu,
+     * bir metin alanı ve bir özet var. Dokunma hedefi ve kontrast kusurları
+     * ancak bu yoğunlukta ortaya çıkar.
+     */
+    @Test
+    fun importPreviewLoaded() = auditScreen {
+        ImportPreviewContent(
+            state = ScreenshotFixtures.importPreview,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("İçe aktarma — önizleme")
+
+    @Test
+    fun importPreviewError() = auditScreen {
+        ImportPreviewContent(
+            state = ImportPreviewUiState(
+                url = "https://ornek-yemek-tarifleri.com/blog/mutfak-notlari",
+                error = AppError.NoRecipeAtLink,
+            ),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("İçe aktarma — hata")
 }

@@ -1,0 +1,406 @@
+package com.fridgewizard.app.presentation.importrecipe
+
+import androidx.lifecycle.SavedStateHandle
+import com.fridgewizard.app.core.common.AppError
+import com.fridgewizard.app.core.common.AppResult
+import com.fridgewizard.app.core.model.ImportedRecipe
+import com.fridgewizard.app.core.model.RecipeLanguage
+import com.fridgewizard.app.domain.repository.RecipeImportRepository
+import com.fridgewizard.app.testing.FakeSavedRecipeRepository
+import com.fridgewizard.app.testing.afterProcessDeath
+import com.fridgewizard.shared.measurement.MeasurementUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * Bağlantıdan içe aktarma önizlemesi (issue #150, ADR-0023).
+ *
+ * Testlerin ortak konusu ADR-0023'ün kararı: sunucu malzemeleri **ham dize**
+ * döndürüyor ve kanonik birime çevirme burada, **kullanıcının
+ * düzeltebileceği** yerde yapılıyor. Bu yüzden buradaki kapılar
+ * "ayrıştırıcı doğru mu" değil — o `ImportedIngredientParserTest`'in işi —
+ * "kullanıcının düzeltmesi kaydedilene kadar hayatta kalıyor mu" sorusunu
+ * sorar.
+ *
+ * Saf JVM'de koşar: ViewModel `SavedStateHandle` okumuyor, rota argümansız.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ImportPreviewViewModelTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+
+    /** Çağrılan adresi kaydeder; sonuç testten teste değiştiği için `var`. */
+    private class FakeImportRepository : RecipeImportRepository {
+        var result: AppResult<ImportedRecipe> = AppResult.failure(AppError.NoRecipeAtLink)
+        var requestedUrl: String? = null
+
+        override suspend fun import(url: String): AppResult<ImportedRecipe> {
+            requestedUrl = url
+            return result
+        }
+    }
+
+    private lateinit var importRepository: FakeImportRepository
+    private lateinit var savedRepository: FakeSavedRecipeRepository
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+        importRepository = FakeImportRepository()
+        savedRepository = FakeSavedRecipeRepository()
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun viewModel(
+        language: RecipeLanguage = RecipeLanguage.TURKISH,
+        savedState: SavedStateHandle = SavedStateHandle(),
+    ) = ImportPreviewViewModel(
+        importRepository = importRepository,
+        savedRecipeRepository = savedRepository,
+        languageProvider = { language },
+        savedState = savedState,
+    )
+
+    private fun importedRecipe(
+        ingredients: List<String> = listOf("2 su bardağı un", "bir tutam tuz"),
+        steps: List<String> = listOf("Unu eleyin.", "Tuzu ekleyin."),
+        servings: Int? = 4,
+        prepTimeMinutes: Int? = 10,
+        cookTimeMinutes: Int? = 25,
+        totalTimeMinutes: Int? = null,
+    ) = ImportedRecipe(
+        title = "Fırında Kabak Mücveri",
+        sourceUrl = "https://ornek.com/mucver",
+        description = "Kızartmadan pişen mücver.",
+        servings = servings,
+        prepTimeMinutes = prepTimeMinutes,
+        cookTimeMinutes = cookTimeMinutes,
+        totalTimeMinutes = totalTimeMinutes,
+        ingredients = ingredients,
+        steps = steps,
+    )
+
+    // ── Getirme ─────────────────────────────────────────────────────────────
+
+    @Test
+    fun `bos adresle getirme denenmez`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+
+        viewModel.onAction(ImportPreviewAction.ImportClicked)
+        advanceUntilIdle()
+
+        assertNull("boş adres sunucuya gitmemeli", importRepository.requestedUrl)
+        assertFalse(viewModel.state.value.isImporting)
+    }
+
+    @Test
+    fun `basarili getirme malzemeleri ayristirilmis satirlara cevirir`() = runTest(testDispatcher) {
+        importRepository.result = AppResult.success(importedRecipe())
+        val viewModel = viewModel()
+
+        viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/mucver"))
+        viewModel.onAction(ImportPreviewAction.ImportClicked)
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals("https://ornek.com/mucver", importRepository.requestedUrl)
+        assertFalse(state.isImporting)
+        assertEquals(2, state.ingredientLines.size)
+
+        val flour = state.ingredientLines[0]
+        assertEquals("2 su bardağı un", flour.raw)
+        assertEquals(2.0, flour.parsed.quantity!!, 0.0001)
+        assertEquals(MeasurementUnit.CUP, flour.parsed.unit)
+        assertFalse("anlaşılan satır gözden geçirme istemez", flour.parsed.needsReview)
+
+        // "tutam" kanonik bir birim değil; ayrıştırıcı uydurmuyor ve satır
+        // kullanıcının düzeltmesine bırakılıyor (ADR-0023).
+        assertTrue("anlaşılmayan satır işaretlenmeli", state.ingredientLines[1].parsed.needsReview)
+        assertEquals("gözden geçirilecek satır sayısı", 1, state.reviewCount)
+    }
+
+    /**
+     * Başarısız ikinci getirme, ilk önizlemeyi **silmemeli**.
+     *
+     * Silseydi kullanıcının o ana kadar yazdığı bütün düzeltmeler, yalnızca
+     * ikinci bir adresi denediği için kaybolurdu — ve geri alma yolu yok.
+     */
+    @Test
+    fun `basarisiz getirme onceki onizlemeyi korur`() = runTest(testDispatcher) {
+        importRepository.result = AppResult.success(importedRecipe())
+        val viewModel = viewModel()
+        viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/mucver"))
+        viewModel.onAction(ImportPreviewAction.ImportClicked)
+        advanceUntilIdle()
+        viewModel.onAction(ImportPreviewAction.LineEdited(1, "1 çay kaşığı tuz"))
+
+        importRepository.result = AppResult.failure(AppError.NoRecipeAtLink)
+        viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/blog"))
+        viewModel.onAction(ImportPreviewAction.ImportClicked)
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(AppError.NoRecipeAtLink, state.error)
+        assertEquals("önizleme durmalı", "Fırında Kabak Mücveri", state.recipe?.title)
+        assertEquals("düzeltme durmalı", "1 çay kaşığı tuz", state.ingredientLines[1].raw)
+    }
+
+    @Test
+    fun `adres degisince hata temizlenir`() = runTest(testDispatcher) {
+        importRepository.result = AppResult.failure(AppError.NoRecipeAtLink)
+        val viewModel = viewModel()
+        viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/blog"))
+        viewModel.onAction(ImportPreviewAction.ImportClicked)
+        advanceUntilIdle()
+        assertEquals(AppError.NoRecipeAtLink, viewModel.state.value.error)
+
+        viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/mucver"))
+
+        assertNull("yeni adres yazılırken eski hata durmamalı", viewModel.state.value.error)
+    }
+
+    // ── Düzeltme ────────────────────────────────────────────────────────────
+
+    @Test
+    fun `satir duzenlenince yeniden ayristirilir`() = runTest(testDispatcher) {
+        importRepository.result = AppResult.success(importedRecipe())
+        val viewModel = viewModel()
+        viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/mucver"))
+        viewModel.onAction(ImportPreviewAction.ImportClicked)
+        advanceUntilIdle()
+
+        viewModel.onAction(ImportPreviewAction.LineEdited(1, "1 çay kaşığı tuz"))
+
+        val corrected = viewModel.state.value.ingredientLines[1]
+        assertEquals("1 çay kaşığı tuz", corrected.raw)
+        assertEquals(1.0, corrected.parsed.quantity!!, 0.0001)
+        assertEquals(MeasurementUnit.TEASPOON, corrected.parsed.unit)
+        assertEquals("tuz", corrected.parsed.name)
+        assertEquals("düzeltilen satır listeden çıkmalı", 0, viewModel.state.value.reviewCount)
+    }
+
+    /** Çıkarılan satır **silinmiyor**: yanlışlıkla çıkarmak geri alınabilmeli. */
+    @Test
+    fun `cikarilan satir listede kalir ve geri alinabilir`() = runTest(testDispatcher) {
+        importRepository.result = AppResult.success(importedRecipe())
+        val viewModel = viewModel()
+        viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/mucver"))
+        viewModel.onAction(ImportPreviewAction.ImportClicked)
+        advanceUntilIdle()
+
+        viewModel.onAction(ImportPreviewAction.LineToggled(0))
+        assertEquals(2, viewModel.state.value.ingredientLines.size)
+        assertFalse(viewModel.state.value.ingredientLines[0].isIncluded)
+
+        viewModel.onAction(ImportPreviewAction.LineToggled(0))
+        assertTrue(viewModel.state.value.ingredientLines[0].isIncluded)
+    }
+
+    @Test
+    fun `tum satirlar cikarilinca kaydetme kapanir`() = runTest(testDispatcher) {
+        importRepository.result = AppResult.success(importedRecipe())
+        val viewModel = viewModel()
+        viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/mucver"))
+        viewModel.onAction(ImportPreviewAction.ImportClicked)
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.canSave)
+
+        viewModel.onAction(ImportPreviewAction.LineToggled(0))
+        viewModel.onAction(ImportPreviewAction.LineToggled(1))
+
+        assertFalse("malzemesiz tarif kaydedilmemeli", viewModel.state.value.canSave)
+    }
+
+    // ── Kaydetme ────────────────────────────────────────────────────────────
+
+    @Test
+    fun `kaydetme yalniz secili satirlari ve kaynak adresi yazar`() = runTest(testDispatcher) {
+        importRepository.result = AppResult.success(importedRecipe())
+        val viewModel = viewModel()
+        viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/mucver"))
+        viewModel.onAction(ImportPreviewAction.ImportClicked)
+        advanceUntilIdle()
+
+        viewModel.onAction(ImportPreviewAction.LineEdited(1, "1 çay kaşığı tuz"))
+        viewModel.onAction(ImportPreviewAction.LineToggled(0))
+        viewModel.onAction(ImportPreviewAction.SaveClicked)
+        advanceUntilIdle()
+
+        val saved = savedRepository.saved.single()
+        assertEquals("Fırında Kabak Mücveri", saved.recipe.title)
+        assertEquals(
+            "kaynak adresi kayda yazılmalı (issue #150)",
+            "https://ornek.com/mucver",
+            saved.sourceUrl,
+        )
+        assertEquals("yalnız seçili satır kaydedilmeli", 1, saved.recipe.usedIngredients.size)
+        assertEquals("tuz", saved.recipe.usedIngredients.single().name)
+        assertEquals(1.0, saved.recipe.usedIngredients.single().quantity!!, 0.0001)
+        assertEquals(MeasurementUnit.TEASPOON, saved.recipe.usedIngredients.single().unit)
+        assertEquals(2, saved.recipe.steps.size)
+        assertEquals(1, saved.recipe.steps.first().order)
+    }
+
+    @Test
+    fun `kaydetme tamamlaninca ekran kapanir`() = runTest(testDispatcher) {
+        importRepository.result = AppResult.success(importedRecipe())
+        val viewModel = viewModel()
+        viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/mucver"))
+        viewModel.onAction(ImportPreviewAction.ImportClicked)
+        advanceUntilIdle()
+
+        viewModel.onAction(ImportPreviewAction.SaveClicked)
+        advanceUntilIdle()
+
+        assertEquals(ImportPreviewEffect.Saved, viewModel.effects.first())
+        assertFalse(viewModel.state.value.isSaving)
+    }
+
+    /**
+     * Yabancı bir sayfadan gelen tarife alerjen uyarısı, diyet etiketi veya
+     * güvenlik notu **yazılmaz**. Yazılsaydı, yapmadığımız bir denetimi yapmış
+     * gibi görünürdük — alerjen söz konusu olduğunda bu, mağaza metnindeki
+     * feragat cümlesini yalancı çıkarır (issue #10 ile aynı gerekçe).
+     */
+    @Test
+    fun `ice aktarilan tarifte uyari alanlari uydurulmaz`() = runTest(testDispatcher) {
+        importRepository.result = AppResult.success(importedRecipe())
+        val viewModel = viewModel()
+        viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/mucver"))
+        viewModel.onAction(ImportPreviewAction.ImportClicked)
+        advanceUntilIdle()
+        viewModel.onAction(ImportPreviewAction.SaveClicked)
+        advanceUntilIdle()
+
+        val recipe = savedRepository.saved.single().recipe
+        assertTrue("alerjen uyarısı uydurulmamalı", recipe.allergenWarnings.isEmpty())
+        assertTrue("diyet etiketi uydurulmamalı", recipe.dietTags.isEmpty())
+        assertTrue("güvenlik notu uydurulmamalı", recipe.safetyNotes.isEmpty())
+        assertEquals("zorluk uydurulmamalı", "", recipe.difficulty)
+        assertEquals("mutfak uydurulmamalı", "", recipe.cuisine)
+        assertTrue(
+            "eksik malzeme hesabı içe aktarma anında yapılmadı",
+            recipe.missingIngredients.isEmpty(),
+        )
+    }
+
+    /**
+     * Porsiyon yazmayan sayfada taban değer kullanılır: `servings` bir `Int` ve
+     * porsiyon ölçekleyici sıfıra bölemez.
+     */
+    @Test
+    fun `porsiyon yoksa taban deger kullanilir`() = runTest(testDispatcher) {
+        importRepository.result = AppResult.success(importedRecipe(servings = null))
+        val viewModel = viewModel()
+        viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/mucver"))
+        viewModel.onAction(ImportPreviewAction.ImportClicked)
+        advanceUntilIdle()
+        viewModel.onAction(ImportPreviewAction.SaveClicked)
+        advanceUntilIdle()
+
+        val recipe = savedRepository.saved.single().recipe
+        assertEquals(4, recipe.servings)
+    }
+
+    /**
+     * Sayfa yalnız **toplam** süre veriyorsa (schema.org'da yaygın), kalan
+     * kısım pişirmeye yazılır. Hazırlık/pişirme ayrımını uydurmak, pişirme
+     * modundaki sayaçları yanlış kurardı.
+     */
+    @Test
+    fun `yalniz toplam sure varsa kalan sure pisirmeye yazilir`() = runTest(testDispatcher) {
+        importRepository.result = AppResult.success(
+            importedRecipe(prepTimeMinutes = 15, cookTimeMinutes = null, totalTimeMinutes = 50),
+        )
+        val viewModel = viewModel()
+        viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/mucver"))
+        viewModel.onAction(ImportPreviewAction.ImportClicked)
+        advanceUntilIdle()
+        viewModel.onAction(ImportPreviewAction.SaveClicked)
+        advanceUntilIdle()
+
+        val recipe = savedRepository.saved.single().recipe
+        assertEquals(15, recipe.prepTimeMinutes)
+        assertEquals(35, recipe.cookTimeMinutes)
+    }
+
+    /** Toplam süre hazırlıktan **kısaysa** negatif süre üretilmemeli. */
+    @Test
+    fun `tutarsiz sureler negatif pisirme suresi uretmez`() = runTest(testDispatcher) {
+        importRepository.result = AppResult.success(
+            importedRecipe(prepTimeMinutes = 40, cookTimeMinutes = null, totalTimeMinutes = 20),
+        )
+        val viewModel = viewModel()
+        viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/mucver"))
+        viewModel.onAction(ImportPreviewAction.ImportClicked)
+        advanceUntilIdle()
+        viewModel.onAction(ImportPreviewAction.SaveClicked)
+        advanceUntilIdle()
+
+        val recipe = savedRepository.saved.single().recipe
+        assertEquals(0, recipe.cookTimeMinutes)
+    }
+
+    // ── Süreç ölümü (issue #16, ADR-0014) ───────────────────────────────────
+
+    /**
+     * Adres süreç ölümünden sağ çıkar; önizleme **bilinçli olarak** çıkmaz.
+     *
+     * Yabancı bir sayfanın başlık/adım uzunluğuna dair üst sınırımız yok;
+     * Bundle'a serileştirmek ADR-0014 Karar 3'ün ~1 MB'lık Binder bütçesini
+     * sınırı bilinmeyen bir veriye açardı. Kaybın telafisi tek dokunuş ve
+     * **belirleyici**: sayfa değişmediyse aynı tarif gelir.
+     */
+    @Test
+    fun `surec olumunde adres korunur onizleme korunmaz`() = runTest(testDispatcher) {
+        importRepository.result = AppResult.success(importedRecipe())
+        val handle = SavedStateHandle()
+        val viewModel = viewModel(savedState = handle)
+        viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/mucver"))
+        viewModel.onAction(ImportPreviewAction.ImportClicked)
+        advanceUntilIdle()
+        viewModel.onAction(ImportPreviewAction.LineEdited(1, "1 çay kaşığı tuz"))
+
+        // `afterProcessDeath` her değerin Bundle'a sığdığını da doğrular.
+        val restored = viewModel(savedState = handle.afterProcessDeath())
+
+        val state = restored.state.value
+        assertEquals("adres korunmalı", "https://ornek.com/mucver", state.url)
+        assertNull("önizleme taşınmamalı", state.recipe)
+        assertTrue("düzeltmeler taşınmamalı", state.ingredientLines.isEmpty())
+        assertFalse("uçan iş süreçle öldü", state.isImporting)
+        assertNull("geçmiş bir denemenin hatası taşınmamalı", state.error)
+        assertTrue("adres duruyorsa yeniden getirme açık olmalı", state.canImport)
+    }
+
+    @Test
+    fun `kayit dili saglayicidan gelir`() = runTest(testDispatcher) {
+        importRepository.result = AppResult.success(importedRecipe())
+        val viewModel = viewModel(language = RecipeLanguage.ENGLISH)
+        viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/mucver"))
+        viewModel.onAction(ImportPreviewAction.ImportClicked)
+        advanceUntilIdle()
+        viewModel.onAction(ImportPreviewAction.SaveClicked)
+        advanceUntilIdle()
+
+        val recipe = savedRepository.saved.single().recipe
+        assertEquals(RecipeLanguage.ENGLISH, recipe.language)
+    }
+}
