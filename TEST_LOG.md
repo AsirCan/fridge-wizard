@@ -33,6 +33,86 @@
 
 ## Son Durum
 
+### 8 Eylül 2026 (on beşinci giriş) — Yarım kurulmuş dağıtım sırları kapıya bağlandı (Issue #178)
+
+Issue #178'in son bölümü *"sırlar kurulduktan sonra `deploy_configured == 'false'`
+durumunun koşuyu kırmızıya boyaması düşünülmeli"* diyordu. Onu yaparken
+**üçüncü ve daha tehlikeli bir durum** çıktı.
+
+#### Ön kontrol iki durum tanıyordu, üç durum var
+
+`backend-deploy.yml` yalnız `GCP_WORKLOAD_IDENTITY_PROVIDER`'a bakıyordu:
+
+| Girilen sır | Eski karar | Doğru mu |
+|---|---|---|
+| hiçbiri | atla + uyarı | ✅ doğru — kurulum yapılmadan her merge'i kırmızıya boyamak yanlış olurdu |
+| hepsi | dağıt | ✅ |
+| **bir kısmı** | **dağıt** | ❌ |
+
+Sırlar GitHub arayüzünden **tek tek elle** giriliyor, yani yarım kurulum
+kurgusal değil, kurulumun doğal ara hâli.
+
+Provider girilip `LLM_API_KEY_STAGING` atlandığında ne olurdu:
+
+| Adım | Sonuç |
+|---|---|
+| Ön kontrol | provider dolu → `deploy_configured=true` |
+| İmaj derle, Cloud Run'a dağıt | ✅ |
+| `/health` smoke testi | ✅ `{"status":"ok"}` — sağlık ucu model anahtarına **bakmaz** |
+| Koşu | 🟢 yeşil |
+| Tarif üretimi | ❌ çalışmaz |
+
+Yani #178'in bulduğu kusur bir adım ileride tekrar ederdi: orada `success` ile
+`skipped` aynı yeşil noktayı veriyordu, burada *"dağıtıldı"* ile *"çalışıyor"*
+aynı yeşil noktayı verirdi.
+
+#### Yapılan
+
+Ön kontrol dokuz sırrın hepsine bakıyor (ortamdan bağımsız altı tanesi + hedef
+ortamın kendi `AUTH_TOKEN_SECRET_*`/`LLM_API_KEY_*` çifti) ve üç dallı karar
+veriyor: hiçbiri → atla + uyarı, hepsi → dağıt, **bir kısmı → `::error::` +
+`exit 1`**, eksik olanların adlarıyla. Sır **değerleri** hiçbir çıktıya
+yazılmıyor.
+
+Kota sırları (`QUOTA_REDIS_URL_*`, `QUOTA_KEY_SALT_*`) listeye bilerek
+alınmadı: eksikliklerinin tanımlı bir degrade yolu var (uyarı +
+`max-instances 1`, issue #82 / ADR-0018 Karar 5).
+
+`::error::` seçildi, `::warning::` değil — CLAUDE.md'nin kendi bulgusu: uyarı
+anotasyonu koşu listesinde görünmüyor ve kimse okumuyor.
+
+#### Kapı: düzeltmenin kendisi de unutulabilir
+
+Düzeltme, listedeki adların **elle yazılmış** olmasına dayanıyor. Yarın dağıtım
+adımına yeni bir sır eklenip ön kontrole eklenmezse kusur aynen geri gelir —
+üstelik hiçbir test kırılmadan.
+
+`BackendDeploySecretCoverageTest` o bağı tutuyor: dağıtım işinde geçen her
+`secrets.X`, ön kontrolde ya zorunlu sayılmalı ya da gerekçeli `OPTIONAL`
+listesinde olmalı. `CiTestCoverageTest` ile aynı kalıp — pipeline'ın kapsamını
+metin düzeyinde sabitlemek, çünkü kapsam sessizce daralabiliyor.
+
+**Negatif yönde doğrulandı:** `LLM_API_KEY_STAGING` ön kontrolden çıkarıldığında
+kapı kırmızıya döndü ve eksik sırrı adıyla bildirdi.
+
+#### Koşu sonuçları
+
+| Kontrol | Sonuç |
+|---|---|
+| `BackendDeploySecretCoverageTest` | **5 test, 0 hata** (yeni kapı) |
+| `gradlew.bat :app:testDebugUnitTest` | ✅ yeşil |
+| `gradlew.bat :app:lintDebug` | ✅ yeşil |
+
+**Koşulamayan** (koşulmamış test başarılı sayılmaz):
+
+| Koşulamayan | Neden |
+|---|---|
+| Ön kontrolün **gerçek** üç dalı | Depoda hiç Actions secret'ı yok (issue #178: 0 secret, 0 variable). Üç dalın hangisinin işlediği ancak sırlar girildikten sonra gözlenebilir; bugün yalnız **metin** düzeyinde denetleniyor |
+
+Yani bu iş #178'i **kapatmıyor**: kod tarafı kapanıyor, kabul ölçütlerinin üçü
+de (deploy işi `success`, `/health` yanıtı, imzalı AAB) ürün sahibinin GCP ve
+secret adımlarına bağlı.
+
 ### 8 Eylül 2026 (on dördüncü giriş) — Yönlendirme güvenliği ve uç noktanın bağlanması (Issue #150)
 
 Bu giriş bir **karşılaştırmadan** doğdu. KitchenOwl (masaüstündeki AGPL-3.0
