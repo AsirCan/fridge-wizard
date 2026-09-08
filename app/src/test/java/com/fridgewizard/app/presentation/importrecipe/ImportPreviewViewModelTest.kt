@@ -223,6 +223,65 @@ class ImportPreviewViewModelTest {
         assertTrue(viewModel.state.value.ingredientLines[0].isIncluded)
     }
 
+    /**
+     * Metni temizlenmiş satır **kaydedilmiyor**.
+     *
+     * Kullanıcı bir satırı temizleyip onay kutusunu işaretli bırakabilir;
+     * ayrıştırıcı boş girdiye boş ad döndürüyor
+     * (`ImportedIngredientParser.parse("")`). Süzülmeseydi kaydedilen tarifte
+     * **adsız bir malzeme** olurdu — listede boş bir satır.
+     *
+     * Sunucudan böyle bir satır gelemez (uç nokta malzemesiz sayfayı
+     * reddediyor, istemci boş dizeleri ayıklıyor); tek kaynağı kullanıcının
+     * kendi düzenlemesi.
+     */
+    @Test
+    fun `temizlenen satir kaydedilmez ama listede kalir`() = runTest(testDispatcher) {
+        importRepository.result = AppResult.success(importedRecipe())
+        val viewModel = viewModel()
+        viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/mucver"))
+        viewModel.onAction(ImportPreviewAction.ImportClicked)
+        advanceUntilIdle()
+
+        viewModel.onAction(ImportPreviewAction.LineEdited(1, "   "))
+
+        assertEquals(
+            "temizlenen satır listeden silinmemeli; kullanıcı yeniden yazabilir",
+            2,
+            viewModel.state.value.ingredientLines.size,
+        )
+
+        viewModel.onAction(ImportPreviewAction.SaveClicked)
+        advanceUntilIdle()
+
+        val recipe = savedRepository.saved.single().recipe
+        assertEquals("yalnız dolu satır kaydedilmeli", 1, recipe.usedIngredients.size)
+        assertEquals("un", recipe.usedIngredients.single().name)
+        assertTrue(
+            "adsız malzeme kaydedilmemeli",
+            recipe.usedIngredients.none { it.name.isBlank() },
+        )
+    }
+
+    /** Bütün satırlar temizlenirse kaydedilecek bir şey kalmaz. */
+    @Test
+    fun `tum satirlar temizlenince kaydetme kapanir`() = runTest(testDispatcher) {
+        importRepository.result = AppResult.success(importedRecipe())
+        val viewModel = viewModel()
+        viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/mucver"))
+        viewModel.onAction(ImportPreviewAction.ImportClicked)
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.canSave)
+
+        viewModel.onAction(ImportPreviewAction.LineEdited(0, ""))
+        viewModel.onAction(ImportPreviewAction.LineEdited(1, ""))
+
+        assertFalse(
+            "adsız malzemelerden ibaret tarif kaydedilmemeli",
+            viewModel.state.value.canSave,
+        )
+    }
+
     @Test
     fun `tum satirlar cikarilinca kaydetme kapanir`() = runTest(testDispatcher) {
         importRepository.result = AppResult.success(importedRecipe())

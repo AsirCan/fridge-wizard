@@ -32,7 +32,11 @@ data class ImportPreviewUiState(
      * kaydedilirse kullanıcı, geri dönüp neyi kaybettiğini anlayamaz.
      */
     val canSave: Boolean
-        get() = recipe != null && !isSaving && ingredientLines.any { it.isIncluded }
+        get() = recipe != null && !isSaving && ingredientLines.any { it.isSavable }
+
+    /** Kaydedilecek satırlar; [canSave] ve kayıt aynı ölçütü kullanır. */
+    val savableLines: List<EditableIngredientLine>
+        get() = ingredientLines.filter { it.isSavable }
 
     /** Ayrıştırmanın anlayamadığı satır sayısı; kullanıcıyı doğru yere çağırır. */
     val reviewCount: Int
@@ -53,7 +57,24 @@ data class EditableIngredientLine(
     val raw: String,
     val parsed: ParsedIngredientLine,
     val isIncluded: Boolean = true,
-)
+) {
+    /**
+     * Satır kaydedilebilir mi.
+     *
+     * İşaretli olmak yetmiyor, **adı da olmalı**. Kullanıcı bir satırın metnini
+     * temizleyip onay kutusunu işaretli bırakabilir — sonuç, kaydedilen tarifte
+     * adsız bir malzeme, yani listede boş bir satır olurdu.
+     *
+     * Sunucudan böyle bir satır **gelemez**: uç nokta malzemesiz sayfayı
+     * reddediyor (`ParsedRecipe.isUsable`) ve istemci gelen boş dizeleri
+     * ayıklıyor. Tek kaynağı kullanıcının kendi düzenlemesi, bu yüzden denetim
+     * de burada.
+     *
+     * Satır **silinmiyor**: kullanıcı büyük olasılıkla yeniden yazmak için
+     * temizledi. Yalnız kaydedilmiyor.
+     */
+    val isSavable: Boolean get() = isIncluded && parsed.name.isNotBlank()
+}
 
 sealed interface ImportPreviewAction : UiAction {
     data class UrlChanged(val url: String) : ImportPreviewAction
