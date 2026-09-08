@@ -89,21 +89,97 @@ jobs:
       # Kontrol burada yapılıyor çünkü `secrets` bağlamı `if:` içinde
       # kullanılamaz (bkz. bu dosyadaki "Ortamı belirle" adımının notu); iş
       # düzeyinde `needs.<job>.outputs` ise kullanılabilir.
+      #
+      # ## Neden tek sır değil, hepsi (issue #178)
+      #
+      # İlk hâl yalnız `GCP_WORKLOAD_IDENTITY_PROVIDER`'a bakıyordu ve **iki
+      # durumu** ayırt ediyordu: hiç kurulmamış / kurulmuş. Gerçekte üçüncü ve
+      # en tehlikeli bir durum var — **yarım kurulmuş**.
+      #
+      # Sırlar tek tek elle giriliyor (GitHub → Settings → Secrets). Provider
+      # girilip `LLM_API_KEY_STAGING` unutulduğunda eski kontrol
+      # `deploy_configured=true` derdi ve hat sonuna kadar **yeşil** giderdi:
+      # imaj derlenir, Cloud Run'a dağıtılır, `/health` `ok` döner — çünkü
+      # sağlık ucu model anahtarına bakmaz. Tarif üretimi ise çalışmaz.
+      # Yani yeşil bir koşu, bozuk bir servis.
+      #
+      # Bu, issue #178'in bulgusuyla aynı aile: `success` ile `skipped` aynı
+      # yeşil noktayı veriyordu; burada da "dağıtıldı" ile "çalışıyor" aynı
+      # yeşil noktayı verirdi.
+      #
+      # Üç dallı karar:
+      #
+      # | Girilen sır | Karar | Gerekçe |
+      # |---|---|---|
+      # | hiçbiri | atla + uyarı | Kurulum henüz yapılmadı; her merge'i kırmızıya boyamak yanlış olurdu |
+      # | hepsi | dağıt | — |
+      # | bir kısmı | **kırmızı** | Yarım kurulum hiçbir zaman bilinçli bir hâl değil; sessizce geçmesi bozuk servis demek |
+      #
+      # Kota sırları (`QUOTA_REDIS_URL_*`, `QUOTA_KEY_SALT_*`) bilerek bu
+      # listede **yok**: onların eksikliğinin tanımlı bir degrade yolu var
+      # (uyarı + `max-instances 1`, issue #82 / ADR-0018 Karar 5).
+      #
+      # Sır **değerleri** hiçbir çıktıya yazılmıyor; dışarı yalnız eksik
+      # olanların **adları** ve bir bayrak çıkıyor.
       - name: Dağıtım sırları yapılandırılmış mı
         id: secrets
         env:
+          TARGET_ENVIRONMENT: ${{ github.event.inputs.environment || 'staging' }}
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ secrets.GCP_REGION }}
           GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_DEPLOY_SERVICE_ACCOUNT: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          GOOGLE_SERVICE_ACCOUNT_EMAIL: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_EMAIL }}
+          GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY }}
+          AUTH_TOKEN_SECRET_STAGING: ${{ secrets.AUTH_TOKEN_SECRET_STAGING }}
+          AUTH_TOKEN_SECRET_PROD: ${{ secrets.AUTH_TOKEN_SECRET_PROD }}
+          LLM_API_KEY_STAGING: ${{ secrets.LLM_API_KEY_STAGING }}
+          LLM_API_KEY_PROD: ${{ secrets.LLM_API_KEY_PROD }}
         run: |
           set -euo pipefail
-          if [ -n "${GCP_WORKLOAD_IDENTITY_PROVIDER:-}" ]; then
-            echo "deploy_configured=true" >> "$GITHUB_OUTPUT"
-            echo "Dağıtım sırları mevcut; deploy işi koşacak."
+
+          # Ortamdan bağımsız olanlar + hedef ortamın kendi çifti. Production'a
+          # dağıtırken staging anahtarlarının eksik olması bir kusur değil.
+          REQUIRED="GCP_PROJECT_ID GCP_REGION GCP_WORKLOAD_IDENTITY_PROVIDER
+                    GCP_DEPLOY_SERVICE_ACCOUNT GOOGLE_SERVICE_ACCOUNT_EMAIL
+                    GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY"
+          if [ "$TARGET_ENVIRONMENT" = "production" ]; then
+            REQUIRED="$REQUIRED AUTH_TOKEN_SECRET_PROD LLM_API_KEY_PROD"
           else
-            echo "deploy_configured=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::GCP_WORKLOAD_IDENTITY_PROVIDER tanımlı değil; dağıtım atlandı." \
-                 "Backend testleri koştu ve geçti, ancak Cloud Run'a hiçbir şey gönderilmedi." \
-                 "Sırların kurulumu: docs/backend-secrets.md (ROADMAP Faz 4)."
+            REQUIRED="$REQUIRED AUTH_TOKEN_SECRET_STAGING LLM_API_KEY_STAGING"
           fi
+
+          PRESENT=""
+          MISSING=""
+          for name in $REQUIRED; do
+            # Dolaylı genişletme: değer okunur ama hiçbir yere yazılmaz.
+            if [ -n "${!name:-}" ]; then
+              PRESENT="$PRESENT $name"
+            else
+              MISSING="$MISSING $name"
+            fi
+          done
+
+          if [ -z "${PRESENT# }" ]; then
+            echo "deploy_configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Dağıtım sırlarının hiçbiri tanımlı değil; dağıtım atlandı." \
+                 "Backend testleri koştu ve geçti, ancak Cloud Run'a hiçbir şey gönderilmedi." \
+                 "Sırların kurulumu: docs/backend-secrets.md (issue #178)."
+            exit 0
+          fi
+
+          if [ -n "${MISSING# }" ]; then
+            echo "deploy_configured=false" >> "$GITHUB_OUTPUT"
+            echo "::error::Dağıtım sırları **yarım** kurulmuş: eksik olanlar →${MISSING}"
+            echo "Yarım kurulumla dağıtmak, yeşil bir koşuyla bozuk bir servis üretir:"
+            echo "imaj dağıtılır, /health 'ok' döner (model anahtarına bakmaz) ama"
+            echo "tarif üretimi çalışmaz. Eksik sırlar girilene kadar dağıtım yapılmıyor."
+            echo "Kurulum yolu: docs/backend-secrets.md (issue #178)."
+            exit 1
+          fi
+
+          echo "deploy_configured=true" >> "$GITHUB_OUTPUT"
+          echo "Dağıtım sırlarının tamamı mevcut ($TARGET_ENVIRONMENT); deploy işi koşacak."
 
   deploy:
     name: backend-deploy
