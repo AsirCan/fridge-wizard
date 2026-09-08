@@ -346,6 +346,25 @@ fun main() {
         DeterministicIngredientRecognizer()
     }
 
+    /**
+     * Bağlantıdan tarif içe aktarma (issue #150, ADR-0023).
+     *
+     * **Koşulsuz kuruluyor** ve bu bilinçli: bu yetenek bir sır ya da
+     * yapılandırma istemiyor — yalnız herkese açık bir sayfayı indirip
+     * `schema.org/Recipe` alanlarını çıkarıyor. Kötüye kullanım koruması
+     * ([ImportUrlGuard], kota, gövde sınırı) uç noktanın **içinde** ve
+     * yapılandırmadan bağımsız (ADR-0023 Karar 2).
+     *
+     * [bffModule]'ün `recipeImporter` parametresi yine de `null`
+     * varsayılanlı: uç noktayı umursamayan testlerin onu kurmak zorunda
+     * kalmaması için. Ama o varsayılan üretimde de geçerliydi ve uç nokta
+     * hiçbir zaman yayımlanmamıştı — sunucu rotası (#174), istemci veri
+     * katmanı (#182), ayrıştırıcı (#183) ve önizleme ekranı (#184) sırayla
+     * yazıldı, hepsinin testleri yeşildi ve zincir uçtan uca **404**
+     * dönüyordu.
+     */
+    val recipeImporter = RecipeImporter(httpClient)
+
     embeddedServer(Netty, port = config.port) {
         bffModule(
             authenticator = authenticator,
@@ -355,6 +374,7 @@ fun main() {
             tokenIssuer = tokenIssuer,
             nonceService = nonceService,
             accountQuota = quota.accountQuota,
+            recipeImporter = recipeImporter,
         )
     }.start(wait = true)
 }

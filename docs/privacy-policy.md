@@ -56,9 +56,9 @@ Uninstalling the app removes all of it.
 
 ## 3. Data sent to our servers
 
-Some information is sent to our server (BFF) in order to generate recipes and
-recognise ingredients in a photo. **No persistent user data is kept on the
-server.**
+Some information is sent to our server (BFF) in order to generate recipes,
+recognise ingredients in a photo, and import a recipe from a link. **No
+persistent user data is kept on the server.**
 
 ### 3.1 When generating a recipe
 
@@ -88,7 +88,38 @@ never written to disk and disappears when you close the app.
 **Your photo is never stored** — not on your device, not on our servers. See
 section 5 for the AI provider's own retention.
 
-### 3.3 To prevent abuse
+### 3.3 When you import a recipe from a link
+
+Sent: the **page address itself** that you paste.
+
+This differs from the other items in this section on one point, and we want to
+say it plainly: the address does reach our server. If it didn't, we couldn't
+read the page.
+
+How the address is handled:
+
+1. Our server checks the address for safety (`https` only, publicly routable
+   addresses only).
+2. **Our server** downloads the page — not your phone. This means the recipe
+   site you are importing from sees our IP address, not yours.
+3. Only the recipe's structured fields (title, ingredients, steps, times,
+   servings, image address) are extracted from the page.
+4. The page text and the address are dropped from memory as soon as the
+   response returns.
+
+**The address is not stored on our servers.** It does not reach our server logs
+either: as section 3.5 shows, logs record only the request **path**, not the
+body — and the address travels in the body.
+
+If you choose to save the recipe, the source address is stored **on your
+phone**, alongside the recipe. That way you can see where a saved recipe came
+from and go back to the source. This copy never leaves your device
+(section 2).
+
+**Nothing is sent to the AI provider** for this operation; importing reads the
+data the page publishes about itself and uses no model.
+
+### 3.4 To prevent abuse
 
 | Data | Purpose | Retention |
 |---|---|---|
@@ -101,7 +132,7 @@ Your IP address and device identifier are **never stored in plain form** in the
 quota counter — only an irreversible digest produced with a secret key, which
 itself is deleted within a minute.
 
-### 3.4 Server logs
+### 3.5 Server logs
 
 For each request we record: request id, HTTP method, **path** (without the
 query string), response code and duration.

@@ -55,8 +55,9 @@ Uygulamayı kaldırdığınızda bu verilerin tamamı silinir.
 
 ## 3. Sunucularımıza gönderilen veriler
 
-Tarif üretmek ve fotoğraftaki malzemeleri tanımak için bazı bilgiler
-sunucumuza (BFF) gönderilir. **Sunucuda kalıcı kullanıcı verisi tutulmaz.**
+Tarif üretmek, fotoğraftaki malzemeleri tanımak ve bir bağlantıdan tarif
+aktarmak için bazı bilgiler sunucumuza (BFF) gönderilir. **Sunucuda kalıcı
+kullanıcı verisi tutulmaz.**
 
 ### 3.1 Tarif üretirken
 
@@ -87,7 +88,35 @@ uygulamayı kapattığınızda kaybolur.
 **Fotoğrafınız hiçbir aşamada kaydedilmez.** Ne cihazda, ne sunucumuzda.
 Yapay zekâ sağlayıcısının saklama politikası için bölüm 5'e bakınız.
 
-### 3.3 Kötüye kullanımı önlemek için
+### 3.3 Bağlantıdan tarif aktarırken
+
+Gönderilen: yapıştırdığınız **sayfa adresinin kendisi**.
+
+Bu, bu bölümdeki diğer maddelerden bir noktada ayrılıyor ve açıkça yazmak
+istiyoruz: adres sunucumuza uğruyor. Uğramasaydı sayfayı okuyamazdık.
+
+Adresin işlenişi:
+
+1. Sunucumuz adresi güvenlik açısından denetler (yalnızca `https`, yalnızca
+   genel internete açık adresler).
+2. Sayfayı **sunucumuz** indirir — telefonunuz değil. Yani ziyaret ettiğiniz
+   tarif sitesi sizin IP adresinizi değil bizimkini görür.
+3. Sayfadan yalnızca tarifin yapılandırılmış alanları (başlık, malzemeler,
+   adımlar, süreler, porsiyon, görsel adresi) çıkarılır.
+4. Sayfa metni ve adres, yanıt döndüğü anda bellekten düşer.
+
+**Adres sunucumuzda saklanmaz.** Sunucu kayıtlarına da yazılmaz: bölüm 3.4'te
+görüleceği gibi kayıtlara yalnızca istek **yolu** girer, gövdesi değil — adres
+ise gövdede taşınır.
+
+Tarifi kaydetmeyi seçerseniz kaynak adresi **telefonunuzda**, tarifin yanında
+saklanır. Böylece kaydettiğiniz tarifin nereden geldiğini görebilir ve kaynağa
+dönebilirsiniz. Bu kopya cihazınızdan çıkmaz (bölüm 2).
+
+Yapay zekâ sağlayıcısına bu işlemde **hiçbir şey gönderilmez**; içe aktarma
+sayfanın kendi yayımladığı veriyi okur, model kullanmaz.
+
+### 3.4 Kötüye kullanımı önlemek için
 
 | Veri | Amaç | Saklama |
 |---|---|---|
@@ -100,7 +129,7 @@ Kota sayacında IP adresiniz veya cihaz kimliğiniz **düz hâliyle tutulmaz**;
 yalnızca gizli bir anahtarla üretilmiş, geri çevrilemeyen bir özet tutulur ve o
 da bir dakika içinde silinir.
 
-### 3.4 Sunucu kayıtları (log)
+### 3.5 Sunucu kayıtları (log)
 
 Her istek için şunlar kaydedilir: istek kimliği, HTTP metodu, **yol** (sorgu
 dizesi olmadan), yanıt kodu ve süre.
