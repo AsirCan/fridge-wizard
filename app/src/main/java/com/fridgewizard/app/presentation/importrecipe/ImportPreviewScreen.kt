@@ -20,10 +20,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -54,11 +57,16 @@ fun ImportPreviewScreen(
     viewModel: ImportPreviewViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val saveFailedMessage = stringResource(R.string.import_save_failed_snackbar)
 
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
                 ImportPreviewEffect.Saved -> onNavigateBack()
+                // Ekran kapanmıyor: kullanıcının düzelttiği satırlar durumda
+                // duruyor ve yazma hatası çoğu zaman geçici.
+                ImportPreviewEffect.SaveFailed -> snackbarHostState.showSnackbar(saveFailedMessage)
             }
         }
     }
@@ -67,6 +75,7 @@ fun ImportPreviewScreen(
         state = state,
         onAction = viewModel::onAction,
         onNavigateBack = onNavigateBack,
+        snackbarHostState = snackbarHostState,
     )
 }
 
@@ -77,8 +86,10 @@ internal fun ImportPreviewContent(
     state: ImportPreviewUiState,
     onAction: (ImportPreviewAction) -> Unit,
     onNavigateBack: () -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text(text = stringResource(R.string.title_import_recipe)) },
