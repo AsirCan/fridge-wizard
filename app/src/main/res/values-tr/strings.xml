@@ -251,6 +251,7 @@
     <string name="import_line_understood">Anlaşılan: %1$s %2$s %3$s</string>
     <string name="import_line_not_understood">Miktar anlaşılmadı — yukarıdan düzeltebilirsiniz.</string>
     <string name="import_line_include_content_desc">%1$s malzemesini tarife dahil et</string>
+    <string name="import_line_field_content_desc">%1$d. malzeme satırı — düzeltmek için yazabilirsiniz</string>
 
     <!-- Ayarlar -->
     <string name="settings_language_header">Dil</string>

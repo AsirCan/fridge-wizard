@@ -33,6 +33,70 @@
 
 ## Son Durum
 
+### 8 Eylül 2026 (on altıncı giriş) — Etiketi yalnız içeriğinden gelen giriş alanı (Issue #15, #150)
+
+Erişilebilirlik kapısına **yedinci kural** eklendi. Bu, #15'in *"TalkBack ile
+kritik akışın uçtan uca yürünmesi"* maddesinden makine-denetlenebilir ikinci
+dilim (birincisi `DUPLICATE_NAME`, #134). Madde kapanmıyor — içinden bir kusur
+sınıfı daha otomatikleşiyor.
+
+#### Kapının kör noktası
+
+`accessibleName()` erişilebilir adı üç kaynaktan topluyor: `ContentDescription`,
+`Text` ve **`EditableText`**. Üçüncüsü kuralı kendi içinden deliyordu:
+
+| Alan | Ad | `NAME` kuralı |
+|---|---|---|
+| Etiketsiz, **boş** | `""` | ✅ ötüyor |
+| Etiketsiz, **dolu** | `"3 adet kabak"` | ❌ susuyor |
+
+Yani etiketsiz bir metin alanı, içine kullanıcı bir şey yazdığı **anda** adlı
+sayılıyordu. Kullanıcı açısından durum tam tersi: alanın ne işe yaradığını en
+çok içi doluyken bilmesi gerekir, çünkü düzeltmeyi o an yapacak.
+
+#### Kural eklenir eklenmez gerçek bir kusur buldu
+
+İçe aktarma önizlemesindeki malzeme satırı alanı (#150, bir önceki girişte
+merge edildi) `label` taşımıyordu. TalkBack *"3 adet kabak, düzenleme kutusu"*
+diyor ve metnin **düzeltilebilir bir malzeme satırı** olduğunu hiç
+söylemiyordu — oysa ekranın tek varlık sebebi o düzeltme.
+
+Kapı o hâliyle **24 ekranı yeşil geçmişti**. Kural açıldığında iki yazı
+ölçeğinde 7 ihlal çıktı (dolu 4 satır ×1, sığan 3 satır ×2).
+
+Depo tarandı: etiketsiz **dolu** alan taşıyan başka ekran yok. Kusur yalnız bir
+gün önce eklenen ekrandaydı — yani depo bu alışkanlığı zaten doğru yapıyor,
+kural onu denetime çeviriyor.
+
+#### Kuralın sınırı bilinçli
+
+Boş etiketsiz alan bu kuralla **bildirilmiyor**; onu `NAME` zaten yakalıyor.
+İki kuralın aynı düğüm için birden ötmesi, rapordaki ihlal sayısını gerçek
+kusur sayısından koparırdı.
+
+Kural adın **kaynağına** bakıyor: `ContentDescription` ya da (etiketten gelen)
+`Text` varsa alan adlıdır; ikisi de yoksa ad yalnız içeriktir ve bu bir etiket
+değildir.
+
+#### Düzeltme neden görünür etiket değil
+
+`contentDescription` seçildi. Her satırda görünür bir `label`, dört malzemelik
+bir listede ekranın yarısını yerdi ve gören kullanıcı bağlamı *"Malzemeler"*
+başlığından zaten biliyor. Sıra numarası da bilinçli: ekranı göremeyen
+kullanıcı listenin neresinde olduğunu başka türlü bilemez.
+
+#### Koşu sonuçları
+
+| Kontrol | Sonuç |
+|---|---|
+| `gradlew.bat :app:testDebugUnitTest` | **727 test, 0 hata, 6 atlandı** (taban 723 → +4 öz test) |
+| `A11yAuditSelfTest` | 4 yeni öz test: dolu+etiketsiz **yakalanıyor**, `label`'lı ve `contentDescription`'lı olanlar bildirilmiyor, boş alan yalnız `NAME` ile bildiriliyor |
+| `ScreenA11yTest` | 24/24 — düzeltmeden **önce** `importPreviewLoaded` 7 ihlalle kırmızıydı |
+| `gradlew.bat :app:lintDebug` | ✅ yeşil |
+
+Altın ekran görüntüleri **değişmedi**: `contentDescription` piksel üretmiyor,
+dolayısıyla görsel kapı bu işten etkilenmiyor ve yenileme gerekmedi.
+
 ### 8 Eylül 2026 (on beşinci giriş) — Yarım kurulmuş dağıtım sırları kapıya bağlandı (Issue #178)
 
 Issue #178'in son bölümü *"sırlar kurulduktan sonra `deploy_configured == 'false'`

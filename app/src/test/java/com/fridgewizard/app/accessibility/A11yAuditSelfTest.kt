@@ -7,8 +7,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -144,6 +147,90 @@ class A11yAuditSelfTest {
         assertTrue(
             "Aynı adı taşıyan iki düğme bildirilmedi. Bulunan: $violations",
             violations.any { it.rule == Rule.DUPLICATE_NAME && it.node == "Sil" },
+        )
+    }
+
+    /**
+     * Etiketsiz ama **dolu** bir giriş alanı yakalanmalı.
+     *
+     * Bu kuralın var olma sebebi [Rule.NAME]'in kör noktası: erişilebilir ad
+     * hesabına `EditableText` de giriyor, yani etiketsiz bir alan içine bir şey
+     * yazıldığı **anda** adlı sayılıyor. Boş hâlde kapı ötüyor, dolu hâlde
+     * susuyordu — oysa TalkBack kullanıcısının alanın ne işe yaradığını en çok
+     * içi doluyken bilmesi gerekir.
+     *
+     * Kusur gerçek bir ekranda bulundu: içe aktarma önizlemesindeki malzeme
+     * satırı alanı (issue #150). TalkBack *"3 adet kabak, düzenleme kutusu"*
+     * diyordu ve metnin düzeltilebilir bir **malzeme satırı** olduğunu hiç
+     * söylemiyordu. Kapı o gün 24 ekranı yeşil geçmişti.
+     */
+    @Test
+    fun `etiketsiz dolu giris alani yakalanir`() {
+        val violations = auditScreen {
+            OutlinedTextField(value = "3 adet kabak", onValueChange = {})
+        }
+
+        assertTrue(
+            "Etiketsiz dolu giriş alanı bildirilmedi. Bulunan: $violations",
+            violations.any { it.rule == Rule.FIELD_NAMED_BY_CONTENT },
+        )
+    }
+
+    /** `label` taşıyan alan kusursuz: ad etiketten geliyor, içerikten değil. */
+    @Test
+    fun `etiketli alan bildirilmez`() {
+        val violations = auditScreen {
+            OutlinedTextField(
+                value = "3 adet kabak",
+                onValueChange = {},
+                label = { Text(text = "Malzeme satırı") },
+            )
+        }
+
+        assertTrue(
+            "Etiketli alan kusur sayıldı. Bulunan: $violations",
+            violations.none { it.rule == Rule.FIELD_NAMED_BY_CONTENT },
+        )
+    }
+
+    /**
+     * `contentDescription` de geçerli bir etiket: görsel bir etiket
+     * istemeyen tasarımlarda tek yol o.
+     */
+    @Test
+    fun `contentDescription tasiyan alan bildirilmez`() {
+        val violations = auditScreen {
+            OutlinedTextField(
+                value = "3 adet kabak",
+                onValueChange = {},
+                modifier = Modifier.semantics { contentDescription = "Malzeme satırı" },
+            )
+        }
+
+        assertTrue(
+            "contentDescription taşıyan alan kusur sayıldı. Bulunan: $violations",
+            violations.none { it.rule == Rule.FIELD_NAMED_BY_CONTENT },
+        )
+    }
+
+    /**
+     * **Boş** etiketsiz alan bu kural tarafından bildirilmez — çünkü onu
+     * [Rule.NAME] zaten yakalıyor. İki kuralın aynı düğüm için birden ötmesi,
+     * rapordaki ihlal sayısını gerçek kusur sayısından koparırdı.
+     */
+    @Test
+    fun `bos alan bu kuralla degil NAME ile bildirilir`() {
+        val violations = auditScreen {
+            OutlinedTextField(value = "", onValueChange = {})
+        }
+
+        assertTrue(
+            "Boş alan bu kuralla da bildirildi; çift sayım. Bulunan: $violations",
+            violations.none { it.rule == Rule.FIELD_NAMED_BY_CONTENT },
+        )
+        assertTrue(
+            "Boş etiketsiz alan hiçbir kuralla bildirilmedi. Bulunan: $violations",
+            violations.any { it.rule == Rule.NAME },
         )
     }
 

@@ -233,6 +233,7 @@ private fun IngredientLineRow(
     onAction: (ImportPreviewAction) -> Unit,
 ) {
     val includeDescription = stringResource(R.string.import_line_include_content_desc, line.raw)
+    val fieldDescription = stringResource(R.string.import_line_field_content_desc, index + 1)
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -255,6 +256,16 @@ private fun IngredientLineRow(
                 .testTag("import_line_toggle_$index"),
         )
         Column(modifier = Modifier.fillMaxWidth()) {
+            // Etiket `contentDescription` olarak veriliyor, görünür `label`
+            // olarak değil: her satırda görünür bir etiket, dört malzemelik bir
+            // listede ekranın yarısını yer kaplardı ve gören kullanıcı zaten
+            // "Malzemeler" başlığından bağlamı biliyor.
+            //
+            // Etiketin **olması** ise şart. Etiketsizken TalkBack yalnız içeriği
+            // okuyordu — "3 adet kabak, düzenleme kutusu" — ve metnin
+            // düzeltilebilir bir malzeme satırı olduğunu hiç söylemiyordu.
+            // Sıra numarası da bilerek: ekranı göremeyen kullanıcı listenin
+            // neresinde olduğunu başka türlü bilemez (issue #15).
             OutlinedTextField(
                 value = line.raw,
                 onValueChange = { onAction(ImportPreviewAction.LineEdited(index, it)) },
@@ -262,6 +273,7 @@ private fun IngredientLineRow(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .semantics { contentDescription = fieldDescription }
                     .testTag("import_line_field_$index"),
             )
             Text(
