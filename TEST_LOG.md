@@ -141,15 +141,28 @@ için argüman taşımak, kullanılmayan bir yolu bakımda tutmak olurdu.
 | `gradlew.bat :shared:test` / `:backend:test` / `:core:model:test` | ✅ yeşil (değişmedi) |
 | `gradlew.bat assembleRelease` | ✅ yeşil — R8/shrinker kırılması yok |
 
-**Koşulmayanlar** (koşulmamış test başarılı sayılmaz):
+**Cihaz testleri elle tetiklendi** (`gh workflow run device-tests.yml --ref
+feature/150-onizleme-ekrani`, koşu 34203277523). Nightly `Device Tests`
+required check değil, yani merge'i bloklamaz — CLAUDE.md § 3'ün kuralı gereği
+dalda koşturuldu. İşe başlarken son nightly de kontrol edildi: `develop`,
+8 Eyl 2026 koşusu yeşil.
+
+| İş | Sonuç |
+|---|---|
+| `gmd-android-test` | **70 test, 0 hata, 0 atlandı** |
+| `release-build` | ✅ yeşil |
+
+Rapor artefaktı indirilip sayıldı, koşunun yeşil noktasına güvenilmedi:
+`FridgeWizardMigrationTest` **10 test, 0 hata, 0 atlandı** ve içinde
+`migrate8To9` ile `migrate1To9` **gerçekten koştu**. `saved_recipes.sourceUrl`
+sütunu ve v9 migration'ı bir önceki oturumda yazılmıştı; bu girişte hem ilk kez
+**gerçek bir yazıcısı** oldu hem de ilk kez **cihazda koştu**.
+
+**Koşulmayan** (koşulmamış test başarılı sayılmaz):
 
 | Koşulmayan | Neden | Ne zaman koşacak |
 |---|---|---|
-| `verifyRoborazziDebug` | Altınlar Linux'ta üretilir; Windows'ta glif rasterizasyonu farklı ve kapı toptan kırmızı olur. Üç yeni ekran + Kayıtlı sekmesinin değişen başlık satırı için **altın yok** | `Screenshot Record` workflow'u dalda elle tetiklenecek, sonra PR'daki görsel kapı |
-| `FridgeWizardMigrationTest.migrate8To9…` | Cihaz testi (`androidTest`), nightly `Device Tests`'te koşar ve o **required check değil** | Dalda `gh workflow run device-tests.yml` ile elle |
-
-`saved_recipes.sourceUrl` sütunu ve v9 migration'ı bir önceki oturumda
-yazılmıştı; bu girişte ilk kez **gerçek bir yazıcısı** oldu.
+| `verifyRoborazziDebug` (lokal) | Altınlar Linux'ta üretilir; Windows'ta glif rasterizasyonu farklı ve kapı toptan kırmızı olur | `Screenshot Record` workflow'u dalda tetiklendi (48 altın üretildi, birim etiketi düzeltilince yenilendi); doğrulama PR'daki görsel kapıda |
 
 ### 7 Eylül 2026 (on ikinci giriş) — İçe aktarılan malzeme satırı ayrıştırıcısı (Issue #150)
 
