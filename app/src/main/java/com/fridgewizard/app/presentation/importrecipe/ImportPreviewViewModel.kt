@@ -155,7 +155,7 @@ class ImportPreviewViewModel @Inject constructor(
         ) {
             val language = languageProvider.current()
             savedRecipeRepository.save(
-                recipe = imported.toRecipe(state.value.ingredientLines, language),
+                recipe = imported.toRecipe(state.value.savableLines, language),
                 sourceUrl = imported.sourceUrl,
             )
             setState { copy(isSaving = false) }
@@ -192,7 +192,9 @@ class ImportPreviewViewModel @Inject constructor(
         lines: List<EditableIngredientLine>,
         language: RecipeLanguage,
     ): Recipe {
-        val included = lines.filter { it.isIncluded }
+        // Süzme çağırandan geliyor (`savableLines`): `canSave` ile kaydın aynı
+        // ölçütü kullanması şart, yoksa düğme açıkken kaydedilecek satır
+        // olmayabilirdi.
         return Recipe(
             id = "import-${sourceUrl.hashCode()}-${title.hashCode()}",
             title = title,
@@ -206,7 +208,7 @@ class ImportPreviewViewModel @Inject constructor(
             cookTimeMinutes = cookTimeMinutes
                 ?: totalTimeMinutes?.minus(prepTimeMinutes ?: 0)?.coerceAtLeast(0)
                 ?: 0,
-            usedIngredients = included.mapIndexed { index, line ->
+            usedIngredients = lines.mapIndexed { index, line ->
                 RecipeIngredient(
                     id = "import-ing-$index",
                     name = line.parsed.name,

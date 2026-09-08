@@ -33,6 +33,59 @@
 
 ## Son Durum
 
+### 8 Eylül 2026 (on sekizinci giriş) — Metni temizlenen satır adsız malzeme kaydediyordu (Issue #150)
+
+İçe aktarma ekranının öz denetiminin ikinci bulgusu (birincisi: kaydetme
+hatasında çökme, on yedinci giriş).
+
+#### Kusur
+
+`ImportedIngredientParser.parse("")` boş ad döndürüyor — bu doğru davranış,
+ayrıştırıcının işi uydurmak değil. Ama `toRecipe` yalnız `isIncluded`'a
+bakıyordu:
+
+```kotlin
+val included = lines.filter { it.isIncluded }
+```
+
+Kullanıcı bir satırın metnini temizleyip onay kutusunu **işaretli** bırakırsa,
+kaydedilen tarifte **adsız bir malzeme** oluyordu: listede boş bir satır.
+
+Ayrıştırıcının kendi açıklaması bu sonucu zaten reddediyor — *"adsız bir
+malzeme listede boş bir satır olurdu"* — ve `"2 adet"` durumunda ham satırı ada
+düşürerek önlüyor. Boş girdi durumunda önleyecek bir şey yok, çünkü ham satır
+da boş; denetimin ViewModel'de olması gerekiyordu ve yoktu.
+
+#### Kusur neden yalnız kullanıcıdan gelebiliyor
+
+| Kaynak | Boş malzeme üretebilir mi |
+|---|---|
+| Sunucu uç noktası | ❌ `ParsedRecipe.isUsable` malzemesiz sayfayı reddediyor |
+| İstemci veri katmanı | ❌ gelen boş dizeleri ayıklıyor (`mapNotNull { it.trim().takeIf(String::isNotEmpty) }`) |
+| **Kullanıcının düzenlemesi** | ✅ tek yol |
+
+Bu yüzden denetim de tam orada: `EditableIngredientLine.isSavable`.
+
+#### Yapılan
+
+`isSavable = isIncluded && parsed.name.isNotBlank()`. `canSave` ve kayıt **aynı
+ölçütü** kullanıyor (`savableLines`); ayrışsalardı düğme açıkken kaydedilecek
+satır olmayabilirdi.
+
+Satır **silinmiyor**, yalnız kaydedilmiyor: kullanıcı büyük olasılıkla yeniden
+yazmak için temizledi.
+
+#### Koşu sonuçları
+
+| Kontrol | Sonuç |
+|---|---|
+| `gradlew.bat :app:testDebugUnitTest` | **737 test, 0 hata, 6 atlandı** (taban 735 → +2) |
+| `ImportPreviewViewModelTest` | 20/20 |
+| `gradlew.bat :app:lintDebug` | ✅ yeşil |
+
+**Negatif yönde doğrulandı:** `isSavable` yalnız `isIncluded`'a çevrildiğinde
+iki yeni testin ikisi de düşüyor.
+
 ### 8 Eylül 2026 (on yedinci giriş) — Kaydetme hatası uygulamayı çökertiyordu (Issue #150)
 
 Aynı gün merge edilen içe aktarma ekranının (#184) **öz denetiminde** bulundu.
