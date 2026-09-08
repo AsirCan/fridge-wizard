@@ -164,6 +164,46 @@ class JsonLdRecipeParserTest {
         }
     }
 
+    /**
+     * `recipeYield` iki ayrı anlamda kullanılıyor: *kaç kişilik* ve *ne kadar
+     * çıkıyor*. İkincisinde sayı bir **ağırlıktır** ve porsiyon sanmak,
+     * kaydedilen tarifte porsiyon ölçekleyicisini 250'ye bölmek demek.
+     *
+     * Ölçüldü (8 Eyl 2026): `"250 g"` → 250, `"500 gram"` → 500. Bu hostile
+     * bir girdi değil; sıradan tarif sayfalarının yaygın biçimi.
+     */
+    @Test
+    fun `verim agirligi porsiyon sanilmaz`() {
+        listOf("250 g", "500 gram", "1 kg", "750 ml", "2 lb", "16 oz").forEach { raw ->
+            val html = page(fullRecipe.replace("\"4 porsiyon\"", "\"$raw\""))
+            assertNull(
+                "ağırlık porsiyon sanıldı — girdi: $raw",
+                JsonLdRecipeParser.parse(html)?.servings,
+            )
+        }
+    }
+
+    /**
+     * Birim gibi **başlayan** ama birim olmayan sözcükler porsiyonu
+     * düşürmemeli: `g`/`l` baş harfleri sonda `\b` olmadan eşleşirdi.
+     */
+    @Test
+    fun `birime benzeyen sozcuk porsiyonu dusurmez`() {
+        listOf("12 gozleme" to 12, "4 large cookies" to 4, "6 lokma" to 6).forEach { (raw, expected) ->
+            val html = page(fullRecipe.replace("\"4 porsiyon\"", "\"$raw\""))
+            assertEquals("girdi: $raw", expected, JsonLdRecipeParser.parse(html)?.servings)
+        }
+    }
+
+    /** Yüzün üstü bir tarif sayfası için pratikte yok; ayrıştırma artığıdır. */
+    @Test
+    fun `makul olmayan porsiyon reddedilir`() {
+        listOf("1000", "999999999999999", "0").forEach { raw ->
+            val html = page(fullRecipe.replace("\"4 porsiyon\"", "\"$raw\""))
+            assertNull("girdi: $raw", JsonLdRecipeParser.parse(html)?.servings)
+        }
+    }
+
     @Test
     fun `porsiyon dizi olarak da gelebilir`() {
         val html = page(fullRecipe.replace("\"4 porsiyon\"", """["4 porsiyon","4"]"""))
@@ -184,6 +224,124 @@ class JsonLdRecipeParserTest {
         val html = page(fullRecipe.replace("\"PT15M\"", "\"PT45S\""))
 
         assertEquals(1, JsonLdRecipeParser.parse(html)?.prepTimeMinutes)
+    }
+
+    /**
+     * Taşan süre **makul görünen bir sayı üretmemeli**.
+     *
+     * Ölçüldü (8 Eyl 2026): `"PT71582789H"` (~8000 yıl) `toInt()` ile sarıyor
+     * ve **44 dakika** dönüyordu. Böyle bir değerin görünür hatası yok —
+     * kullanıcı 44 dakikayı sorgulamaz. Sessizce yanlış bir sayı, hiç sayı
+     * olmamasından kötüdür.
+     */
+    @Test
+    fun `tasan sure makul gorunen sayi uretmez`() {
+        listOf("PT71582789H", "PT999999999999H", "P99999999D", "P2982616D").forEach { raw ->
+            val html = page(fullRecipe.replace("\"PT35M\"", "\"$raw\""))
+            assertNull(
+                "taşan süre kabul edildi — girdi: $raw",
+                JsonLdRecipeParser.parse(html)?.cookTimeMinutes,
+            )
+        }
+    }
+
+    /** Tavan cömert: ekşi maya ve turşu tarifleri günlerce sürüyor. */
+    @Test
+    fun `gunlerce suren tarif kabul edilir`() {
+        val html = page(fullRecipe.replace("\"PT35M\"", "\"P3D\""))
+
+        assertEquals(3 * 24 * 60, JsonLdRecipeParser.parse(html)?.cookTimeMinutes)
+    }
+
+    // ── HTML varlıkları (canlı sitelere karşı ölçüldü, 8 Eyl 2026) ──────────
+
+    /**
+     * Türkçe harfler varlık olarak geliyor ve çözülmezse malzeme adları
+     * **okunamaz** hâle geliyor.
+     *
+     * Fikstür uydurma değil: `lezzet.com.tr` sayfasından alınan gerçek
+     * değerler. Ürünün birincil pazarı Türkçe olduğu için bu kozmetik bir
+     * kusur değil.
+     */
+    @Test
+    fun `turkce harfler varlik olarak geldiginde cozulur`() {
+        val html = page(
+            fullRecipe.replace(
+                Regex(""""recipeIngredient": \[[\s\S]*?\]"""),
+                {
+                    """"recipeIngredient": [
+                        "2.5 kg havu&ccedil;&nbsp;",
+                        "6,5 yemek kaşığı sal&ccedil;a",
+                        "12,5 tatlı kaşığı tuz&nbsp;"
+                    ]"""
+                },
+            ),
+        )
+
+        assertEquals(
+            listOf("2.5 kg havuç", "6,5 yemek kaşığı salça", "12,5 tatlı kaşığı tuz"),
+            JsonLdRecipeParser.parse(html)?.ingredients,
+        )
+    }
+
+    /** `allrecipes.com` açıklamasından alınan gerçek değer. */
+    @Test
+    fun `sayisal varlik cozulur`() {
+        val html = page(
+            fullRecipe.replace(
+                "\"Tek kapta pişen doyurucu bir güveç.\"",
+                "\"that&#39;s been made over 8,000 times&#34;\"",
+            ),
+        )
+
+        assertEquals(
+            "that's been made over 8,000 times\"",
+            JsonLdRecipeParser.parse(html)?.description,
+        )
+    }
+
+    /** Onaltılık biçim de yaygın; `&#xE7;` = ç. */
+    @Test
+    fun `onaltilik varlik cozulur`() {
+        val html = page(fullRecipe.replace("\"Fırında sebzeli güveç\"", "\"Havu&#xE7; ta&#x62;ağı\""))
+
+        assertEquals("Havuç tabağı", JsonLdRecipeParser.parse(html)?.title)
+    }
+
+    /** Kesirler tarif metinlerinde yaygın ve miktar okumasını etkiliyor. */
+    @Test
+    fun `kesir varliklari cozulur`() {
+        val html = page(
+            fullRecipe.replace(
+                Regex(""""recipeIngredient": \[[\s\S]*?\]"""),
+                { """"recipeIngredient": ["&frac12; su bardağı un", "&frac34; çay kaşığı tuz"]""" },
+            ),
+        )
+
+        assertEquals(
+            listOf("½ su bardağı un", "¾ çay kaşığı tuz"),
+            JsonLdRecipeParser.parse(html)?.ingredients,
+        )
+    }
+
+    /**
+     * Tanınmayan varlık **ham bırakılıyor**. Uydurmaktansa ham bırakmak:
+     * kullanıcı önizlemede görür ve düzeltebilir.
+     */
+    @Test
+    fun `taninmayan varlik ham birakilir`() {
+        val html = page(fullRecipe.replace("\"Fırında sebzeli güveç\"", "\"Güveç &bilinmeyen; tarifi\""))
+
+        assertEquals("Güveç &bilinmeyen; tarifi", JsonLdRecipeParser.parse(html)?.title)
+    }
+
+    /** Varlık içermeyen metin değişmeden geçmeli; kayıpsızlık kapısı. */
+    @Test
+    fun `varliksiz metin degismez`() {
+        val recipe = JsonLdRecipeParser.parse(page(fullRecipe))!!
+
+        assertEquals("Fırında sebzeli güveç", recipe.title)
+        assertEquals(listOf("3 adet domates", "200 g kaşar peyniri"), recipe.ingredients)
     }
 
     @Test
