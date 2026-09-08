@@ -85,6 +85,25 @@ suite koşturulduğunda **üç meta-kapı birden** kırmızıya döndü:
 üçü de atlanırdı — ve a11y kusuru, ekranı TalkBack ile kullanan biri
 şikâyet edene kadar görünmezdi.
 
+#### Dördüncü kusuru altın görüntü buldu: birim yanlış dilde yazılıyordu
+
+Üç meta-kapı geçildikten **sonra**, altınlar Linux'ta üretilip görüntüye
+bakılınca çıktı. Türkçe ekranda özet satırı şöyleydi:
+
+> Anlaşılan: 3 **piece** kabak · 2 **tbsp** un · 1 **bunch** taze dereotu
+
+`MeasurementUnit.canonical` tel biçiminin İngilizce kodu; uygulamanın geri
+kalanı aynı birimi `toLabelRes()` ile *"adet"*, *"yemek kaşığı"*, *"demet"*
+diye yazıyor. #150'nin kabul ölçütü açıkça *"hard-coded metin içermez"* diyor.
+
+**Neden hiçbir test görmedi:** ViewModel testleri `MeasurementUnit.TEASPOON`
+**enum'ını** karşılaştırıyor, ekranda hangi metnin çizildiğini değil. A11y ve
+adaptif kapılar da metnin *varlığına* ve ölçüsüne bakıyor, *içeriğine* değil.
+Kusuru gören tek şey, insanın altın görüntüye bakması oldu.
+
+Bu, görsel kapının otomasyona indirgenemeyen tarafı: kapı "değişti mi" diye
+sorar, "doğru mu" diye değil.
+
 #### Süreç ölümü kararı: adres korunur, önizleme korunmaz
 
 `onStateChanged` yalnız `url`'i yazıyor. Gerekçe iki taraflı:
