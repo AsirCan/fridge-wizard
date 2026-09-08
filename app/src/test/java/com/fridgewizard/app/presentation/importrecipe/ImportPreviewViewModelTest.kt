@@ -3,16 +3,19 @@ package com.fridgewizard.app.presentation.importrecipe
 import androidx.lifecycle.SavedStateHandle
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.AppResult
+import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.model.ImportedRecipe
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.domain.repository.RecipeImportRepository
 import com.fridgewizard.app.testing.FakeSavedRecipeRepository
 import com.fridgewizard.app.testing.afterProcessDeath
 import com.fridgewizard.shared.measurement.MeasurementUnit
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -68,6 +71,12 @@ class ImportPreviewViewModelTest {
         Dispatchers.resetMain()
     }
 
+    private class TestDispatcherProvider(dispatcher: TestDispatcher) : DispatcherProvider {
+        override val main: CoroutineDispatcher = dispatcher
+        override val io: CoroutineDispatcher = dispatcher
+        override val default: CoroutineDispatcher = dispatcher
+    }
+
     private fun viewModel(
         language: RecipeLanguage = RecipeLanguage.TURKISH,
         savedState: SavedStateHandle = SavedStateHandle(),
@@ -75,6 +84,7 @@ class ImportPreviewViewModelTest {
         importRepository = importRepository,
         savedRecipeRepository = savedRepository,
         languageProvider = { language },
+        dispatchers = TestDispatcherProvider(testDispatcher),
         savedState = savedState,
     )
 
@@ -356,6 +366,78 @@ class ImportPreviewViewModelTest {
 
         val recipe = savedRepository.saved.single().recipe
         assertEquals(0, recipe.cookTimeMinutes)
+    }
+
+    /**
+     * Kalıcılık hatası **çökme üretmemeli**.
+     *
+     * İlk hâl `viewModelScope.launch`'tı ve Room yazması düştüğünde istisna
+     * yakalanmadan kaçıyordu — `viewModelScope`'ta yakalanmayan istisna
+     * uygulamayı çökertir. Kullanıcının o ana kadar düzelttiği bütün satırlar
+     * da onunla giderdi: hem çökme hem veri kaybı.
+     *
+     * Bu testin ölçtüğü üç şey: çökme yok, düzeltmeler duruyor, düğme yeniden
+     * kullanılabilir.
+     */
+    @Test
+    fun `kalicilik hatasi cokme uretmez ve duzeltmeler durur`() = runTest(testDispatcher) {
+        importRepository.result = AppResult.success(importedRecipe())
+        val viewModel = viewModel()
+        viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/mucver"))
+        viewModel.onAction(ImportPreviewAction.ImportClicked)
+        advanceUntilIdle()
+        viewModel.onAction(ImportPreviewAction.LineEdited(1, "1 çay kaşığı tuz"))
+
+        savedRepository.failOnWrite = true
+        viewModel.onAction(ImportPreviewAction.SaveClicked)
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertTrue("hiçbir şey kaydedilmemeli", savedRepository.saved.isEmpty())
+        assertFalse("isSaving sıfırlanmalı, yoksa düğme kilitli kalır", state.isSaving)
+        assertTrue("kaydetme yeniden denenebilmeli", state.canSave)
+        assertEquals("düzeltme durmalı", "1 çay kaşığı tuz", state.ingredientLines[1].raw)
+        assertEquals("önizleme durmalı", "Fırında Kabak Mücveri", state.recipe?.title)
+    }
+
+    /** Hata kullanıcıya bildirilmeli; sessizce yutulan yazma en kötüsü olurdu. */
+    @Test
+    fun `kalicilik hatasi SaveFailed etkisi gonderir`() = runTest(testDispatcher) {
+        importRepository.result = AppResult.success(importedRecipe())
+        val viewModel = viewModel()
+        viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/mucver"))
+        viewModel.onAction(ImportPreviewAction.ImportClicked)
+        advanceUntilIdle()
+
+        savedRepository.failOnWrite = true
+        viewModel.onAction(ImportPreviewAction.SaveClicked)
+        advanceUntilIdle()
+
+        assertEquals(ImportPreviewEffect.SaveFailed, viewModel.effects.first())
+    }
+
+    /**
+     * Hatadan sonra ikinci deneme başarılı olmalı: kullanıcı düğmeye yeniden
+     * basabildiğini görüyorsa, basınca gerçekten kaydedilmeli.
+     */
+    @Test
+    fun `hatadan sonra yeniden deneme kaydeder`() = runTest(testDispatcher) {
+        importRepository.result = AppResult.success(importedRecipe())
+        val viewModel = viewModel()
+        viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/mucver"))
+        viewModel.onAction(ImportPreviewAction.ImportClicked)
+        advanceUntilIdle()
+
+        savedRepository.failOnWrite = true
+        viewModel.onAction(ImportPreviewAction.SaveClicked)
+        advanceUntilIdle()
+
+        savedRepository.failOnWrite = false
+        viewModel.onAction(ImportPreviewAction.SaveClicked)
+        advanceUntilIdle()
+
+        assertEquals(1, savedRepository.saved.size)
+        assertEquals("Fırında Kabak Mücveri", savedRepository.saved.single().recipe.title)
     }
 
     // ── Süreç ölümü (issue #16, ADR-0014) ───────────────────────────────────

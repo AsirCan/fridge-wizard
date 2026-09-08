@@ -261,6 +261,7 @@
     <string name="import_line_not_understood">Amount not understood — you can correct it above.</string>
     <string name="import_line_include_content_desc">Include %1$s in the recipe</string>
     <string name="import_line_field_content_desc">Ingredient line %1$d — you can edit it</string>
+    <string name="import_save_failed_snackbar">We couldn\'t save the recipe. Please try again.</string>
 
     <!-- Settings -->
     <string name="settings_language_header">Language</string>

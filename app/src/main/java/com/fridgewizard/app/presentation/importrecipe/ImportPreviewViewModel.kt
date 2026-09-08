@@ -1,7 +1,8 @@
 package com.fridgewizard.app.presentation.importrecipe
 
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.viewModelScope
+import com.fridgewizard.app.core.common.AppError
+import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.common.onFailure
 import com.fridgewizard.app.core.common.onSuccess
 import com.fridgewizard.app.core.model.ImportedIngredientParser
@@ -16,7 +17,6 @@ import com.fridgewizard.app.presentation.common.RecipeLanguageProvider
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.launch
 
 /**
  * Bağlantıdan içe aktarma önizlemesi (issue #150, ADR-0023).
@@ -29,6 +29,7 @@ class ImportPreviewViewModel @Inject constructor(
     private val importRepository: RecipeImportRepository,
     private val savedRecipeRepository: SavedRecipeRepository,
     private val languageProvider: RecipeLanguageProvider,
+    private val dispatchers: DispatcherProvider,
     private val savedState: SavedStateHandle,
 ) : MviViewModel<ImportPreviewUiState, ImportPreviewAction, ImportPreviewEffect>(
     ImportPreviewUiState(url = savedState[KEY_URL] ?: ""),
@@ -79,7 +80,14 @@ class ImportPreviewViewModel @Inject constructor(
         if (!state.value.canImport) return
         setState { copy(isImporting = true, error = null) }
 
-        viewModelScope.launch {
+        // `launchCatching`: repository sıradan hataları `AppResult.Failure`
+        // olarak döndürüyor ama ağ yığınından beklenmedik bir istisna (ör.
+        // ayrıştırıcının yutmadığı bir runtime hatası) hâlâ kaçabilir ve
+        // yakalanmazsa uygulamayı çökertirdi.
+        launchCatching(
+            dispatchers.io,
+            onError = { setState { copy(isImporting = false, error = AppError.Unknown()) } },
+        ) {
             importRepository.import(state.value.url)
                 .onSuccess { imported ->
                     setState {
@@ -119,12 +127,32 @@ class ImportPreviewViewModel @Inject constructor(
         )
     }
 
+    /**
+     * Tarifi kaydeder.
+     *
+     * `launchCatching` şart, çıplak `viewModelScope.launch` değil: Room yazması
+     * başarısız olabilir (disk dolu, veritabanı kilitli) ve yakalanmayan bir
+     * istisna `viewModelScope`'ta **uygulamayı çökertir**. Kullanıcının o ana
+     * kadar düzelttiği bütün satırlar da onunla gider — hem çökme hem veri
+     * kaybı. Depodaki her yazma yolu bu yüzden `launchCatching` kullanıyor
+     * (bkz. `RecipesViewModel.save`, `SavedRecipesViewModel.delete`).
+     *
+     * Hata hâlinde ekran **kapanmıyor**: satırlar durumda duruyor ve kullanıcı
+     * yeniden deneyebiliyor. `isSaving` sıfırlanıyor, yoksa düğme kalıcı olarak
+     * kilitli kalırdı.
+     */
     private fun save() {
         val imported = state.value.recipe ?: return
         if (!state.value.canSave) return
         setState { copy(isSaving = true, error = null) }
 
-        viewModelScope.launch {
+        launchCatching(
+            dispatchers.io,
+            onError = {
+                setState { copy(isSaving = false) }
+                sendEffect(ImportPreviewEffect.SaveFailed)
+            },
+        ) {
             val language = languageProvider.current()
             savedRecipeRepository.save(
                 recipe = imported.toRecipe(state.value.ingredientLines, language),

@@ -71,4 +71,13 @@ sealed interface ImportPreviewAction : UiAction {
 sealed interface ImportPreviewEffect : UiEffect {
     /** Kayıt tamamlandı; ekran kapanır ve kayıtlı tarifler listesine dönülür. */
     data object Saved : ImportPreviewEffect
+
+    /**
+     * Kalıcılık hatası: tarif yazılamadı.
+     *
+     * Ekran **kapanmıyor** — kullanıcının düzelttiği satırlar hâlâ durumda ve
+     * ekranı kapatmak onları da götürürdü. Yazma başarısızlığı çoğu zaman
+     * geçici (disk dolu, veritabanı kilitli); kullanıcı yeniden deneyebilmeli.
+     */
+    data object SaveFailed : ImportPreviewEffect
 }

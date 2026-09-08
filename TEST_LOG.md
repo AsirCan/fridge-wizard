@@ -33,6 +33,65 @@
 
 ## Son Durum
 
+### 8 Eylül 2026 (on yedinci giriş) — Kaydetme hatası uygulamayı çökertiyordu (Issue #150)
+
+Aynı gün merge edilen içe aktarma ekranının (#184) **öz denetiminde** bulundu.
+Bu, kapıların bulmadığı bir kusur: hiçbir kapı "yazma hatası ne oluyor" diye
+sormuyor, çünkü mutlu yol testleri yazmayı başarıyla yapıyor.
+
+#### Kusur
+
+`save()` çıplak `viewModelScope.launch` kullanıyordu:
+
+```kotlin
+viewModelScope.launch {
+    savedRecipeRepository.save(...)   // Room yazması düşebilir
+    sendEffect(ImportPreviewEffect.Saved)
+}
+```
+
+`viewModelScope`'ta **yakalanmayan** bir istisna uygulamayı çökertir. Room
+yazması düşebilir (disk dolu, veritabanı kilitli) ve `FakeSavedRecipeRepository`
+bunu `failOnWrite` ile zaten modelliyor — yani depo bu hatayı gerçek sayıyor,
+diğer ekranlar da ele alıyor.
+
+Çökmenin bedeli iki katlı: kullanıcı hem uygulamayı kaybediyor hem de o ana
+kadar **düzelttiği bütün satırları**. Ekranın tek varlık sebebi o düzeltmeler.
+
+Depodaki her yazma yolu `launchCatching` kullanıyor
+(`RecipesViewModel.save`, `SavedRecipesViewModel.delete`, `clearHistory`,
+`AisleSettingsViewModel`, `PantryViewModel`…). Yeni ekran tek istisnaydı.
+
+#### Yapılan
+
+`launchCatching(dispatchers.io, onError = { … })` — depo kalıbının aynısı:
+
+- `isSaving` sıfırlanıyor (yoksa düğme **kalıcı olarak** kilitli kalırdı),
+- `SaveFailed` etkisi gönderiliyor → ekranda snackbar,
+- ekran **kapanmıyor**: satırlar durumda duruyor, kullanıcı yeniden deneyebiliyor.
+
+`import()` de aynı korumaya alındı. Repository sıradan hataları
+`AppResult.Failure` olarak döndürüyor ama ağ yığınından beklenmedik bir runtime
+istisnası hâlâ kaçabilir.
+
+`DispatcherProvider` kuruculara eklendi (depo kalıbı; Room suspend DAO'ları
+zaten main-safe ama tutarlılık ve testte sanal zaman için gerekiyor).
+
+#### Koşu sonuçları
+
+| Kontrol | Sonuç |
+|---|---|
+| `gradlew.bat :app:testDebugUnitTest` | **735 test, 0 hata, 6 atlandı** (taban 732 → +3) |
+| `ImportPreviewViewModelTest` | 18/18 (taban 15 → +3) |
+| `gradlew.bat :app:lintDebug` | ✅ yeşil |
+
+**Negatif yönde doğrulandı:** `launchCatching` çıplak `viewModelScope.launch`'a
+geri çevrildiğinde üç yeni testin **üçü de** düşüyor.
+
+Yeni testlerin ölçtükleri: çökme yok + düzeltmeler duruyor + düğme yeniden
+kullanılabilir; `SaveFailed` etkisi gidiyor; hatadan sonra ikinci deneme
+gerçekten kaydediyor.
+
 ### 8 Eylül 2026 (on altıncı giriş) — Etiketi yalnız içeriğinden gelen giriş alanı (Issue #15, #150)
 
 Erişilebilirlik kapısına **yedinci kural** eklendi. Bu, #15'in *"TalkBack ile

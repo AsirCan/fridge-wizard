@@ -252,6 +252,7 @@
     <string name="import_line_not_understood">Miktar anlaşılmadı — yukarıdan düzeltebilirsiniz.</string>
     <string name="import_line_include_content_desc">%1$s malzemesini tarife dahil et</string>
     <string name="import_line_field_content_desc">%1$d. malzeme satırı — düzeltmek için yazabilirsiniz</string>
+    <string name="import_save_failed_snackbar">Tarif kaydedilemedi. Lütfen tekrar deneyin.</string>
 
     <!-- Ayarlar -->
     <string name="settings_language_header">Dil</string>
