@@ -1,5 +1,6 @@
 package com.fridgewizard.app.ui
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -91,6 +92,59 @@ class NavigationResilienceTest {
 
             awaitIngredientsScreen()
             composeRule.onNodeWithTag("nav_home_button").assertIsDisplayed()
+        }
+    }
+
+    /**
+     * İçe aktarma ekranının **gezinme bağlantısı** cihazda koşuyor
+     * (issue #150).
+     *
+     * Bu ekranın JVM testleri durumsuz gövdeyi (`ImportPreviewContent`) ve
+     * ViewModel'i ayrı ayrı doğruluyor; ikisini birbirine bağlayan şey —
+     * `SavedRecipesScreen`'in `onImportFromLink`'i, `NavHost`'taki
+     * `composable<ImportPreviewRoute>` ve Hilt'in ViewModel'i kurması —
+     * hiçbirinde koşmuyordu.
+     *
+     * Bunun gerçek bir kusur biçimi olduğu aynı gün ölçüldü: sunucu rotası
+     * `main()` içinde hiç bağlanmamıştı ve dört katmanın testleri yeşilken
+     * zincir uçtan uca 404 dönüyordu (#185). Aynı sessizlik istemci tarafında
+     * da mümkün — bağlantı kopsa hiçbir birim testi kırılmazdı.
+     *
+     * Alt gezinme çubuğunun **gizlendiği** de burada doğrulanıyor:
+     * `ImportPreviewRoute` `topLevelDestinations` listesinde olmadığı için
+     * çubuk kendiliğinden kalkmalı. Bu, rota tanımının KDoc'unda yazılı bir
+     * iddiaydı ve hiçbir yerde ölçülmüyordu.
+     */
+    @Test
+    fun importScreenOpensFromSavedTabAndBackReturns() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            skipOnboardingIfShown()
+
+            composeRule.onNodeWithTag("nav_saved_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 10_000) {
+                isDisplayed("import_from_link_button")
+            }
+
+            // `performScrollTo()` **yok**: düğme başlık satırında, kaydırılabilir
+            // bir ata sahip değil ve çağrı "no parent layout with a Scroll
+            // SemanticsAction" ile düşüyor (ilk koşuda ölçüldü). Düğmenin her
+            // zaman görünür olması zaten istenen davranış.
+            composeRule.onNodeWithTag("import_from_link_button").performClick()
+
+            // Ekran gerçekten açıldı: adres alanı ve "Getir" düğmesi burada.
+            composeRule.waitUntil(timeoutMillis = 10_000) { isDisplayed("import_url_field") }
+            composeRule.onNodeWithTag("import_button").assertIsDisplayed()
+
+            // Alt çubuk gizlenmeli: bu bir akış ekranı, sekme değil.
+            composeRule.onAllNodesWithTag("nav_saved_button").assertCountEquals(0)
+
+            Espresso.pressBack()
+
+            // Geri tuşu Kayıtlı sekmesine dönmeli, uygulamadan çıkmamalı.
+            composeRule.waitUntil(timeoutMillis = 10_000) {
+                isDisplayed("import_from_link_button")
+            }
+            composeRule.onNodeWithTag("nav_saved_button").assertIsDisplayed()
         }
     }
 
