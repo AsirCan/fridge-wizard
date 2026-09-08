@@ -33,6 +33,114 @@
 
 ## Son Durum
 
+### 8 Eylül 2026 (on dokuzuncu giriş) — İçe aktarma ilk kez **canlı sitelere** karşı koşuldu (Issue #150)
+
+Zincir (#174 → #182 → #183 → #184 → #185) bugüne kadar yalnız fikstürlere karşı
+koşmuştu. Backend yerelde ayağa kaldırılıp (`AUTH_MODE=shared-key`, port 8099)
+**gerçek tarif siteleri** içe aktarıldı. Üç kusur çıktı; üçü de fikstürlerle
+görünmeyecek türdendi.
+
+#### Önce çalışan taraf — kanıt
+
+| Site | Sonuç |
+|---|---|
+| bbcgoodfood.com | ✅ başlık, 12 porsiyon, 10/20/30 dk, 6 malzeme — hepsi doğru |
+| allrecipes.com | ✅ |
+| simplyrecipes.com | ✅ |
+| food.com | ✅ |
+| yemek.com | ✅ *"Mercimek Çorbası (Lokanta Usulü)"*, 6 porsiyon |
+| lezzet.com.tr | ✅ (varlık düzeltmesinden sonra) |
+
+Uç noktanın **var olduğu** da ilk kez gerçek sunucuda doğrulandı: `POST` 400
+dönüyor, 404 değil — #185'ten önce 404 dönerdi.
+
+SSRF guard canlı sunucuda sınandı; altı girdi de aynı opak kodla reddedildi:
+`http://`, `https://127.0.0.1/`, `https://localhost/`,
+`https://169.254.169.254/…`, açık port, biçimsiz adres.
+
+Yönlendirme takibi de gerçek bir sitede doğrulandı: `nefisyemektarifleri.com`
+301 ile `www`'ye yönlendiriyor ve hedef sayfaya ulaşılıyor (#185).
+
+#### Kusur 1 — HTML varlıkları çözülmüyordu (Türkçe için ağır)
+
+JSON-LD bir `<script>` içinde ve HTML ayrıştırıcıları orada varlık çözmez —
+ama siteler yine de yazıyor. Ölçülen ham değerler:
+
+| Site | Ham | Olması gereken |
+|---|---|---|
+| lezzet.com.tr | `2.5 kg havu&ccedil;&nbsp;` | `2.5 kg havuç` |
+| lezzet.com.tr | `yemek kaşığı sal&ccedil;a` | `yemek kaşığı salça` |
+| allrecipes.com | `that&#39;s been made` | `that's been made` |
+
+Türkçe için bu kozmetik değil: `ç`, `ö`, `ü` varlıklaşınca malzeme adları
+**okunamaz** oluyor ve ürünün birincil pazarı Türkçe. Canlı sayfada 33 adet
+`&#39;` ve 8 adet `&#34;` sayıldı — yaygın bir biçim.
+
+Sayısal (`&#231;`, `&#xE7;`) ve Latin-1 adlı küme çözülüyor; kesirler
+(`&frac12;`) bilerek listede, tarif metinlerinde yaygın ve miktar okumasını
+etkiliyor. Tanınmayan varlık **ham bırakılıyor** — uydurmaktansa kullanıcının
+önizlemede görüp düzeltmesi.
+
+**Düzeltme canlı sayfada doğrulandı:** aynı adres yeniden içe aktarıldı,
+`2.5 kg havuç` ve `6,25 çay kaşığı karabiber` doğru geldi.
+
+#### Kusur 2 — `recipeYield` ağırlığı porsiyon sanılıyordu
+
+`"250 g"` → 250 porsiyon, `"500 gram"` → 500. Kaydedilen tarifte porsiyon
+ölçekleyici her malzemeyi 250'ye bölerdi. Hostile girdi değil; sıradan tarif
+sayfalarının yaygın biçimi.
+
+Sayının ardından ölçü birimi geliyorsa artık `null` dönüyor. `\b` sınırı şart:
+`"12 gozleme"` ve `"4 large cookies"` `g`/`l` yüzünden düşerdi.
+
+Tavan 100 — canlı doğrulama: *"100 Kişilik Kırmızı Mercimek Çorbası"* sayfası
+sınırda kabul ediliyor.
+
+#### Kusur 3 — tamsayı taşması makul görünen bir süre üretiyordu
+
+`"PT71582789H"` (~8000 yıl) `toInt()` ile sarıyor ve **44 dakika** dönüyordu.
+Görünür bir hatası yok: kullanıcı 44 dakikayı sorgulamaz. Sessizce yanlış bir
+sayı, hiç sayı olmamasından kötü.
+
+Artık `Long` üzerinde tavana vurularak dönüyor; tavan 30 gün, ekşi maya ve
+turşu tarifleri için cömert bırakıldı.
+
+#### Ürün bulgusu — Microdata sanıldığından önemli
+
+`nefisyemektarifleri.com` tarifini **yalnız Microdata** ile yayımlıyor
+(`itemtype="http://schema.org/Recipe"`, 76 `itemprop`); JSON-LD'de yalnız
+`WebSite` var. ADR-0023 Karar 3 Microdata'yı ertelemişti ve karar o gün
+doğruydu — ama bu sayfa, kararın bedelinin **Türkçe pazarda somut** olduğunu
+gösteriyor.
+
+Ölçülen üç Türkçe siteden ikisi JSON-LD (yemek.com, lezzet.com.tr), biri
+Microdata. Karar ürün sahibinde; issue #150'ye yazıldı.
+
+#### Bot engeli — bilinçli olarak **çözülmedi**
+
+`seriouseats.com` bizim dürüst `User-Agent`'ımıza 403 (sonraki denemede 404)
+dönüyor. KitchenOwl bunu `Mozilla/5.0…` ile taklit ederek aşıyor.
+
+**Yapılmadı ve yapılmamalı:** site bir erişim tercihi bildiriyor, onu taklitle
+aşmak hem etik olarak sorunlu hem de deponun *"toplu içerik kazıma yapılmaz"*
+duruşuyla çelişir. Yedi sitenin altısı dürüst UA ile zaten çalışıyor.
+
+Buradan çıkan **gerçek** kusur ayrı: 403 alan kullanıcıya *"bu sayfa tarifini
+okunabilir biçimde yayımlamıyor"* deniyor ve bu **yanlış** — sayfa yayımlıyor,
+site bizi reddetti. Ayrı bir işte düzeltilecek.
+
+#### Koşu sonuçları
+
+| Kontrol | Sonuç |
+|---|---|
+| `gradlew.bat :backend:test` | **439 test, 0 hata, 12 atlandı** (taban 428 → +11) |
+| `JsonLdRecipeParserTest` | 33/33 (taban 22 → +11) |
+| `gradlew.bat :shared:test` | ✅ yeşil |
+| Canlı doğrulama | 6 site içe aktarıldı, 3 düzeltme canlı sayfada teyit edildi |
+
+**Negatif yönde doğrulandı:** porsiyon ve süre düzeltmeleri geri alındığında
+ilgili testler düşüyor.
+
 ### 8 Eylül 2026 (on sekizinci giriş) — Metni temizlenen satır adsız malzeme kaydediyordu (Issue #150)
 
 İçe aktarma ekranının öz denetiminin ikinci bulgusu (birincisi: kaydetme
