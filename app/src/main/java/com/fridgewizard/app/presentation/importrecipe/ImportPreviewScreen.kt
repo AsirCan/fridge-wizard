@@ -36,6 +36,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import com.fridgewizard.app.R
+import com.fridgewizard.app.presentation.common.toLabelRes
 import com.fridgewizard.app.presentation.common.toMessageRes
 
 /**
@@ -264,13 +265,19 @@ private fun IngredientLineRow(
                     .testTag("import_line_field_$index"),
             )
             Text(
+                // Birim `canonical` ile değil `toLabelRes()` ile yazılıyor:
+                // `canonical` tel biçiminin İngilizce kodu ("tbsp", "piece")
+                // ve Türkçe ekranda "Anlaşılan: 3 piece kabak" çıkıyordu —
+                // uygulamanın geri kalanı aynı birimi "adet" diye yazarken.
+                // Altın ekran görüntüsünde görüldü (issue #150 kabul ölçütü:
+                // hard-coded metin içermez).
                 text = if (line.parsed.needsReview) {
                     stringResource(R.string.import_line_not_understood)
                 } else {
                     stringResource(
                         R.string.import_line_understood,
                         formatQuantity(line.parsed.quantity),
-                        line.parsed.unit?.canonical.orEmpty(),
+                        line.parsed.unit?.let { stringResource(it.toLabelRes()) }.orEmpty(),
                         line.parsed.name,
                     )
                 },
