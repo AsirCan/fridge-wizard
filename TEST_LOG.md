@@ -22,7 +22,7 @@
 | JDK runtime / bytecode hedefi | Temurin 17.0.19 / Java 17 |
 | Kotlin / Compose Compiler | 2.4.10 |
 | KSP | 2.3.11 — Kotlin 2.4.x destekli (KSP, Kotlin ile lockstep değildir) |
-| Compose BOM | 2026.08.00 |
+| Compose BOM | 2026.09.00 |
 | Paging | 3.5.1 — `paging-runtime-ktx`, `paging-compose`, `room-paging`, `paging-testing` (issue #34) |
 | CameraX | 1.6.1 |
 | Compile / target / minimum SDK | 37 / 37 / 24 |
