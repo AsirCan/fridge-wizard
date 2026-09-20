@@ -13,7 +13,7 @@ junit = "4.13.2"
 androidxJunit = "1.3.0"
 # Macrobenchmark + Baseline Profile (issue #13). Eklenti ve kutuphane ayni
 # surumden gelir; ayrisirlarsa profil uretimi sessizce bos cikar.
-benchmark = "1.5.0-rc02"
+benchmark = "1.5.0"
 uiautomator = "2.4.0"
 profileinstaller = "1.4.1"
 espressoCore = "3.7.0"
