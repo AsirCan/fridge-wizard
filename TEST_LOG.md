@@ -33,6 +33,39 @@
 
 ## Son Durum
 
+### 20 Eylül 2026 (yirmi üçüncü giriş) — Bağımlılık yığını: üç Dependabot PR'ı (#196, #197, #198)
+
+Üçü de aynı kök nedenle kırmızıydı: Dependabot yalnız `libs.versions.toml`'u
+günceller, "Ortam ve Sabitlenen Sürümler" tablosunu değil;
+`ToolchainVersionConsistencyTest` ayrışmayı yakalayıp `testDebugUnitTest`'i
+düşürüyordu. Tablo elle eşitlendi ve üçü sırayla, ayrı prosedürlerle ele alındı.
+
+| PR | İçerik | Sınıf | Uygulanan ek kontrol |
+|---|---|---|---|
+| #196 | Kotlin 2.4.10→2.4.20, KSP 2.3.11→2.3.12 | **Toolchain** | KSP kendi hattında sürümlenir (2.4 hattı yok); KSP 2.3.12'nin Kotlin/Compose 2.4.20 ile eşleştiği [KSP release'lerinden](https://github.com/google/ksp/releases) doğrulandı. TEST_LOG tablosu Kotlin + KSP satırlarında eşitlendi; `assembleRelease` yerelde koşuldu (aşağıda) |
+| #197 | Compose BOM 2026.08.00→2026.09.00, Room 2.8.5, Navigation 2.10.1, Roborazzi 1.74.0, Robolectric 4.16.1→4.17 | Sıradan (iki dikkat noktası) | §1: grupta toolchain girdisi yok → grup sağlam. Robolectric 4.17'nin kaldırdığı semboller (`AndroidVersions`, `ShadowCameraCharacteristic`, `ShadowSensorManager`, `SQLiteMode`, `shadows:httpclient`) repoda **kullanılmıyor** (0 eşleşme); Java 11 / minSdk 23 tabanları reponun 17 / 24'ünün altında. Roborazzi 1.74.0 yalnız dialog içindeki popup konumunu düzeltir; hiçbir screenshot testi dialog+popup yakalamıyor → `verifyRoborazziDebug` Linux CI'da yeşil. TEST_LOG Compose BOM satırı eşitlendi |
+| #198 | `benchmark` 1.5.0-rc02→1.5.0 (`macro-junit4` + `baselineprofile`) | Sıradan (RC→stable) | Sürüm tablosunda satırı yok; `build-test-lint` yeşil |
+
+**Çakışma notu.** #196 ile #197 TEST_LOG'un aynı tablo bloğundaki bitişik
+satırlara (Kotlin/KSP ↔ Compose BOM) ve katalogda komşu girdilere dokundu. #196
+merge edilince önce #197, sonra #198 `develop`'ı içine alıp çakışmayı **iki
+değişikliği de koruyarak** çözdü — paralel bağımlılık dalları aynı yere yazınca
+kaçınılmaz; sırayla merge edildi.
+
+**Son durum**
+
+| Kapsam | Sonuç |
+|---|---|
+| `gradlew.bat assembleRelease` (yerel, #196) | ✅ BUILD SUCCESSFUL (10 dk 17 sn) — R8 + `isShrinkResources`, Kotlin 2.4.20 / KSP 2.3.12 ile temiz. CI `build-test-lint` bunu koşmaz |
+| `release-build` (CI, `Device Tests` içinde, #196) | ✅ BUILD SUCCESSFUL (7 dk 28 sn) — `lintVitalRelease` dahil (issue #132) |
+| `build-test-lint` (üç PR'da da) | ✅ — `verifyRoborazziDebug` görsel kapısı dahil (#197'de 52 sn) |
+| `gitleaks` | ✅ |
+| `Device Tests` → `ciPixel8DebugAndroidTest` (#196, `workflow_dispatch`) | ✅ BUILD SUCCESSFUL (11 dk 12 sn) ([koşu 35523311796](https://github.com/AsirCan/fridge-wizard/actions/runs/35523311796)); develop nightly tabanı da son 3 koşudur yeşil |
+
+Sürüm tablosu (**Ortam ve Sabitlenen Sürümler**) bu üç merge'e göre güncellendi:
+Kotlin / Compose Compiler 2.4.20, KSP 2.3.12, Compose BOM 2026.09.00. (`benchmark`
+tabloda satır tutmaz.)
+
 ### 8 Eylül 2026 (yirmi ikinci giriş) — Çift kodlanmış açıklamalar onarıldı ve kapıya bağlandı
 
 `AppErrorMessages.kt` okunurken fark edildi: açıklamalardaki Türkçe harfler
