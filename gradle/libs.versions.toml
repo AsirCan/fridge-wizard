@@ -1,9 +1,9 @@
 [versions]
-agp = "9.4.0"
+agp = "9.4.1"
 # gradle-wrapper.properties ile elle eşitlenir; Dependabot yalnız .properties'i günceller.
 gradle = "9.7.1"
 jdk = "17"
-kotlin = "2.4.20"
+kotlin = "2.4.21"
 composeBom = "2026.09.00"
 coreKtx = "1.19.0"
 activityCompose = "1.13.0"
@@ -37,7 +37,7 @@ credentials = "1.6.0"
 # `GetSignInWithGoogleOption` ve `GoogleIdTokenCredential` bu ayrı artefakttan
 # gelir; `credentials` ile lockstep değildir, kendi hattında sürümlenir.
 googleid = "1.2.0"
-kotlinxSerialization = "1.11.0"
+kotlinxSerialization = "1.12.0"
 navigationCompose = "2.10.1"
 hiltNavigationCompose = "1.4.0"
 materialIconsCore = "1.7.8"
