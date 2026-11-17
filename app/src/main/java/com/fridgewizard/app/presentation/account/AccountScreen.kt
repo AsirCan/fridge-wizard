@@ -17,6 +17,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -199,12 +200,10 @@ private fun SignedInSection(
             )
         }
     }
-    Button(
+    // Çıkış veriyi silmez; görsel ağırlığı yıkıcı eylemle karıştırmamak
+    // için ikincil kenarlıklı düğme kullanılır.
+    OutlinedButton(
         onClick = onSignOut,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer,
-            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        ),
         modifier = Modifier.testTag("sign_out_button"),
     ) {
         Text(text = stringResource(R.string.account_sign_out_button))
@@ -233,9 +232,12 @@ private fun SignedInSection(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 16.dp),
     )
-    TextButton(
+    Button(
         onClick = onDeleteAccount,
-        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        ),
         modifier = Modifier.testTag("delete_account_button"),
     ) {
         Text(text = stringResource(R.string.account_delete_button))

@@ -184,25 +184,33 @@ private fun PantryInputSection(
                 .testTag("pantry_name_field"),
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = state.quantityDraft,
-                onValueChange = { onAction(PantryAction.QuantityChanged(it)) },
-                label = { Text(text = stringResource(R.string.pantry_quantity_label)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("pantry_quantity_field"),
-            )
-            OutlinedTextField(
-                value = state.unitDraft,
-                onValueChange = { onAction(PantryAction.UnitChanged(it)) },
-                label = { Text(text = stringResource(R.string.pantry_unit_label)) },
-                singleLine = true,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("pantry_unit_field"),
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = state.quantityDraft,
+                    onValueChange = { onAction(PantryAction.QuantityChanged(it)) },
+                    label = { Text(text = stringResource(R.string.pantry_quantity_label)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("pantry_quantity_field"),
+                )
+                OutlinedTextField(
+                    value = state.unitDraft,
+                    onValueChange = { onAction(PantryAction.UnitChanged(it)) },
+                    label = { Text(text = stringResource(R.string.pantry_unit_label)) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("pantry_unit_field"),
+                )
+            }
+            Text(
+                text = stringResource(R.string.amount_unit_optional_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("pantry_amount_unit_optional_note"),
             )
         }
 

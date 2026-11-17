@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -208,7 +209,13 @@ class MainActivityTest {
         // ── Geçmiş: üretim anında kaydedilen giriş görünüyor mu ──
         composeRule.onNodeWithTag("saved_section_history").performClick()
         composeRule.waitUntil(timeoutMillis = 10_000) { isDisplayed("history_clear_button") }
-        composeRule.onNodeWithText(RECIPE_TITLE).assertIsDisplayed()
+        // `onFirst()`, `onNodeWithText` değil: aynı sınıftaki
+        // `addIngredientAndGenerateRecipeEndToEnd` aynı fikstür tarifini daha önce
+        // üretiyor ve veritabanı testler arasında temizlenmiyor. Eskiden iki üretim
+        // sunucunun sabit kimliği (`rcp-mock-e2e`) yüzünden geçmişte **tek satıra
+        // eziliyordu** — denetim bulgusu K2'nin kusuru tam olarak buydu. Artık her
+        // üretim kendi yerel kimliğini alıyor; aynı başlıklı iki satır doğru davranış.
+        composeRule.onAllNodesWithText(RECIPE_TITLE).onFirst().assertIsDisplayed()
     }
 
     private companion object {

@@ -208,6 +208,7 @@ internal fun RecipesContent(
                         is RecipeStage.Failed -> FailedStage(
                             error = currentStage.error,
                             onRetry = { onAction(RecipesAction.Retry) },
+                            onEditIngredients = onNavigateBack,
                         )
                         is RecipeStage.Ready -> ReadyStage(
                             recipe = currentStage.recipe,
@@ -261,7 +262,11 @@ private fun LoadingStage() {
 }
 
 @Composable
-private fun FailedStage(error: AppError, onRetry: () -> Unit) {
+private fun FailedStage(
+    error: AppError,
+    onRetry: () -> Unit,
+    onEditIngredients: () -> Unit,
+) {
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.errorContainer,
@@ -276,12 +281,24 @@ private fun FailedStage(error: AppError, onRetry: () -> Unit) {
                 .testTag("error_text"),
         )
     }
-    Button(
-        onClick = onRetry,
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.testTag("retry_button"),
-    ) {
-        Text(text = stringResource(R.string.recipe_retry_button))
+    // Doğrulama veya içerik engeli aynı malzemelerle yeniden denemede değişmez;
+    // kullanıcıya malzemeleri düzenlemek üzere geri dönme düğmesi sunulur.
+    if (error is AppError.Validation || error is AppError.ContentBlocked) {
+        Button(
+            onClick = onEditIngredients,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.testTag("edit_ingredients_button"),
+        ) {
+            Text(text = stringResource(R.string.recipe_edit_ingredients_button))
+        }
+    } else {
+        Button(
+            onClick = onRetry,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.testTag("retry_button"),
+        ) {
+            Text(text = stringResource(R.string.recipe_retry_button))
+        }
     }
 }
 

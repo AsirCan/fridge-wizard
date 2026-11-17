@@ -277,8 +277,13 @@ internal fun SettingsContent(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // Popüler kümede olmayan seçili diyetler daraltılmış görünümde
+                // gizli kalmasın diye popülerlerin ardından eklenir.
+                val extraSelectedDiets = state.dietTags
+                    .filter { it.isNotBlank() && it !in DietTags.POPULAR }
+                    .sorted()
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DietTags.POPULAR.forEach { tag ->
+                    (DietTags.POPULAR + extraSelectedDiets).forEach { tag ->
                         FilterChip(
                             selected = tag in state.dietTags,
                             onClick = { onAction(SettingsAction.ToggleDietTag(tag)) },
@@ -373,8 +378,12 @@ internal fun SettingsContent(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // Popüler kümede olmayan seçili mutfak daraltılmış görünümde
+                // gizli kalmasın ve tek dokunuşla kaldırılabilsin.
+                val extraSelectedCuisine = state.preferredCuisine
+                    ?.takeIf { it.isNotBlank() && it !in Cuisines.POPULAR }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Cuisines.POPULAR.forEach { cuisine ->
+                    (Cuisines.POPULAR + listOfNotNull(extraSelectedCuisine)).forEach { cuisine ->
                         val selected = state.preferredCuisine == cuisine
                         FilterChip(
                             selected = selected,

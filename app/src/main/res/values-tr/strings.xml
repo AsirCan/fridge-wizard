@@ -19,9 +19,9 @@
     <string name="nav_shopping_label">Liste</string>
     <string name="nav_settings_label">Ayarlar</string>
     <string name="home_greeting">Bugün ne pişirelim?</string>
-    <string name="ingredients_list_header">Eklediklerin (%1$d)</string>
+    <string name="ingredients_list_header">Eklediğiniz malzemeler (%1$d)</string>
     <string name="settings_diet_header">Diyet tercihleri</string>
-    <string name="settings_diet_note">Seçtiğin diyetler her tarif isteğine uygulanır.</string>
+    <string name="settings_diet_note">Seçtiğiniz diyetler her tarif isteğine uygulanır.</string>
     <string name="diet_vegetarian">Vejetaryen</string>
     <string name="diet_vegan">Vegan</string>
     <string name="diet_pescatarian">Pesketaryen</string>
@@ -58,17 +58,18 @@
     <string name="settings_diet_sheet_title">Diyet tercihleri</string>
     <string name="settings_picker_search_hint">Ara…</string>
     <string name="settings_allergen_header">Alerjenler</string>
-    <string name="settings_allergen_note">Eklediğin alerjenler her tarifte uyarı olarak vurgulanır.</string>
+    <string name="settings_allergen_note">Eklediğiniz alerjenler her tarifte uyarı olarak vurgulanır.</string>
     <string name="settings_allergen_hint">Alerjen ekle (ör. fındık)</string>
     <!-- MAX_ALLERGENS sabiti (10) hiçbir zaman 1 olmadığından plurals gerekmez (ADR-0004). -->
-    <string name="settings_allergen_limit" tools:ignore="PluralsCandidate">En fazla %1$d alerjen ekleyebilirsin.</string>
+    <string name="settings_allergen_limit" tools:ignore="PluralsCandidate">En fazla %1$d alerjen ekleyebilirsiniz.</string>
     <string name="settings_allergen_remove_desc">%1$s alerjenini kaldır</string>
 
     <!-- Malzemeler ekranı -->
     <string name="ingredients_intro">Elinizdeki malzemeleri ekleyin; onları kullanan bir tarif önerelim.</string>
     <string name="ingredient_name_label">Malzeme adı</string>
-    <string name="ingredient_quantity_label">Miktar (isteğe bağlı)</string>
-    <string name="ingredient_unit_label">Birim (isteğe bağlı)</string>
+    <string name="ingredient_quantity_label">Miktar</string>
+    <string name="ingredient_unit_label">Birim</string>
+    <string name="amount_unit_optional_note">Miktar ve birim isteğe bağlıdır.</string>
     <string name="ingredient_add_button">Ekle</string>
     <string name="ingredients_empty">Henüz malzeme eklenmedi.</string>
     <string name="ingredient_delete_content_desc">%1$s malzemesini sil</string>
@@ -91,6 +92,7 @@
     <!-- Tarif ekranı -->
     <string name="recipe_loading">Tarif üretiliyor…</string>
     <string name="recipe_retry_button">Yeniden dene</string>
+    <string name="recipe_edit_ingredients_button">Malzemeleri düzenle</string>
     <string name="recipe_save_button">Tarifi kaydet</string>
     <string name="recipe_saved_label">Kaydedildi</string>
     <string name="recipe_saved_snackbar">Tarif çevrimdışı kullanım için kaydedildi.</string>
@@ -163,6 +165,10 @@
     <string name="history_note" tools:ignore="PluralsCandidate">Son %1$d üretilen tarif bu cihazda saklanır.</string>
     <string name="history_generated_at">%1$s üretildi</string>
     <string name="history_clear_button">Geçmişi temizle</string>
+    <string name="history_clear_dialog_title">Tarif geçmişi temizlensin mi?</string>
+    <string name="history_clear_dialog_message">Üretilen tüm tarifler bu cihazdaki geçmişinizden kaldırılır. Kayıtlı tarifleriniz etkilenmez.</string>
+    <string name="history_clear_dialog_confirm">Temizle</string>
+    <string name="history_clear_dialog_cancel">Vazgeç</string>
     <string name="history_clear_failed_snackbar">Geçmiş temizlenemedi. Lütfen yeniden deneyin.</string>
     <string name="history_open_content_desc">Geçmişteki %1$s tarifini aç</string>
 
@@ -176,6 +182,10 @@
     <string name="shopping_add_failed_snackbar">Alışveriş listesine eklenemedi. Lütfen yeniden deneyin.</string>
     <string name="shopping_operation_failed_snackbar">İşlem tamamlanamadı. Lütfen yeniden deneyin.</string>
     <string name="shopping_clear_checked">İşaretlenenleri temizle</string>
+    <string name="shopping_clear_checked_dialog_title">İşaretlenenler temizlensin mi?</string>
+    <string name="shopping_clear_checked_dialog_message">İşaretlediğiniz tüm kalemler alışveriş listenizden kaldırılır.</string>
+    <string name="shopping_clear_checked_dialog_confirm">Temizle</string>
+    <string name="shopping_clear_checked_dialog_cancel">Vazgeç</string>
     <string name="shopping_item_from_recipe">Tarif: %1$s</string>
 
     <!-- Market reyonları (issue #151) -->
@@ -353,10 +363,10 @@
 
     <!-- Veri yönetimi (tümünü sil) -->
     <string name="settings_data_header">Verileri yönet</string>
-    <string name="settings_data_summary">Bu cihazda saklananlar: kayıtlı tarifler, tarif geçmişi, alışveriş listesi ve tercihleriniz (dil, diyet, alerjenler).</string>
+    <string name="settings_data_summary">Bu cihazda saklananlar: kayıtlı tarifler, tarif geçmişi, alışveriş listesi, kiler ve tercihleriniz (dil, diyet, alerjenler).</string>
     <string name="settings_data_delete_button">Tüm verilerimi sil</string>
     <string name="settings_data_dialog_title">Tüm verileriniz silinsin mi?</string>
-    <string name="settings_data_dialog_message">Bu işlem, bu cihazdaki kayıtlı tariflerinizi, tarif geçmişinizi, alışveriş listenizi ve tercihlerinizi kalıcı olarak siler. Bu işlem geri alınamaz.</string>
+    <string name="settings_data_dialog_message">Bu işlem, bu cihazdaki kayıtlı tariflerinizi, tarif geçmişinizi, alışveriş listenizi, kilerinizi ve tercihlerinizi kalıcı olarak siler. Bu işlem geri alınamaz.</string>
     <string name="settings_data_dialog_confirm">Her şeyi sil</string>
     <string name="settings_data_dialog_cancel">Vazgeç</string>
     <string name="settings_data_cleared_confirmation">Tüm verileriniz silindi.</string>
@@ -377,6 +387,7 @@
 
     <!-- Uygulama hataları -->
     <string name="error_validation">İstek geçerli değil. Lütfen malzemeleri kontrol edin.</string>
+    <string name="error_invalid_import_url">Bu bir tarif sayfası adresine benzemiyor. https:// ile başlayan bağlantının tamamını yapıştırın.</string>
     <string name="error_network">Bağlantı yok. İnternetinizi kontrol edip yeniden deneyin.</string>
     <!-- Sertifika pinlemesi başarısız (issue #37). Bilinçli olarak ürkütmeden
          yönlendirir: en sık sebep saldırı değil, araya giren ağdır (kurumsal
@@ -398,8 +409,8 @@
     <string name="pantry_entry_content_desc">Kileri aç</string>
     <string name="pantry_empty">Kileriniz boş. Tuz, yağ, un gibi malzemeleri ekleyin; her seferinde yeniden yazmak zorunda kalmayın.</string>
     <string name="pantry_name_label">Malzeme</string>
-    <string name="pantry_quantity_label">Miktar (isteğe bağlı)</string>
-    <string name="pantry_unit_label">Birim (isteğe bağlı)</string>
+    <string name="pantry_quantity_label">Miktar</string>
+    <string name="pantry_unit_label">Birim</string>
     <string name="pantry_add">Ekle</string>
     <string name="pantry_update">Güncelle</string>
     <string name="pantry_cancel_edit">Vazgeç</string>
@@ -422,15 +433,15 @@
     <string name="onboarding_next">İleri</string>
     <string name="onboarding_start">Başlayalım</string>
     <string name="onboarding_page_indicator_desc">Sayfa %1$d / %2$d</string>
-    <string name="onboarding_page1_title">Buzdolabındakiyle pişir</string>
-    <string name="onboarding_page1_body">Malzemelerini yaz ya da fotoğraftan tanıt; onlarla yapabileceğin tarifi bulalım.</string>
+    <string name="onboarding_page1_title">Buzdolabınızdakiyle pişirin</string>
+    <string name="onboarding_page1_body">Malzemelerinizi yazın ya da fotoğraftan tanıtın; onlarla yapabileceğiniz tarifi bulalım.</string>
     <string name="onboarding_page1_highlight">Tara → Doğrula → Pişir</string>
     <string name="onboarding_page2_title">Tarifleri yapay zekâ üretir</string>
-    <string name="onboarding_page2_body">Sonuçlar bir öneridir: pişirmeden önce miktarları ve süreleri kontrol et. Alerjen filtresi güvenlik garantisi değildir; ürün etiketlerini oku.</string>
-    <string name="onboarding_page3_title">Verilerin cihazında kalır</string>
-    <string name="onboarding_page3_body">Fotoğraflar yalnız o analiz için kullanılır, saklanmaz. Tariflerin, listen ve tercihlerin cihazında tutulur; Ayarlar\'dan hepsini silebilirsin.</string>
+    <string name="onboarding_page2_body">Sonuçlar bir öneridir: pişirmeden önce miktarları ve süreleri kontrol edin. Alerjen filtresi güvenlik garantisi değildir; ürün etiketlerini okuyun.</string>
+    <string name="onboarding_page3_title">Verileriniz cihazınızda kalır</string>
+    <string name="onboarding_page3_body">Fotoğraflar yalnız o analiz için kullanılır, saklanmaz. Tarifleriniz, listeniz ve tercihleriniz cihazınızda tutulur; Ayarlar\'dan hepsini silebilirsiniz.</string>
     <string name="settings_onboarding_header">Tanıtım</string>
-    <string name="settings_onboarding_note">Tanıtım sayfalarını ve gizlilik özetini istediğin zaman yeniden okuyabilirsin.</string>
+    <string name="settings_onboarding_note">Tanıtım sayfalarını ve gizlilik özetini istediğiniz zaman yeniden okuyabilirsiniz.</string>
     <string name="settings_onboarding_button">Tanıtımı yeniden göster</string>
 
     <!-- Kamera & CameraX (issue #4) -->
@@ -457,14 +468,14 @@
     <string name="share_option_text_desc">Tarif adımlarını ve malzemeleri düz metin olarak paylaşır</string>
     <string name="card_brand_name">Buzdolabı Sihirbazı</string>
     <string name="card_more_ingredients">+%1$d malzeme daha</string>
-    <string name="card_footer_tagline">Buzdolabı Sihirbazı ile akıllıca pişir</string>
+    <string name="card_footer_tagline">Buzdolabı Sihirbazı ile akıllıca pişirin</string>
     <string name="share_image_error">Paylaşım görseli oluşturulamadı</string>
 
     <!-- Hesap: isteğe bağlı Google ile giriş (issue #103) -->
     <string name="account_title">Hesap</string>
     <string name="account_optional_note">Giriş yapmak isteğe bağlıdır. Buzdolabı Sihirbazı&#8217;nın tamamı hesap olmadan çalışır.</string>
-    <string name="account_benefit_note">Telefon değiştirdiğinizde tarifleriniz, kileriniz ve alışveriş listeniz kaybolmasın diye Google hesabınızla giriş yapabilirsiniz.</string>
-    <string name="account_sign_in_button">Google ile Giriş Yap</string>
+    <string name="account_benefit_note">Tarifleriniz, kileriniz ve alışveriş listeniz bu telefonda kalır; yeni telefona Android yedeği taşır, giriş yapsanız da yapmasanız da.</string>
+    <string name="account_sign_in_button">Google ile giriş yap</string>
     <string name="account_signing_in_button">Giriş yapılıyor&#8230;</string>
     <string name="account_signed_in_header">Giriş yapılan hesap</string>
     <string name="account_sign_out_button">Çıkış yap</string>
@@ -483,7 +494,7 @@
     <string name="account_delete_failed_snackbar">Silme tamamlanamadı. Lütfen yeniden deneyin.</string>
     <string name="onboarding_sign_in_note">İsteğe bağlı &#8212; sonra Ayarlar&#8217;dan da yapabilirsiniz.</string>
     <string name="account_settings_header">Hesap</string>
-    <string name="account_settings_note">İsteğe bağlı. Verilerinizi yeni telefona taşımak için Google ile giriş yapabilirsiniz.</string>
+    <string name="account_settings_note">İsteğe bağlı. Giriş yapmak verilerinizi hiçbir yere kopyalamaz.</string>
     <string name="account_settings_button">Hesabı yönet</string>
     <string name="account_settings_signed_in">%1$s ile giriş yapıldı</string>
     <string name="account_error_dismiss">Kapat</string>
