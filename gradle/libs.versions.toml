@@ -5,7 +5,7 @@ gradle = "9.7.1"
 jdk = "17"
 kotlin = "2.4.20"
 composeBom = "2026.09.00"
-coreKtx = "1.19.0"
+coreKtx = "1.19.1"
 activityCompose = "1.13.0"
 appcompat = "1.8.0"
 lifecycle = "2.11.0"
@@ -14,17 +14,17 @@ androidxJunit = "1.3.0"
 # Macrobenchmark + Baseline Profile (issue #13). Eklenti ve kutuphane ayni
 # surumden gelir; ayrisirlarsa profil uretimi sessizce bos cikar.
 benchmark = "1.5.0"
-uiautomator = "2.4.0"
+uiautomator = "2.4.1"
 profileinstaller = "1.4.1"
 espressoCore = "3.7.0"
 coroutines = "1.11.0"
 ksp = "2.3.12"
 hilt = "2.60.1"
 room = "2.8.5"
-paging = "3.5.1"
-datastore = "1.2.1"
+paging = "3.5.3"
+datastore = "1.3.0"
 retrofit = "3.0.0"
-okhttp = "5.5.0"
+okhttp = "5.5.1"
 # Play Integrity: istemcinin "bu istek gerçek uygulamamızdan geliyor" kanıtını
 # üretmesi (issue #7, ADR-0006 Karar 4 / ADR-0008).
 playIntegrity = "1.6.0"
@@ -36,26 +36,26 @@ playIntegrity = "1.6.0"
 credentials = "1.6.0"
 # `GetSignInWithGoogleOption` ve `GoogleIdTokenCredential` bu ayrı artefakttan
 # gelir; `credentials` ile lockstep değildir, kendi hattında sürümlenir.
-googleid = "1.2.0"
+googleid = "1.2.1"
 kotlinxSerialization = "1.11.0"
-navigationCompose = "2.10.1"
+navigationCompose = "2.10.2"
 hiltNavigationCompose = "1.4.0"
 materialIconsCore = "1.7.8"
 exifinterface = "1.4.2"
 camerax = "1.6.1"
 # Üretim BFF'i (ADR-0006). Yalnız :backend modülünde kullanılır.
-ktor = "3.5.2"
-logback = "1.6.3"
+ktor = "3.6.1"
+logback = "1.6.6"
 # Android uygulamasında `...plugin.android` marker'ı uygulanır: base plugin
 # yalnız elle çağrılan task'ları (exportLibraryDefinitions) kaydeder, veriyi
 # build'e bağlamaz. 11.2.3'te bu ayrım yoktu ve AGP 9'un variant API'siyle
 # otomatik kayıt hiç çalışmıyordu (issue #19 takibi).
-aboutlibraries = "15.2.0"
+aboutlibraries = "15.3.0"
 # Görsel regresyon kapısı (issue #14, ADR-0012). Roborazzi JVM'de koşar:
 # ekran görüntüsü testleri emülatör istemez, `build-test-lint` içinde kapı olur.
-roborazzi = "1.74.0"
+roborazzi = "1.79.0"
 # Roborazzi'nin altında Android çalışma zamanını JVM'de canlandıran katman.
-robolectric = "4.17"
+robolectric = "4.18"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
