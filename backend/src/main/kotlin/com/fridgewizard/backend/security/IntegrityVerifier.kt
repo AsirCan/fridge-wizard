@@ -21,8 +21,15 @@ fun interface IntegrityVerifier {
 /**
  * Doğrulanmış cihaz. [deviceId] opaktır ve kişisel veri taşımaz; yalnız kota
  * anahtarı olarak kullanılır.
+ *
+ * [requestNonce], Play Integrity kararındaki `requestDetails.nonce` değeridir;
+ * yoksa `null` (denetim bulgusu K6). İstemci sunucu nonce'unun URL-güvenli
+ * base64 karşılığını buraya yazar ve `TokenIssuer` bunu doğrular.
  */
-data class VerifiedDevice(val deviceId: String)
+data class VerifiedDevice(
+    val deviceId: String,
+    val requestNonce: String? = null,
+)
 
 /**
  * Yerel geliştirme ve kontrat testleri için doğrulayıcı.

@@ -20,6 +20,7 @@ import com.fridgewizard.backend.recognition.RecognitionRequest
 import com.fridgewizard.backend.security.AccountQuota
 import com.fridgewizard.backend.security.AuthCredentials
 import com.fridgewizard.backend.security.AuthNonceService
+import com.fridgewizard.backend.security.ClientAddressResolver
 import com.fridgewizard.backend.security.ClientAuthenticator
 import com.fridgewizard.backend.security.ClientIdentity
 import com.fridgewizard.backend.security.RateLimiter
@@ -30,7 +31,6 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
-import io.ktor.server.plugins.origin
 import io.ktor.server.request.contentLength
 import io.ktor.server.request.contentType
 import io.ktor.server.request.receiveStream
@@ -93,6 +93,30 @@ fun Application.configureRouting(
      * dağıtımda açık durmamalı.
      */
     recipeImporter: RecipeImporter? = null,
+    /**
+     * Adres bazlı kaba fren (denetim bulgusu K3). Çağıran kotasından
+     * ([rateLimiter]) **ayrı** bir sınırlayıcı: bir mobil operatörün NAT'ı
+     * arkasında yüzlerce kullanıcı tek adresi paylaşır ve ikisi aynı sınırı
+     * kullansaydı o kullanıcılar birlikte dakikada 30 istekle kalırdı.
+     *
+     * Varsayılan [rateLimiter]: ayrı bir sınır verilmeyen testler ve QA
+     * fikstürü bugünkü davranışla koşar.
+     */
+    ipRateLimiter: RateLimiter = rateLimiter,
+    /** Adres kotasının anahtarı; vekil arkasında `X-Forwarded-For`'dan okunur (K3). */
+    clientAddressResolver: ClientAddressResolver = ClientAddressResolver.DIRECT,
+    /**
+     * Servis genelinde günlük model çağrısı tavanı (denetim bulgusu K6).
+     * Doğrulamadan **sonra**, model çağrısından hemen önce düşülür: geçersiz
+     * bir istek tavandan yemez.
+     */
+    llmBudget: RateLimiter? = null,
+    /**
+     * Play Integrity belirtecini sunucuya bağlayan tek kullanımlık nonce
+     * (denetim bulgusu K6). `null` verildiğinde `/api/v1/auth/integrity-nonce`
+     * yayımlanmaz; mevcut testler ve paylaşılan anahtar modu kırılmadan koşar.
+     */
+    integrityNonceService: AuthNonceService? = null,
 ) {
     routing {
         get("/health") {
@@ -115,7 +139,7 @@ fun Application.configureRouting(
              * Integrity kotasını) sınırsız zorlamak için kullanılabilirdi.
              */
             post("/api/v1/auth/token") {
-                rateLimiter.enforce("ip:${call.request.origin.remoteAddress}")
+                ipRateLimiter.enforce(call.addressKey(clientAddressResolver))
                 val body = call.receiveJson<AuthTokenRequest>(MAX_JSON_BODY_BYTES)
                 val integrityToken = body.integrityToken
                 if (integrityToken.isNullOrBlank()) {
@@ -147,8 +171,29 @@ fun Application.configureRouting(
              */
             if (nonceService != null) {
                 post("/api/v1/auth/nonce") {
-                    rateLimiter.enforce("ip:${call.request.origin.remoteAddress}")
+                    ipRateLimiter.enforce(call.addressKey(clientAddressResolver))
                     val issued = nonceService.issue()
+                    call.respond(
+                        AuthNonceResponse(
+                            nonce = issued.value,
+                            expiresInSeconds = issued.expiresInSeconds,
+                        ),
+                    )
+                }
+            }
+
+            /**
+             * Play Integrity belirtecini sunucuya bağlayan tek kullanımlık nonce
+             * üretir (denetim bulgusu K6).
+             *
+             * Kota `/api/v1/auth/nonce` ile aynı şekilde **kimlik doğrulamadan
+             * önce** adres bazında uygulanır: aksi halde uç nokta sınırsız
+             * zorlanabilirdi.
+             */
+            if (integrityNonceService != null) {
+                post("/api/v1/auth/integrity-nonce") {
+                    ipRateLimiter.enforce(call.addressKey(clientAddressResolver))
+                    val issued = integrityNonceService.issue()
                     call.respond(
                         AuthNonceResponse(
                             nonce = issued.value,
@@ -160,11 +205,12 @@ fun Application.configureRouting(
         }
 
         post("/api/v1/recipes/generate") {
-            call.guard(authenticator, rateLimiter, accountQuota)
+            call.guard(authenticator, rateLimiter, accountQuota, ipRateLimiter, clientAddressResolver)
             val body = call.receiveJson<GenerateRecipeRequest>(MAX_JSON_BODY_BYTES)
             val validated = RecipeRequestValidator.validate(body)
             // 400'ler 422'den önce: hata kodu önceliği kontratın parçası.
             RecipeRequestValidator.assertContentAllowed(validated)
+            llmBudget?.enforce(LLM_BUDGET_KEY)
             call.respond(recipeGenerator.generate(validated))
         }
 
@@ -181,7 +227,7 @@ fun Application.configureRouting(
              * söylemek iç ağ hakkında bilgi sızdırırdı (Karar 2).
              */
             post("/api/v1/recipes/import") {
-                call.guard(authenticator, rateLimiter, accountQuota)
+                call.guard(authenticator, rateLimiter, accountQuota, ipRateLimiter, clientAddressResolver)
                 val body = call.receiveJson<ImportRecipeRequest>(MAX_JSON_BODY_BYTES)
                 val url = body.url?.trim()
                 if (url.isNullOrEmpty()) {
@@ -241,7 +287,7 @@ fun Application.configureRouting(
             }
         }
         post("/api/v1/ingredients/recognize") {
-            call.guard(authenticator, rateLimiter, accountQuota)
+            call.guard(authenticator, rateLimiter, accountQuota, ipRateLimiter, clientAddressResolver)
             // Base64 genişlemesi (~%37) nedeniyle ham gövde sınırı daha yüksek.
             val body = call.receiveJson<RecognizeRequest>((MAX_IMAGE_BYTES * 1.4).toInt())
             val image = body.imageBase64
@@ -263,6 +309,7 @@ fun Application.configureRouting(
                 throw ApiException(ApiErrorCode.PAYLOAD_TOO_LARGE, "Decoded image exceeds the 4 MB limit.")
             }
             val language = if (body.language == "tr") "tr" else "en"
+            llmBudget?.enforce(LLM_BUDGET_KEY)
             val response =
                 ingredientRecognizer.recognize(RecognitionRequest(imageBase64 = image, language = language))
             // Sonuç dağılımı ölçülmeden cihaz üstü ön kapı kararı verilemez
@@ -276,6 +323,9 @@ fun Application.configureRouting(
         }
     }
 }
+
+/** Günlük tavanın tek sayacı: tavan kişi başı değil, servis geneli. */
+private const val LLM_BUDGET_KEY = "global:llm-daily"
 
 private val BASE64_PATTERN = Regex("""[A-Za-z0-9+/=\r\n]+""")
 
@@ -295,8 +345,10 @@ private suspend fun ApplicationCall.guard(
     authenticator: ClientAuthenticator,
     rateLimiter: RateLimiter,
     accountQuota: AccountQuota?,
+    ipRateLimiter: RateLimiter,
+    clientAddressResolver: ClientAddressResolver,
 ): ClientIdentity {
-    rateLimiter.enforce("ip:${request.origin.remoteAddress}")
+    ipRateLimiter.enforce(addressKey(clientAddressResolver))
     val identity = authenticator.authenticate(
         AuthCredentials(
             apiKey = request.headers["X-API-Key"],
@@ -307,6 +359,20 @@ private suspend fun ApplicationCall.guard(
     accountQuota?.enforce(identity)
     return identity
 }
+
+/**
+ * Adres kotasının anahtarı (denetim bulgusu K3).
+ *
+ * `request.local` bilinçli: forwarded-header eklentisi kurulu değil ve
+ * `origin` ile aynı değeri verir, ama `local` adını okuyana "bu, başlıklardan
+ * değil TCP bağlantısından" der. Başlığa ne kadar güvenileceği yalnız
+ * [ClientAddressResolver]'ın kararıdır.
+ */
+private fun ApplicationCall.addressKey(resolver: ClientAddressResolver): String =
+    "ip:" + resolver.resolve(
+        peerAddress = request.local.remoteAddress,
+        forwardedFor = request.headers.getAll(ClientAddressResolver.FORWARDED_FOR_HEADER).orEmpty(),
+    )
 
 private fun String.removePrefixIgnoreCase(prefix: String): String? =
     if (startsWith(prefix, ignoreCase = true)) substring(prefix.length).trim() else null

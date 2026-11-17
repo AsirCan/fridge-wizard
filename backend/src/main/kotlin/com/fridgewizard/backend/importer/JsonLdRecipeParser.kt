@@ -45,15 +45,49 @@ object JsonLdRecipeParser {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     /**
-     * `<script type="application/ld+json">` blokları.
+     * Açılış etiketinde `type=application/ld+json` var mı.
      *
      * Nitelik sırası ve tırnak biçimi siteden siteye değişiyor; desen bu yüzden
      * `type` niteliğini nerede olursa olsun arıyor ve tırnağı serbest bırakıyor.
+     *
+     * Desen **yalnız tek bir açılış etiketinin metninde** çalışır ve o metin
+     * [MAX_OPEN_TAG_CHARS] ile sınırlıdır; sayfanın tamamında değil. Gerekçesi
+     * [ldJsonBlocks]'ta.
      */
-    private val LD_JSON_BLOCK = Regex(
-        """<script[^>]*type\s*=\s*["']?application/ld\+json["']?[^>]*>(.*?)</script\s*>""",
-        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+    private val LD_JSON_TYPE = Regex(
+        """type\s*=\s*["']?application/ld\+json""",
+        RegexOption.IGNORE_CASE,
     )
+
+    private const val SCRIPT_OPEN = "<script"
+    private const val SCRIPT_CLOSE = "</script"
+
+    /**
+     * Bir `<script …>` açılış etiketinin kabul edilen en uzun hâli. Gerçek
+     * sayfalarda birkaç yüz karakteri geçmiyor; sınır, kapanmayan bir etiketin
+     * sayfanın geri kalanını her seferinde yeniden taratmasını önlüyor.
+     */
+    private const val MAX_OPEN_TAG_CHARS = 512
+
+    /**
+     * Çıktı sınırları. Yabancı bir sayfadan gelen veri istemciye ve oradan
+     * cihazdaki veritabanına gidiyor; sınırsız bir liste ya da megabaytlık tek
+     * bir "adım", indirme sınırını aşmadan da istemciyi şişirebilirdi. Değerler
+     * gerçek tariflerin çok üstünde: amaç biçimlendirmek değil, tavan koymak.
+     */
+    private const val MAX_LIST_ITEMS = 200
+    private const val MAX_TITLE_CHARS = 300
+    private const val MAX_DESCRIPTION_CHARS = 2_000
+    private const val MAX_LINE_CHARS = 500
+    private const val MAX_STEP_CHARS = 4_000
+    private const val MAX_URL_CHARS = 2_048
+
+    /**
+     * Özyinelemeli okuyucuların ineceği en büyük derinlik. Gerçek JSON-LD
+     * üç-dört seviyeyi geçmiyor; `[[[[…]]]]` gibi binlerce seviye iç içe bir
+     * girdi ise yığın taşmasına (`StackOverflowError`) götürürdü.
+     */
+    private const val MAX_NESTING = 32
 
     /** ISO-8601 süre (`PT1H30M`); schema.org süreleri bu biçimde verir. */
     private val ISO_DURATION = Regex(
@@ -136,18 +170,87 @@ object JsonLdRecipeParser {
         )
     }
 
-    fun parse(html: String): ParsedRecipe? = LD_JSON_BLOCK.findAll(html)
-        .mapNotNull { match -> runCatching { json.parseToJsonElement(match.groupValues[1].trim()) }.getOrNull() }
+    fun parse(html: String): ParsedRecipe? = ldJsonBlocks(html)
+        .mapNotNull { block -> runCatching { json.parseToJsonElement(block.trim()) }.getOrNull() }
         .flatMap { element -> element.flatten() }
         .firstOrNull { it.isRecipe() }
         ?.toParsedRecipe()
 
+    /**
+     * `<script type="application/ld+json">` bloklarının içeriği, sayfadaki
+     * sırayla.
+     *
+     * ## Neden düzenli ifade değil
+     *
+     * İlk hâli tek bir desendi:
+     * `<script[^>]*type…[^>]*>(.*?)</script\s*>`. Geri izlemeli bir motor bu
+     * deseni düşmanca bir girdide **karesel** sürede işler: `>` içermeyen
+     * `<script ` tekrarında her başlangıç konumu için `[^>]*` sayfanın sonuna
+     * kadar gidip geri döner. Ölçüldü (17 Kas 2026, aynı desen, JDK 17):
+     *
+     * | Girdi | Süre |
+     * |---|---|
+     * | 100 KB | 2,5 sn |
+     * | 200 KB | 15 sn |
+     * | 400 KB | 64 sn |
+     *
+     * İndirme sınırı 2 MB; oradaki karşılığı ~25 dakika tek çekirdek. Sayfa
+     * saldırganın kendi sunucusundan geldiği için bu, kota içinde kalan **tek
+     * bir** istekle 1 vCPU'luk örneği kilitlemek demekti (denetim bulgusu K4).
+     *
+     * ## Nasıl doğrusal
+     *
+     * Her adım `from`'u ileri taşır ve hiçbir adım sayfanın geri kalanını
+     * birden çok kez taramaz:
+     *
+     * - açılış etiketinin sonu yalnız [MAX_OPEN_TAG_CHARS] içinde aranır;
+     *   bulunamazsa o `<script` atlanır,
+     * - kapanış bulunursa `from` onun ötesine geçer,
+     * - kapanış **yoksa** aranacak başka blok da yoktur — HTML'de script
+     *   içeriği `</script`'e kadar sürer — ve döngü biter.
+     *
+     * Bir script etiketinin içeriği, türü ne olursa olsun atlanır. Bu, eski
+     * desenden daha doğru: JavaScript dizesinin içinde geçen bir
+     * `<script type="application/ld+json">` metni artık blok sanılmıyor.
+     */
+    internal fun ldJsonBlocks(html: String): Sequence<String> = sequence {
+        var from = 0
+        while (from < html.length) {
+            val open = html.indexOf(SCRIPT_OPEN, from, ignoreCase = true)
+            if (open < 0) break
+
+            val tagEnd = html.indexOfWithin('>', open + SCRIPT_OPEN.length, MAX_OPEN_TAG_CHARS)
+            if (tagEnd < 0) {
+                from = open + SCRIPT_OPEN.length
+                continue
+            }
+
+            val close = html.indexOf(SCRIPT_CLOSE, tagEnd + 1, ignoreCase = true)
+            if (close < 0) break
+
+            if (LD_JSON_TYPE.containsMatchIn(html.substring(open, tagEnd))) {
+                yield(html.substring(tagEnd + 1, close))
+            }
+            from = close + SCRIPT_CLOSE.length
+        }
+    }
+
+    /** [start]'tan itibaren en çok [maxDistance] karakter içinde [char]'ı arar. */
+    private fun String.indexOfWithin(char: Char, start: Int, maxDistance: Int): Int {
+        val end = minOf(length, start + maxDistance)
+        for (index in start until end) {
+            if (this[index] == char) return index
+        }
+        return -1
+    }
+
     /** Sarmalları düzleştirir: tekil nesne, dizi ve `@graph`. */
-    private fun JsonElement.flatten(): Sequence<JsonObject> = when (this) {
-        is JsonArray -> asSequence().flatMap { it.flatten() }
-        is JsonObject -> {
+    private fun JsonElement.flatten(depth: Int = 0): Sequence<JsonObject> = when {
+        depth > MAX_NESTING -> emptySequence()
+        this is JsonArray -> asSequence().flatMap { it.flatten(depth + 1) }
+        this is JsonObject -> {
             val graph = this["@graph"]
-            if (graph != null) sequenceOf(this) + graph.flatten() else sequenceOf(this)
+            if (graph != null) sequenceOf(this) + graph.flatten(depth + 1) else sequenceOf(this)
         }
         else -> emptySequence()
     }
@@ -218,24 +321,33 @@ object JsonLdRecipeParser {
 
     private fun JsonObject.toParsedRecipe(): ParsedRecipe? {
         val title = this["name"].asText()?.takeIf { it.isNotBlank() } ?: return null
+        // Sınırlar burada, tek yerde uygulanıyor: okuyucular ham değeri
+        // döndürür, sözleşmeye giren her alan tavanından geçer.
         return ParsedRecipe(
-            title = title,
-            description = this["description"].asText(),
-            imageUrl = this["image"].firstImageUrl(),
+            title = title.take(MAX_TITLE_CHARS),
+            description = this["description"].asText()?.take(MAX_DESCRIPTION_CHARS),
+            // Adres kısaltılmaz: yarım bir adres çalışmayan bir bağlantıdır.
+            imageUrl = this["image"].firstImageUrl()?.takeIf { it.length <= MAX_URL_CHARS },
             servings = this["recipeYield"].asServings(),
             prepTimeMinutes = this["prepTime"].asMinutes(),
             cookTimeMinutes = this["cookTime"].asMinutes(),
             totalTimeMinutes = this["totalTime"].asMinutes(),
-            ingredients = this["recipeIngredient"].asTextList(),
-            steps = this["recipeInstructions"].asInstructions(),
+            ingredients = this["recipeIngredient"].asTextList()
+                .take(MAX_LIST_ITEMS)
+                .map { it.take(MAX_LINE_CHARS) },
+            steps = this["recipeInstructions"].asInstructions()
+                .take(MAX_LIST_ITEMS)
+                .map { it.take(MAX_STEP_CHARS) },
         )
     }
 
-    private fun JsonElement?.asText(): String? = when (this) {
-        is JsonPrimitive -> contentOrNull?.decodeHtmlEntities()?.trim()?.takeIf { it.isNotEmpty() }
+    private fun JsonElement?.asText(depth: Int = 0): String? = when {
+        depth > MAX_NESTING -> null
+        this is JsonPrimitive -> contentOrNull?.decodeHtmlEntities()?.trim()?.takeIf { it.isNotEmpty() }
         // Bazı siteler dil haritası veriyor: {"@value": "..."} ya da tek elemanlı dizi.
-        is JsonObject -> this["@value"].asText() ?: this["text"].asText() ?: this["name"].asText()
-        is JsonArray -> firstNotNullOfOrNull { it.asText() }
+        this is JsonObject ->
+            this["@value"].asText(depth + 1) ?: this["text"].asText(depth + 1) ?: this["name"].asText(depth + 1)
+        this is JsonArray -> firstNotNullOfOrNull { it.asText(depth + 1) }
         else -> null
     }
 
@@ -249,9 +361,10 @@ object JsonLdRecipeParser {
      * kabul ediliyor: cihazda gösterilecek bir adres ve release'te cleartext
      * kapalı (ADR-0016) — `http` bir adres orada sessizce yüklenmezdi.
      */
-    private fun JsonElement?.firstImageUrl(): String? = when (this) {
-        is JsonArray -> firstNotNullOfOrNull { it.firstImageUrl() }
-        is JsonObject -> this["url"].firstImageUrl() ?: this["contentUrl"].firstImageUrl()
+    private fun JsonElement?.firstImageUrl(depth: Int = 0): String? = when {
+        depth > MAX_NESTING -> null
+        this is JsonArray -> firstNotNullOfOrNull { it.firstImageUrl(depth + 1) }
+        this is JsonObject -> this["url"].firstImageUrl(depth + 1) ?: this["contentUrl"].firstImageUrl(depth + 1)
         else -> asText()?.takeIf { it.startsWith("https://", ignoreCase = true) }
     }
 
@@ -324,12 +437,13 @@ object JsonLdRecipeParser {
      * düz metin, `HowToStep` dizisi ve `HowToSection` (içinde `itemListElement`).
      * Bölümler düzleştiriliyor: kullanıcı için adım adım tek bir sıra var.
      */
-    private fun JsonElement?.asInstructions(): List<String> = when (this) {
-        is JsonArray -> flatMap { it.asInstructions() }
-        is JsonObject -> {
+    private fun JsonElement?.asInstructions(depth: Int = 0): List<String> = when {
+        depth > MAX_NESTING -> emptyList()
+        this is JsonArray -> flatMap { it.asInstructions(depth + 1) }
+        this is JsonObject -> {
             val nested = this["itemListElement"]
             if (nested != null) {
-                nested.asInstructions()
+                nested.asInstructions(depth + 1)
             } else {
                 listOfNotNull(this["text"].asText() ?: this["name"].asText())
             }
