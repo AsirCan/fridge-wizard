@@ -10,6 +10,7 @@ import com.fridgewizard.app.data.remote.auth.AccessTokenManager
 import com.fridgewizard.app.data.remote.auth.AuthApi
 import com.fridgewizard.app.data.remote.auth.AuthHeaderInterceptor
 import com.fridgewizard.app.data.remote.auth.AuthNonceApi
+import com.fridgewizard.app.data.remote.auth.IntegrityNonceApi
 import com.fridgewizard.app.data.remote.auth.IntegrityTokenProvider
 import com.fridgewizard.app.data.remote.auth.PlayIntegrityTokenProvider
 import com.fridgewizard.app.data.repository.RemoteIngredientRecognitionRepository
@@ -59,6 +60,9 @@ object NetworkModule {
     private const val READ_TIMEOUT_SECONDS = 60L
     private const val WRITE_TIMEOUT_SECONDS = 30L
 
+    /** Belirteç takasının (ve nonce çağrısının) uçtan uca en uzun süresi. */
+    private const val AUTH_CALL_TIMEOUT_SECONDS = 20L
+
     @Provides
     @Singleton
     fun provideIntegrityTokenProvider(
@@ -82,6 +86,11 @@ object NetworkModule {
         val client = OkHttpClient.Builder()
             .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            // Takas, asıl isteğin interceptor'ı içinde ve `AccessTokenManager`
+            // kilidi altında koşar: bu çağrı ne kadar sürerse bekleyen bütün
+            // istekler o kadar bekler. Tek tek zaman aşımları (bağlan + oku)
+            // toplamı sınırlamıyor; `callTimeout` sınırlıyor.
+            .callTimeout(AUTH_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             // Bütünlük belirteci de aynı konağa gider: pinleme burada
             // atlanırsa MITM, takas çağrısını dinleyebilirdi (issue #37).
             .applyCertificatePinning()
@@ -109,12 +118,27 @@ object NetworkModule {
     fun provideAuthNonceApi(service: AuthTokenService): AuthNonceApi =
         AuthNonceApi { service.nonce() }
 
+    /**
+     * Bütünlük nonce çağrısı da **aynı interceptor'sız istemciden** gider
+     * (denetim bulgusu K6): ana istemciye bağlansaydı belirteç yenileme
+     * kilidi altında kendini çağırırdı.
+     */
+    @Provides
+    @Singleton
+    fun provideIntegrityNonceApi(service: AuthTokenService): IntegrityNonceApi =
+        IntegrityNonceApi { service.integrityNonce() }
+
     @Provides
     @Singleton
     fun provideAccessTokenManager(
         integrityTokenProvider: IntegrityTokenProvider,
         authApi: AuthApi,
-    ): AccessTokenManager = AccessTokenManager(integrityTokenProvider, authApi)
+        integrityNonceApi: IntegrityNonceApi,
+    ): AccessTokenManager = AccessTokenManager(
+        integrityTokenProvider = integrityTokenProvider,
+        authApi = authApi,
+        integrityNonceApi = integrityNonceApi,
+    )
 
     @Provides
     @Singleton

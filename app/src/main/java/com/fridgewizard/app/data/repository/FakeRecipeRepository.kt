@@ -2,6 +2,8 @@ package com.fridgewizard.app.data.repository
 
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.AppResult
+import com.fridgewizard.app.core.common.IdGenerator
+import com.fridgewizard.app.core.common.UuidIdGenerator
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.core.model.Recipe
 import com.fridgewizard.app.core.model.RecipeIngredient
@@ -20,6 +22,7 @@ import kotlinx.coroutines.delay
  */
 class FakeRecipeRepository(
     private val simulatedDelayMillis: Long = 600L,
+    private val idGenerator: IdGenerator = UuidIdGenerator(),
 ) : RecipeRepository {
 
     var failureMode: AppError? = null
@@ -32,7 +35,9 @@ class FakeRecipeRepository(
         val turkish = request.language == RecipeLanguage.TURKISH
         return AppResult.success(
             Recipe(
-                id = "rcp-fake-${mainIngredient.lowercase().hashCode()}",
+                // Aynı ana malzemeyle üretilen farklı tariflerin Room'da
+                // birbirini ezmemesi için kimlik her üretimde benzersiz üretilir.
+                id = "rcp-fake-${idGenerator.newId()}",
                 title = if (turkish) "Pratik $mainIngredient Tava" else "Quick $mainIngredient Skillet",
                 description = if (turkish) {
                     "$mainIngredient ve mevcut malzemelerinizle hazırlanan basit bir tarif."

@@ -2,6 +2,7 @@ package com.fridgewizard.app.data.repository
 
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.AppResult
+import com.fridgewizard.app.core.common.IdGenerator
 import com.fridgewizard.shared.contract.ValidationCode
 import com.fridgewizard.app.data.remote.RecipeApiService
 import com.fridgewizard.app.core.model.Ingredient
@@ -56,7 +57,7 @@ class RemoteRecipeRepositoryTest {
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
             .create(RecipeApiService::class.java)
-        repository = RemoteRecipeRepository(api, json)
+        repository = RemoteRecipeRepository(api, json, IdGenerator { "local-1" })
     }
 
     @After
@@ -96,7 +97,7 @@ class RemoteRecipeRepositoryTest {
         val result = repository.generateRecipe(request())
         assertTrue("Expected Success but was $result", result is AppResult.Success)
         val recipe = (result as AppResult.Success).value
-        assertEquals("rcp-1", recipe.id)
+        assertEquals("local-1", recipe.id)
         assertEquals(RecipeLanguage.TURKISH, recipe.language)
         assertEquals(25, recipe.totalTimeMinutes)
     }

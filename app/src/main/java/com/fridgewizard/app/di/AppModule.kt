@@ -64,13 +64,17 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideRecipeRepository(api: RecipeApiService, json: Json): RecipeRepository =
+    fun provideRecipeRepository(
+        api: RecipeApiService,
+        json: Json,
+        idGenerator: IdGenerator,
+    ): RecipeRepository =
         if (BuildConfig.USE_REMOTE_RECIPES) {
             // Debug: QA mock backend'e gerçek HTTP + tek kontrollü retry (ROADMAP 10.4).
-            ResilientRecipeRepository(RemoteRecipeRepository(api, json))
+            ResilientRecipeRepository(RemoteRecipeRepository(api, json, idGenerator))
         } else {
             // Release, gerçek backend kararı (Faz 4) verilene kadar deterministik fake kullanır.
-            FakeRecipeRepository()
+            FakeRecipeRepository(idGenerator = idGenerator)
         }
 
     @Provides
