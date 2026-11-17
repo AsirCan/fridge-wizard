@@ -33,6 +33,107 @@
 
 ## Son Durum
 
+### 17 Kasım 2026 (ikinci giriş) — Açık kalan dört madde kapatıldı; uygulama emülatörde gezildi, UX düzeltmeleri
+
+Bir önceki girişte "koşulmadı / doğrulanmadı" diye yazılan dört madde ele alındı.
+
+| Madde | Sonuç |
+|---|---|
+| Gerçek `docker build` | ✅ İmaj Docker 29.7.2 ile derlendi (293 MB). Konteyner ayağa kaldırıldı: `/health` ok; adres kotası (sınır 2) A→200,200,**429**, B→200, sahte `X-Forwarded-For` önekiyle A→**429**; kimliksiz istek 401; süreç `bff` kullanıcısıyla (root değil); `APP_ENV=production` ve sır yokken **açılmadı** (exit 1, dört eksiği birlikte sayarak) |
+| `assembleRelease` | ✅ R8 (`minifyReleaseWithR8`) + `lintVitalRelease` dahil |
+| Cihaz testleri (`ciPixel8DebugAndroidTest`) | ✅ 70 / 71. Kalan 1 (`AccountSignInFlowTest.debugDerlemesindeGirisKapaliOlduguYaziyor`) **yerel ortamdan**: `local.properties`'te `google.signin.dev=true`, bu debug'da girişi açıyor ve test "giriş kapalı" notunu bekliyor. CI'da dosya yok, gece koşuları yeşil. İlk koşuda `MainActivityTest`'in bir testi de düştü — sebep K2: test, aynı fikstür tarifinin iki üretiminin geçmişte **tek satıra ezilmesine** yaslanıyordu; `onFirst()` ile düzeltildi, sınıf 5/5 |
+| `TRUSTED_PROXY_HOPS=1` | ⚠️ **Belgelerle kesinleşmedi.** Google'ın resmî belgeleri doğrudan `run.app` erişiminde başlığın biçimini yazmıyor; yalnız yük dengeleyici arkasını (`[istemci],CLIENT_IP,LB_IP`). Ölçüm için erişim satırına `forwardedForCount` (yalnız **sayı**, adres değil) eklendi; ilk staging dağıtımında okunacak (`docs/backend-secrets.md`) |
+| Play Integrity nonce bağlama | ✅ `POST /api/v1/auth/integrity-nonce` + istemci bağlama; `INTEGRITY_NONCE_REQUIRED=false` varsayılanı. **Kendi bulduğum kusur:** eski istemci de Play'e **rastgele** nonce gönderiyor; ilk yazım biçimsiz nonce'u reddediyordu ve zorunluluk kapalıyken bile yayındaki bütün istemcileri kilitlerdi. Yalnız sunucu biçimindeki geçersiz nonce reddediliyor; test eklendi |
+
+**Emülatör gezintisi (Pixel 8, API 34, sahte backend).** ATD imajı ekran görüntüsünü siyah veriyor
+(`-gpu host` dahil); gezinti `uiautomator` ağacıyla yapıldı, görsel değerlendirme CI'ın Roborazzi
+altınlarından (73 çizim, TR/EN, büyük yazı tipi). Gerçek uygulamada bulunup düzeltilenler:
+
+| Kusur | Düzeltme |
+|---|---|
+| İçe aktarmada geçersiz bağlantı → "Lütfen **malzemeleri** kontrol edin" | `INVALID_IMPORT_URL` kendi metnine eşlendi |
+| Doğrulama/içerik hatasında "Tekrar dene" (aynı girdiyle yine düşer) | "Malzemeleri düzenle" → sorunlu malzemenin durduğu listeye döner |
+| Hesap metni girişle verinin yeni telefona **taşındığını** vaat ediyordu; senkron yok (#104) | Doğru metin: veri telefonda kalır, Android yedeği girişten bağımsız taşır |
+| "Cihazda saklananlar" ve silme diyaloğu kileri saymıyordu (kiler siliniyor) | Kiler eklendi |
+| Türkçede siz/sen karışık ("ekleyin" ↔ "Eklediklerin") | 12 metin "siz"e çekildi |
+| "Miktar (isteğe bağlı)" alan içinde iki satıra kırılıp satırı hizasız bırakıyordu | Kısa etiket + tek açıklama satırı |
+| Porsiyon −/+ 44 dp (48 dp altı) | 48 dp |
+| Seçili ama "popüler" olmayan diyet/mutfak daraltılmış Ayarlar'da görünmüyordu | Seçililer her zaman çizilir |
+| "Geçmişi temizle", "İşaretlenenleri temizle" onaysız | Onay diyaloğu |
+| Zararsız "Çıkış yap" kırmızı, yıkıcı silme sönük metin | Vurgu yer değiştirdi |
+
+Bilerek **ayrı iş** bırakılanlar (tasarım kararı gerektiriyor): alışveriş listesine elle kalem ekleme,
+"Tarifi kaydet"in ilk ekranda görünmemesi, sayaç bildirimi izninin sayaç başlarken istenmesi ve çalışan
+sayaçla pişirme modundan onaysız çıkış, emoji ikonları.
+
+**Görsel altınlar:** değişen ekranların Roborazzi altınları **güncellenmedi** — kayıt Windows'ta toptan
+kırmızı (ortam farkı), Linux'ta (`screenshot-record` iş akışı) yeniden üretilmeli; o yapılana kadar
+CI'daki `verifyRoborazziDebug` bu dalda kırmızı olacak.
+
+**Son durum**
+
+| Kapsam | Sonuç |
+|---|---|
+| `:shared` / `:backend` | ✅ 7 / 7 · 521 test, 0 başarısız, 12 atlanan (temeldekilerle aynı) |
+| `:core:model` / `:core:common` | ✅ 127 / 127 · 5 / 5 |
+| `:app:testDebugUnitTest` | ✅ 766 test, 0 başarısız, 6 atlanan (temeldekilerle aynı) |
+| `lintDebug`, `assembleDebug` (`--rerun-tasks`) | ✅ |
+| `assembleRelease` | ✅ |
+| `ciPixel8DebugAndroidTest` | ⚠️ 70 / 71 — kalan 1 yerel `google.signin.dev` kaynaklı (yukarıda) |
+| Gerçek `docker build` + konteyner duman testi | ✅ |
+| `verifyRoborazziDebug` | ❌ **koşulmadı / kırmızı olacak** — altınlar Linux'ta yeniden kaydedilmeli |
+
+### 17 Kasım 2026 — Denetimin altı kritik bulgusu (K1–K6) düzeltildi
+
+Projenin tamamı bağımsız bir denetimden geçti; "canlıya çıkmadan çözülmeli"
+sınıfındaki altı bulgu bu dalda (`fix/denetim-kritik-bulgular`) kapatıldı.
+Her bulgu için kusuru **gösteren** test önce eski kodda kırmızıya, sonra yeni
+kodda yeşile döndürüldü — yeşil bir testin kusuru gerçekten görüp görmediği
+ancak böyle bilinir.
+
+| # | Kusur | Düzeltme | Negatif doğrulama (eski kodda) |
+|---|---|---|---|
+| K1 | `/auth/token` 4xx/5xx döndüğünde `retrofit2.HttpException` OkHttp interceptor'ından kaçıyor, dispatcher iş parçacığında yeniden fırlatılıyor ve **uygulamayı çökertiyordu**; Play Integrity çağrısında zaman aşımı yoktu | `TokenExchangeException : IOException`; 401/403/429/çözümlenemeyen yanıt doğru `AppError`'a eşleniyor; bütünlük kanıtına 15 sn tavan; takas istemcisine `callTimeout` | ✅ aynı test eski kodda kırmızı (kaçan istisna), yeni kodda yeşil |
+| K2 | Tarif kimliği başlığın ilk 6 baytı: "Fırında Tavuk" / "Fırında Makarna" / "Fırın Sütlaç" aynı kimlik → kayıtlı tarif **sessizce eziliyordu** | Sunucuda UUID; istemci Room birincil anahtarı olarak yerel kimlik atıyor | Ölçüm (`rcp-llm-66c4b172c4b1` üçünde de) |
+| K3 | Kota anahtarı Cloud Run ön ucunun adresiydi: bütün kullanıcılar tek kovada, dakikada 31. istek 429 | `ClientAddressResolver` (`TRUSTED_PROXY_HOPS`, IPv6 /64, DNS'siz), adres başına ayrı kaba fren (`IP_RATE_LIMIT_REQUESTS`) | — (yeni yetenek) |
+| K4 | İçe aktarma: `client.get()` gövdeyi tamamen belleğe alıyordu (2 MB sınırı indirmeyi kesmiyordu); `LD_JSON_BLOCK` regex'i karesel (400 KB'ta 64 sn); parça başına UTF-8 çözme `Ş`'yi bozuyordu | Akışlı `prepareGet().execute {}`, adım + toplam süre bütçesi, doğrusal tarama, derinlik/boyut tavanları, bayt biriktirip tek seferde çözme, başlıktaki karakter kümesi | ✅ 14 yeni testin 9'u eski kodda kırmızı; ayırt etmeyen 2 test yeniden yazıldı |
+| K5 | Dockerfile `build-logic`'i ve Android modüllerini kopyalamıyordu → Gradle 9'da imaj **derlenemezdi**; sırlar heredoc ile tırnak içine gömülüyordu | `backend/docker/settings.gradle.kts`, `.dockerignore`, `verify` işinde imaj derlemesi, `backend-image.yml` (PR), env dosyası Python/JSON ile `$RUNNER_TEMP`'te 600 kipiyle | Docker derleme aşaması yerelde **aynı dosya düzeniyle** taklit edildi: `:backend:installDist` ✅ |
+| K6 | Servis hesabı ya da model anahtarı eksikse üretimde `PermissiveIntegrityVerifier` / fikstür tarifle sessizce açılıyordu; bütünlük belirteci JSON'a ham gömülüyordu | `APP_ENV` ile fail-closed açılış, belirteç biçim ön denetimi + serileştiriciyle gövde, isteğe bağlı `LLM_DAILY_REQUEST_LIMIT` | — (yeni yetenek) |
+
+**Kendi hatam, ölçülerek bulundu.** İçe aktarmanın akış testi 8 turun 3'ünde
+60 sn'de takıldı. Tanı testi askının içe aktarıcıda değil, Ktor'un
+`execute { }` sonrasındaki yanıt temizliğinde olduğunu gösterdi (gövde okunmuş,
+üretici kapanmış). Adım başına sert tavan eklendi ve sanal saatli testlerde
+anında dolmaması için gerçek saatli dağıtıcıya alındı; ardından 8/8 yeşil.
+Askının üretimdeki CIO motorunda da olup olmadığı **ölçülmedi**; tavan her iki
+durumda da isteği sınırlıyor.
+
+**Bağımsız denetim** (yazmamış bir ajan, salt okunur): kritik/yüksek bulgu yok;
+dört orta/düşük bulgunun dördü de düzeltildi — `.` ile başlayan değerin IPv6
+dalından kaçıp DNS'e gitmesi, üretimde Redis yokken iş akışının dağıtıp sunucunun
+açılmaması, `PlayIntegrityVerifier`'ın iptali yutması, hesap deposunun 403/429'u
+`Unknown`'a çevirmesi.
+
+**Bilerek yapılmayan:** Play Integrity belirtecini sunucu nonce'una bağlamak
+istemci ile sunucunun birlikte değişmesini gerektiriyor ve eski istemcileri
+kırar; ayrı iş. Mevcut test fikstüründeki `"bütünlük-belirteci"` ASCII'ye
+çevrildi: gerçek belirteç base64url'dir ve yeni biçim denetimi `ü`'yü haklı
+olarak reddediyor.
+
+**Son durum**
+
+| Kapsam | Sonuç |
+|---|---|
+| `:shared:test` | ✅ 7 / 7 |
+| `:backend:test` | ✅ 495 test, 0 başarısız, **12 atlanan** (temel koşudakiyle aynı 12: Redis ve canlı model gerektiren testler; CI'da Redis servis konteyneriyle koşar). Temel 441 → +54 |
+| `:core:model:test` / `:core:common:test` | ✅ 127 / 127, 5 / 5 |
+| `:app:testDebugUnitTest` | ✅ 757 test, 0 başarısız, **6 atlanan** (temel koşudakiyle aynı 6). Temel 742 → +15 |
+| `lintDebug`, `assembleDebug` | ✅ (`--rerun-tasks`) |
+| Backend paketi tekrarı | ✅ 3 tur `--rerun-tasks`; içe aktarma testleri ayrıca 8 tur |
+| Gerçek `docker build` | ❌ **koşulmadı** — Docker daemon yerelde kapalı; derleme aşaması aynı dosya düzeniyle taklit edildi. İlk gerçek koşu `backend-image` / `verify` işinde |
+| `assembleRelease`, `Device Tests` | ❌ **koşulmadı** — toolchain değişmedi; değişen istemci kodu (`AuthInterceptors`, `TransportErrors`, `DefaultAccountRepository`) R8 kuralı gerektiren yansıma kullanmıyor |
+| `TRUSTED_PROXY_HOPS=1`'in Cloud Run'daki doğruluğu | ❌ **doğrulanmadı** — backend hiç dağıtılmadı (issue #178); ilk staging dağıtımında bakılmalı |
+
 ### 20 Eylül 2026 (yirmi üçüncü giriş) — Bağımlılık yığını: üç Dependabot PR'ı (#196, #197, #198)
 
 Üçü de aynı kök nedenle kırmızıydı: Dependabot yalnız `libs.versions.toml`'u
