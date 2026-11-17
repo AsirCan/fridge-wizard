@@ -33,6 +33,28 @@
 
 ## Son Durum
 
+### 17 Kasım 2026 (üçüncü giriş) — Bağımlılık yığını: dört PR (#215, #216, #220, #218)
+
+| PR | İçerik | Sınıf | Uygulanan ek kontrol |
+|---|---|---|---|
+| #215 | `gradle/actions` `6.3.0 → 6.4.1` | GitHub Actions | `CLAUDE.md` §5: tüm workflow'larda `cache-provider: basic` korunuyor (tescilli cache'e geçilmedi); `GHSA-chpw-2mqm-95cc` güvenlik düzeltmesi içerir |
+| #216 | `softprops/action-gh-release` `3.0.3 → 3.0.4` | GitHub Actions | `release.yml` içinde tam commit SHA sabitlemesi (`8a0cd65...`) korunuyor |
+| #220 (`#217`'nin yerini aldı) | `core-ktx 1.19.1`, `paging 3.5.3`, `navigation-compose 2.10.2`, `datastore 1.3.0`, `okhttp 5.5.1`, `googleid 1.2.1`, `ktor 3.6.1`, `logback 1.6.6`, `uiautomator 2.4.1`, `aboutlibraries 15.3.0`, `roborazzi 1.79.0`, `robolectric 4.18` (31 güncelleme) | Sıradan | `CLAUDE.md` §1: toolchain paketi sızmamış. `Robolectric 4.18` SDK 23 desteğini ve `shadows-httpclient`, `@TextLayoutMode`, `ShadowRemoteCallbackList` sembollerini kaldırmış — repoda `minSdk = 24` ve kaldırılan sembollere 0 eşleşme. `Roborazzi 1.79.0` (`1.78.0` değişikliğiyle) opak görüntüleri RGB PNG olarak yazar; mevcut altınlarla `verifyRoborazziDebug` yeşil, ancak bir sonraki `screenshot-record` koşusunda opak PNG baytları değişecektir. `Ktor 3.6.1` + `Logback 1.6.6` dahil `backend-image` (2 dk 57 sn), `backend-contract` (12 sn), `build-test-lint` (12 dk 31 sn) ve `gitleaks` (9 sn) yeşil |
+| #218 | `AGP 9.4.0 → 9.5.1`, `Gradle 9.7.1 → 9.9.1`, `Kotlin 2.4.20 → 2.4.21`, `KSP 2.3.12 → 2.3.14`, `kotlinx.serialization 1.11.0 → 1.13.0` | **Toolchain** | İlk taslaktaki `KSP 2.3.13` sürümü [release notlarında](https://github.com/google/ksp/releases/tag/2.3.13) eşzamanlı yürütme regresyonu (`google/ksp#3286`) taşıdığı için rebase sonrası `2.3.14` ile alındı (`2.4.x` destekli); `kotlinx.serialization 1.13.0` `1.12.0` istisna sarmalama değişikliğini geri alır. `libs.versions.toml` (`gradle = "9.9.1"`) ve `TEST_LOG.md` sürüm tablosu elle eşitlendi; yerelde `assembleRelease` + `ToolchainVersionConsistencyTest` ve CI'da `Device Tests` koşuldu |
+
+**Son durum (#218, commit `5a55568`)**
+
+| Kapsam | Sonuç |
+|---|---|
+| `.\gradlew.bat :app:testDebugUnitTest --tests "...ToolchainVersionConsistencyTest"` (yerel) | ✅ `BUILD SUCCESSFUL in 4m 6s` |
+| `.\gradlew.bat assembleRelease` (yerel) | ✅ `BUILD SUCCESSFUL in 2m 12s` — R8 (`minifyReleaseWithR8`), kaynak kırpma ve `lintVitalRelease` |
+| `PR Validation` ([koşu 44097108477](https://github.com/AsirCan/fridge-wizard/actions/runs/44097108477)) | ✅ `build-test-lint` 16 dk 36 sn (`:shared:test`, `:core:model:test`, `:core:common:test`, `:backend:test`, `:app:testDebugUnitTest`, `verifyRoborazziDebug` 45 sn, `lintDebug` 3 dk 42 sn, `assembleDebug` 3 dk 38 sn) · `backend-contract` 13 sn |
+| `Backend Image` ([koşu 44097108470](https://github.com/AsirCan/fridge-wizard/actions/runs/44097108470)) | ✅ `backend-image` 3 dk 3 sn |
+| `Security Scan` ([koşu 44097108437](https://github.com/AsirCan/fridge-wizard/actions/runs/44097108437)) | ✅ `gitleaks` 10 sn |
+| `Device Tests` ([koşu 44097099931](https://github.com/AsirCan/fridge-wizard/actions/runs/44097099931), `workflow_dispatch`) | ✅ `release-build` (~11 dk 53 sn) + `gmd-android-test` (`ciPixel8DebugAndroidTest`, `BUILD SUCCESSFUL in 12m 1s`); `develop` nightly tabanı da yeşil ([koşu 44070970168](https://github.com/AsirCan/fridge-wizard/actions/runs/44070970168)) |
+
+Sürüm tablosu (**Ortam ve Sabitlenen Sürümler**) güncellendi: AGP `9.5.1` (`Android Studio Rabbit 2 (2026.2.2)` veya üstü), Gradle Wrapper `9.9.1`, Kotlin / Compose Compiler `2.4.21`, KSP `2.3.14`, Paging `3.5.3`, AndroidX Core `1.19.1`.
+
 ### 17 Kasım 2026 (ikinci giriş) — Açık kalan dört madde kapatıldı; uygulama emülatörde gezildi, UX düzeltmeleri
 
 Bir önceki girişte "koşulmadı / doğrulanmadı" diye yazılan dört madde ele alındı.
