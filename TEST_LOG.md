@@ -17,19 +17,19 @@
 
 | Bileşen | Sürüm |
 |---|---:|
-| Android Gradle Plugin | 9.4.0 — IDE sync için Android Studio Quail 2 (2026.1.2) veya üstü şart |
-| Gradle Wrapper | 9.7.1 |
+| Android Gradle Plugin | 9.5.1 — IDE sync için Android Studio Rabbit 2 (2026.2.2) veya üstü şart |
+| Gradle Wrapper | 9.9.1 |
 | JDK runtime / bytecode hedefi | Temurin 17.0.19 / Java 17 |
-| Kotlin / Compose Compiler | 2.4.20 |
-| KSP | 2.3.12 — Kotlin 2.4.x destekli (KSP, Kotlin ile lockstep değildir) |
+| Kotlin / Compose Compiler | 2.4.21 |
+| KSP | 2.3.14 — Kotlin 2.4.x destekli (KSP, Kotlin ile lockstep değildir) |
 | Compose BOM | 2026.09.00 |
-| Paging | 3.5.1 — `paging-runtime-ktx`, `paging-compose`, `room-paging`, `paging-testing` (issue #34) |
+| Paging | 3.5.3 — `paging-runtime-ktx`, `paging-compose`, `room-paging`, `paging-testing` (issue #34) |
 | CameraX | 1.6.1 |
 | Compile / target / minimum SDK | 37 / 37 / 24 |
 | Kota sayacı testi Redis'i | `redis:7-alpine` — CI'da servis konteyneri, yerelde Docker (issue #82, ADR-0018) |
 | Activity Compose | 1.13.0 |
 | Lifecycle | 2.11.0 |
-| AndroidX Core | 1.19.0 |
+| AndroidX Core | 1.19.1 |
 
 ## Son Durum
 
