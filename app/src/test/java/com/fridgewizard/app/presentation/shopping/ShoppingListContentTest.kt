@@ -98,6 +98,9 @@ class ShoppingListContentTest {
         setContent(content(loaded(ScreenshotFixtures.shoppingItems), actions::add))
 
         onNodeWithTag("clear_checked_button").assertIsDisplayed().performClick()
+        // Toplu silme geri alınamaz; önce onay istenir, eylem onaydan sonra gider.
+        assertEquals(emptyList<ShoppingListAction>(), actions)
+        onNodeWithTag("clear_checked_confirm").assertIsDisplayed().performClick()
 
         assertEquals(listOf(ShoppingListAction.ClearChecked), actions)
     }

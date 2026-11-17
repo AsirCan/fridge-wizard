@@ -292,27 +292,35 @@ private fun DraftCard(
                     .fillMaxWidth()
                     .testTag("ingredient_name_input"),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = state.draftQuantity,
-                    onValueChange = { onAction(IngredientsAction.UpdateDraftQuantity(it)) },
-                    label = { Text(stringResource(R.string.ingredient_quantity_label)) },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.small,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("ingredient_quantity_input"),
-                )
-                OutlinedTextField(
-                    value = state.draftUnit,
-                    onValueChange = { onAction(IngredientsAction.UpdateDraftUnit(it)) },
-                    label = { Text(stringResource(R.string.ingredient_unit_label)) },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("ingredient_unit_input"),
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = state.draftQuantity,
+                        onValueChange = { onAction(IngredientsAction.UpdateDraftQuantity(it)) },
+                        label = { Text(stringResource(R.string.ingredient_quantity_label)) },
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.small,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("ingredient_quantity_input"),
+                    )
+                    OutlinedTextField(
+                        value = state.draftUnit,
+                        onValueChange = { onAction(IngredientsAction.UpdateDraftUnit(it)) },
+                        label = { Text(stringResource(R.string.ingredient_unit_label)) },
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("ingredient_unit_input"),
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.amount_unit_optional_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("ingredient_amount_unit_optional_note"),
                 )
             }
             // Yarı yarıya bölünmüş bir `Row` değil: %200 yazı ölçeğinde
@@ -451,7 +459,7 @@ private fun ServingsCard(
                 shape = RoundedCornerShape(12.dp),
                 contentPadding = PaddingValues(0.dp),
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .testTag("servings_decrease_button")
                     .semantics { contentDescription = decreaseServingsDesc },
             ) {
@@ -463,7 +471,7 @@ private fun ServingsCard(
                 contentPadding = PaddingValues(0.dp),
                 modifier = Modifier
                     .padding(start = 8.dp)
-                    .size(44.dp)
+                    .size(48.dp)
                     .testTag("servings_increase_button")
                     .semantics { contentDescription = increaseServingsDesc },
             ) {

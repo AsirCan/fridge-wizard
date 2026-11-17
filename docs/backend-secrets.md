@@ -20,10 +20,10 @@ kalkıp sessizce korumasız çalışmak, çökmekten daha kötüdür.
 |---|---|---|---|
 | `FRIDGE_WIZARD_API_KEY` | Paylaşılan anahtar doğrulaması | `AUTH_MODE=shared-key` | Tüm istemciler anında kırılır |
 | `AUTH_TOKEN_SECRET` | Erişim belirteçlerinin HMAC imzası | `AUTH_MODE=integrity-token` | Dağıtılmış belirteçler geçersizleşir (≤15 dk etki) |
-| `GOOGLE_SERVICE_ACCOUNT_EMAIL` | Play Integrity API kimliği | `integrity-token` (üretim) | Kesintisiz (yeni anahtar eklenip eskisi silinebilir) |
-| `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` | Servis hesabı özel anahtarı | `integrity-token` (üretim) | Kesintisiz (aynı) |
-| `LLM_API_KEY` (veya `GEMINI_API_KEY`) | Tarif üretimi model çağrısı | Canlı LLM istenen her ortam | Yeni anahtar hazırlanıp geçilir, kesinti yok |
-| `QUOTA_REDIS_URL` | Paylaşılan kota sayacının adresi; parola içerir | Birden çok örnek çalıştıran her ortam | Kesintisiz: eski adres okunmaz olduğunda örnek degrade moda düşer, yeni adresle düzelir |
+| `GOOGLE_SERVICE_ACCOUNT_EMAIL` | Play Integrity API kimliği | `APP_ENV` = staging/production (açılış kapısı) | Kesintisiz (yeni anahtar eklenip eskisi silinebilir) |
+| `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` | Servis hesabı özel anahtarı | `APP_ENV` = staging/production (açılış kapısı) | Kesintisiz (aynı) |
+| `LLM_API_KEY` (veya `GEMINI_API_KEY`) | Tarif üretimi ve malzeme tanıma model çağrısı | `APP_ENV` = staging/production; canlı LLM istenen her ortam | Yeni anahtar hazırlanıp geçilir, kesinti yok |
+| `QUOTA_REDIS_URL` | Paylaşılan kota sayacının adresi; parola içerir | `APP_ENV=production` iken **zorunlu**; birden çok örnek çalıştıran her ortam | Kesintisiz: eski adres okunmaz olduğunda örnek degrade moda düşer, yeni adresle düzelir |
 | `QUOTA_KEY_SALT` | Kota anahtarının HMAC tuzu (ADR-0018 Karar 4) | `QUOTA_REDIS_URL` tanımlıysa **zorunlu** | Sayaçlar sıfırlanır (bir pencere boyunca kota gevşer); **tüm örneklerde aynı anda değişmeli** |
 | `GOOGLE_WEB_CLIENT_ID` | Google ID token'ının `aud` kontrolü (issue #103) | Google ile giriş istenen ortam | Eski istemcilerin token'ları reddedilir; istemci sürümüyle birlikte planlanmalı |
 | `ACCOUNT_ID_SALT` | Google `sub` → dahili hesap kimliği HMAC tuzu | `GOOGLE_WEB_CLIENT_ID` tanımlıysa **zorunlu** | **Tüm hesap kimlikleri değişir.** Rotasyon rutin değildir; #104 sunucuda veri tutmaya başladığında bir migrasyon işidir |
@@ -56,13 +56,88 @@ Bunlar gizli değildir, ortam değişkeni olarak verilir ve belgelenebilir:
 `RATE_LIMIT_REQUESTS`, `RATE_LIMIT_WINDOW_SECONDS`, `LLM_MODEL`,
 `QUOTA_KEY_PREFIX`.
 
+#### Ortam ve kötüye kullanım ayarları
+
+Aşağıdakiler sır değildir ama **katı ayrıştırılır**: geçersiz bir değer
+varsayılana düşmez, `ServerConfig.fromEnvironment` hata verir ve servis
+açılmaz. Bir yazım hatası sessizce "kota kapalı" ya da "bütün çağıranlar tek
+kovada" demeye dönüşmemelidir.
+
+| Değişken | Varsayılan | Davranış |
+|---|---:|---|
+| `APP_ENV` | `development` | `development` \| `staging` \| `production`. `staging`/`production` **fail-closed** açılır; ayrıntı: § [Dağıtım ortamı ve açılış kapısı](#dağıtım-ortamı-ve-açılış-kapısı-app_env). |
+| `TRUSTED_PROXY_HOPS` | `0` | `0..5`. Önümüzdeki güvenilen vekil sayısı. İstemci adresi `X-Forwarded-For` zincirinin **sondan** N. değeridir; `0` = başlık hiç okunmaz (yerel/vekil yok). |
+| `IP_RATE_LIMIT_REQUESTS` | `300` | Adres başına kaba fren, `RATE_LIMIT_WINDOW_SECONDS` penceresinde. Kimlik başına kotadan (`RATE_LIMIT_REQUESTS`, 30) **ayrıdır**: birçok mobil kullanıcı aynı operatör NAT adresini paylaşır. IPv6 adresler /64 önekiyle kovalanır. |
+| `LLM_DAILY_REQUEST_LIMIT` | — (tavan yok) | Model çağıran isteklerin (tarif üretimi, malzeme tanıma) **servis genelinde** günlük tavanı. Aşılırsa 429 + `Retry-After`. Tanımsızsa tavan yoktur ve staging/production'da bu durum **hata olarak loglanır**. Sayı bir maliyet/ürün kararıdır (#107). |
+| `INTEGRITY_NONCE_REQUIRED` | `false` | `true`/`false`. `true` iken sunucu nonce'u taşımayan Play Integrity belirteçleri reddedilir; yalnız nonce gönderen istemci sürümü kullanıcılara ulaştıktan sonra açılır (aşağısı). |
+
+**`TRUSTED_PROXY_HOPS` neden başlığa koşulsuz güvenmiyor:** `X-Forwarded-For`
+istemcinin yazabildiği bir başlıktır. Güvenilecek değer, **bizim**
+vekillerimizin listenin sonuna eklediği değerdir; zincir beklenen vekil
+sayısından kısaysa doğrudan TCP eşine düşülür.
+
+| Ortam | Beklenen değer | Gerekçe |
+|---|---:|---|
+| Yerel geliştirme, testler | `0` | Önünde vekil yok; başlık okunmaz |
+| Cloud Run (doğrudan `*.run.app`) | `1` | Resmî Google belgeleri bu erişimde başlığın biçimini **yazmıyor**; ilk staging dağıtımında doğrulanmalı (aşağısı) |
+| Global external Application Load Balancer arkasında | `2` | Biçim `[client-supplied,]CLIENT_IP,LB_IP` |
+
+Dağıtım workflow'u `1` verir. Doğrulama, erişim logundaki `forwardedForCount`
+alanıyla yapılır — bu alan **girdi sayısıdır**, adreslerin kendisi değil (KVKK):
+`X-Forwarded-For` göndermeyen bir istekle sayı `1` görülüyorsa `1` doğrudur;
+`2` görülüyorsa değer `2` olmalıdır. Alan `RequestContext` erişim satırına
+yazılır; adresler hiçbir zaman loglanmaz.
+
+#### Play Integrity nonce'u (`INTEGRITY_NONCE_REQUIRED`)
+
+`integrity-token` modunda sunucu `POST /api/v1/auth/integrity-nonce` ile
+tek kullanımlık bir nonce üretir. Yeni istemciler Play Integrity belirtecini bu
+nonce'a bağlar: nonce 2 dakika yaşar, bir kez kullanılabilir ve Play nonce'u
+base64url ile kodlanmış olarak taşınır.
+
+- `INTEGRITY_NONCE_REQUIRED=false` (varsayılan): eski istemcilerin rastgele
+  nonce'u kabul edilir, yani sürüm geçişi kullanıcıyı kilitlemez.
+- `INTEGRITY_NONCE_REQUIRED=true`: sunucu nonce'u taşımayan belirteçler
+  reddedilir. **Yalnız** nonce gönderen istemci sürümü kullanıcılara
+  ulaştıktan sonra açılır.
+- Biçimi tutan ama geçersiz/süresi dolmuş/ikinci kez kullanılmış **sunucu**
+  nonce'u her iki durumda da reddedilir. Açık bırakmak bunu değiştirmez.
+
+Doğrulama için Redis (`QUOTA_REDIS_URL`) gerekir; depo yoksa nonce yalnız
+süresiyle korunur ve durum hata olarak loglanır.
+
+## Dağıtım ortamı ve açılış kapısı (`APP_ENV`)
+
+`APP_ENV` servisin **hangi yapılandırmayla açılmaya izin verdiğini** belirler.
+`staging` ve `production` değerlerinde eksik yapılandırma servisi durdurur:
+yanlış yapılandırmayla ayağa kalkıp sessizce korumasız çalışmak, çökmekten
+daha kötüdür.
+
+| `APP_ENV` | Zorunlu yapılandırma |
+|---|---|
+| `development` (varsayılan) | Yalnız modun kendi sırrı: `shared-key` → `FRIDGE_WIZARD_API_KEY`; `integrity-token` → `AUTH_TOKEN_SECRET` + `ANDROID_PACKAGE_NAME`. Eksik bütünlük doğrulayıcısı ve fikstür üreticisi kabul edilir. |
+| `staging` | `AUTH_MODE=integrity-token`, `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`, `LLM_API_KEY` (veya `GEMINI_API_KEY`) |
+| `production` | Yukarıdakilerin tamamı + `QUOTA_REDIS_URL` (veya `REDIS_URL`) |
+
+Bütün eksikler tek tek değil, **tek hata mesajında ve hep birlikte** listelenir:
+sırları elle giren biri her denemede yalnız bir eksik öğrenseydi kurulum
+döngüye girerdi. Hata adları listeler, **değerleri asla** yazmaz.
+
+> [!IMPORTANT]
+> **Değişen davranış (denetim bulgusu K6).** Önceden `APP_ENV` yoktu: servis
+> hesabı tanımsızken `PermissiveIntegrityVerifier` (boş olmayan **her** dizeyi
+> geçerli sayan doğrulayıcı), model anahtarı tanımsızken fikstür tarif üreteci
+> ile açılıyordu ve durum yalnız loglanıyordu. `/health` `ok` derken kapı açık
+> olabiliyordu. Bu yüzden staging/production artık açılmıyor; uyarıyı logdan
+> okuyacak birini beklemek bir güvenlik önlemi değildir.
+
 ## Nerede durur
 
 | Ortam | Kaynak |
 |---|---|
 | Yerel geliştirme | Kabuk ortam değişkeni veya IDE run configuration. **`local.properties`'e yazılmaz** — o dosya Android istemcisinindir. |
 | CI (kontrat testleri) | Gerek yok: testler sahte doğrulayıcı ve sabit test anahtarı kullanır. |
-| Staging / Production | Dağıtım hedefinin secret deposu (ADR-0009 ile kesinleşecek). Ortam değişkeni olarak enjekte edilir. |
+| Staging / Production | Dağıtım hedefinin secret deposu: GitHub Actions secrets → Cloud Run ortam değişkeni. `backend-deploy.yml` değerleri komut satırına yazmaz; `$RUNNER_TEMP` içinde **600 kipli JSON** dosyası üretir, `--env-vars-file` ile geçirir ve iş sonunda siler. |
 | Yedek | Parola yöneticisi. Kurtarma yolu tek değilse sır kaybı hizmet kaybına dönüşür. |
 
 ## Üretim sırlarını hazırlama
@@ -152,7 +227,7 @@ Sıra maliyet ve etkiye göredir; en pahalı olan önce durdurulur.
 | gitleaks | `.github/workflows/security-scan.yml` — her PR/push + haftalık | Commit'lenen sır (tüm geçmiş taranır) |
 | `.gitignore` | `*.p12`, `*.jks`, `*.keystore`, `local.properties` | Anahtar dosyalarının yanlışlıkla eklenmesi |
 | Log filtresi | `RequestContext` erişim satırı | Gövde, başlık ve sorgu dizesi loglanmaz — API anahtarı log'a düşemez (`RequestLoggingTest`) |
-| Açılış kontrolü | `ServerConfig.fromEnvironment` | Modun gerektirdiği sır yoksa servis açılmaz |
+| Açılış kontrolü | `ServerConfig.fromEnvironment` + `checkDeploymentReadiness` | Modun gerektirdiği sır yoksa servis açılmaz; `APP_ENV=staging`/`production` iken eksikler (bütünlük doğrulayıcı, model anahtarı, üretimde paylaşılan sayaç) açılışı **fail-closed** durdurur |
 
 > [!IMPORTANT]
 > Yeni bir sır eklendiğinde: (1) bu tabloya satır ekle, (2) rotasyon

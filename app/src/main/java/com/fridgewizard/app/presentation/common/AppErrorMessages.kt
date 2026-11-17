@@ -12,12 +12,12 @@ import com.fridgewizard.app.presentation.ingredients.IngredientInputError
 fun AppError.toMessageRes(): Int = when (this) {
     // Injection guardrail'i (issue #10): kullanıcıya nedeni anlaşılır, model/sunucu
     // metni içermeyen yerelleştirilmiş mesaj gösterilir.
-    is AppError.Validation ->
-        if (code == ValidationCode.SUSPICIOUS_INGREDIENT_NAME) {
-            R.string.error_suspicious_ingredient
-        } else {
-            R.string.error_validation
-        }
+    is AppError.Validation -> when (code) {
+        // Geçersiz içe aktarma bağlantısı malzeme değil, geçersiz link mesajını almalı.
+        ValidationCode.INVALID_IMPORT_URL -> R.string.error_invalid_import_url
+        ValidationCode.SUSPICIOUS_INGREDIENT_NAME -> R.string.error_suspicious_ingredient
+        else -> R.string.error_validation
+    }
     AppError.Network -> R.string.error_network
     // Ham SSL istisnası hiçbir zaman UI'a taşınmaz (issue #37): kullanıcı
     // yalnız yerelleştirilmiş, eyleme dönük metni görür.

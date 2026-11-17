@@ -1,0 +1,42 @@
+# Docker derleme bağlamı (depo kökü) dışlamaları.
+#
+# `local.properties` (ve yerel imzalama dosyaları) içindeki sırlar ve anahtarlar
+# hiçbir zaman derleme bağlamına sızmamalıdır. Kullanılmayan Android modülleri,
+# derleme çıktıları ve belgeler dışlanarak bağlam küçültülür ve imaj daha hızlı
+# derlenir.
+#
+# Dikkat: `build-logic/` dışlanmaz (`:shared` modülünün convention plugin'i için
+# gerekir); `**/build` yalnız `build` adlı çıktı dizinlerini eşler — `build*`
+# yazılmamalıdır.
+
+.git
+.github/
+.gradle
+**/.gradle
+**/build
+.idea
+.vscode
+.kotlin
+*.iml
+.DS_Store
+**/.DS_Store
+__pycache__/
+*.pyc
+
+local.properties
+signing.properties
+release.properties
+*.zip
+*.keystore
+*.jks
+*.p12
+*.pfx
+
+app/
+macrobenchmark/
+core/
+docs/
+qa/
+testsprite_tests/
+.claude/
+.mcp.json

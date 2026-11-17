@@ -14,6 +14,7 @@ import com.fridgewizard.backend.security.AccessTokenService
 import com.fridgewizard.backend.security.AccountIdHasher
 import com.fridgewizard.backend.security.AccountQuota
 import com.fridgewizard.backend.security.AuthNonceService
+import com.fridgewizard.backend.security.ClientAddressResolver
 import com.fridgewizard.backend.security.ClientAuthenticator
 import com.fridgewizard.backend.security.GoogleIdTokenVerifier
 import com.fridgewizard.backend.security.GoogleIdentityVerifier
@@ -58,6 +59,32 @@ enum class AuthMode {
             null, "", "shared-key" -> SHARED_KEY
             "integrity-token" -> INTEGRITY_TOKEN
             else -> error("AUTH_MODE geçersiz: '$raw' (beklenen: shared-key | integrity-token)")
+        }
+    }
+}
+
+/**
+ * Dağıtım ortamı (denetim bulgusu K6).
+ *
+ * Varsayılan [DEVELOPMENT]: yerel geliştirme ve testler bugünkü gibi eksik
+ * yapılandırmayla da açılır. [STAGING] ve [PRODUCTION]'da eksik bir sır
+ * servisi **açmaz** (bkz. [ServerConfig.fromEnvironment]).
+ */
+enum class AppEnv {
+    DEVELOPMENT,
+    STAGING,
+    PRODUCTION,
+    ;
+
+    /** Gerçek kullanıcıya hizmet eden (ya da onun provası olan) ortam mı. */
+    val isDeployed: Boolean get() = this != DEVELOPMENT
+
+    companion object {
+        fun parse(raw: String?): AppEnv = when (raw?.trim()?.lowercase()) {
+            null, "", "development", "dev", "local" -> DEVELOPMENT
+            "staging" -> STAGING
+            "production", "prod" -> PRODUCTION
+            else -> error("APP_ENV geçersiz: '$raw' (beklenen: development | staging | production)")
         }
     }
 }
@@ -116,10 +143,43 @@ data class ServerConfig(
      * kimlikleri döndürülemez — rotasyon tüm hesapları başka kimliklere taşır.
      */
     val accountIdSalt: String?,
+    /**
+     * Önümüzdeki güvenilen vekil sayısı (denetim bulgusu K3). `0` ise
+     * `X-Forwarded-For` hiç okunmaz; Cloud Run'ın doğrudan adresinde `1`.
+     * Ayrıntı: [ClientAddressResolver].
+     */
+    val trustedProxyHops: Int = 0,
+    /**
+     * Adres başına kaba fren (K3). Çağıran kotasından ([rateLimitRequests])
+     * ayrı ve bilerek geniş: bir operatör NAT'ı arkasındaki yüzlerce kullanıcı
+     * tek adresi paylaşır.
+     */
+    val ipRateLimitRequests: Int = DEFAULT_IP_RATE_LIMIT_REQUESTS,
+    val appEnv: AppEnv = AppEnv.DEVELOPMENT,
+    /**
+     * Model çağıran isteklerin (tarif, tanıma) **bütün servis için** günlük
+     * tavanı (denetim bulgusu K6). `null` ise tavan yok.
+     *
+     * Kişi başı kota maliyeti sınırlar ama toplamı sınırlamaz: Play Integrity
+     * kalıcı bir cihaz kimliği vermediği için tek bir gerçek cihaz yeni
+     * belirteçlerle yeni kovalar açabilir. Tavan, faturanın üst sınırıdır;
+     * sayısı bir ürün/maliyet kararıdır (issue #107) ve burada yalnız
+     * mekanizma var.
+     */
+    val llmDailyRequestLimit: Int? = null,
+    /**
+     * Play Integrity belirtecinde sunucu nonce'u zorunlu mu (denetim bulgusu K6).
+     *
+     * İstemci nonce gönderen sürüme ulaşana dek `INTEGRITY_NONCE_REQUIRED=false`
+     * tutulmalıdır; kullanıcılar güncellendikten sonra `true`'ya çevrilir.
+     */
+    val requireIntegrityNonce: Boolean = false,
 ) {
     companion object {
         fun fromEnvironment(env: Map<String, String> = System.getenv()): ServerConfig {
             val authMode = AuthMode.parse(env["AUTH_MODE"])
+            val appEnv = AppEnv.parse(env["APP_ENV"])
+            checkDeploymentReadiness(appEnv, authMode, env)
 
             val apiKey = env["FRIDGE_WIZARD_API_KEY"]?.takeIf { it.isNotBlank() }
             val authTokenSecret = env["AUTH_TOKEN_SECRET"]?.takeIf { it.isNotBlank() }
@@ -193,6 +253,45 @@ data class ServerConfig(
                     "eksik yapılandırılmış olur."
             }
 
+            // İkisi de güvenlik ayarı: yazım hatası sessizce varsayılana
+            // düşerse (ör. `TRUSTED_PROXY_HOPS=bir`) servis tek kovaya geri
+            // döner ve bunu yalnız 429 şikâyetleri söyler. `ACCOUNT_QUOTA_*`
+            // ile aynı katı ayrıştırma.
+            val trustedProxyHops = env["TRUSTED_PROXY_HOPS"]?.takeIf { it.isNotBlank() }?.let { raw ->
+                val parsed = raw.trim().toIntOrNull()
+                check(parsed != null && parsed in 0..ClientAddressResolver.MAX_TRUSTED_PROXY_HOPS) {
+                    "TRUSTED_PROXY_HOPS 0..${ClientAddressResolver.MAX_TRUSTED_PROXY_HOPS} aralığında " +
+                        "bir tam sayı olmalıdır (gelen: '$raw')."
+                }
+                parsed
+            } ?: 0
+            val ipRateLimitRequests = env["IP_RATE_LIMIT_REQUESTS"]?.takeIf { it.isNotBlank() }?.let { raw ->
+                val parsed = raw.trim().toIntOrNull()
+                check(parsed != null && parsed >= 1) {
+                    "IP_RATE_LIMIT_REQUESTS pozitif bir tam sayı olmalıdır (gelen: '$raw')."
+                }
+                parsed
+            } ?: DEFAULT_IP_RATE_LIMIT_REQUESTS
+
+            val llmDailyRequestLimit = env["LLM_DAILY_REQUEST_LIMIT"]?.takeIf { it.isNotBlank() }?.let { raw ->
+                val parsed = raw.trim().toIntOrNull()
+                check(parsed != null && parsed >= 1) {
+                    "LLM_DAILY_REQUEST_LIMIT pozitif bir tam sayı olmalıdır (gelen: '$raw')."
+                }
+                parsed
+            }
+
+            // İstemci nonce gönderen sürüme ulaşana dek `INTEGRITY_NONCE_REQUIRED=false`
+            // tutulmalıdır; yeni istemci kullanıcılara yayıldıktan sonra `true`'ya
+            // çevrilir (denetim bulgusu K6). Yazım hatası sessizce `false` sayılmaz.
+            val requireIntegrityNonce = env["INTEGRITY_NONCE_REQUIRED"]?.takeIf { it.isNotBlank() }?.let { raw ->
+                val normalized = raw.trim().lowercase()
+                check(normalized == "true" || normalized == "false") {
+                    "INTEGRITY_NONCE_REQUIRED 'true' veya 'false' olmalıdır (gelen: '$raw')."
+                }
+                normalized == "true"
+            } ?: false
+
             return ServerConfig(
                 port = env["PORT"]?.toIntOrNull() ?: DEFAULT_PORT,
                 authMode = authMode,
@@ -216,12 +315,58 @@ data class ServerConfig(
                     ?: QuotaKeyBuilder.DEFAULT_PREFIX,
                 googleWebClientId = googleWebClientId,
                 accountIdSalt = accountIdSalt,
+                trustedProxyHops = trustedProxyHops,
+                ipRateLimitRequests = ipRateLimitRequests,
+                appEnv = appEnv,
+                llmDailyRequestLimit = llmDailyRequestLimit,
+                requireIntegrityNonce = requireIntegrityNonce,
             )
+        }
+
+        /**
+         * Dağıtılmış bir ortamda eksik sır servisi **açmaz** (denetim bulgusu K6).
+         *
+         * Eski davranış her eksikte yüksek sesle loglayıp açılmaktı ve geliştirme
+         * için doğru: servis hesabı yoksa `PermissiveIntegrityVerifier` (boş
+         * olmayan **her** dize geçerli belirteç), model anahtarı yoksa sabit
+         * fikstür tarif. Üretimde ikisi de sessiz bir felakettir — `/health`
+         * `ok` der, dağıtım yeşildir, uygulama sahte veriyle ya da kapısı açık
+         * çalışır. Log satırını kimse okumaz; açılmayan bir servisi herkes görür.
+         *
+         * Eksikler tek tek değil **hep birlikte** söylenir: sırları elle giren
+         * biri her denemede yalnız bir eksik öğrenseydi döngü uzardı.
+         */
+        internal fun checkDeploymentReadiness(appEnv: AppEnv, authMode: AuthMode, env: Map<String, String>) {
+            if (!appEnv.isDeployed) return
+            fun present(name: String) = !env[name].isNullOrBlank()
+
+            val missing = buildList {
+                if (authMode != AuthMode.INTEGRITY_TOKEN) add("AUTH_MODE=integrity-token")
+                if (!present("GOOGLE_SERVICE_ACCOUNT_EMAIL")) add("GOOGLE_SERVICE_ACCOUNT_EMAIL")
+                if (!present("GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY")) add("GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY")
+                if (!present("LLM_API_KEY") && !present("GEMINI_API_KEY")) add("LLM_API_KEY")
+                // Üretimde paylaşılan sayaç zorunlu: yoksa kota örnek sayısıyla
+                // çarpılır (ADR-0018). Staging tek örnekle koşabilir.
+                if (appEnv == AppEnv.PRODUCTION && !present("QUOTA_REDIS_URL") && !present("REDIS_URL")) {
+                    add("QUOTA_REDIS_URL")
+                }
+            }
+            check(missing.isEmpty()) {
+                "APP_ENV=${appEnv.name.lowercase()} için zorunlu yapılandırma eksik: " +
+                    missing.joinToString() + ". Servis bilinçli olarak açılmıyor (denetim bulgusu K6)."
+            }
         }
 
         const val DEFAULT_PORT = 8080
         const val DEFAULT_RATE_LIMIT_REQUESTS = 30
         const val DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60L
+
+        /**
+         * Adres başına varsayılan sınır: çağıran kotasının on katı. Bir NAT
+         * adresi arkasında dakikada 300 istek, yüzlerce eşzamanlı kullanıcıya
+         * yeter; tek bir adresten gelen sel ise yine kesilir.
+         */
+        const val DEFAULT_IP_RATE_LIMIT_REQUESTS = 300
 
         /**
          * Uzun pencerenin varsayılan uzunluğu: 24 saat. **Sınır değeri değil**
@@ -245,6 +390,29 @@ fun main() {
     val logger = LoggerFactory.getLogger("ApplicationMain")
     val config = ServerConfig.fromEnvironment()
     val quota = buildQuotaLayers(config, logger)
+
+    if (config.trustedProxyHops == 0 && config.authMode == AuthMode.INTEGRITY_TOKEN) {
+        // Üretim profili neredeyse her zaman bir vekil arkasında koşar. Değer
+        // verilmemişse bütün çağıranlar vekilin adresini paylaşır ve tek bir
+        // adres kovasına düşer (denetim bulgusu K3).
+        logger.error(
+            "UYARI: TRUSTED_PROXY_HOPS tanımlı değil; adres kotası doğrudan TCP eşine " +
+                "uygulanıyor. Servis bir vekil (Cloud Run, yük dengeleyici) arkasındaysa " +
+                "bütün çağıranlar tek kovayı paylaşır.",
+        )
+    }
+    if (config.llmDailyRequestLimit == null && config.appEnv.isDeployed) {
+        logger.error(
+            "UYARI: LLM_DAILY_REQUEST_LIMIT tanımlı değil; model harcamasının servis " +
+                "genelinde bir üst sınırı yok (denetim bulgusu K6).",
+        )
+    }
+    logger.info(
+        "Adres kotası: {} istek / {} sn, güvenilen vekil sayısı {}.",
+        config.ipRateLimitRequests,
+        config.rateLimitWindow.seconds,
+        config.trustedProxyHops,
+    )
 
     val httpClient = HttpClient(CIO) {
         // Ktor CIO'nun varsayılan istek zaman aşımı **15 saniyedir** ve bu
@@ -279,6 +447,7 @@ fun main() {
     val authenticator: ClientAuthenticator
     val tokenIssuer: TokenIssuer?
     var nonceService: AuthNonceService? = null
+    var integrityNonceService: AuthNonceService? = null
     val nonceStore = buildNonceStore(config, logger)
 
     when (config.authMode) {
@@ -306,12 +475,23 @@ fun main() {
                     singleUseStore = nonceStore,
                 )
             }
+            // Bütünlük belirteci nonce'u Google ile girişten bağımsız olarak
+            // her zaman kurulur; alan ayrımı için ayrı `domain` kullanır
+            // (denetim bulgusu K6). İstemci sürümü kullanıcılara ulaşana dek
+            // `INTEGRITY_NONCE_REQUIRED=false` tutulmalıdır, ardından açılır.
+            integrityNonceService = AuthNonceService(
+                authTokenSecret = config.authTokenSecret,
+                singleUseStore = nonceStore,
+                domain = AuthNonceService.INTEGRITY_DOMAIN,
+            )
             tokenIssuer = TokenIssuer(
                 integrityVerifier = verifier,
                 accessTokenService = accessTokenService,
                 googleIdentityVerifier = googleVerifier,
                 nonceService = nonceService,
                 accountIdHasher = config.accountIdSalt?.let(::AccountIdHasher),
+                integrityNonceService = integrityNonceService,
+                requireIntegrityNonce = config.requireIntegrityNonce,
             )
             logger.info("AUTH_MODE=integrity-token; belirteç ömrü {} sn.", config.authTokenTtl.seconds)
         }
@@ -375,6 +555,10 @@ fun main() {
             nonceService = nonceService,
             accountQuota = quota.accountQuota,
             recipeImporter = recipeImporter,
+            ipRateLimiter = quota.addressLimiter,
+            clientAddressResolver = ClientAddressResolver(config.trustedProxyHops),
+            llmBudget = quota.llmBudget,
+            integrityNonceService = integrityNonceService,
         )
     }.start(wait = true)
 }
@@ -406,7 +590,9 @@ private fun buildQuotaLayers(config: ServerConfig, logger: org.slf4j.Logger): Qu
         }
         return QuotaLayers(
             requestLimiter = InMemoryRateLimiter(config.rateLimitRequests, config.rateLimitWindow),
+            addressLimiter = InMemoryRateLimiter(config.ipRateLimitRequests, config.rateLimitWindow),
             accountQuota = buildAccountQuota(config, store = null, logger = logger),
+            llmBudget = config.llmDailyRequestLimit?.let { InMemoryRateLimiter(it, LLM_BUDGET_WINDOW) },
         )
     }
 
@@ -422,16 +608,29 @@ private fun buildQuotaLayers(config: ServerConfig, logger: org.slf4j.Logger): Qu
     val store = RedisQuotaStore(RespRedisClient(redisUri))
     Runtime.getRuntime().addShutdownHook(Thread { store.close() })
 
+    // Adres sınırlayıcısı aynı depoyu kullanır; anahtarları (`ip:…`) çağıran
+    // anahtarlarıyla (`device:…`, `account:…`) çakışmaz.
     return QuotaLayers(
         requestLimiter = sharedLimiter(config, store, config.rateLimitRequests, config.rateLimitWindow),
+        addressLimiter = sharedLimiter(config, store, config.ipRateLimitRequests, config.rateLimitWindow),
         accountQuota = buildAccountQuota(config, store, logger),
+        llmBudget = config.llmDailyRequestLimit?.let { sharedLimiter(config, store, it, LLM_BUDGET_WINDOW) },
     )
 }
 
-/** Kotanın iki katmanı: kısa pencereli (her çağıran) + uzun pencereli (yalnız hesap). */
+/** Günlük LLM tavanının penceresi. */
+private val LLM_BUDGET_WINDOW: Duration = Duration.ofDays(1)
+
+/**
+ * Kotanın katmanları: adres başına kaba fren, kısa pencereli çağıran kotası
+ * ve uzun pencereli hesap kotası (yalnız giriş yapmış çağıran).
+ */
 private class QuotaLayers(
     val requestLimiter: RateLimiter,
+    val addressLimiter: RateLimiter,
     val accountQuota: AccountQuota?,
+    /** Bütün servis için günlük model çağrısı tavanı; yapılandırılmamışsa `null` (K6). */
+    val llmBudget: RateLimiter?,
 )
 
 private fun sharedLimiter(
@@ -504,11 +703,11 @@ private fun buildAccountQuota(
  */
 private fun buildNonceStore(config: ServerConfig, logger: org.slf4j.Logger): NonceSingleUseStore? {
     val redisUri = config.quotaRedisUri ?: run {
-        if (config.authMode == AuthMode.INTEGRITY_TOKEN && config.googleWebClientId != null) {
+        if (config.authMode == AuthMode.INTEGRITY_TOKEN) {
             logger.error(
                 "UYARI: Nonce tek kullanımlık deposu yok (QUOTA_REDIS_URL tanımsız). " +
-                    "Giriş nonce'u yalnız iki dakikalık süresiyle korunuyor; aynı nonce " +
-                    "o pencerede birden çok kez kullanılabilir (issue #103).",
+                    "Giriş ve bütünlük nonce'ları yalnız iki dakikalık süresiyle korunuyor; " +
+                    "aynı nonce o pencerede birden çok kez kullanılabilir (issue #103, K6).",
             )
         }
         return null
@@ -621,6 +820,21 @@ fun Application.bffModule(
      * dağıtımda açık durmamalı.
      */
     recipeImporter: RecipeImporter? = null,
+    /**
+     * Adres başına kaba fren (denetim bulgusu K3). Varsayılan [rateLimiter]:
+     * mevcut testler ve QA fikstürü bugünkü davranışla koşar.
+     */
+    ipRateLimiter: RateLimiter = rateLimiter,
+    /** Adres kotasının anahtarını bulan çözücü; vekil arkasında `X-Forwarded-For` (K3). */
+    clientAddressResolver: ClientAddressResolver = ClientAddressResolver.DIRECT,
+    /** Servis genelinde günlük model çağrısı tavanı (K6); `null` ise tavan yok. */
+    llmBudget: RateLimiter? = null,
+    /**
+     * Play Integrity belirteci için tek kullanımlık nonce servisi (denetim
+     * bulgusu K6). Varsayılan `null`: mevcut testler ve paylaşılan anahtar modu
+     * `/api/v1/auth/integrity-nonce` olmadan kırılmadan koşar.
+     */
+    integrityNonceService: AuthNonceService? = null,
 ) {
     // İstek kimliği, gecikme ve erişim satırı bu eklentide (bkz. Plugins.kt).
     install(RequestContext)
@@ -635,5 +849,9 @@ fun Application.bffModule(
         nonceService = nonceService,
         accountQuota = accountQuota,
         recipeImporter = recipeImporter,
+        ipRateLimiter = ipRateLimiter,
+        clientAddressResolver = clientAddressResolver,
+        llmBudget = llmBudget,
+        integrityNonceService = integrityNonceService,
     )
 }

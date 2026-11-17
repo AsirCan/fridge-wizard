@@ -52,7 +52,9 @@ class AppErrorMessagesTest {
     @Test
     fun `diger dogrulama kodlari genel dogrulama mesajini paylasir`() {
         val generic = ValidationCode.entries
-            .filterNot { it == ValidationCode.SUSPICIOUS_INGREDIENT_NAME }
+            // İçe aktarma adresi kendi metnini taşır: genel metin "malzemeleri
+            // kontrol edin" diyordu ve bağlantı ekranında yanlış yönlendiriyordu.
+            .filterNot { it == ValidationCode.SUSPICIOUS_INGREDIENT_NAME || it == ValidationCode.INVALID_IMPORT_URL }
             .map { AppError.Validation(it).toMessageRes() }
             .distinct()
 

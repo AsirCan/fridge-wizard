@@ -24,6 +24,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -107,6 +109,19 @@ internal fun ShoppingListContent(
     onAction: (ShoppingListAction) -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
+    // Yıkıcı toplu silme onayı yalnızca UI katmanında tutulur (ADR-0014 Karar 2).
+    var showClearCheckedDialog by remember { mutableStateOf(false) }
+
+    if (showClearCheckedDialog) {
+        ClearCheckedConfirmationDialog(
+            onConfirm = {
+                showClearCheckedDialog = false
+                onAction(ShoppingListAction.ClearChecked)
+            },
+            onDismiss = { showClearCheckedDialog = false },
+        )
+    }
+
     Scaffold(
         contentWindowInsets = WindowInsets.statusBars,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -158,9 +173,10 @@ internal fun ShoppingListContent(
                 }
                 if (state.hasCheckedItems) {
                     FilledTonalButton(
-                        onClick = { onAction(ShoppingListAction.ClearChecked) },
+                        onClick = { showClearCheckedDialog = true },
+                        // FlowRow alt satıra indiğinde diğer içerikle aynı 20dp sol boşluğu korur.
                         modifier = Modifier
-                            .padding(end = 20.dp, bottom = 8.dp)
+                            .padding(start = 20.dp, end = 20.dp, bottom = 8.dp)
                             .testTag("clear_checked_button"),
                     ) {
                         Text(text = stringResource(R.string.shopping_clear_checked))
@@ -230,6 +246,42 @@ internal fun ShoppingListContent(
             }
         }
     }
+}
+
+/**
+ * İşaretlenen kalemleri temizlemeden önce onay isteyen diyalog.
+ *
+ * Onay durumu süreç ölümünde korunmaz; yeniden açılışta kullanıcının
+ * karşısına kendiliğinden çıkmamalı (ADR-0014 Karar 2).
+ */
+@Composable
+private fun ClearCheckedConfirmationDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.shopping_clear_checked_dialog_title)) },
+        text = { Text(text = stringResource(R.string.shopping_clear_checked_dialog_message)) },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                modifier = Modifier.testTag("clear_checked_confirm"),
+            ) {
+                Text(text = stringResource(R.string.shopping_clear_checked_dialog_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("clear_checked_cancel"),
+            ) {
+                Text(text = stringResource(R.string.shopping_clear_checked_dialog_cancel))
+            }
+        },
+        modifier = Modifier.testTag("clear_checked_dialog"),
+    )
 }
 
 /**

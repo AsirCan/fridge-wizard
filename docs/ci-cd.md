@@ -10,7 +10,8 @@
 | Security Scan | `.github/workflows/security-scan.yml` | PR + push + haftalık cron (Pzt 06:17 UTC) + elle | gitleaks ile tam git geçmişi sır taraması |
 | Device Tests | `.github/workflows/device-tests.yml` | Nightly cron (02:43 UTC) + elle | Gradle Managed Devices ile instrumented testler; nightly `ciPixel8`, elle tetiklemede `gradle_task` girdisiyle büyük ekran matrisi (`ciPixelTablet`, `ciPixelFold`) |
 | Release | `.github/workflows/release.yml` | Tag push (`v*`) | Tag ↔ versionName kontrolü → unit test + lint → `bundleRelease` + `assembleRelease` (imzalı, `requireReleaseSigning`) → imza doğrulama (AAB: jarsigner, APK: apksigner) → `mapping.txt` private artefakt → GitHub Release |
-| Backend Deploy | `.github/workflows/backend-deploy.yml` | `develop` push (`backend/**`, `shared/**`) → staging; elle → staging veya production | `:shared:test` + `:backend:test` → konteyner imajı → Cloud Run (ADR-0009) → iki smoke test (`/health` ve "korumasız istek 401/403 alıyor mu") |
+| Backend Deploy | `.github/workflows/backend-deploy.yml` | `develop` push (`backend/**`, `shared/**`) → staging; elle → staging veya production | `:shared:test` + `:backend:test` → imaj derleme (`verify`, gönderme yok) → imaj derle+push → Cloud Run (ADR-0009) → iki smoke test (`/health` ve "korumasız istek 401/403 alıyor mu") |
+| Backend Image | `.github/workflows/backend-image.yml` | PR — yalnız `backend/**`, `shared/**`, `build-logic/**`, `gradle/**`, kök derleme dosyaları, `.dockerignore` ve workflow dosyası (path filtresi) | `docker build -f backend/Dockerfile` — imaj hiçbir yere gönderilmez. **Required check değildir** (aşağısı) |
 
 > [!NOTE]
 > Production'a **otomatik dağıtım yoktur**: para harcayan ve kullanıcıya
@@ -66,6 +67,86 @@ karşılaştırın (`TEST_LOG.md`).
 `backend-deploy.yml` ayrıca dağıtım sonrası `/health` yanıtındaki `quotaMode`
 alanını kapı olarak kullanır: sayaç yapılandırılmışken `shared` görülmezse
 dağıtım düşer.
+
+## Backend imajı, sırları ve dağıtılan ortam değişkenleri (issue #178, K3/K6)
+
+### Konteyner imajı kapısı
+
+`backend-deploy.yml`'deki `deploy` işi dağıtım sırları tanımlı değilken
+**atlanıyordu** (`skipped`, issue #178). İmaj derlemesi o işin içinde olduğu
+için hiç çalışmamış ve `backend/Dockerfile` sessizce kırılabilmişti. Artık imaj
+iki yerde derlenir:
+
+- `.github/workflows/backend-image.yml` (`backend-image` job'u) — yalnız ilgili
+  PR'larda, path filtresiyle; imaj hiçbir yere gönderilmez.
+- `backend-deploy.yml`'in `verify` job'u — sırlar eksik olsa bile, her dağıtım
+  denemesinde.
+
+**`backend-image` bilinçli olarak required check değildir.** `paths` filtresi
+taşıyan bir iş branch protection'da zorunlu yapılırsa, bu dosyalara dokunmayan
+PR'larda hiç tetiklenmez ve süresiz "beklemede" kalır — yani merge edilemez.
+Zorunlu kılınıp kılınmayacağı bir branch-protection kararıdır; kılınırsa önce
+filtre kaldırılmalı ya da iş filtresiz bir workflow'a taşınmalıdır.
+
+Docker derlemesi kök `settings.gradle.kts` yerine
+`backend/docker/settings.gradle.kts` kullanır (yalnız `:shared` ve `:backend`):
+Gradle 9, tanımlı ama dizini bulunmayan projelerde "Configuring project …
+without an existing directory" hatasıyla durur ve Android modülleri konteynere
+kopyalanmaz. `.dockerignore` `local.properties` ve imzalama dosyalarını
+(`*.jks`, `*.keystore`, `*.p12` …) derleme bağlamının dışında tutar; imaj
+katmanlarına sır sızmaz.
+
+### Dağıtım sırları kapısı
+
+`verify` job'u, hedef ortamdan bağımsız olarak `GCP_PROJECT_ID`, `GCP_REGION`,
+`GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOY_SERVICE_ACCOUNT`,
+`GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` ve hedef
+ortamın `AUTH_TOKEN_SECRET_*` + `LLM_API_KEY_*` çiftini ister. Bunlara ek olarak
+kota sırları:
+
+| Ortam | Zorunlu | Ek kontrol |
+|---|---|---|
+| `production` | `QUOTA_REDIS_URL_PROD` **ve** `QUOTA_KEY_SALT_PROD` | Sunucu `APP_ENV=production` iken `QUOTA_REDIS_URL` olmadan açılmıyor (fail-closed) |
+| `staging` | — (kota sırları isteğe bağlı) | `QUOTA_REDIS_URL_STAGING` tanımlı ama `QUOTA_KEY_SALT_STAGING` boşsa job **kırmızı** |
+
+Yarım kurulum hiçbir zaman bilinçli bir hâl değildir; adları eksik olanlar
+yazılır, değerler hiçbir çıktıya çıkmaz.
+
+Staging'de Redis'siz çalışmak geçerli bir degrade yoldur (tek örnek); ama adres
+varken tuz yoksa sunucu yine açılmaz, dolayısıyla bu kombinasyon Cloud Run'a
+gönderilmez.
+
+### Ortam değişkeni dosyası
+
+Sırlar `--set-env-vars` ile komut satırına **yazılmaz** (süreç listesinde
+görünürdü). Değerler `$RUNNER_TEMP` içinde `umask 077` ile (600 kipi) üretilen
+bir **JSON** dosyasına yazılır, `gcloud run deploy --env-vars-file` ile geçirilir
+ve dağıtımdan hemen sonra, ardından da `if: always()` ile koşan temizlik
+adımında silinir. JSON seçildi çünkü `"` veya `\` içeren bir sır YAML'ı bozardı;
+JSON geçerli YAML'dır.
+
+Dosya ortamdan bağımsız olarak şu değerleri **açıkça** yazar:
+
+| Değişken | Değer | Neden |
+|---|---|---|
+| `APP_ENV` | `production` veya `staging` | Açılış kapısı: eksik sırda servis açılmaz (K6) |
+| `AUTH_MODE` | `integrity-token` | Paylaşılan anahtar üretimde kabul edilmez (ADR-0008) |
+| `TRUSTED_PROXY_HOPS` | `1` | Cloud Run ön ucu istemci adresini `X-Forwarded-For`a ekler (K3) |
+| `IP_RATE_LIMIT_REQUESTS` | `300` | Adres başına kaba fren; kimlik kotasından (30) ayrı (K3) |
+
+Geri kalanlar (`AUTH_TOKEN_SECRET`, `LLM_API_KEY`, `QUOTA_REDIS_URL`,
+`QUOTA_KEY_SALT`, servis hesabı çifti) hedef ortamın secret'ından okunur.
+
+### `TRUSTED_PROXY_HOPS=1` doğrulaması
+
+Resmî Google belgeleri **doğrudan** `*.run.app` erişiminde `X-Forwarded-For`
+biçimini yazmıyor. Global external Application Load Balancer arkasında biçim
+`[client-supplied,]CLIENT_IP,LB_IP` şeklindedir. Bu yüzden değer ilk staging
+dağıtımında erişim logundan doğrulanır: `forwardedForCount` alanı isteğin kaç
+XFF girdisiyle geldiğini söyler (adresler loglanmaz, KVKK). `X-Forwarded-For`
+göndermeyen bir istekte sayı `1` ise `1` doğrudur; `2` ise değer `2`
+yapılmalıdır. Yanlış değerde bütün kullanıcılar tek kota kovasını paylaşır ve
+arıza yalnız 429 şikâyetleriyle görünür.
 
 ## Görsel regresyon kapısı (issue #14, ADR-0012)
 
@@ -139,7 +220,8 @@ ve build `https://api.invalid/` yer tutucusuna düşer (ADR-0010, ADR-0016).
 
 ## Sırlar
 
-- **PR Validation / Device Tests / Security Scan:** Yalnız `GITHUB_TOKEN`; başka secret tanımlı değildir.
+- **PR Validation / Device Tests / Security Scan / Backend Image:** Yalnız `GITHUB_TOKEN`; başka secret tanımlı değildir.
+- **Backend Deploy:** `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOY_SERVICE_ACCOUNT`, `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`, `AUTH_TOKEN_SECRET_*`, `LLM_API_KEY_*`, `QUOTA_REDIS_URL_*`, `QUOTA_KEY_SALT_*`; envanter ve rotasyon: [`backend-secrets.md`](backend-secrets.md).
 - **Release:** `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` — yalnız tag push'unda kullanılır.
 - Keystore base64'ü CI'da geçici dosyaya decode edilir ve iş bitince silinir (`rm -f`). Log'a parola veya keystore içeriği yansımaz.
 - Gitleaks sürekli tarar; yanlışlıkla commit'lenen sır yakalanır.

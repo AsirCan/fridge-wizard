@@ -24,10 +24,15 @@ fun interface IntegrityTokenProvider {
     /**
      * Bütünlük belirteci üretir.
      *
+     * [nonce] verildiğinde Play Integrity isteğine bağlanır (sunucu tarafından
+     * üretilmiş tek kullanımlık nonce'un URL-güvenli base64 karşılığı, denetim
+     * bulgusu K6). `null` ise sağlayıcı kendi varsayılanına düşer — eski
+     * sunucularla geriye uyumluluk için bilinçli bırakıldı.
+     *
      * @throws IntegrityUnavailableException Play Services yok/eski ya da
      *   servis geçici olarak yanıt vermiyor.
      */
-    suspend fun integrityToken(): String
+    suspend fun integrityToken(nonce: String?): String
 }
 
 /**
@@ -58,7 +63,7 @@ class PlayIntegrityTokenProvider(
     private val cloudProjectNumber: Long? = null,
 ) : IntegrityTokenProvider {
 
-    override suspend fun integrityToken(): String {
+    override suspend fun integrityToken(nonce: String?): String {
         val manager = try {
             IntegrityManagerFactory.create(context.applicationContext)
         } catch (cause: Throwable) {
@@ -75,14 +80,22 @@ class PlayIntegrityTokenProvider(
         // sağlayıcı kullanıyor ve staging/release gerçek BFF'e karşı hiç
         // denenmemişti (issue #103 çalışılırken cihazda bulundu).
         //
-        // `requestHashProvider` verilmişse o kullanılır: isteğe bağlanmış bir
-        // hash, kararın **belirli bir isteğe** ait olduğunu kanıtlar. Verilmemişse
-        // kriptografik rastgele bir değer üretilir; bu, API'nin şartını karşılar
-        // ve tekrar oynatmayı zorlaştırır ama isteğe bağlamaz. Sunucunun nonce
-        // üretmesi ayrı bir sertleştirme adımıdır (ADR-0008 takibi).
+        // Sunucu nonce'u (`nonce`) verilmişse UTF-8 baytları dolgusuz
+        // URL-güvenli base64'e çevrilir: Play Integrity yalnız web-safe base64
+        // kabul ediyor, sunucu nonce'ları ise `.` içeriyor (denetim bulgusu
+        // K6). `nonce == null` ise eski davranış korunur: `requestHashProvider`
+        // ya da kriptografik rastgele değer kullanılır.
+        val playNonce = if (nonce != null) {
+            Base64.encodeToString(
+                nonce.toByteArray(Charsets.UTF_8),
+                Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
+            )
+        } else {
+            requestHashProvider() ?: randomNonce()
+        }
         val request = try {
             IntegrityTokenRequest.builder()
-                .setNonce(requestHashProvider() ?: randomNonce())
+                .setNonce(playNonce)
                 .apply { cloudProjectNumber?.let { setCloudProjectNumber(it) } }
                 .build()
         } catch (cause: Throwable) {

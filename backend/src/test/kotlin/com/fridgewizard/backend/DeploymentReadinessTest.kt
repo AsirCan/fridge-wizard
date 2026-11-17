@@ -1,0 +1,210 @@
+package com.fridgewizard.backend
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Dağıtım öncesi "eksik sırla açılma" sözleşmesi (denetim bulgusu K6).
+ *
+ * Geliştirme ortamında eksik yapılandırma bilinçli bir kolaylıktır: servis
+ * sahte fikstürlerle açılır ve bu, yerelde doğru davranıştır. Staging/üretimde
+ * aynı hoşgörü sessiz bir felakete dönüşür — `/health` `ok` der, dağıtım yeşil
+ * görünür ve uygulama kapısı açık ya da sahte veriyle çalışır. Bu yüzden
+ * burada test edilen şey özellik değil **açılmama** kararıdır.
+ *
+ * Ortam haritası enjekte edilir ([ServerConfig.fromEnvironment] parametresi):
+ * gerçek `System.getenv()` okunmaz, böylece test koştuğu makinenin
+ * değişkenlerinden bağımsızdır.
+ */
+class DeploymentReadinessTest {
+
+    /**
+     * Üretimde bugün zorunlu olan **her** değişkeni taşıyan taban harita.
+     *
+     * Testler buradan tek tek değişken çıkararak "eksikse açılmaz" kuralını
+     * yalıtılmış biçimde doğrular; aksi halde bir değişkeni eksiltmek başka bir
+     * kontrolü de tetikler ve testin neyi kanıtladığı belirsizleşirdi.
+     */
+    private val fullProductionEnv: Map<String, String> = mapOf(
+        "APP_ENV" to "production",
+        "AUTH_MODE" to "integrity-token",
+        "AUTH_TOKEN_SECRET" to "s".repeat(32),
+        "ANDROID_PACKAGE_NAME" to "com.fridgewizard.app",
+        "GOOGLE_SERVICE_ACCOUNT_EMAIL" to "sa@ornek.test",
+        "GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY" to "anahtar",
+        "LLM_API_KEY" to "anahtar",
+        "QUOTA_REDIS_URL" to "redis://localhost:6379",
+        "QUOTA_KEY_SALT" to "tuz",
+    )
+
+    /** Yapılandırma hatasını yakalar; hatanın türü sözleşmenin parçası. */
+    private fun failureOf(env: Map<String, String>): IllegalStateException {
+        val error = runCatching { ServerConfig.fromEnvironment(env) }.exceptionOrNull()
+        assertTrue("yapılandırma hatası beklenir, gelen: $error", error is IllegalStateException)
+        return error as IllegalStateException
+    }
+
+    // --- mutlu yol ---
+
+    @Test
+    fun `tam uretim yapilandirmasi acilir`() {
+        val config = ServerConfig.fromEnvironment(fullProductionEnv)
+
+        assertEquals(AppEnv.PRODUCTION, config.appEnv)
+        assertEquals(AuthMode.INTEGRITY_TOKEN, config.authMode)
+    }
+
+    /**
+     * Yerel geliştirme bilinçli olarak hoşgörülü kalır: yalnız paylaşılan
+     * anahtar yeterlidir ve hiçbir dağıtım kontrolü koşmaz. Bu test, K6
+     * sertleştirmesinin günlük geliştirme akışını kilitlemediğini sabitler.
+     */
+    @Test
+    fun `gelistirme ortami eski gevsek yapilandirmayla acilir`() {
+        val config = ServerConfig.fromEnvironment(mapOf("FRIDGE_WIZARD_API_KEY" to "anahtar"))
+
+        assertEquals(AppEnv.DEVELOPMENT, config.appEnv)
+    }
+
+    // --- eksik sırda açılmama ---
+
+    /**
+     * Üretimde sırları elle giren biri, her denemede **yalnız bir** eksiği
+     * öğrenseydi dağıtım döngüsü uzardı; bu yüzden her zorunlu değişkenin
+     * yokluğu tek başına servisi kapatmalı ve adı mesajda geçmelidir.
+     */
+    @Test
+    fun `uretimde zorunlu degiskenlerin eksikligi servisi acmaz`() {
+        val required = listOf(
+            "GOOGLE_SERVICE_ACCOUNT_EMAIL",
+            "GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY",
+            "LLM_API_KEY",
+            "QUOTA_REDIS_URL",
+        )
+
+        required.forEach { name ->
+            // Redis adresi yoksa tuz da anlamsızdır; ikisi birlikte kaldırılır.
+            val env = if (name == "QUOTA_REDIS_URL") {
+                fullProductionEnv - name - "QUOTA_KEY_SALT"
+            } else {
+                fullProductionEnv - name
+            }
+
+            val error = failureOf(env)
+            assertTrue(
+                "'$name' eksikken hata mesajı değişkeni adlandırmalı: ${error.message}",
+                error.message?.contains(name) == true,
+            )
+        }
+    }
+
+    /** Sağlayıcılar anahtarı kendi adlarıyla (`GEMINI_API_KEY`) enjekte eder. */
+    @Test
+    fun `gemini anahtari llm anahtari yerine gecer`() {
+        val config = ServerConfig.fromEnvironment(
+            fullProductionEnv - "LLM_API_KEY" + ("GEMINI_API_KEY" to "anahtar"),
+        )
+
+        assertEquals(AppEnv.PRODUCTION, config.appEnv)
+    }
+
+    /**
+     * Staging tek örnekle koşabilir; paylaşılan sayaç orada zorunlu değildir.
+     * Zorunlu kılmak, provayı üretim altyapısı kurmadan imkânsız hale
+     * getirirdi (ADR-0018). Üretimde ise kota örnek sayısıyla çarpılamaz.
+     */
+    @Test
+    fun `staging paylasilan sayac istemez`() {
+        val config = ServerConfig.fromEnvironment(
+            fullProductionEnv - "QUOTA_REDIS_URL" - "QUOTA_KEY_SALT" + ("APP_ENV" to "staging"),
+        )
+
+        assertEquals(AppEnv.STAGING, config.appEnv)
+        assertNull(config.quotaRedisUri)
+    }
+
+    /**
+     * Paylaşılan anahtar modu üretimde kabul edilmez (ADR-0008): anahtar
+     * sızarsa cihaz bütünlüğü hiç sorulmaz. Hata, düzeltmeyi göstermeli —
+     * bu yüzden mesaj beklenen modu adıyla söyler.
+     */
+    @Test
+    fun `uretimde paylasilan anahtar modu reddedilir`() {
+        val error = failureOf(
+            fullProductionEnv + mapOf(
+                "AUTH_MODE" to "shared-key",
+                "FRIDGE_WIZARD_API_KEY" to "anahtar",
+            ),
+        )
+
+        assertTrue(
+            "hata mesajı beklenen modu adlandırmalı: ${error.message}",
+            error.message?.contains("AUTH_MODE=integrity-token") == true,
+        )
+    }
+
+    /** Eksikler tek tek değil **hep birlikte** bildirilir (K6). */
+    @Test
+    fun `eksik degiskenler birlikte bildirilir`() {
+        val error = failureOf(
+            fullProductionEnv - "GOOGLE_SERVICE_ACCOUNT_EMAIL" - "GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY",
+        )
+
+        assertTrue(
+            "servis hesabı e-postası mesajda olmalı: ${error.message}",
+            error.message?.contains("GOOGLE_SERVICE_ACCOUNT_EMAIL") == true,
+        )
+        assertTrue(
+            "servis hesabı anahtarı mesajda olmalı: ${error.message}",
+            error.message?.contains("GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY") == true,
+        )
+    }
+
+    /**
+     * Yazım hatası sessizce geliştirmeye düşmemeli: `prodd` yazan bir
+     * dağıtımda tüm sertleştirme kuralları atlanır ve bunu kimse fark etmezdi.
+     * Kısa ad (`prod`) ise bilinçli olarak tanınır — üreticiler onu kullanıyor.
+     */
+    @Test
+    fun `gecersiz APP_ENV acilmaz, kisaltmalar taninir`() {
+        val error = runCatching {
+            ServerConfig.fromEnvironment(fullProductionEnv + ("APP_ENV" to "prodd"))
+        }.exceptionOrNull()
+
+        assertTrue("'prodd' için hata beklenir, gelen: $error", error is IllegalStateException)
+        assertEquals(AppEnv.PRODUCTION, AppEnv.parse("prod"))
+        assertEquals(AppEnv.DEVELOPMENT, AppEnv.parse(null))
+    }
+
+    // --- günlük model tavanı (K6) ---
+
+    /**
+     * Tavanın yokluğu meşru bir yapılandırmadır (`null` = tavan yok), ama
+     * geçersiz bir değer **sessizce** "tavan yok"a düşmemeli: bir yazım
+     * hatası, harcamanın sınırlandığı sanılmasına yol açardı — kapalı bir
+     * tavanın en pahalı biçimi tam olarak budur.
+     */
+    @Test
+    fun `gunluk LLM tavani okunur ve gecersiz deger servisi acmaz`() {
+        assertNull(
+            "Tanımsız tavan 'sınır yok' demektir",
+            ServerConfig.fromEnvironment(fullProductionEnv).llmDailyRequestLimit,
+        )
+        assertEquals(
+            500,
+            ServerConfig.fromEnvironment(
+                fullProductionEnv + ("LLM_DAILY_REQUEST_LIMIT" to "500"),
+            ).llmDailyRequestLimit,
+        )
+
+        listOf("0", "x").forEach { raw ->
+            val error = runCatching {
+                ServerConfig.fromEnvironment(fullProductionEnv + ("LLM_DAILY_REQUEST_LIMIT" to raw))
+            }.exceptionOrNull()
+
+            assertTrue("'$raw' için hata beklenir, gelen: $error", error is IllegalStateException)
+        }
+    }
+}

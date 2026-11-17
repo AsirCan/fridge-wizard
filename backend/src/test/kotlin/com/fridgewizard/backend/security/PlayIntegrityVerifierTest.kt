@@ -74,7 +74,7 @@ class PlayIntegrityVerifierTest {
 
     @Test
     fun `gecerli karar cihaz kimligi uretir`() = runTest {
-        val device = verifier(payload()).verify("bütünlük-belirteci")
+        val device = verifier(payload()).verify("butunluk-belirteci")
 
         assertTrue("cihaz kimliği boş olmamalı", device.deviceId.isNotBlank())
     }
@@ -82,8 +82,8 @@ class PlayIntegrityVerifierTest {
     /** Aynı belirteç aynı kotaya düşmeli; kota davranışı buna bağlı. */
     @Test
     fun `ayni belirtec ayni cihaz kimligini uretir`() = runTest {
-        val first = verifier(payload()).verify("bütünlük-belirteci")
-        val second = verifier(payload()).verify("bütünlük-belirteci")
+        val first = verifier(payload()).verify("butunluk-belirteci")
+        val second = verifier(payload()).verify("butunluk-belirteci")
 
         assertEquals(first.deviceId, second.deviceId)
     }

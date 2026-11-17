@@ -139,6 +139,9 @@ class SavedRecipesContentTest {
         setContent(content(history(), recipes = emptyList(), onAction = actions::add))
 
         onNodeWithTag("history_clear_button").assertIsDisplayed().performClick()
+        // Toplu silme geri alınamaz; önce onay istenir, eylem onaydan sonra gider.
+        assertEquals(emptyList<SavedRecipesAction>(), actions)
+        onNodeWithTag("clear_history_confirm").assertIsDisplayed().performClick()
 
         assertEquals(listOf(SavedRecipesAction.ClearHistory), actions)
     }

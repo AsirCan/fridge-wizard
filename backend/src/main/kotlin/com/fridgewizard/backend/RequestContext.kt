@@ -1,5 +1,6 @@
 package com.fridgewizard.backend
 
+import com.fridgewizard.backend.security.ClientAddressResolver
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.createApplicationPlugin
 import io.ktor.server.application.hooks.ResponseSent
@@ -56,17 +57,37 @@ val RequestContext = createApplicationPlugin(name = "RequestContext") {
         // veri içerebilir (ROADMAP §8.2.5).
         val path = call.request.path()
         val status = call.response.status()?.value?.toString() ?: "-"
+        // İsteğin kaç X-Forwarded-For girdisiyle geldiği — adreslerin kendisi
+        // değil, yalnız sayısı (KVKK: adres kişisel veridir). Operatör ilk
+        // Cloud Run dağıtımında TRUSTED_PROXY_HOPS değerini buradan doğrular:
+        // resmî belgeler doğrudan run.app erişiminin başlık biçimini yazmıyor;
+        // global external Application Load Balancer arkasında ise biçim
+        // `[client-supplied,]CLIENT_IP,LB_IP` şeklindedir.
+        val forwardedForCount = call.request.headers
+            .getAll(ClientAddressResolver.FORWARDED_FOR_HEADER)
+            .orEmpty()
+            .asSequence()
+            .flatMap { it.splitToSequence(',') }
+            .count { it.isNotBlank() }
 
         MDC.put("requestId", call.requestId())
         MDC.put("method", method)
         MDC.put("path", path)
         MDC.put("status", status)
         MDC.put("durationMs", durationMs.toString())
+        MDC.put("forwardedForCount", forwardedForCount.toString())
         try {
             logger.info("$method $path -> $status ($durationMs ms)")
         } finally {
             // Havuzdaki iş parçacığı bir sonraki isteğe kirli MDC ile geçmemeli.
-            listOf("requestId", "method", "path", "status", "durationMs").forEach(MDC::remove)
+            listOf(
+                "requestId",
+                "method",
+                "path",
+                "status",
+                "durationMs",
+                "forwardedForCount",
+            ).forEach(MDC::remove)
         }
     }
 }

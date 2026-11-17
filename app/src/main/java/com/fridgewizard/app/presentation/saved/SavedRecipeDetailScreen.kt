@@ -203,7 +203,7 @@ private fun ServingsScalerCard(
                 shape = RoundedCornerShape(12.dp),
                 contentPadding = PaddingValues(0.dp),
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .testTag("detail_servings_decrease")
                     .semantics { contentDescription = decreaseServingsDesc },
             ) {
@@ -216,7 +216,7 @@ private fun ServingsScalerCard(
                 contentPadding = PaddingValues(0.dp),
                 modifier = Modifier
                     .padding(start = 8.dp)
-                    .size(44.dp)
+                    .size(48.dp)
                     .testTag("detail_servings_increase")
                     .semantics { contentDescription = increaseServingsDesc },
             ) {

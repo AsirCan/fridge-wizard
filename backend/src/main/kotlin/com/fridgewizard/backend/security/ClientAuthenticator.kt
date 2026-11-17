@@ -2,6 +2,8 @@ package com.fridgewizard.backend.security
 
 import com.fridgewizard.backend.contract.ApiErrorCode
 import com.fridgewizard.backend.contract.ApiException
+import org.slf4j.LoggerFactory
+import java.util.Base64
 
 /**
  * İstemci kimliği doğrulaması (ADR-0006 Karar 4, ADR-0008).
@@ -107,7 +109,20 @@ class TokenIssuer(
     private val googleIdentityVerifier: GoogleIdentityVerifier? = null,
     private val nonceService: AuthNonceService? = null,
     private val accountIdHasher: AccountIdHasher? = null,
+    /**
+     * Play Integrity belirtecinin taşıdığı sunucu nonce'unu doğrular
+     * (denetim bulgusu K6). `null` ise bütünlük nonce'u kontrol edilmez
+     * (mevcut davranış korunur).
+     */
+    private val integrityNonceService: AuthNonceService? = null,
+    /**
+     * `true` ise sunucu nonce'u taşımayan bütünlük belirteçleri reddedilir.
+     * İstemci sürümü kullanıcılara ulaşana dek `false` tutulmalıdır.
+     */
+    private val requireIntegrityNonce: Boolean = false,
 ) {
+    private val logger = LoggerFactory.getLogger(TokenIssuer::class.java)
+
     /**
      * [googleIdToken] verilmişse hesap da doğrulanır (issue #103).
      *
@@ -120,6 +135,7 @@ class TokenIssuer(
         nonce: String? = null,
     ): IssuedToken {
         val device = integrityVerifier.verify(integrityToken)
+        verifyIntegrityNonce(device.requestNonce)
         if (googleIdToken.isNullOrBlank()) {
             return accessTokenService.issue(device.deviceId)
         }
@@ -140,5 +156,57 @@ class TokenIssuer(
         nonces.consume(nonce)
         val account = verifier.verify(googleIdToken, nonce!!)
         return accessTokenService.issue(device.deviceId, hasher.hash(account.subject))
+    }
+
+    /**
+     * Play Integrity kararındaki `requestDetails.nonce` alanını sunucu
+     * nonce'uyla doğrular (denetim bulgusu K6).
+     *
+     * İstemci, nokta içeren sunucu nonce'unu Play Integrity'nin URL-güvenli
+     * base64 şartını karşılamak için dolgusuz base64url ile gönderir; burada
+     * UTF-8'e geri çözülüp tek kullanımlık depodan tüketilir.
+     */
+    private suspend fun verifyIntegrityNonce(requestNonce: String?) {
+        val service = integrityNonceService ?: return
+
+        // Eski istemci de nonce **gönderir**: Play Integrity nonce'u zorunlu
+        // tutar ve eski sürüm 32 baytlık rastgele bir değer üretir. Yani
+        // "nonce var" ile "sunucu nonce'u var" aynı şey değil. Sunucu
+        // nonce'unun biçimine (`rastgele.sonKullanma.imza`) uymayan her değer
+        // eski istemci sayılır; yalnız **biçimi tutan ama geçersiz** olan
+        // (süresi dolmuş, imzası tutmayan, ikinci kez kullanılan) reddedilir.
+        // İlk yazımda biçimsiz değer de reddediliyordu ve bu, zorunluluk kapalıyken
+        // bile bütün eski istemcileri kilitlerdi.
+        val serverNonce = requestNonce?.let(::decodeServerNonce)
+        if (serverNonce == null) {
+            if (requireIntegrityNonce) throw invalidIntegrityNonce()
+            logger.info("bütünlük belirteci sunucu nonce'u taşımıyor; eski istemci")
+            return
+        }
+
+        try {
+            service.consume(serverNonce)
+        } catch (cause: ApiException) {
+            if (cause.code == ApiErrorCode.GOOGLE_NONCE_INVALID.name) throw invalidIntegrityNonce()
+            throw cause
+        }
+    }
+
+    /** base64url'den çözülen değer sunucu nonce'u biçimindeyse onu, değilse `null` döner. */
+    private fun decodeServerNonce(raw: String): String? {
+        val decoded = try {
+            String(Base64.getUrlDecoder().decode(raw), Charsets.UTF_8)
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        return decoded.takeIf { SERVER_NONCE_SHAPE.matches(it) }
+    }
+
+    private fun invalidIntegrityNonce() =
+        ApiException(ApiErrorCode.INTEGRITY_VERIFICATION_FAILED, "Integrity nonce is not valid.")
+
+    private companion object {
+        /** `AuthNonceService.issue()` çıktısının biçimi. */
+        val SERVER_NONCE_SHAPE = Regex("""[A-Za-z0-9_-]{16,64}\.[0-9]{1,12}\.[A-Za-z0-9_-]{20,64}""")
     }
 }

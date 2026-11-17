@@ -82,6 +82,12 @@ jobs:
           QUOTA_REDIS_TEST_URL: redis://127.0.0.1:6379
         run: ./gradlew :shared:test :backend:test
 
+      # `deploy` işi dağıtım sırları yokken atlandığı için (issue #178)
+      # imaj derlemesi bugüne kadar hiç çalıştırılmamıştı. İmajı burada
+      # derlemek, sırlar eksik olsa bile her dağıtım denemesini kapıya bağlar.
+      - name: Konteyner imajını derle (gönderme yok)
+        run: docker build -f backend/Dockerfile -t fridge-wizard-bff:verify .
+
       # Dağıtım sırları henüz kurulmadıysa `deploy` işi atlanır — ama sessizce
       # değil, uyarı anotasyonuyla. ADR-0018 Karar 2'nin kalıbı: eksik
       # yapılandırma çalışmayı durdurmaz, **görünür** olur.
@@ -115,9 +121,19 @@ jobs:
       # | hepsi | dağıt | — |
       # | bir kısmı | **kırmızı** | Yarım kurulum hiçbir zaman bilinçli bir hâl değil; sessizce geçmesi bozuk servis demek |
       #
-      # Kota sırları (`QUOTA_REDIS_URL_*`, `QUOTA_KEY_SALT_*`) bilerek bu
-      # listede **yok**: onların eksikliğinin tanımlı bir degrade yolu var
-      # (uyarı + `max-instances 1`, issue #82 / ADR-0018 Karar 5).
+      # ## Kota sırları (denetim bulgusu K6)
+      #
+      # Production'da kota sırları artık **zorunlu**. Sunucu `APP_ENV=production`
+      # iken `QUOTA_REDIS_URL` yoksa açılmayı reddediyor (fail-closed). Eskiden
+      # burada "eksikliğin tanımlı bir degrade yolu var (uyarı +
+      # `max-instances 1`)" deniyordu; o yol production için kapandı, çünkü
+      # dağıtılan revizyon açılmadan ölür ve Cloud Run'da geri alınması gereken
+      # bozuk bir revizyon kalırdı.
+      #
+      # Staging Redis'siz çalışmaya devam edebilir (tek örnek, degrade yol
+      # geçerli), ama **adres varken tuz yoksa** bu yarım bir kurulumdur:
+      # sunucu `QUOTA_REDIS_URL` doluyken `QUOTA_KEY_SALT` boşsa da açılmayı
+      # reddeder. Bu yüzden staging için ayrı bir tutarlılık kontrolü var.
       #
       # Sır **değerleri** hiçbir çıktıya yazılmıyor; dışarı yalnız eksik
       # olanların **adları** ve bir bayrak çıkıyor.
@@ -135,16 +151,22 @@ jobs:
           AUTH_TOKEN_SECRET_PROD: ${{ secrets.AUTH_TOKEN_SECRET_PROD }}
           LLM_API_KEY_STAGING: ${{ secrets.LLM_API_KEY_STAGING }}
           LLM_API_KEY_PROD: ${{ secrets.LLM_API_KEY_PROD }}
+          QUOTA_REDIS_URL_STAGING: ${{ secrets.QUOTA_REDIS_URL_STAGING }}
+          QUOTA_REDIS_URL_PROD: ${{ secrets.QUOTA_REDIS_URL_PROD }}
+          QUOTA_KEY_SALT_STAGING: ${{ secrets.QUOTA_KEY_SALT_STAGING }}
+          QUOTA_KEY_SALT_PROD: ${{ secrets.QUOTA_KEY_SALT_PROD }}
         run: |
           set -euo pipefail
 
           # Ortamdan bağımsız olanlar + hedef ortamın kendi çifti. Production'a
           # dağıtırken staging anahtarlarının eksik olması bir kusur değil.
+          # Kota sırları production'da listede: sunucu orada onlarsız açılmıyor.
           REQUIRED="GCP_PROJECT_ID GCP_REGION GCP_WORKLOAD_IDENTITY_PROVIDER
                     GCP_DEPLOY_SERVICE_ACCOUNT GOOGLE_SERVICE_ACCOUNT_EMAIL
                     GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY"
           if [ "$TARGET_ENVIRONMENT" = "production" ]; then
-            REQUIRED="$REQUIRED AUTH_TOKEN_SECRET_PROD LLM_API_KEY_PROD"
+            REQUIRED="$REQUIRED AUTH_TOKEN_SECRET_PROD LLM_API_KEY_PROD
+                      QUOTA_REDIS_URL_PROD QUOTA_KEY_SALT_PROD"
           else
             REQUIRED="$REQUIRED AUTH_TOKEN_SECRET_STAGING LLM_API_KEY_STAGING"
           fi
@@ -175,6 +197,22 @@ jobs:
             echo "imaj dağıtılır, /health 'ok' döner (model anahtarına bakmaz) ama"
             echo "tarif üretimi çalışmaz. Eksik sırlar girilene kadar dağıtım yapılmıyor."
             echo "Kurulum yolu: docs/backend-secrets.md (issue #178)."
+            exit 1
+          fi
+
+          # Staging'de kota sırları zorunlu değil (tek örnek, degrade yol
+          # geçerli), ama **yarım** kurulum sessizce geçemez: adres varken tuz
+          # yoksa sunucu açılmayı reddeder. Bunu burada yakalamak, Cloud Run'da
+          # açılmayan bir revizyonu geri almakla uğraşmaktan ucuzdur.
+          # Yalnız adlar yazılır, değerler hiçbir çıktıya çıkmaz.
+          if [ "$TARGET_ENVIRONMENT" != "production" ] &&
+             [ -n "${QUOTA_REDIS_URL_STAGING:-}" ] &&
+             [ -z "${QUOTA_KEY_SALT_STAGING:-}" ]; then
+            echo "::error::Staging kota kurulumu **yarım**: QUOTA_REDIS_URL_STAGING tanımlı," \
+                 "QUOTA_KEY_SALT_STAGING tanımlı değil."
+            echo "Sunucu QUOTA_REDIS_URL doluyken QUOTA_KEY_SALT boşsa başlamayı reddeder"
+            echo "(fail-closed). Eksik sır girilene kadar dağıtım yapılmıyor."
+            echo "Kurulum yolu: docs/backend-secrets.md."
             exit 1
           fi
 
@@ -254,6 +292,7 @@ jobs:
       - name: Cloud Run'a dağıt
         id: deploy
         env:
+          DEPLOY_ENV: ${{ steps.env.outputs.environment }}
           AUTH_TOKEN_SECRET: >-
             ${{ steps.env.outputs.environment == 'production'
                 && secrets.AUTH_TOKEN_SECRET_PROD
@@ -270,6 +309,8 @@ jobs:
             ${{ steps.env.outputs.environment == 'production'
                 && secrets.QUOTA_KEY_SALT_PROD
                 || secrets.QUOTA_KEY_SALT_STAGING }}
+          GOOGLE_SERVICE_ACCOUNT_EMAIL: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_EMAIL }}
+          GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY }}
         run: |
           set -euo pipefail
 
@@ -278,6 +319,10 @@ jobs:
           # kontrolüdür ve sessizce delinmesi, kapasite kaybından pahalıdır.
           # Sayaç yapılandırıldığında tavan ortam matrisindeki değerdir ve
           # trafikle birlikte büyütülebilir (ADR-0018 Karar 5).
+          #
+          # Bu dal artık **yalnızca staging** için ulaşılabilir: production'da
+          # `verify` işi kota sırlarını zorunlu tutuyor (denetim bulgusu K6),
+          # çünkü sunucu `APP_ENV=production` altında onlarsız açılmıyor.
           MAX_INSTANCES="${{ steps.env.outputs.max_instances }}"
           if [ -z "${QUOTA_REDIS_URL}" ]; then
             echo "::warning::QUOTA_REDIS_URL tanımlı değil; kota örnek başına uygulanacak." \
@@ -287,25 +332,56 @@ jobs:
 
           # Sırlar --set-env-vars ile komut satırına yazılmaz (süreç listesinde
           # görünürdü); dosyadan okunur ve dosya sonra silinir.
-          cat > /tmp/env.yaml <<EOF
-          AUTH_MODE: "integrity-token"
-          AUTH_TOKEN_SECRET: "${AUTH_TOKEN_SECRET}"
-          AUTH_TOKEN_TTL_SECONDS: "900"
-          ANDROID_PACKAGE_NAME: "com.fridgewizard.app"
-          GOOGLE_SERVICE_ACCOUNT_EMAIL: "${{ secrets.GOOGLE_SERVICE_ACCOUNT_EMAIL }}"
-          GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: "${{ secrets.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY }}"
-          LLM_API_KEY: "${LLM_API_KEY}"
-          RATE_LIMIT_REQUESTS: "30"
-          RATE_LIMIT_WINDOW_SECONDS: "60"
-          QUOTA_REDIS_URL: "${QUOTA_REDIS_URL}"
-          QUOTA_KEY_SALT: "${QUOTA_KEY_SALT}"
-          EOF
+          # Heredoc yerine JSON çıktısı üreten Python kullanılır: `"` veya `\`
+          # içeren bir sır YAML'ı bozardı (JSON geçerli YAML'dır ve
+          # `gcloud run deploy --env-vars-file` tarafından kabul edilir). Dosya
+          # paylaşılan `/tmp` yerine yalnızca runner'a özel `$RUNNER_TEMP` içinde
+          # `umask 077` (600 kipi) ile oluşturulur.
+          rm -f "$RUNNER_TEMP/env.json"
+          OLD_UMASK=$(umask)
+          umask 077
+          python3 - <<'PY'
+          import json
+          import os
+
+          env_path = os.path.join(os.environ["RUNNER_TEMP"], "env.json")
+          env = {
+              # Sunucu `production` ve `staging` ortamlarında zorunlu bir sır
+              # eksikse gevşek bir bütünlük doğrulayıcı ya da fikstür tarif
+              # üreticisiyle sessizce açılmak yerine başlamayı reddeder
+              # (fail-closed, denetim bulgusu K6).
+              "APP_ENV": "production" if os.environ.get("DEPLOY_ENV") == "production" else "staging",
+              "AUTH_MODE": "integrity-token",
+              "AUTH_TOKEN_SECRET": os.environ.get("AUTH_TOKEN_SECRET", ""),
+              "AUTH_TOKEN_TTL_SECONDS": "900",
+              "ANDROID_PACKAGE_NAME": "com.fridgewizard.app",
+              "GOOGLE_SERVICE_ACCOUNT_EMAIL": os.environ.get("GOOGLE_SERVICE_ACCOUNT_EMAIL", ""),
+              "GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY": os.environ.get("GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY", ""),
+              "LLM_API_KEY": os.environ.get("LLM_API_KEY", ""),
+              "RATE_LIMIT_REQUESTS": "30",
+              "RATE_LIMIT_WINDOW_SECONDS": "60",
+              # Adres başına sınır kaba bir kötüye kullanım frenidir ve kimlik
+              # başına kotadan (`RATE_LIMIT_REQUESTS`, 30) ayrıdır; çünkü birçok
+              # mobil kullanıcı aynı operatör NAT adresini paylaşır.
+              "IP_RATE_LIMIT_REQUESTS": "300",
+              # Cloud Run ön ucu gerçek istemci adresini `X-Forwarded-For`
+              # başlığının son girdisi olarak ekler; bu olmadan tüm çağrılar
+              # proxy'nin adresini ve dolayısıyla tek bir kota kovasını paylaşır
+              # (denetim bulgusu K3). İlk staging dağıtımında doğrulanmalıdır.
+              "TRUSTED_PROXY_HOPS": "1",
+              "QUOTA_REDIS_URL": os.environ.get("QUOTA_REDIS_URL", ""),
+              "QUOTA_KEY_SALT": os.environ.get("QUOTA_KEY_SALT", ""),
+          }
+          with open(env_path, "w", encoding="utf-8") as f:
+              json.dump(env, f)
+          PY
+          umask "$OLD_UMASK"
 
           gcloud run deploy "${{ steps.env.outputs.service }}" \
             --image "${{ steps.image.outputs.uri }}" \
             --region "${{ secrets.GCP_REGION }}" \
             --platform managed \
-            --env-vars-file /tmp/env.yaml \
+            --env-vars-file "$RUNNER_TEMP/env.json" \
             --min-instances "${{ steps.env.outputs.min_instances }}" \
             --max-instances "$MAX_INSTANCES" \
             --cpu 1 --memory 512Mi \
@@ -313,7 +389,7 @@ jobs:
             --allow-unauthenticated \
             --quiet
 
-          rm -f /tmp/env.yaml
+          rm -f "$RUNNER_TEMP/env.json"
 
           URL=$(gcloud run services describe "${{ steps.env.outputs.service }}" \
             --region "${{ secrets.GCP_REGION }}" --format 'value(status.url)')
@@ -321,7 +397,7 @@ jobs:
 
       - name: Sırları temizle
         if: always()
-        run: rm -f /tmp/env.yaml
+        run: rm -f "$RUNNER_TEMP/env.json"
 
       # Dağıtımın "başarılı" sayılması için servisin gerçekten yanıt vermesi
       # gerekir. `gcloud run deploy`'un dönmesi bunu garanti etmez.

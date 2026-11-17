@@ -8,6 +8,7 @@ import com.fridgewizard.backend.llm.LlmRecipeSchema
 import com.fridgewizard.backend.llm.RawLlmRecipeDto
 import kotlinx.serialization.json.Json
 import java.time.Instant
+import java.util.UUID
 
 /**
  * LLM'den gelen ham JSON yanıtını doğrulama ve etki alanına ([RecipeResponse]) dönüştürme zinciri.
@@ -24,11 +25,22 @@ object LlmResponseValidator {
         data class Failure(val reason: String) : ValidationResult
     }
 
+    /**
+     * Ham LLM JSON çıktısını doğrular ve [RecipeResponse] kontratına dönüştürür.
+     *
+     * Tarif kimliği başlıktan türetilmez; [idGenerator] ile her üretimde
+     * benzersiz atanır. Eski yaklaşımda başlığın ilk 6 baytı kullanıldığı için
+     * "Fırında Tavuk", "Fırında Makarna" ve "Fırın Sütlaç" aynı kimliği
+     * (`rcp-llm-66c4b172c4b1`), "Tavuklu Pilav" ve "Tavuklu Makarna" ise
+     * `rcp-llm-746176756b6c` kimliğini üretip istemci tarafında birbirini
+     * sessizce eziyordu.
+     */
     fun validateAndMap(
         jsonString: String,
         provider: String,
         promptVersion: String,
         clock: () -> Instant = Instant::now,
+        idGenerator: () -> String = { UUID.randomUUID().toString() },
     ): ValidationResult {
         val dto = try {
             jsonDecoder.decodeFromString<RawLlmRecipeDto>(jsonString)
@@ -85,8 +97,9 @@ object LlmResponseValidator {
             return ValidationResult.Failure("Geçerli tarif adımı bulunamadı.")
         }
 
-        val recipeId = "rcp-llm-" + dto.title.lowercase().encodeToByteArray()
-            .joinToString("") { "%02x".format(it) }.take(12)
+        // Başlıktan türetilen kimlikler ilk 6 baytta çakıştığı için ("Fırında Tavuk" /
+        // "Fırında Makarna" → rcp-llm-66c4b172c4b1) her üretimde benzersiz kimlik üretilir.
+        val recipeId = "rcp-llm-" + idGenerator()
 
         val response = RecipeResponse(
             id = recipeId,

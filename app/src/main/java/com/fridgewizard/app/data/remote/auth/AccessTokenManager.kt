@@ -1,8 +1,10 @@
 package com.fridgewizard.app.data.remote.auth
 
 import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 
 /** BFF'in `POST /api/v1/auth/token` isteği (ADR-0008). */
@@ -46,6 +48,20 @@ class AccessTokenManager(
     private val integrityTokenProvider: IntegrityTokenProvider,
     private val authApi: AuthApi,
     private val clock: () -> Long = System::currentTimeMillis,
+    /**
+     * Bütünlük kanıtı için beklenen en uzun süre.
+     *
+     * Play Integrity çağrısının kendi zaman aşımı yok: Play Hizmetleri yanıt
+     * vermezse çağrı **süresiz** askıda kalır. Bu sınıf yenilemeyi [mutex]
+     * altında yaptığı için tek bir askıda çağrı, kilidi bırakmadan uygulamanın
+     * bütün ağ isteklerini kendi arkasında dondururdu (denetim bulgusu K1).
+     */
+    private val integrityTimeoutMillis: Long = DEFAULT_INTEGRITY_TIMEOUT_MILLIS,
+    /**
+     * Play Integrity için sunucu nonce'u kaynağı (denetim bulgusu K6).
+     * `null` ise eski davranışla nonce'suz devam edilir.
+     */
+    private val integrityNonceApi: IntegrityNonceApi? = null,
 ) {
     private val mutex = Mutex()
 
@@ -83,7 +99,7 @@ class AccessTokenManager(
      * kovaya yazılır ve sunucu loglarında kimlik kesintili görünürdü.
      */
     suspend fun signIn(idToken: String, nonce: String): Unit = mutex.withLock {
-        val integrityToken = integrityTokenProvider.integrityToken()
+        val integrityToken = integrityTokenWithinLimit()
         val response = authApi.exchange(
             AuthTokenRequestDto(
                 integrityToken = integrityToken,
@@ -110,8 +126,45 @@ class AccessTokenManager(
         cached = null
     }
 
+    /**
+     * Bütünlük kanıtını süre sınırıyla alır; öncesinde sunucu nonce'u ister.
+     *
+     * Süre dolarsa [IntegrityUnavailableException]: "kanıt alınamadı" ile aynı
+     * durumdur ve çağıranlar onu zaten ele alıyor. `withTimeout` yerine
+     * `withTimeoutOrNull` bilinçli — `TimeoutCancellationException` bir
+     * `CancellationException`'dır ve dışarı sızarsa çağıran onu iptal sanardı.
+     */
+    private suspend fun integrityTokenWithinLimit(): String {
+        val serverNonce = fetchIntegrityNonceOrNull()
+        return withTimeoutOrNull(integrityTimeoutMillis) {
+            integrityTokenProvider.integrityToken(serverNonce)
+        } ?: throw IntegrityUnavailableException(
+            "Play Integrity $integrityTimeoutMillis ms içinde yanıt vermedi.",
+        )
+    }
+
+    /**
+     * Sunucudan tek kullanımlık bütünlük nonce'u alır (denetim bulgusu K6).
+     *
+     * Uç nokta eski sunucuda henüz yoksa (404), ağ kesilirse ya da süre
+     * aşılırsa sessizce `null` döner ve istemci nonce'suz devam eder; yalnız
+     * koroutin iptali yukarı taşınır.
+     */
+    private suspend fun fetchIntegrityNonceOrNull(): String? {
+        val api = integrityNonceApi ?: return null
+        return try {
+            withTimeoutOrNull(integrityTimeoutMillis) {
+                api.integrityNonce().nonce.takeIf { it.isNotBlank() }
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private suspend fun refreshLocked(): String {
-        val integrityToken = integrityTokenProvider.integrityToken()
+        val integrityToken = integrityTokenWithinLimit()
         val response = authApi.exchange(AuthTokenRequestDto(integrityToken))
         if (response.accessToken.isBlank()) {
             throw IOException("BFF boş erişim belirteci döndürdü.")
@@ -133,9 +186,16 @@ class AccessTokenManager(
             nowMillis < expiresAtMillis - REFRESH_MARGIN_MILLIS
     }
 
-    private companion object {
-        const val MILLIS_PER_SECOND = 1_000L
-        const val REFRESH_MARGIN_MILLIS = 30_000L
+    companion object {
+        /**
+         * Klasik Play Integrity isteği birkaç saniye sürebiliyor; sınır onu
+         * kesmek için değil, askıda kalan çağrının kilidi süresiz tutmasını
+         * önlemek için.
+         */
+        const val DEFAULT_INTEGRITY_TIMEOUT_MILLIS = 15_000L
+
+        private const val MILLIS_PER_SECOND = 1_000L
+        private const val REFRESH_MARGIN_MILLIS = 30_000L
     }
 }
 
@@ -150,4 +210,14 @@ fun interface AuthApi {
  */
 fun interface AuthNonceApi {
     suspend fun nonce(): AuthNonceResponseDto
+}
+
+/**
+ * Bütünlük belirteci için tek kullanımlık sunucu nonce'u çağrısı
+ * (denetim bulgusu K6). [AuthApi] ve [AuthNonceApi] gibi **interceptor'sız**
+ * istemciden gitmeli; aksi halde belirteç yenileme kilidi altında takası
+ * tetiklerdi.
+ */
+fun interface IntegrityNonceApi {
+    suspend fun integrityNonce(): AuthNonceResponseDto
 }

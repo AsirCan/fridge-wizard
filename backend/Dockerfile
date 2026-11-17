@@ -12,15 +12,22 @@ FROM eclipse-temurin:17-jdk-alpine AS build
 
 WORKDIR /workspace
 
-# Gradle sarmalayıcısı ve yapılandırma önce kopyalanır: kaynak değişse bile
-# bağımlılık çözümü katmanı önbellekten gelir.
+# Gradle sarmalayıcısı ve derleme betikleri kaynaklardan önce kopyalanır:
+# kaynak değişse bile bağımlılık çözümü katmanı önbellekten gelir.
+#
+# Kök `settings.gradle.kts` Android modüllerini de içerdiğinden ve Gradle 9
+# dizini olmayan projelerde derlemeyi kırdığından konteynere yalnızca `:shared`
+# ve `:backend`'i tanımlayan `backend/docker/settings.gradle.kts` kopyalanır.
+# `:shared` modülü `fridgewizard.jvm.library` convention plugin'ini uyguladığı
+# için `build-logic` de derleme bağlamına alınır (ADR-0017).
 COPY gradlew ./
+RUN chmod +x gradlew
 COPY gradle ./gradle
-COPY settings.gradle.kts build.gradle.kts gradle.properties ./
+COPY gradle.properties build.gradle.kts ./
+COPY backend/docker/settings.gradle.kts ./settings.gradle.kts
+COPY build-logic ./build-logic
 COPY shared/build.gradle.kts ./shared/
 COPY backend/build.gradle.kts ./backend/
-
-RUN chmod +x gradlew
 
 COPY shared/src ./shared/src
 COPY backend/src ./backend/src
@@ -43,10 +50,14 @@ USER bff
 # Belgeleyici; gerçek port `PORT` ortam değişkeninden gelir.
 EXPOSE 8080
 
-ENV JAVA_OPTS="-XX:MaxRAMPercentage=75 -XX:+UseSerialGC"
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=75 -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError"
 
 # Not: `-XX:+UseSerialGC` küçük konteynerlerde açılışı hızlandırır ve bellek
 # ayak izini düşürür; soğuk başlangıç ADR-0009'da kabul edilmiş bir risktir ve
 # burada elden geldiğince küçültülür.
+#
+# `-XX:+ExitOnOutOfMemoryError`: bellek taşması (OOM) sonrasında JVM yarı canlı
+# kalıp sağlık kontrolü isteklerine yanıt vermeyi sürdürebilir; sürecin hemen
+# çıkması Cloud Run'ın bozuk örneği yenisiyle değiştirmesini sağlar.
 
 ENTRYPOINT ["./bin/backend"]

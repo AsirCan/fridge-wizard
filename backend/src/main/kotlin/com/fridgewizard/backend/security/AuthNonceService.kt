@@ -14,15 +14,16 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Giriş akışının tekrar (replay) korumasını sağlayan nonce (issue #103, ADR-0021).
+ * Giriş ve bütünlük akışlarının tekrar (replay) korumasını sağlayan nonce
+ * (issue #103, ADR-0021; denetim bulgusu K6).
  *
- * Nonce sunucudan alınır, `GetSignInWithGoogleOption`'a verilir ve Google onu
- * ID token'ın `nonce` talebine yazar. Sunucu token'ı doğrularken talebi kendi
- * verdiği değerle karşılaştırır; böylece ele geçirilmiş bir ID token'ın kalan
- * ömrü boyunca (≈1 saat) tekrar tekrar kullanılması engellenir.
+ * Nonce sunucudan alınır; giriş akışında ID token'ın `nonce` talebine,
+ * bütünlük akışında Play Integrity kararının `requestDetails.nonce` alanına
+ * bağlanır. Böylece ele geçirilmiş bir belirtecin kalan ömrü boyunca tekrar
+ * tekrar kullanılması engellenir.
  *
  * **Durum tutulmaz.** Bellek içi bir nonce deposu, çok örnekli dağıtımda A
- * örneğinin verdiği nonce'u B örneğinin tanımaması demektir; giriş rastgele
+ * örneğinin verdiği nonce'u B örneğinin tanımaması demektir; akış rastgele
  * başarısız olur ve teşhisi pahalıdır. Nonce'un kendisi imzalıdır, yani her
  * örnek onu paylaşılan durum olmadan doğrulayabilir.
  */
@@ -32,6 +33,14 @@ class AuthNonceService(
     private val clock: () -> Instant = Instant::now,
     private val random: SecureRandom = SecureRandom(),
     private val singleUseStore: NonceSingleUseStore? = null,
+    /**
+     * Anahtar türetiminde kullanılan alan ayrımı etiketi (denetim bulgusu K6).
+     *
+     * Aynı `AUTH_TOKEN_SECRET` kullanılsa bile giriş nonce'ları (`fw-nonce-v1`)
+     * ile Play Integrity nonce'ları (`fw-integrity-nonce-v1`) birbirinin yerine
+     * geçemez.
+     */
+    domain: String = DOMAIN,
 ) {
 
     private val logger = LoggerFactory.getLogger(AuthNonceService::class.java)
@@ -41,11 +50,11 @@ class AuthNonceService(
      *
      * Yeni bir zorunlu ortam değişkeni eklemek, yeni bir yanlış yapılandırma
      * yolu açmak demekti. Aynı sırrı iki amaçla doğrudan kullanmak da doğru
-     * değil: türetme, nonce imzalarıyla erişim belirteci imzalarının birbirinin
-     * yerine geçememesini sağlıyor.
+     * değil: türetme, nonce imzalarının erişim belirteci imzalarıyla ya da
+     * farklı akışların nonce'larının birbiriyle karışmamasını sağlıyor.
      */
     private val key: SecretKeySpec = SecretKeySpec(
-        hmac(SecretKeySpec(authTokenSecret.toByteArray(Charsets.UTF_8), HMAC_ALGORITHM), DOMAIN),
+        hmac(SecretKeySpec(authTokenSecret.toByteArray(Charsets.UTF_8), HMAC_ALGORITHM), domain),
         HMAC_ALGORITHM,
     )
 
@@ -57,6 +66,7 @@ class AuthNonceService(
             "AUTH_TOKEN_SECRET en az ${AccessTokenService.MIN_SECRET_LENGTH} karakter olmalıdır."
         }
         require(!timeToLive.isNegative && !timeToLive.isZero) { "Nonce ömrü pozitif olmalıdır." }
+        require(domain.isNotBlank()) { "Nonce alanı (domain) boş olmamalıdır." }
     }
 
     fun issue(): IssuedNonce {
@@ -134,7 +144,8 @@ class AuthNonceService(
         val DEFAULT_TTL: Duration = Duration.ofMinutes(2)
 
         private const val HMAC_ALGORITHM = "HmacSHA256"
-        private const val DOMAIN = "fw-nonce-v1"
+        const val DOMAIN = "fw-nonce-v1"
+        const val INTEGRITY_DOMAIN = "fw-integrity-nonce-v1"
         private const val RANDOM_BYTES = 16
         private const val EXPECTED_PART_COUNT = 3
         private const val CLAIM_KEY_LENGTH = 22

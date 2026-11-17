@@ -11,9 +11,11 @@ import com.fridgewizard.app.data.remote.auth.AccessTokenManager
 import com.fridgewizard.app.data.remote.auth.AuthNonceApi
 import com.fridgewizard.app.data.remote.auth.CredentialStateCleaner
 import com.fridgewizard.app.data.remote.auth.IntegrityUnavailableException
+import com.fridgewizard.app.data.remote.auth.asTransportFailure
 import com.fridgewizard.app.data.remote.toAppError
 import com.fridgewizard.app.domain.repository.AccountRepository
 import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -71,15 +73,27 @@ class DefaultAccountRepository(
      * `IntegrityUnavailableException` ayrı ele alınır: Play Hizmetleri eksik
      * olması bir ağ hatası değil, cihaz eksikliğidir ve kullanıcıya "internet
      * yok" demek yanlış yönlendirme olurdu.
+     *
+     * İptal ilk sırada: `CancellationException` bir hata **değil**, çağıranın
+     * "bu işi bırak" demesidir. `AppResult.failure`'a çevrilseydi ekran
+     * kapanırken kullanıcıya hata gösterilir ve üst koroutinin iptali
+     * yutulurdu (yapısal eşzamanlılık bozulur).
+     *
+     * Son dal da genel `Unknown` değil, `asTransportFailure` üzerinden gider:
+     * `issueNonce`/`signIn` interceptor'sız gittiği için `HttpException` (403,
+     * 429) ve `SerializationException` buraya ham geliyor. Tek tek ele almak
+     * yerine aynı huniye verilir; sınıflandırma böylece tek yerde kalır.
      */
     private inline fun <T> runRemote(block: () -> AppResult<T>): AppResult<T> = try {
         block()
+    } catch (cancellation: CancellationException) {
+        throw cancellation
     } catch (_: IntegrityUnavailableException) {
         AppResult.failure(AppError.Unauthorized)
     } catch (error: IOException) {
         AppResult.failure(error.toAppError())
     } catch (error: Exception) {
-        AppResult.failure(AppError.Unknown(error))
+        AppResult.failure(error.asTransportFailure().toAppError())
     }
 
     companion object {

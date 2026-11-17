@@ -12,9 +12,13 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlin.coroutines.cancellation.CancellationException
 import org.slf4j.LoggerFactory
 import java.security.MessageDigest
 import java.time.Duration
@@ -50,13 +54,27 @@ class PlayIntegrityVerifier(
         if (integrityToken.isBlank()) {
             throw ApiException(ApiErrorCode.INTEGRITY_VERIFICATION_FAILED, "Integrity token is required.")
         }
+        // Google'a gitmeden önce ucuz biçim denetimi (denetim bulgusu K6).
+        // Belirteç base64url bölümlerinden oluşur; başka karakter ya da aşırı
+        // uzunluk taşıyan bir değer belirteç değildir. Denetlenmeden
+        // gönderilseydi her çöp istek Play Integrity kotasından (günlük
+        // varsayılan 10 000) yerdi.
+        if (integrityToken.length > MAX_TOKEN_CHARS || !TOKEN_CHARS.matches(integrityToken)) {
+            reject("belirteç biçimi geçersiz")
+        }
 
         val response = try {
             client.post("$endpointBaseUrl/v1/$packageName:decodeIntegrityToken") {
                 header("Authorization", "Bearer ${accessTokenProvider.accessToken()}")
                 contentType(ContentType.Application.Json)
-                setBody("""{"integrityToken":"$integrityToken"}""")
+                // Gövde serileştiriciyle kuruluyor: değer dizeye elle gömülseydi
+                // `"` içeren bir girdi JSON'a alan ekleyebilirdi (K6).
+                setBody(buildJsonObject { put("integrityToken", integrityToken) }.toString())
             }
+        } catch (cancellation: CancellationException) {
+            // İstemci koptuysa iptal yukarı taşınır; "doğrulama geçici olarak
+            // yapılamıyor" diye yanıtlanacak bir istek kalmadı.
+            throw cancellation
         } catch (cause: Exception) {
             // Ağ hatası "cihaz sahte" demek değildir; ayrı kodla döner ki
             // istemci yeniden denesin, kullanıcı yanlış bilgilendirilmesin.
@@ -77,7 +95,12 @@ class PlayIntegrityVerifier(
 
         val payload = parsePayload(response.bodyAsText())
         assertVerdictAcceptable(payload)
-        return VerifiedDevice(deviceId = opaqueDeviceId(integrityToken))
+        val requestNonce = (payload["requestDetails"]?.jsonObject?.get("nonce") as? JsonPrimitive)
+            ?.contentOrNull()
+        return VerifiedDevice(
+            deviceId = opaqueDeviceId(integrityToken),
+            requestNonce = requestNonce,
+        )
     }
 
     private fun parsePayload(body: String): JsonObject {
@@ -151,6 +174,10 @@ class PlayIntegrityVerifier(
         private const val PLAY_RECOGNIZED = "PLAY_RECOGNIZED"
         private const val MEETS_DEVICE_INTEGRITY = "MEETS_DEVICE_INTEGRITY"
         private const val DEVICE_ID_LENGTH = 22
+
+        /** Gerçek belirteçler birkaç KB; bu sınır cömert ve yalnız çöpü keser. */
+        private const val MAX_TOKEN_CHARS = 16 * 1024
+        private val TOKEN_CHARS = Regex("[A-Za-z0-9_.=-]+")
 
         /** Belirtecin kabul edildiği en büyük yaş — yeniden oynatma penceresi. */
         val DEFAULT_MAX_TOKEN_AGE: Duration = Duration.ofMinutes(10)
