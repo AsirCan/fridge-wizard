@@ -1,0 +1,48 @@
+# Backend konteyner imajı doğrulama pipeline'ı.
+#
+# `backend-deploy.yml` içindeki `deploy` işi dağıtım sırları tanımlı değilken
+# atlandığından (`skipped`, issue #178) imaj derlemesi bugüne kadar hiç
+# çalıştırılmamıştı ve `backend/Dockerfile` sessizce kırılabiliyordu. Bu
+# workflow yalnız konteyner imajını derleyerek kırılmayı her PR'da erken
+# yakalar (hiçbir yere göndermez).
+#
+# Bilinçli olarak required check **değildir**: `paths` filtresi taşıyan bir iş
+# branch protection'da zorunlu yapılırsa, bu dosyalara dokunmayan PR'larda
+# tetiklenmediği için süresiz "beklemede" (pending) kalır. Zorunlu kılınıp
+# kılınmayacağı depo sahibinin branch protection kararıdır (bkz. docs/ci-cd.md).
+
+name: Backend Image
+
+on:
+  # `branches` filtresi bilinçli olarak yok — stacked PR'lar da kapsanır
+  # (bkz. docs/ci-cd.md).
+  pull_request:
+    paths:
+      - "backend/**"
+      - "shared/**"
+      - "build-logic/**"
+      - "gradle/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - "gradle.properties"
+      - ".dockerignore"
+      - ".github/workflows/backend-image.yml"
+
+concurrency:
+  group: backend-image-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend-image:
+    name: backend-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Konteyner imajını derle (gönderme yok)
+        run: docker build -f backend/Dockerfile -t fridge-wizard-bff:verify .
