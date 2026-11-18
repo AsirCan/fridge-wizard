@@ -33,6 +33,35 @@
 
 ## Son Durum
 
+### 18 Kasım 2026 (üçüncü giriş) — Issue #201: Karşılıklılık — aşamalı bekleme, gerçek iptal, giriş teklifi ilk kayıttan sonra
+
+**Ne değişti**
+
+| Kapsam | Değişiklik |
+|---|---|
+| Tarif beklemesi | "Senin için yazıyoruz" başlığı + aşama listesi. Malzeme sayısı / alerjen filtresi / mutfak satırları kullanıcının **gerçek girdisinden** türer; girdi yoksa satır da yok. Aşama durumu zamandan değil olaydan türer: saf `buildLoadingStages` (`RecipeLoadingStages.kt`). Girdi satırları yalnız istek gönderilince tamamlandı olur; "Son kontrol" yanıt gelmeden **asla** tamamlandı değildir. Yüzde/geri sayım yok. Aşama listesi `liveRegion = Polite`. |
+| Uzama notu | 20 sn eşiğinde "biraz uzun sürüyor" notu; sanal zamanda test edildi, azaltılmış harekette animasyonsuz gösterilir. |
+| "Vazgeç" | Üretim `Job`'u gerçekten iptal edilir, durum temizlenir, geçmişe kayıt yazılmaz ve Malzemeler ekranına dönülür. |
+| Giriş teklifi | Google ile giriş tanıtımın son sayfasından kaldırıldı (`FinishWithSignIn`, `CompletedWithSignIn`, `onboarding_sign_in_note` silindi). İlk **başarılı tarif kaydından** sonra, giriş kullanılabilir ve kullanıcı giriş yapmamışsa ömür boyu bir kez `ModalBottomSheet` teklifi gösterilir; DataStore bayrağı `signInOfferShown`, teklif gösterilirken mühürlenir. Teklif metni bulut senkronu **vaat etmez** (#104 açık; ADR-0021 Karar 7): issue'daki "tariflerini yeni telefonunda da bul" cümlesi bilinçli olarak kullanılmadı, metin `account_settings_note` diliyle uyumlu. |
+| Görüntü testleri | Bekleme ekranı gerçek `RecipesContent` kapsayıcısıyla çizilir (`skipSkeletonDelay` yalnız test parametresi). İlk kayıtta çıplak bileşen çizildiği için koyu tema altında beyaz zemin üstüne açık metin çıkmıştı; düzeltilip altın yeniden kaydedildi. |
+
+**Nasıl doğrulandı (`feature/201-karsiliklilik-bekleme`)**
+
+| Kapsam | Sonuç |
+|---|---|
+| `gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:compileDebugAndroidTestKotlin assembleRelease --rerun-tasks` (Windows) | ✅ 895 unit test, 0 başarısız, 6 atlanan (Roborazzi kayıt üreticileri, varsayılan olarak atlanır); `lintDebug` ✅; androidTest derlemesi ✅; `assembleRelease` ✅ (`minifyReleaseWithR8` + `lintVitalRelease`). Dört görevli koşu `0ee260e` içeriğinde yapıldı; görüntü fikstürü düzeltmesinden sonra `:app:testDebugUnitTest :app:lintDebug --rerun-tasks` son commit `a66c3bf`'de yeniden koşuldu: yine 895 / 0 başarısız / 6 atlanan, lint ✅. |
+| Screenshot Record (Linux, run 44293335524) | ✅ Altınlar yenilendi: yeni `recipe_loading_stages_*` ve `recipe_loading_taking_long_*` (TR/EN, açık/koyu, normal/xl) ve tanıtım son sayfası `onboarding_kitchen_*` (giriş butonu kalktığı için) |
+| Device Tests (`workflow_dispatch`, run 44290344581) | ✅ 71/71, 0 atlanan; `AccountSignInFlowTest` 4/4; `release-build` işi ✅. Koşudan önce nightly son 5 koşu yeşildi. Koşu `0ee260e` üzerinde; sonraki commit'ler yalnız görüntü testi fikstürünü, varsayılanı `false` olan test parametresini (`skipSkeletonDelay`) ve altın PNG'leri değiştirdi — cihaz davranışı aynı. |
+| Yeni testler | `RecipesViewModelTest` (iptal, 19,9/20 sn eşiği, aşamaların girdiye bağlılığı, "gerçekleşmemiş aşama Done değil", teklifin tek sefer / giriş kullanılamıyorsa / zaten girişliyse / kayıt başarısızsa gösterilmemesi, `Accepted → OpenAccount`), `RecipesContentTest`, `DataStoreUserPreferencesRepositoryTest` (bayrak), `OnboardingContentTest` ve androidTest `OnboardingPagesTest` (tanıtımda giriş butonu/notu **yok**) |
+
+**Koşulmayanlar**
+
+| Koşulmayan | Neden |
+|---|---|
+| Giriş teklifi alt sayfası cihazda koşulmadı | Debug/CI derlemesinde Google ile giriş kapalı (`GoogleSignInAvailability` false), bu yüzden teklif cihazda tetiklenemez; davranış yalnız unit/Robolectric testleriyle bağlı |
+| `verifyRoborazziDebug` (yerel Windows) | Koşulmadı ve kırmızı sayılmaz — altınlar Linux'ta üretilir (ortam farkı, ADR-0012 Karar 8) |
+| Sunucu tarafı iptal | Yok: "Vazgeç" istemci isteğini iptal eder; backend'in LLM çağrısını durdurması ayrı iş (issue kapsam dışı) |
+
 ### 18 Kasım 2026 (ikinci giriş) — Issue #200: Hedef gradyanı — "Mutfağın hazırlığı" kartı
 
 | Kapsam | Değişiklik |
