@@ -6,15 +6,19 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -24,7 +28,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,19 +43,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
-import com.fridgewizard.app.core.model.RecipeRequest
+import com.fridgewizard.app.core.model.Recipe
 import com.fridgewizard.app.core.model.RecipeScaler
 import com.fridgewizard.app.presentation.common.RecipeContent
 import com.fridgewizard.app.presentation.common.RecipeShareBottomSheet
 import com.fridgewizard.app.presentation.common.RecipeShareHelper
 import com.fridgewizard.app.presentation.common.rememberRecipeShareText
 import com.fridgewizard.app.presentation.common.shareRecipeText
+import com.fridgewizard.app.presentation.common.shareableNote
 import com.fridgewizard.shared.contract.RecipeRequestLimits
 
 /**
@@ -59,7 +67,6 @@ import com.fridgewizard.shared.contract.RecipeRequestLimits
  * miktarları yalnız görünümde oransal ölçekler (Faz 6b F4); kayıt
  * değişmez ve paylaşım o an görünen ölçekli içerikle yapılır (F5).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SavedRecipeDetailScreen(
     recipeId: String,
@@ -70,27 +77,98 @@ fun SavedRecipeDetailScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
+    SavedRecipeDetailContent(
+        recipeId = recipeId,
+        state = state,
+        onNavigateBack = onNavigateBack,
+        onStartCooking = onStartCooking,
+        onShareImage = { recipe -> RecipeShareHelper.shareRecipeImage(context, recipe) },
+        onShareText = { subject, text -> shareRecipeText(context, subject, text) },
+    )
+}
+
+/**
+ * Kayıtlı tarif detayının durumsuz gövdesi (issue #202).
+ *
+ * Paylaşım akışında kişisel not varsayılan olarak gizlidir: not boş değilse
+ * metin paylaşımı öncesi "Notumu da paylaş" onay penceresi açılır.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SavedRecipeDetailContent(
+    recipeId: String,
+    state: SavedRecipeDetailUiState,
+    onNavigateBack: () -> Unit,
+    onStartCooking: (recipeId: String, servings: Int) -> Unit,
+    onShareImage: (Recipe) -> Unit = {},
+    onShareText: (subject: String, text: String) -> Unit = { _, _ -> },
+) {
     // Tarif kimliğiyle tek satır okunur; liste pencerelendiği için (issue #34)
     // eskisi gibi tam listeden seçilemez.
-    val recipe = state.recipe?.recipe
+    val saved = state.recipe
+    val recipe = saved?.recipe
+    val displayTitle = saved?.displayTitle.orEmpty()
     // -1 = "orijinal porsiyon"; süreç yeniden doğduğunda seçim korunur.
     var targetServings by rememberSaveable(recipeId) { mutableIntStateOf(-1) }
     val displayRecipe = recipe?.let { original ->
         val target = if (targetServings <= 0) original.servings else targetServings
         remember(original, target) { RecipeScaler.scale(original, target) }
     }
-    val shareText = displayRecipe?.let { rememberRecipeShareText(it) }
+    val shareTextWithoutNote = displayRecipe?.let {
+        rememberRecipeShareText(
+            recipe = it,
+            title = displayTitle,
+            userNote = shareableNote(saved?.userNote, includeNote = false),
+        )
+    }
+    val shareTextWithNote = displayRecipe?.let {
+        rememberRecipeShareText(
+            recipe = it,
+            title = displayTitle,
+            userNote = shareableNote(saved?.userNote, includeNote = true),
+        )
+    }
     var showShareSheet by remember { mutableStateOf(false) }
+    var showShareNoteDialog by remember { mutableStateOf(false) }
+    // Gizlilik varsayılanı: kullanıcı açıkça seçmedikçe kişisel not paylaşılmaz.
+    var includeNoteInShare by remember { mutableStateOf(false) }
 
-    if (showShareSheet && displayRecipe != null && shareText != null) {
+    if (showShareSheet && saved != null && displayRecipe != null && shareTextWithoutNote != null) {
         RecipeShareBottomSheet(
             onShareAsImage = {
-                RecipeShareHelper.shareRecipeImage(context, displayRecipe)
+                val recipeForShare = if (displayRecipe.title == saved.displayTitle) {
+                    displayRecipe
+                } else {
+                    displayRecipe.copy(title = saved.displayTitle)
+                }
+                onShareImage(recipeForShare)
             },
             onShareAsText = {
-                shareRecipeText(context, displayRecipe.title, shareText)
+                if (saved.userNote.isNullOrBlank()) {
+                    onShareText(saved.displayTitle, shareTextWithoutNote)
+                } else {
+                    includeNoteInShare = false
+                    showShareNoteDialog = true
+                }
             },
             onDismiss = { showShareSheet = false },
+        )
+    }
+
+    if (showShareNoteDialog && saved != null && shareTextWithoutNote != null && shareTextWithNote != null) {
+        ShareWithNoteDialog(
+            includeNote = includeNoteInShare,
+            onIncludeNoteChange = { includeNoteInShare = it },
+            onConfirm = {
+                val textToShare = if (includeNoteInShare) shareTextWithNote else shareTextWithoutNote
+                showShareNoteDialog = false
+                includeNoteInShare = false
+                onShareText(saved.displayTitle, textToShare)
+            },
+            onDismiss = {
+                showShareNoteDialog = false
+                includeNoteInShare = false
+            },
         )
     }
 
@@ -110,7 +188,7 @@ fun SavedRecipeDetailScreen(
                     }
                 },
                 actions = {
-                    if (displayRecipe != null && shareText != null) {
+                    if (displayRecipe != null && shareTextWithoutNote != null) {
                         IconButton(
                             onClick = { showShareSheet = true },
                             modifier = Modifier.testTag("share_button"),
@@ -136,7 +214,7 @@ fun SavedRecipeDetailScreen(
         ) {
             when {
                 state.isLoading -> CircularProgressIndicator(modifier = Modifier.testTag("loading_indicator"))
-                recipe == null || displayRecipe == null -> Text(
+                saved == null || recipe == null || displayRecipe == null -> Text(
                     text = stringResource(R.string.saved_recipe_not_found),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.outline,
@@ -162,14 +240,122 @@ fun SavedRecipeDetailScreen(
                                 .testTag("scale_original_note"),
                         )
                     }
+                    val personalNote = saved.userNote?.takeIf { it.isNotBlank() }
                     RecipeContent(
                         recipe = displayRecipe,
+                        title = saved.displayTitle,
+                        headerBadge = if (saved.isPersonalized || saved.cookCount > 0) {
+                            {
+                                SavedRecipeBadge(
+                                    isPersonalized = saved.isPersonalized,
+                                    cookCount = saved.cookCount,
+                                    modifier = Modifier.testTag("saved_recipe_badge"),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        personalNoteSection = if (personalNote != null) {
+                            { SavedRecipeNoteCard(note = personalNote) }
+                        } else {
+                            null
+                        },
                         onStartCooking = { onStartCooking(displayRecipe.id, displayRecipe.servings) },
                     )
                 }
             }
         }
     }
+}
+
+/** Kayıtlı tarif detayında kullanıcının kendi notunu gösteren görünür kart (issue #202). */
+@Composable
+private fun SavedRecipeNoteCard(note: String) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("saved_user_note_section"),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.saved_user_note_header),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = note,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("saved_user_note_text"),
+            )
+        }
+    }
+}
+
+/**
+ * Kişisel notu olan bir tarifi metin olarak paylaşmadan önce gizlilik onayı
+ * ister (issue #202). Onay kutusu her açılışta kapalı başlar.
+ */
+@Composable
+private fun ShareWithNoteDialog(
+    includeNote: Boolean,
+    onIncludeNoteChange: (Boolean) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.share_note_dialog_title)) },
+        text = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .toggleable(
+                        value = includeNote,
+                        onValueChange = onIncludeNoteChange,
+                        role = Role.Checkbox,
+                    )
+                    .testTag("share_include_note_row"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = includeNote,
+                    onCheckedChange = null,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("share_include_note_checkbox"),
+                )
+                Text(
+                    text = stringResource(R.string.share_include_note),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                modifier = Modifier.testTag("share_note_confirm"),
+            ) {
+                Text(text = stringResource(R.string.share_dialog_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("share_note_cancel"),
+            ) {
+                Text(text = stringResource(R.string.share_dialog_cancel))
+            }
+        },
+        modifier = Modifier.testTag("share_note_dialog"),
+    )
 }
 
 /** Malzemeler ekranındaki porsiyon kartıyla aynı görsel dil (−/+ adımlayıcı). */

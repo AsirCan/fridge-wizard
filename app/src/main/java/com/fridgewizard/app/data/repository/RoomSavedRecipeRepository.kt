@@ -8,6 +8,7 @@ import com.fridgewizard.app.core.common.SearchText
 import com.fridgewizard.app.data.local.SavedRecipeDao
 import com.fridgewizard.app.data.local.SavedRecipeMapper
 import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.RecipePersonalization
 import com.fridgewizard.app.core.model.SavedRecipe
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
 import kotlinx.coroutines.flow.Flow
@@ -42,11 +43,24 @@ class RoomSavedRecipeRepository(
     override fun observeSavedRecipe(recipeId: String): Flow<SavedRecipe?> =
         dao.observeById(recipeId).map { entity -> entity?.let(mapper::toDomain) }
 
-    override suspend fun save(recipe: Recipe, sourceUrl: String?) {
+    override suspend fun save(
+        recipe: Recipe,
+        sourceUrl: String?,
+        personalization: RecipePersonalization?,
+    ) {
         dao.upsertPreservingFavorite(
-            mapper.toEntity(recipe, savedAtEpochMillis = clock(), sourceUrl = sourceUrl),
+            mapper.toEntity(
+                recipe = recipe,
+                savedAtEpochMillis = clock(),
+                sourceUrl = sourceUrl,
+                userTitle = personalization?.userTitle,
+                userNote = personalization?.userNote,
+            ),
         )
     }
+
+    override suspend fun recordCooked(recipeId: String): Int? =
+        dao.recordCook(recipeId, atEpochMillis = clock())
 
     override suspend fun delete(recipeId: String) {
         dao.deleteById(recipeId)

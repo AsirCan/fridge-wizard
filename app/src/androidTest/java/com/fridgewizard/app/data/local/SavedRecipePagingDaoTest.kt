@@ -44,7 +44,13 @@ class SavedRecipePagingDaoTest {
         database.close()
     }
 
-    private suspend fun insert(id: String, title: String, savedAt: Long, isFavorite: Boolean = false) {
+    private suspend fun insert(
+        id: String,
+        title: String,
+        savedAt: Long,
+        isFavorite: Boolean = false,
+        userTitle: String? = null,
+    ) {
         dao.upsert(
             SavedRecipeEntity(
                 id = id,
@@ -64,7 +70,8 @@ class SavedRecipePagingDaoTest {
                 safetyNotesJson = "[]",
                 savedAtEpochMillis = savedAt,
                 isFavorite = isFavorite,
-                searchableText = SearchText.fold(title),
+                searchableText = searchableTextOf(title, userTitle),
+                userTitle = userTitle,
             ),
         )
     }
@@ -197,5 +204,22 @@ class SavedRecipePagingDaoTest {
         insert("rcp-1", "Sütlaç", savedAt = 100)
 
         assertEquals("sutlac", dao.getById("rcp-1")?.searchableText)
+    }
+
+    /**
+     * Kullanıcının verdiği ad da katlanmış aramaya girer (issue #202):
+     * liste kartında görünen ad "Sütlü..." ise kullanıcı "sut" yazar.
+     * AI başlığı kayıtta kaldığı için o da aranabilir olmalı.
+     */
+    @Test
+    fun userGivenTitleIsSearchableWithTurkishFolding() = runTest {
+        insert("rcp-user", "Fırında Tavuk", savedAt = 100, userTitle = "Sütlü Anne Keki")
+        insert("rcp-other", "Izgara Köfte", savedAt = 200)
+
+        assertEquals(listOf("rcp-user"), idsFor(query = "sut"))
+        assertEquals(listOf("rcp-user"), idsFor(query = "Sütlü"))
+        assertEquals(listOf("rcp-user"), idsFor(query = "SUTLU"))
+        // AI başlığı aramada dışlanmaz.
+        assertEquals(listOf("rcp-user"), idsFor(query = "firinda"))
     }
 }

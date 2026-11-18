@@ -14,7 +14,7 @@ import com.fridgewizard.app.core.common.SearchText
         PantryItemEntity::class,
         GroceryAisleEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class FridgeWizardDatabase : RoomDatabase() {
@@ -195,6 +195,39 @@ abstract class FridgeWizardDatabase : RoomDatabase() {
         }
 
         /**
+         * v10: sahiplenme (kullanıcı adı, kişisel not) ve pişirme sayacı
+         * (issue #202).
+         *
+         * Dört sütun birlikte ekleniyor çünkü aynı kullanıcı kararının
+         * parçaları: ad/not "bu tarif benim" der, sayaç/zaman "kaç kez
+         * pişirdim" der.
+         *
+         * **Backfill yok ve gerekmiyor.** `userTitle` mevcut satırlarda
+         * `NULL` kalıyor; `searchableText` yalnız AI başlığını katladığı
+         * için değeri değişmiyor. Mevcut satırlara ad uydurmak arama
+         * sonuçlarını kullanıcının hiç yazmadığı bir metinle kirletirdi.
+         * `cookCount` varsayılanı `0` çünkü eski kayıtların pişirildiğine
+         * dair kanıt yok; `lastCookedAtEpochMillis` `NULL` çünkü geçmişe
+         * dönük zaman uydurulamaz.
+         */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `saved_recipes` ADD COLUMN `userTitle` TEXT",
+                )
+                db.execSQL(
+                    "ALTER TABLE `saved_recipes` ADD COLUMN `userNote` TEXT",
+                )
+                db.execSQL(
+                    "ALTER TABLE `saved_recipes` ADD COLUMN `cookCount` INTEGER NOT NULL DEFAULT 0",
+                )
+                db.execSQL(
+                    "ALTER TABLE `saved_recipes` ADD COLUMN `lastCookedAtEpochMillis` INTEGER",
+                )
+            }
+        }
+
+        /**
          * Kayıtlı tüm migration'lar, sürüm sırasıyla.
          *
          * Liste tek yerde tutulur çünkü iki ayrı yer onu bilmek zorunda: Room
@@ -213,6 +246,7 @@ abstract class FridgeWizardDatabase : RoomDatabase() {
                 MIGRATION_6_7,
                 MIGRATION_7_8,
                 MIGRATION_8_9,
+                MIGRATION_9_10,
             )
     }
 }

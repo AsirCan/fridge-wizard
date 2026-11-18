@@ -1,6 +1,7 @@
 package com.fridgewizard.app.presentation.saved
 
 import com.fridgewizard.app.core.model.RecipeHistoryEntry
+import com.fridgewizard.app.core.model.RecipePersonalization
 import com.fridgewizard.app.presentation.mvi.UiAction
 import com.fridgewizard.app.presentation.mvi.UiEffect
 import com.fridgewizard.app.presentation.mvi.UiState
@@ -15,10 +16,21 @@ data class HistoryRecipeDetailUiState(
     val history: List<RecipeHistoryEntry> = emptyList(),
     val isSaving: Boolean = false,
     val isSaved: Boolean = false,
+    /** Kaydetme öncesi isteğe bağlı ad/not alt sayfası açık mı (issue #202). */
+    val showSaveSheet: Boolean = false,
 ) : UiState
 
 sealed interface HistoryRecipeDetailAction : UiAction {
-    data class SaveRecipe(val recipeId: String) : HistoryRecipeDetailAction
+    /** Ad/not ekleme alt sayfasını açar (issue #202). */
+    data object OpenSaveSheet : HistoryRecipeDetailAction
+
+    /** Sahiplenme alt sayfasını kaydetmeden kapatır. */
+    data object DismissSaveSheet : HistoryRecipeDetailAction
+
+    data class SaveRecipe(
+        val recipeId: String,
+        val personalization: RecipePersonalization? = null,
+    ) : HistoryRecipeDetailAction
 }
 
 sealed interface HistoryRecipeDetailEffect : UiEffect {

@@ -16,12 +16,17 @@ import com.fridgewizard.app.presentation.mvi.UiState
  *
  * @property recipe hedef porsiyona **ölçeklenmiş** tarif; `null` iken
  *   [isLoading] false ise tarif ne kayıtlarda ne geçmişte bulunmuştur.
+ * @property completedCookCount Tarif kayıtlıysa pişirme sayacının **yeni**
+ *   değeri (issue #202); `null` iken tamamlanma paneli çizilmez ve ekran
+ *   eskisi gibi doğrudan kapanır. Kayıtlı olmayan (geçmişten açılmış) tarifte
+ *   artırılacak bir sayaç yoktur, bu yüzden `null` ile "0" ayrı tutulur.
  */
 data class CookingModeUiState(
     val isLoading: Boolean = true,
     val recipe: Recipe? = null,
     val currentStepIndex: Int = 0,
     val timer: CookingTimerState? = null,
+    val completedCookCount: Int? = null,
 ) : UiState {
 
     val steps: List<RecipeStep> get() = recipe?.steps.orEmpty()
@@ -65,8 +70,15 @@ sealed interface CookingModeAction : UiAction {
     /** Bir önceki adıma döner; ilk adımda hiçbir şey yapmaz. */
     data object PreviousStep : CookingModeAction
 
-    /** Pişirmeyi bitirir ve ekranı kapatır. */
+    /** Pişirmeyi bitirir; tarif kayıtlıysa sayaç bir kez artırılır. */
     data object Finish : CookingModeAction
+
+    /**
+     * Tamamlanma panelini kapatır ve ekrandan çıkar. Panel görünürken tek
+     * birincil eylem budur; panelin kendisi "Tamamla"ya ikinci kez basılarak
+     * açılmaz, sayaç zaten bir kez artmıştır (issue #202).
+     */
+    data object DismissCompleted : CookingModeAction
 
     /** Bu adımın süresi için geri sayımı başlatır (duraklatılmışsa sürdürür). */
     data object StartTimer : CookingModeAction
@@ -79,7 +91,10 @@ sealed interface CookingModeAction : UiAction {
 }
 
 sealed interface CookingModeEffect : UiEffect {
-    /** "Tamamla" seçildi: ekran kapanır. */
+    /**
+     * Ekran kapanır: "Tamamla" tarif kayıtlı değilse (ya da yazma başarısız
+     * olduysa) doğrudan, kayıtlıysa tamamlanma panelindeki "Kapat" ile.
+     */
     data object Finished : CookingModeEffect
 
     /** Geri sayım sıfıra indi: kullanıcı uyarılır. */

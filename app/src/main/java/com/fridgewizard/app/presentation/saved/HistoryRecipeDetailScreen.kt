@@ -40,6 +40,7 @@ import com.fridgewizard.app.R
 import com.fridgewizard.app.presentation.common.RecipeContent
 import com.fridgewizard.app.presentation.common.RecipeShareBottomSheet
 import com.fridgewizard.app.presentation.common.RecipeShareHelper
+import com.fridgewizard.app.presentation.common.SaveRecipeSheet
 import com.fridgewizard.app.presentation.common.rememberRecipeShareText
 import com.fridgewizard.app.presentation.common.shareRecipeText
 
@@ -83,6 +84,15 @@ fun HistoryRecipeDetailScreen(
                 shareRecipeText(context, entry.recipe.title, shareText)
             },
             onDismiss = { showShareSheet = false },
+        )
+    }
+
+    if (state.showSaveSheet && entry != null && !state.isSaved) {
+        SaveRecipeSheet(
+            onSave = { personalization ->
+                viewModel.onAction(HistoryRecipeDetailAction.SaveRecipe(recipeId, personalization))
+            },
+            onDismiss = { viewModel.onAction(HistoryRecipeDetailAction.DismissSaveSheet) },
         )
     }
 
@@ -144,7 +154,7 @@ fun HistoryRecipeDetailScreen(
                         )
                         Button(
                             onClick = {
-                                viewModel.onAction(HistoryRecipeDetailAction.SaveRecipe(recipeId))
+                                viewModel.onAction(HistoryRecipeDetailAction.OpenSaveSheet)
                             },
                             enabled = !state.isSaving && !state.isSaved,
                             modifier = Modifier

@@ -54,4 +54,38 @@ data class SavedRecipeEntity(
      * doldurulacak bir değer yok, hiçbiri içe aktarılmadı.
      */
     val sourceUrl: String? = null,
+    /**
+     * Kullanıcının tarife verdiği ad (issue #202). `null` ise listede ve
+     * detayda AI'nın ürettiği [title] gösterilir; boş dize asla yazılmaz,
+     * boşluklu metinler yazım anında `null`'a normalize edilir.
+     *
+     * [title]'ın yerine geçmez, onu **ezer**: AI başlığı kayıtta kalır çünkü
+     * yeniden üretimde veya ad temizlendiğinde geri dönülecek değer odur.
+     *
+     * v10'da ALTER TABLE ile eklendi (issue #202); mevcut satırlar `NULL`
+     * kalıyor — hiçbiri kullanıcı adı taşımıyor.
+     */
+    val userTitle: String? = null,
+    /**
+     * Kullanıcının tarife düştüğü kişisel not (issue #202).
+     *
+     * **Yalnız cihazda kalır** ve paylaşıma varsayılan olarak girmez: not,
+     * tarifin kendisi değil kullanıcının özel bağlamıdır ("annemin ölçüsü",
+     * "tuzu azalt"). v10'da ALTER TABLE ile eklendi (issue #202).
+     */
+    val userNote: String? = null,
+    /**
+     * Tarifin kaç kez pişirildiği (issue #202). Sayaç yalnız artar; "son
+     * pişirme" zamanı ayrı sütunda tutulur ki geçmiş yeniden yazılmasın.
+     *
+     * v10'da ALTER TABLE ile eklendi (issue #202); varsayılan `0` çünkü
+     * mevcut kayıtların pişirilmiş olduğuna dair bir kanıt yok.
+     */
+    @ColumnInfo(defaultValue = "0") val cookCount: Int = 0,
+    /**
+     * En son pişirilme anı (issue #202). `cookCount` sıfırdan büyükken
+     * doludur; v10'da ALTER TABLE ile eklendi ve mevcut satırlar `NULL`
+     * kalıyor — geçmişe dönük bir zaman uydurulmuyor.
+     */
+    val lastCookedAtEpochMillis: Long? = null,
 )

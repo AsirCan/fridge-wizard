@@ -76,6 +76,7 @@ import com.fridgewizard.app.presentation.common.RecipeContent
 import com.fridgewizard.app.presentation.common.RecipeShareBottomSheet
 import com.fridgewizard.app.presentation.common.RecipeShareHelper
 import com.fridgewizard.app.presentation.common.RecipeSkeleton
+import com.fridgewizard.app.presentation.common.SaveRecipeSheet
 import com.fridgewizard.app.presentation.common.rememberRecipeShareText
 import com.fridgewizard.app.presentation.common.rememberSkeletonVisible
 import com.fridgewizard.app.presentation.common.shareRecipeText
@@ -169,15 +170,23 @@ internal fun RecipesContent(
     val stageFadeOut = motionTween<Float>(MotionTokens.DURATION_SHORT_MILLIS)
     val stageSizeSpec = motionTween<IntSize>(MotionTokens.DURATION_MEDIUM_MILLIS)
 
-    if (showShareSheet && state.recipe != null && shareText != null) {
+    val currentRecipe = state.recipe
+    if (showShareSheet && currentRecipe != null && shareText != null) {
         RecipeShareBottomSheet(
             onShareAsImage = {
-                state.recipe?.let { RecipeShareHelper.shareRecipeImage(context, it) }
+                RecipeShareHelper.shareRecipeImage(context, currentRecipe)
             },
             onShareAsText = {
-                state.recipe?.let { shareRecipeText(context, it.title, shareText) }
+                shareRecipeText(context, currentRecipe.title, shareText)
             },
             onDismiss = { showShareSheet = false },
+        )
+    }
+
+    if (state.showSaveSheet && state.recipe != null && !state.isSaved) {
+        SaveRecipeSheet(
+            onSave = { personalization -> onAction(RecipesAction.SaveRecipe(personalization)) },
+            onDismiss = { onAction(RecipesAction.DismissSaveSheet) },
         )
     }
 
@@ -264,7 +273,7 @@ internal fun RecipesContent(
                         is RecipeStage.Ready -> ReadyStage(
                             recipe = currentStage.recipe,
                             state = state,
-                            onSave = { onAction(RecipesAction.SaveRecipe) },
+                            onSave = { onAction(RecipesAction.OpenSaveSheet) },
                             onAddMissing = { onAction(RecipesAction.AddMissingToShoppingList) },
                             onStartCooking = onStartCooking,
                         )

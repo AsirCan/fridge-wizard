@@ -2,6 +2,7 @@ package com.fridgewizard.app.presentation.saved
 
 import androidx.lifecycle.viewModelScope
 import com.fridgewizard.app.core.common.DispatcherProvider
+import com.fridgewizard.app.core.model.RecipePersonalization
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
 import com.fridgewizard.app.presentation.mvi.MviViewModel
@@ -29,14 +30,22 @@ class HistoryRecipeDetailViewModel @Inject constructor(
 
     override fun onAction(action: HistoryRecipeDetailAction) {
         when (action) {
-            is HistoryRecipeDetailAction.SaveRecipe -> save(action.recipeId)
+            HistoryRecipeDetailAction.OpenSaveSheet -> openSaveSheet()
+            HistoryRecipeDetailAction.DismissSaveSheet -> setState { copy(showSaveSheet = false) }
+            is HistoryRecipeDetailAction.SaveRecipe -> save(action.recipeId, action.personalization)
         }
     }
 
-    private fun save(recipeId: String) {
+    private fun openSaveSheet() {
+        val current = state.value
+        if (current.isLoading || current.isSaving || current.isSaved) return
+        setState { copy(showSaveSheet = true) }
+    }
+
+    private fun save(recipeId: String, personalization: RecipePersonalization?) {
         val recipe = state.value.history.firstOrNull { it.recipe.id == recipeId }?.recipe ?: return
         if (state.value.isSaving || state.value.isSaved) return
-        setState { copy(isSaving = true) }
+        setState { copy(isSaving = true, showSaveSheet = false) }
         launchCatching(
             dispatchers.io,
             onError = {
@@ -44,7 +53,7 @@ class HistoryRecipeDetailViewModel @Inject constructor(
                 sendEffect(HistoryRecipeDetailEffect.SaveFailed)
             },
         ) {
-            savedRecipeRepository.save(recipe)
+            savedRecipeRepository.save(recipe, personalization = personalization)
             setState { copy(isSaving = false, isSaved = true) }
             sendEffect(HistoryRecipeDetailEffect.RecipeSaved)
         }

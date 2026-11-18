@@ -15,6 +15,7 @@ import com.fridgewizard.app.presentation.account.AccountUiState
 import com.fridgewizard.app.presentation.aisles.AisleSettingsContent
 import com.fridgewizard.app.presentation.aisles.AisleSettingsUiState
 import com.fridgewizard.app.presentation.common.KitchenDefaultsOptions
+import com.fridgewizard.app.presentation.common.SaveRecipeSheetContent
 import com.fridgewizard.app.presentation.common.kitchenDefaultMaxTimeTagSuffix
 import com.fridgewizard.app.presentation.cooking.CookingModeContent
 import com.fridgewizard.app.presentation.importrecipe.ImportPreviewContent
@@ -420,6 +421,16 @@ class ScreenA11yTest {
     }.assertNoViolations("Pişirme — sayaç çalışıyor")
 
 
+    @Test
+    fun cookingModeCompleted() = auditScreen {
+        CookingModeContent(
+            state = ScreenshotFixtures.cookingCompleted,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Pişirme — tamamlandı paneli")
+
+
     // -- Bağlantıdan içe aktarma (issue #150) -------------------------------
 
     @Test
@@ -490,6 +501,34 @@ class ScreenA11yTest {
             )
         }
     }
+
+    // -- Tarif sahiplenme (issue #202) -------------------------------------
+
+    @Test
+    fun saveRecipeSheet() = auditScreen {
+        SaveRecipeSheetContent(
+            title = ScreenshotFixtures.SAVE_SHEET_TITLE,
+            note = ScreenshotFixtures.SAVE_SHEET_NOTE,
+            onTitleChange = {},
+            onNoteChange = {},
+            onConfirm = {},
+            onSkip = {},
+        )
+    }.assertNoViolations("Tarif kaydetme sayfası")
+
+    @Test
+    fun savedListPersonalized() = auditScreen {
+        SavedRecipesContent(
+            state = SavedRecipesUiState(
+                isLoading = false,
+                savedCount = ScreenshotFixtures.personalizedSavedRecipes.size,
+            ),
+            recipes = pagingItemsOf(ScreenshotFixtures.personalizedSavedRecipes),
+            onAction = {},
+            onOpenRecipe = {},
+            onOpenHistoryRecipe = {},
+        )
+    }.assertNoViolations("Kayıtlı — sahiplenilmiş rozetli liste")
 
     @OptIn(ExperimentalTestApi::class)
     private fun assertSelectionSemantics(

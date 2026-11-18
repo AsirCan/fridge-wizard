@@ -1,10 +1,13 @@
 package com.fridgewizard.app.screenshot
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.presentation.account.AccountContent
 import com.fridgewizard.app.presentation.account.AccountSignInError
 import com.fridgewizard.app.presentation.account.AccountUiState
+import com.fridgewizard.app.presentation.common.SaveRecipeSheetContent
 import com.fridgewizard.app.presentation.cooking.CookingModeContent
 import com.fridgewizard.app.presentation.importrecipe.ImportPreviewContent
 import com.fridgewizard.app.presentation.importrecipe.ImportPreviewUiState
@@ -404,6 +407,19 @@ class ScreenScreenshotTest {
         )
     }
 
+    /**
+     * Tamamlanma paneli (issue #202): adım gövdesi ve gezinme çubuğu yerine
+     * tek eylemli panel. Altın adı sayaç hâlleriyle aynı kalıpta.
+     */
+    @Test
+    fun cookingModeCompleted() = captureScreenshotMatrix("cooking_completed") {
+        CookingModeContent(
+            state = ScreenshotFixtures.cookingCompleted,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }
+
     // -- Bağlantıdan içe aktarma (issue #150) -------------------------------
 
     /**
@@ -454,6 +470,36 @@ class ScreenScreenshotTest {
             state = ScreenshotFixtures.onboardingKitchen,
             onAction = {},
             initialPage = 3,
+        )
+    }
+
+    // -- Tarif sahiplenme (issue #202) -------------------------------------
+
+    @Test
+    fun saveRecipeSheet() = captureScreenshotMatrix("save_recipe_sheet") {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            SaveRecipeSheetContent(
+                title = ScreenshotFixtures.SAVE_SHEET_TITLE,
+                note = ScreenshotFixtures.SAVE_SHEET_NOTE,
+                onTitleChange = {},
+                onNoteChange = {},
+                onConfirm = {},
+                onSkip = {},
+            )
+        }
+    }
+
+    @Test
+    fun savedListPersonalized() = captureScreenshotMatrix("saved_list_personalized") {
+        SavedRecipesContent(
+            state = SavedRecipesUiState(
+                isLoading = false,
+                savedCount = ScreenshotFixtures.personalizedSavedRecipes.size,
+            ),
+            recipes = pagingItemsOf(ScreenshotFixtures.personalizedSavedRecipes),
+            onAction = {},
+            onOpenRecipe = {},
+            onOpenHistoryRecipe = {},
         )
     }
 }

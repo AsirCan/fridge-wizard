@@ -31,6 +31,11 @@ import com.fridgewizard.app.core.model.RecipeIngredient
  * Tarifin tam içeriğini gösteren paylaşılan bileşen; hem üretim
  * sonucu hem kayıtlı tarif detayı ekranlarında kullanılır (Faz 5b).
  *
+ * @param title Gösterilecek başlık; varsayılan tarifin kendi başlığıdır.
+ *   Kayıtlı tariflerde kullanıcı başlığı (`displayTitle`) buradan verilir.
+ * @param headerBadge Başlığın hemen altına çizilecek isteğe bağlı rozet satırı.
+ * @param personalNoteSection Kullanıcıya özel kişisel not bölümü; yalnız kayıtlı
+ *   tarif detayında verilir.
  * @param onStartCooking verilirse rozetlerin hemen altına "Pişirmeye başla"
  *   düğmesi çizilir (issue #149). Varsayılan `null`, çünkü bileşen tarifi
  *   yalnız **göstermek** için de kullanılıyor (paylaşım metni denetimi,
@@ -42,6 +47,9 @@ import com.fridgewizard.app.core.model.RecipeIngredient
 fun RecipeContent(
     recipe: Recipe,
     modifier: Modifier = Modifier,
+    title: String = recipe.title,
+    headerBadge: (@Composable () -> Unit)? = null,
+    personalNoteSection: (@Composable () -> Unit)? = null,
     onStartCooking: (() -> Unit)? = null,
 ) {
     Column(
@@ -51,7 +59,8 @@ fun RecipeContent(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(text = recipe.title, style = MaterialTheme.typography.headlineSmall)
+            Text(text = title, style = MaterialTheme.typography.headlineSmall)
+            headerBadge?.invoke()
             Text(
                 text = recipe.description,
                 style = MaterialTheme.typography.bodyLarge,
@@ -85,6 +94,8 @@ fun RecipeContent(
                 }
             }
         }
+
+        personalNoteSection?.invoke()
 
         // Pişirme moduna giriş (issue #149) **malzemelerden önce**: mutfağa
         // geçen kullanıcı tarifi baştan sona okumak zorunda kalmadan, tek

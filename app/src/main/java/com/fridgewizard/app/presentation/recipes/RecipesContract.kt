@@ -2,6 +2,7 @@ package com.fridgewizard.app.presentation.recipes
 
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.RecipePersonalization
 import com.fridgewizard.app.presentation.mvi.UiAction
 import com.fridgewizard.app.presentation.mvi.UiEffect
 import com.fridgewizard.app.presentation.mvi.UiState
@@ -27,14 +28,22 @@ data class RecipesUiState(
     val isTakingLong: Boolean = false,
     /** İlk tarif kaydedildikten sonra ömür boyu bir kez gösterilen giriş teklifi (issue #201). */
     val showSignInOffer: Boolean = false,
+    /** Kaydetme öncesi isteğe bağlı ad/not alt sayfası açık mı (issue #202). */
+    val showSaveSheet: Boolean = false,
 ) : UiState
 
 sealed interface RecipesAction : UiAction {
     /** Hata sonrası veya kullanıcı isteğiyle üretimi yeniden dener. */
     data object Retry : RecipesAction
 
-    /** Mevcut tarifi çevrimdışı kullanılmak üzere kaydeder. */
-    data object SaveRecipe : RecipesAction
+    /** Ad/not ekleme alt sayfasını açar (issue #202). */
+    data object OpenSaveSheet : RecipesAction
+
+    /** Sahiplenme alt sayfasını kaydetmeden kapatır. */
+    data object DismissSaveSheet : RecipesAction
+
+    /** Mevcut tarifi (isteğe bağlı ad ve notla) çevrimdışı kullanılmak üzere kaydeder. */
+    data class SaveRecipe(val personalization: RecipePersonalization? = null) : RecipesAction
 
     /** Eksik malzemeleri tek işlemle alışveriş listesine ekler (ROADMAP 12.6.4). */
     data object AddMissingToShoppingList : RecipesAction

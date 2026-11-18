@@ -443,13 +443,17 @@ private fun SavedRecipeCard(
     modifier: Modifier = Modifier,
 ) {
     val recipe = saved.recipe
+    val displayTitle = saved.displayTitle
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 1.dp,
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .clickable(
+                onClickLabel = stringResource(R.string.saved_open_content_desc, displayTitle),
+                onClick = onClick,
+            ),
     ) {
         Row(
             modifier = Modifier
@@ -458,7 +462,16 @@ private fun SavedRecipeCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = recipe.title, style = MaterialTheme.typography.titleMedium)
+                Text(text = displayTitle, style = MaterialTheme.typography.titleMedium)
+                if (saved.isPersonalized || saved.cookCount > 0) {
+                    SavedRecipeBadge(
+                        isPersonalized = saved.isPersonalized,
+                        cookCount = saved.cookCount,
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .testTag("saved_recipe_badge_${recipe.id}"),
+                    )
+                }
                 // `FlowRow` (issue #15): iki bilgi de ağırlıksız. %200 yazı
                 // ölçeğinde ikisi yan yana sığmıyor ve ikincisi iki karakter
                 // genişliğine eziliyordu. Sarma sığmayanı alt satıra alır.
@@ -480,7 +493,7 @@ private fun SavedRecipeCard(
             }
             FavoriteToggleButton(
                 isFavorite = saved.isFavorite,
-                recipeTitle = recipe.title,
+                recipeTitle = displayTitle,
                 onToggle = onToggleFavorite,
                 modifier = Modifier.testTag("favorite_toggle_${recipe.id}"),
             )
@@ -489,7 +502,7 @@ private fun SavedRecipeCard(
                     imageVector = Icons.Filled.Delete,
                     contentDescription = stringResource(
                         R.string.ingredient_delete_content_desc,
-                        recipe.title,
+                        displayTitle,
                     ),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

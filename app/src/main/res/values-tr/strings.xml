@@ -130,9 +130,40 @@
     <string name="saved_delete_failed_snackbar">Tarif silinemedi. Lütfen yeniden deneyin.</string>
     <string name="saved_recipe_not_found">Bu tarif artık mevcut değil.</string>
 
+    <!-- Tarif sahiplenme ve kişisel not (issue #202) -->
+    <string name="save_sheet_title">Tarifi kendine göre kaydet</string>
+    <string name="save_sheet_description">Ad ve not senin; tarifin kendisi aynı kalır.</string>
+    <string name="save_sheet_title_label">Tarife bir ad ver</string>
+    <string name="save_sheet_title_placeholder">Annemin usulü mercimek</string>
+    <string name="save_sheet_note_label">Notun (isteğe bağlı)</string>
+    <string name="save_sheet_note_placeholder">tuzu az, biberi unutma</string>
+    <string name="save_sheet_confirm">Kaydet</string>
+    <string name="save_sheet_skip">Adı değiştirmeden kaydet</string>
+    <string name="saved_badge_personalized">Senin sürümün</string>
+    <plurals name="saved_badge_cooked">
+        <item quantity="one">%1$d kez pişirdin</item>
+        <item quantity="other">%1$d kez pişirdin</item>
+    </plurals>
+    <plurals name="saved_badge_personalized_and_cooked">
+        <item quantity="one">Senin sürümün · %1$d kez pişirdin</item>
+        <item quantity="other">Senin sürümün · %1$d kez pişirdin</item>
+    </plurals>
+    <plurals name="saved_badge_personalized_and_cooked_desc">
+        <item quantity="one">Senin sürümün, %1$d kez pişirdin</item>
+        <item quantity="other">Senin sürümün, %1$d kez pişirdin</item>
+    </plurals>
+    <string name="saved_open_content_desc">%1$s tarifini aç</string>
+    <string name="saved_user_note_header">Notun</string>
+    <string name="cooking_completed_count">Bu tarifi %1$d. kez pişirdin.</string>
+    <string name="cooking_completed_close">Kapat</string>
+
     <!-- Tarif paylaşma -->
     <string name="recipe_share_content_desc">Tarifi paylaş</string>
     <string name="share_footer">Buzdolabı Sihirbazı\'ndan paylaşıldı</string>
+    <string name="share_note_dialog_title">Tarifi paylaş</string>
+    <string name="share_include_note">Notumu da paylaş</string>
+    <string name="share_dialog_confirm">Paylaş</string>
+    <string name="share_dialog_cancel">İptal</string>
 
     <!-- Pişirme modu (issue #149) -->
     <string name="title_cooking_mode">Pişirme Modu</string>

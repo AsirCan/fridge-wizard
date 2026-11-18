@@ -44,6 +44,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -172,7 +175,9 @@ internal fun CookingModeContent(
             )
         },
         bottomBar = {
-            if (state.hasSteps) {
+            // Tamamlanma paneli görünürken adım gezintisi çizilmez: pişirme
+            // bitmiştir ve ekranda tek bir birincil eylem kalmalı (issue #202).
+            if (state.hasSteps && state.completedCookCount == null) {
                 CookingStepBar(state = state, onAction = onAction)
             }
         },
@@ -192,21 +197,73 @@ internal fun CookingModeContent(
                     modifier = Modifier.testTag("loading_indicator"),
                 )
 
-                state.recipe == null -> Text(
-                    text = stringResource(R.string.saved_recipe_not_found),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.testTag("cooking_recipe_not_found"),
-                )
+                else -> {
+                    val completedCount = state.completedCookCount
+                    if (completedCount != null) {
+                        CookingCompletedPanel(count = completedCount, onAction = onAction)
+                    } else if (state.recipe == null) {
+                        Text(
+                            text = stringResource(R.string.saved_recipe_not_found),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.outline,
+                            modifier = Modifier.testTag("cooking_recipe_not_found"),
+                        )
+                    } else if (!state.hasSteps) {
+                        Text(
+                            text = stringResource(R.string.cooking_no_steps),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.outline,
+                            modifier = Modifier.testTag("cooking_no_steps"),
+                        )
+                    } else {
+                        CookingStepBody(state = state, onAction = onAction)
+                    }
+                }
+            }
+        }
+    }
+}
 
-                !state.hasSteps -> Text(
-                    text = stringResource(R.string.cooking_no_steps),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.testTag("cooking_no_steps"),
-                )
-
-                else -> CookingStepBody(state = state, onAction = onAction)
+/**
+ * "Tamamla" sonrası tamamlanma paneli (issue #202): kullanıcı kaçıncı kez
+ * pişirdiğini görür ve tek bir düğmeyle çıkar. Adım metni ve sayaç panelin
+ * arkasında kalmaz; panel gövdenin tek çocuğu.
+ *
+ * Metin `heading` semantiğiyle işaretli: TalkBack paneli başlık olarak duyurur
+ * ve kullanıcı ekranın değiştiğini anlar. Düğme 48dp altına inmez.
+ */
+@Composable
+private fun CookingCompletedPanel(
+    count: Int,
+    onAction: (CookingModeAction) -> Unit,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("cooking_completed_panel"),
+    ) {
+        Column(
+            modifier = Modifier.padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.cooking_completed_count, count),
+                style = MaterialTheme.typography.headlineSmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { heading() },
+            )
+            Button(
+                onClick = { onAction(CookingModeAction.DismissCompleted) },
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("cooking_completed_close"),
+            ) {
+                Text(text = stringResource(R.string.cooking_completed_close))
             }
         }
     }

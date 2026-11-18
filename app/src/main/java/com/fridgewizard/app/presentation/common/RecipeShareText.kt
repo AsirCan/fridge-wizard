@@ -25,6 +25,8 @@ object RecipeShareText {
         description: String?,
         sections: List<ShareSection>,
         footer: String?,
+        userNote: String? = null,
+        userNoteHeader: String? = null,
     ): String = buildString {
         appendLine(title)
         append(infoLine)
@@ -39,6 +41,17 @@ object RecipeShareText {
             appendLine(section.header)
             append(section.lines.joinToString(separator = "\n"))
         }
+        // Kişisel not yalnız açıkça istendiğinde ve boş değilse eklenir;
+        // aksi halde başlık ve ayraç satırları hiç üretilmez (issue #202).
+        val cleanNote = userNote?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanNote != null) {
+            appendLine()
+            appendLine()
+            if (!userNoteHeader.isNullOrBlank()) {
+                appendLine(userNoteHeader)
+            }
+            append(cleanNote)
+        }
         if (!footer.isNullOrBlank()) {
             appendLine()
             appendLine()
@@ -47,9 +60,23 @@ object RecipeShareText {
     }
 }
 
+/**
+ * Kişisel notu paylaşım onayına göre süzer (issue #202).
+ *
+ * Varsayılan olarak kapalı olan onay açılmadıkça ya da not boşluktan
+ * ibaretse `null` döner; böylece kişisel not kazara paylaşıma girmez.
+ */
+fun shareableNote(note: String?, includeNote: Boolean): String? =
+    if (includeNote) note?.takeIf { it.isNotBlank() } else null
+
 /** Görünen tarifle birebir aynı yerelleştirilmiş paylaşım metnini üretir. */
 @Composable
-fun rememberRecipeShareText(recipe: Recipe): String {
+fun rememberRecipeShareText(
+    recipe: Recipe,
+    title: String? = null,
+    userNote: String? = null,
+): String {
+    val resolvedTitle = title?.takeIf { it.isNotBlank() } ?: recipe.title
     val infoLine = stringResource(R.string.recipe_servings, recipe.servings) +
         " · " + stringResource(R.string.recipe_total_time, recipe.totalTimeMinutes)
     val sections = listOf(
@@ -74,14 +101,17 @@ fun rememberRecipeShareText(recipe: Recipe): String {
             lines = recipe.safetyNotes.map { "• $it" },
         ),
     )
+    val noteHeader = stringResource(R.string.saved_user_note_header)
     val footer = stringResource(R.string.share_footer)
-    return remember(recipe, infoLine, sections, footer) {
+    return remember(recipe, resolvedTitle, userNote, noteHeader, infoLine, sections, footer) {
         RecipeShareText.build(
-            title = recipe.title,
+            title = resolvedTitle,
             infoLine = infoLine,
             description = recipe.description,
             sections = sections,
             footer = footer,
+            userNote = userNote,
+            userNoteHeader = noteHeader,
         )
     }
 }

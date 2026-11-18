@@ -189,9 +189,13 @@ class CookingModeViewModelTest {
         assertTrue(viewModel.state.value.isLastStep)
     }
 
+    /**
+     * Kayıtlı olmayan (geçmişten açılmış) tarifte artırılacak bir sayaç yok:
+     * ekran eskisi gibi doğrudan kapanır, kullanıcı panel beklemez.
+     */
     @Test
-    fun `tamamla ekrani kapatan efekt gonderir`() = runTest(testDispatcher) {
-        savedRecipes.save(recipe())
+    fun `kayitsiz tarifte tamamla ekrani kapatan efekt gonderir`() = runTest(testDispatcher) {
+        history.seed(listOf(RecipeHistoryEntry(recipe = recipe(), generatedAtEpochMillis = 0L)))
         val viewModel = createViewModel()
         advanceUntilIdle()
 
@@ -199,6 +203,83 @@ class CookingModeViewModelTest {
         val collector = launch { viewModel.effects.collect { effects += it } }
 
         viewModel.onAction(CookingModeAction.Finish)
+        advanceUntilIdle()
+
+        assertEquals(listOf(CookingModeEffect.Finished), effects)
+        assertNull(viewModel.state.value.completedCookCount)
+        collector.cancel()
+    }
+
+    // ── Pişirme sayacı (issue #202) ─────────────────────────────────────────
+
+    @Test
+    fun `kayitli tarifte tamamla sayaci artirir ve yeni degeri yazar`() = runTest(testDispatcher) {
+        savedRecipes.save(recipe())
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.onAction(CookingModeAction.Finish)
+        advanceUntilIdle()
+
+        assertEquals(1, viewModel.state.value.completedCookCount)
+        assertEquals(1, savedRecipes.saved.single().cookCount)
+    }
+
+    /**
+     * Çift dokunma ya da yazma dönmeden ikinci kez basma aynı tarifi iki kez
+     * saymamalı: kullanıcı tek bir pişirme yaptı.
+     */
+    @Test
+    fun `tamamla iki kez sayaci iki kez artirmaz`() = runTest(testDispatcher) {
+        savedRecipes.save(recipe())
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.onAction(CookingModeAction.Finish)
+        viewModel.onAction(CookingModeAction.Finish)
+        advanceUntilIdle()
+
+        assertEquals(1, viewModel.state.value.completedCookCount)
+        assertEquals(1, savedRecipes.saved.single().cookCount)
+    }
+
+    /**
+     * Bayrak `recordCooked` çağrısından önce yazılıyor; süreç ölümünden dönen
+     * yeni ViewModel aynı oturumun ikinci "Tamamla"sı sayılır ve saymaz.
+     */
+    @Test
+    fun `kaydedildi bayragi varken yeni viewmodel sayaci artirmaz`() = runTest(testDispatcher) {
+        savedRecipes.save(recipe())
+        val savedState = handle()
+        val viewModel = createViewModel(savedState)
+        advanceUntilIdle()
+
+        viewModel.onAction(CookingModeAction.Finish)
+        advanceUntilIdle()
+        assertEquals(1, savedRecipes.saved.single().cookCount)
+
+        val restored = createViewModel(savedState.afterProcessDeath())
+        advanceUntilIdle()
+        restored.onAction(CookingModeAction.Finish)
+        advanceUntilIdle()
+
+        assertEquals(1, savedRecipes.saved.single().cookCount)
+        assertEquals(1, restored.state.value.completedCookCount)
+    }
+
+    @Test
+    fun `panel kapatma ekrani kapatan efekt gonderir`() = runTest(testDispatcher) {
+        savedRecipes.save(recipe())
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.onAction(CookingModeAction.Finish)
+        advanceUntilIdle()
+
+        val effects = mutableListOf<CookingModeEffect>()
+        val collector = launch { viewModel.effects.collect { effects += it } }
+
+        viewModel.onAction(CookingModeAction.DismissCompleted)
         advanceUntilIdle()
 
         assertEquals(listOf(CookingModeEffect.Finished), effects)

@@ -224,8 +224,17 @@ class MainActivityTest {
         Espresso.pressBack()
         composeRule.waitUntil(timeoutMillis = 5_000) { !isDisplayed("recipe_share_bottom_sheet") }
 
-        // ── Kaydet ──
+        // ── Kaydet: sahiplenme alt sayfası → kişisel adla kayıt (issue #202) ──
+        // "Kaydet" artık doğrudan yazmıyor, önce ad/not alt sayfasını açıyor.
+        // Uçtan uca kanıt yalnız rozet değil: kullanıcının verdiği adın kayıtlı
+        // listede görünmesidir, çünkü kart başlığı `SavedRecipe.displayTitle`.
         composeRule.onNodeWithTag("save_button").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { isDisplayed("save_sheet") }
+        composeRule.onNodeWithTag("save_sheet_title_field").performTextInput(USER_TITLE)
+        // Klavye açık kalırsa alt sayfanın düğmesi örtülebilir (cihaz notu).
+        Espresso.closeSoftKeyboard()
+        composeRule.onNodeWithTag("save_sheet_confirm").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { !isDisplayed("save_sheet") }
         // Kaydedilince etiket değişir ve düğme pasifleşir; çift dokunuş çift
         // kayıt üretirdi. Etiket beklenir çünkü kullanıcının gördüğü kanıt odur.
         val savedLabel = composeRule.activity.getString(R.string.recipe_saved_label)
@@ -234,15 +243,16 @@ class MainActivityTest {
         }
         composeRule.onNodeWithTag("save_button").assertIsNotEnabled()
 
-        // ── Kayıtlılar: tarif listede mi ──
+        // ── Kayıtlılar: kullanıcı adı (displayTitle) listede mi ──
         composeRule.onNodeWithTag("back_button").performClick()
         composeRule.waitUntil(timeoutMillis = 10_000) { isDisplayed("nav_saved_button") }
         composeRule.onNodeWithTag("nav_saved_button").performClick()
 
+        // Kayıtlı kart artık AI başlığını değil kullanıcı adını gösterir.
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText(RECIPE_TITLE).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText(USER_TITLE).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText(RECIPE_TITLE).assertIsDisplayed()
+        composeRule.onNodeWithText(USER_TITLE).assertIsDisplayed()
 
         // ── Geçmiş: üretim anında kaydedilen giriş görünüyor mu ──
         composeRule.onNodeWithTag("saved_section_history").performClick()
@@ -259,5 +269,12 @@ class MainActivityTest {
     private companion object {
         /** [enqueueRecipe] gövdesindeki başlık; iki yerde ayrışmasın diye sabit. */
         const val RECIPE_TITLE = "Pratik domates Tava"
+
+        /**
+         * Kaydetme alt sayfasında yazılan kişisel ad (issue #202).
+         * Kayıtlı listede AI başlığı yerine bu görünür; benzersiz tutulur ki
+         * önceki koşulardan kalan kayıtlarla karışmasın.
+         */
+        const val USER_TITLE = "Annemin usulü test"
     }
 }

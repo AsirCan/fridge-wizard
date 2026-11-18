@@ -80,6 +80,48 @@ class DeleteAllDaoTest {
         assertTrue(savedDao.observeAll().first().isEmpty())
     }
 
+    /**
+     * v10 ile gelen kişisel veri alanlarının (issue #202) "Tüm verilerimi sil"
+     * akışında silindiğini **doğrudan SQL** üzerinden kanıtlar.
+     *
+     * #106 yasal notu: kullanıcı başlığı ([SavedRecipeEntity.userTitle]) ve
+     * kullanıcı notu ([SavedRecipeEntity.userNote]) yeni birer kişisel veri
+     * alanıdır; silme akışı bunları da kapsamak zorundadır. [SavedRecipeDao.deleteAll]
+     * satır düzeyinde `DELETE` yaptığı için sonradan kolon eklense de kapsar —
+     * bu test o varsayımı kalıcı kılar (ileride kolon bazlı silmeye dönülürse
+     * burada kırılır).
+     */
+    @Test
+    fun savedRecipeDao_deleteAll_removesPersonalFields() = runBlocking {
+        savedDao.upsert(
+            savedEntity("rcp-p1").copy(
+                userTitle = "Annemin usulü mercimek",
+                userNote = "tuzu az, biberi unutma",
+                cookCount = 3,
+                lastCookedAtEpochMillis = 5L,
+            ),
+        )
+        savedDao.upsert(
+            savedEntity("rcp-p2").copy(
+                userTitle = "Kardeşimin köftesi",
+                userNote = null,
+                cookCount = 1,
+                lastCookedAtEpochMillis = 7L,
+            ),
+        )
+
+        savedDao.deleteAll()
+
+        val kalanKisiselSatir = database.openHelper.readableDatabase.query(
+            "SELECT COUNT(*) FROM saved_recipes " +
+                "WHERE userNote IS NOT NULL OR userTitle IS NOT NULL OR cookCount > 0",
+        ).use { cursor ->
+            cursor.moveToFirst()
+            cursor.getInt(0)
+        }
+        assertEquals(0, kalanKisiselSatir)
+    }
+
     @Test
     fun shoppingListDao_deleteAll_removesCheckedAndUnchecked() = runBlocking {
         shoppingDao.insertAll(
