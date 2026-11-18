@@ -104,7 +104,20 @@
     <string name="input_error_empty_ingredients">Add at least one ingredient to continue.</string>
 
     <!-- Recipes screen -->
-    <string name="recipe_loading">Generating recipe…</string>
+    <string name="recipe_loading_title">Writing it for you</string>
+    <plurals name="recipe_loading_stage_ingredients">
+        <item quantity="one">%1$d ingredient read</item>
+        <item quantity="other">%1$d ingredients read</item>
+    </plurals>
+    <string name="recipe_loading_stage_allergens">Allergen filter: %1$s</string>
+    <string name="recipe_loading_stage_cuisine">Cuisine: %1$s</string>
+    <string name="recipe_loading_stage_writing">Writing the recipe…</string>
+    <string name="recipe_loading_stage_final_check">Final check</string>
+    <string name="recipe_loading_state_done">Done</string>
+    <string name="recipe_loading_state_active">In progress</string>
+    <string name="recipe_loading_state_pending">Waiting</string>
+    <string name="recipe_loading_long_note">This is taking a while — writing a good recipe takes time. You don\'t need to leave the page.</string>
+    <string name="recipe_loading_cancel">Cancel</string>
     <string name="recipe_retry_button">Try again</string>
     <string name="recipe_edit_ingredients_button">Edit ingredients</string>
     <string name="recipe_save_button">Save recipe</string>
@@ -569,7 +582,9 @@
     <string name="account_delete_dialog_cancel">Cancel</string>
     <string name="account_deleted_snackbar">Your account and local data were deleted.</string>
     <string name="account_delete_failed_snackbar">Deletion did not finish. Please try again.</string>
-    <string name="onboarding_sign_in_note">Optional &#8212; you can also do this later from Settings.</string>
+    <string name="sign_in_offer_title">Your recipe is saved</string>
+    <string name="sign_in_offer_body">You didn\'t need an account for this; your recipe stays on this phone. If you like, you can sign in with Google — signing in doesn\'t copy your data anywhere.</string>
+    <string name="sign_in_offer_dismiss">Not now</string>
     <string name="account_settings_header">Account</string>
     <string name="account_settings_note">Optional. Signing in does not copy your data anywhere.</string>
     <string name="account_settings_button">Manage account</string>

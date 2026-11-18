@@ -7,7 +7,6 @@ import com.fridgewizard.app.core.model.PantryItem
 import com.fridgewizard.app.domain.repository.OnboardingRepository
 import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
-import com.fridgewizard.app.presentation.account.GoogleSignInAvailability
 import com.fridgewizard.app.presentation.common.SavedStateCodec
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import com.fridgewizard.shared.contract.RecipeRequestLimits
@@ -33,9 +32,8 @@ class OnboardingViewModel @Inject constructor(
     private val dispatchers: DispatcherProvider,
     private val clock: EpochClock,
     private val savedState: SavedStateHandle,
-    signInAvailability: GoogleSignInAvailability,
 ) : MviViewModel<OnboardingUiState, OnboardingAction, OnboardingEffect>(
-    savedState.restoredOnboardingState(signInAvailability()),
+    savedState.restoredOnboardingState(),
 ) {
 
     /**
@@ -46,8 +44,6 @@ class OnboardingViewModel @Inject constructor(
      * - [OnboardingUiState.isCompleting]: süreçle birlikte devam eden yazma
      *   işi de öldü; `true` geri yüklenseydi kullanıcı çıkış düğmelerine
      *   dokunamazdı (ADR-0014 Karar 2).
-     * - [OnboardingUiState.isSignInAvailable]: yapılandırmadan türer, açılışta
-     *   yeniden okunur.
      */
     override fun onStateChanged(state: OnboardingUiState) {
         savedState[KEY_SERVINGS] = state.servings
@@ -85,25 +81,16 @@ class OnboardingViewModel @Inject constructor(
             is OnboardingAction.Skip -> complete(
                 stapleNames = action.stapleNames,
                 seedPantry = true,
-                toAccount = false,
             )
 
             is OnboardingAction.Finish -> complete(
                 stapleNames = action.stapleNames,
                 seedPantry = true,
-                toAccount = false,
-            )
-
-            is OnboardingAction.FinishWithSignIn -> complete(
-                stapleNames = action.stapleNames,
-                seedPantry = true,
-                toAccount = true,
             )
 
             OnboardingAction.ChooseMyself -> complete(
                 stapleNames = emptyList(),
                 seedPantry = false,
-                toAccount = false,
             )
         }
     }
@@ -111,23 +98,16 @@ class OnboardingViewModel @Inject constructor(
     private fun complete(
         stapleNames: List<String>,
         seedPantry: Boolean,
-        toAccount: Boolean,
     ) {
         val current = state.value
         if (current.isCompleting) return
         setState { copy(isCompleting = true) }
-        val effect = if (toAccount) {
-            OnboardingEffect.CompletedWithSignIn
-        } else {
-            OnboardingEffect.Completed
-        }
         // Disk hatasında kullanıcıyı tanıtım ekranında hapsetmeyiz: her iki
         // yolda da ekran kapanır, en kötü ihtimalle tanıtım sonraki açılışta
-        // yeniden görünür. Giriş isteği de korunur — bayrağın yazılamaması
-        // kullanıcının niyetini geçersiz kılmaz.
+        // yeniden görünür.
         launchCatching(
             dispatchers.io,
-            onError = { sendEffect(effect) },
+            onError = { sendEffect(OnboardingEffect.Completed) },
         ) {
             userPreferencesRepository.setDefaultServings(current.servings)
             userPreferencesRepository.setDefaultMaxTimeMinutes(current.maxTimeMinutes)
@@ -135,7 +115,7 @@ class OnboardingViewModel @Inject constructor(
                 seedPantry(stapleNames)
             }
             onboardingRepository.setCompleted(true)
-            sendEffect(effect)
+            sendEffect(OnboardingEffect.Completed)
         }
     }
 
@@ -184,9 +164,7 @@ private const val KEY_MAX_TIME_UNLIMITED = "onboarding_max_time_unlimited"
  * Süre sınırı `null` ("60 dk+") ile "henüz kaydedilmedi" ayrımı ayrı anahtarla
  * tutulur; kiler seçiminde boş küme (`"[]"`) ile kayıt yokluğu (`null`) ayrılır.
  */
-private fun SavedStateHandle.restoredOnboardingState(
-    isSignInAvailable: Boolean,
-): OnboardingUiState {
+private fun SavedStateHandle.restoredOnboardingState(): OnboardingUiState {
     val rawStaples = get<String>(KEY_SELECTED_STAPLES)
     val selectedStaples = if (rawStaples == null) {
         PantryStaple.DEFAULT_SELECTED
@@ -204,7 +182,6 @@ private fun SavedStateHandle.restoredOnboardingState(
     val servings = (get<Int>(KEY_SERVINGS) ?: UserPreferencesRepository.DEFAULT_SERVINGS)
         .coerceIn(RecipeRequestLimits.SERVINGS_RANGE)
     return OnboardingUiState(
-        isSignInAvailable = isSignInAvailable,
         servings = servings,
         selectedStaples = selectedStaples,
         maxTimeMinutes = maxTimeMinutes,

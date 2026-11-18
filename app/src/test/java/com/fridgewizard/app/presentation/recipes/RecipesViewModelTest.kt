@@ -7,19 +7,29 @@ import com.fridgewizard.app.core.common.IdGenerator
 import com.fridgewizard.shared.contract.ValidationCode
 import com.fridgewizard.app.data.repository.FakeRecipeRepository
 import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
+import com.fridgewizard.app.core.model.AccountSession
 import com.fridgewizard.app.core.model.Ingredient
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.core.model.PendingRecipeInput
 import com.fridgewizard.app.core.model.RecipeLanguage
+import com.fridgewizard.app.domain.repository.AccountRepository
+import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.domain.usecase.GenerateRecipeUseCase
+import com.fridgewizard.app.testing.FakeAccountRepository
 import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
 import com.fridgewizard.app.testing.FakeSavedRecipeRepository
 import com.fridgewizard.app.testing.FakeShoppingListRepository
 import com.fridgewizard.app.testing.FakeUserPreferencesRepository
 import com.fridgewizard.app.testing.afterProcessDeath
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -55,10 +65,14 @@ class RecipesViewModelTest {
     private val shoppingList = FakeShoppingListRepository()
     private val userPreferences = FakeUserPreferencesRepository()
     private val history = FakeRecipeHistoryRepository(clock = { 42_000L })
+    private val accountRepository = FakeAccountRepository()
 
     private fun createViewModel(
         deviceLanguage: RecipeLanguage = RecipeLanguage.TURKISH,
         savedState: SavedStateHandle = SavedStateHandle(),
+        userPreferences: UserPreferencesRepository = this.userPreferences,
+        accountRepository: AccountRepository = this.accountRepository,
+        signInAvailable: Boolean = true,
     ) = RecipesViewModel(
         generateRecipe = GenerateRecipeUseCase(repository),
         session = session,
@@ -66,6 +80,8 @@ class RecipesViewModelTest {
         shoppingListRepository = shoppingList,
         userPreferences = userPreferences,
         historyRepository = history,
+        accountRepository = accountRepository,
+        signInAvailability = { signInAvailable },
         dispatchers = TestDispatcherProvider(testDispatcher),
         languageProvider = { deviceLanguage },
         idGenerator = SequentialIdGenerator(),
@@ -478,5 +494,388 @@ class RecipesViewModelTest {
             AppError.Validation(ValidationCode.EMPTY_INGREDIENTS),
             viewModel.state.value.error,
         )
+    }
+
+    // ── Aşamalı bekleme, uzama notu ve iptal (issue #201) ─────────────────────
+
+    /** Yanıtı çok geç gelen (askıdaki) repository ile ViewModel kurar. */
+    private fun createSlowViewModel(): RecipesViewModel {
+        val slow = FakeRecipeRepository(simulatedDelayMillis = 120_000L)
+        return RecipesViewModel(
+            generateRecipe = GenerateRecipeUseCase(slow),
+            session = session,
+            savedRecipeRepository = savedRecipes,
+            shoppingListRepository = shoppingList,
+            userPreferences = userPreferences,
+            historyRepository = history,
+            accountRepository = accountRepository,
+            signInAvailability = { false },
+            dispatchers = TestDispatcherProvider(testDispatcher),
+            languageProvider = { RecipeLanguage.TURKISH },
+            idGenerator = SequentialIdGenerator(),
+            clock = { 42_000L },
+            savedState = SavedStateHandle(),
+        )
+    }
+
+    @Test
+    fun `uzama notu 19_9 snde yok 20 snde var`() = runTest(testDispatcher) {
+        seedSession()
+        val viewModel = createSlowViewModel()
+
+        testScheduler.advanceTimeBy(19_900L)
+        testScheduler.runCurrent()
+        assertTrue(viewModel.state.value.isLoading)
+        assertFalse(viewModel.state.value.isTakingLong)
+
+        testScheduler.advanceTimeBy(100L)
+        testScheduler.runCurrent()
+        assertTrue(viewModel.state.value.isTakingLong)
+    }
+
+    @Test
+    fun `yanit gelince uzama notu kapanir`() = runTest(testDispatcher) {
+        seedSession()
+        val viewModel = createViewModel() // 100 ms'de yanıt verir
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertNotNull(state.recipe)
+        assertFalse(state.isTakingLong)
+    }
+
+    @Test
+    fun `iptalde is iptal olur durum temiz kalir Cancelled gelir gecmise yazilmaz`() = runTest(testDispatcher) {
+        seedSession()
+        val viewModel = createSlowViewModel()
+        testScheduler.advanceTimeBy(20_500L)
+        testScheduler.runCurrent()
+        assertTrue(viewModel.state.value.isTakingLong)
+
+        viewModel.onAction(RecipesAction.CancelGeneration)
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertFalse(state.isLoading)
+        assertNull(state.recipe)
+        assertNull(state.error)
+        assertFalse(state.isTakingLong)
+        assertEquals(RecipesEffect.Cancelled, viewModel.effects.first())
+        assertEquals(0, history.recordCallCount)
+        assertTrue(history.entries.isEmpty())
+    }
+
+    @Test
+    fun `iptal edilen istegin yaniti sonradan durumu bozmaz`() = runTest(testDispatcher) {
+        seedSession()
+        val viewModel = createSlowViewModel()
+        testScheduler.advanceTimeBy(1_000L)
+        testScheduler.runCurrent()
+
+        viewModel.onAction(RecipesAction.CancelGeneration)
+        // Sanal olarak yanıt süresinin çok ötesine geç: iş gerçekten iptal olduysa
+        // hiçbir şey değişmez.
+        testScheduler.advanceTimeBy(300_000L)
+        testScheduler.runCurrent()
+
+        val state = viewModel.state.value
+        assertNull(state.recipe)
+        assertNull(state.error)
+        assertEquals(0, history.recordCallCount)
+    }
+
+    @Test
+    fun `istek gonderilince girdiden turemis asamalar gercek girdiyi yansitir`() = runTest(testDispatcher) {
+        userPreferences.setAllergens(listOf("fındık", "süt"))
+        userPreferences.setPreferredCuisine("italian")
+        seedSession(
+            ingredients = listOf(
+                Ingredient(id = "a", name = "yumurta", quantity = 3.0, unit = MeasurementUnit.PIECE),
+                Ingredient(id = "b", name = "un", quantity = 1.0, unit = MeasurementUnit.PIECE),
+            ),
+        )
+        val viewModel = createSlowViewModel()
+        testScheduler.advanceTimeBy(1_000L)
+        testScheduler.runCurrent()
+
+        val state = viewModel.state.value
+        assertEquals(LoadingPhase.RequestSent, state.loadingPhase)
+        assertEquals(2, state.loadingInput.ingredientCount)
+        assertEquals(listOf("fındık", "süt"), state.loadingInput.allergens)
+        assertEquals("italian", state.loadingInput.cuisine)
+    }
+
+    // ── buildLoadingStages: dürüstlük kuralı ───────────────────────────────
+
+    private fun statusOf(stages: List<LoadingStage>, kind: Class<*>) =
+        stages.single { kind.isInstance(it.kind) }.status
+
+    @Test
+    fun `girdi yoksa ilgili satirlar hic uretilmez`() {
+        val stages = buildLoadingStages(
+            LoadingInputSummary(ingredientCount = 0, allergens = emptyList(), cuisine = null),
+            LoadingPhase.RequestSent,
+        )
+
+        assertEquals(
+            listOf(LoadingStageKind.WritingRecipe, LoadingStageKind.FinalCheck),
+            stages.map { it.kind },
+        )
+    }
+
+    @Test
+    fun `girdi varsa satirlar girdiden beslenir`() {
+        val stages = buildLoadingStages(
+            LoadingInputSummary(ingredientCount = 7, allergens = listOf("fındık"), cuisine = "italian"),
+            LoadingPhase.RequestSent,
+        )
+
+        assertEquals(
+            listOf(
+                LoadingStageKind.IngredientsRead(7),
+                LoadingStageKind.AllergenFilter(listOf("fındık")),
+                LoadingStageKind.Cuisine("italian"),
+                LoadingStageKind.WritingRecipe,
+                LoadingStageKind.FinalCheck,
+            ),
+            stages.map { it.kind },
+        )
+    }
+
+    @Test
+    fun `son kontrol yanit gelmeden hicbir fazda Done olmaz`() {
+        val input = LoadingInputSummary(3, listOf("süt"), "greek")
+        LoadingPhase.entries.forEach { phase ->
+            val stages = buildLoadingStages(input, phase)
+            assertEquals(LoadingStageStatus.Pending, statusOf(stages, LoadingStageKind.FinalCheck::class.java))
+        }
+    }
+
+    @Test
+    fun `istek gonderilmeden hicbir asama Done degil ve yazma asamasi aktif degil`() {
+        val stages = buildLoadingStages(
+            LoadingInputSummary(3, listOf("süt"), "greek"),
+            LoadingPhase.Preparing,
+        )
+
+        assertTrue(stages.none { it.status == LoadingStageStatus.Done })
+        assertEquals(
+            LoadingStageStatus.Pending,
+            statusOf(stages, LoadingStageKind.WritingRecipe::class.java),
+        )
+    }
+
+    @Test
+    fun `istek gonderilince girdi satirlari Done yazma aktif son kontrol bekleyen`() {
+        val stages = buildLoadingStages(
+            LoadingInputSummary(3, listOf("süt"), "greek"),
+            LoadingPhase.RequestSent,
+        )
+
+        assertEquals(
+            listOf(
+                LoadingStageStatus.Done,
+                LoadingStageStatus.Done,
+                LoadingStageStatus.Done,
+                LoadingStageStatus.Active,
+                LoadingStageStatus.Pending,
+            ),
+            stages.map { it.status },
+        )
+    }
+
+    // ── İlk kayıt sonrası Google ile giriş teklifi (issue #201) ─────────────
+
+    @Test
+    fun `ilk basarili kayitta giris teklifi gosterilir ve bayrak kalici isaretlenir`() = runTest(testDispatcher) {
+        seedSession()
+        val viewModel = createViewModel(signInAvailable = true)
+        advanceUntilIdle()
+
+        viewModel.onAction(RecipesAction.SaveRecipe)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.isSaved)
+        assertTrue(viewModel.state.value.showSignInOffer)
+        assertTrue(userPreferences.signInOfferShown.first())
+    }
+
+    @Test
+    fun `teklif bayragi zaten true ise kayitta tekrar gosterilmez`() = runTest(testDispatcher) {
+        userPreferences.markSignInOfferShown()
+        seedSession()
+        val viewModel = createViewModel(signInAvailable = true)
+        advanceUntilIdle()
+
+        viewModel.onAction(RecipesAction.SaveRecipe)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.isSaved)
+        assertFalse(viewModel.state.value.showSignInOffer)
+    }
+
+    @Test
+    fun `giris kullanilamiyorsa teklif gosterilmez ve bayrak isaretlenmez`() = runTest(testDispatcher) {
+        seedSession()
+        val viewModel = createViewModel(signInAvailable = false)
+        advanceUntilIdle()
+
+        viewModel.onAction(RecipesAction.SaveRecipe)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.isSaved)
+        assertFalse(viewModel.state.value.showSignInOffer)
+        assertFalse(userPreferences.signInOfferShown.first())
+    }
+
+    @Test
+    fun `kullanici zaten giris yapmissa teklif gosterilmez ve bayrak isaretlenmez`() = runTest(testDispatcher) {
+        seedSession()
+        val signedInAccount = FakeAccountRepository(initialSession = AccountSession("ornek@gmail.com"))
+        val viewModel = createViewModel(accountRepository = signedInAccount, signInAvailable = true)
+        advanceUntilIdle()
+
+        viewModel.onAction(RecipesAction.SaveRecipe)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.isSaved)
+        assertFalse(viewModel.state.value.showSignInOffer)
+        assertFalse(userPreferences.signInOfferShown.first())
+    }
+
+    @Test
+    fun `kayit basarisizsa giris teklifi gosterilmez ve bayrak isaretlenmez`() = runTest(testDispatcher) {
+        seedSession()
+        savedRecipes.failOnWrite = true
+        val viewModel = createViewModel(signInAvailable = true)
+        advanceUntilIdle()
+
+        viewModel.onAction(RecipesAction.SaveRecipe)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.isSaved)
+        assertFalse(viewModel.state.value.showSignInOffer)
+        assertFalse(userPreferences.signInOfferShown.first())
+        assertEquals(RecipesEffect.SaveFailed, viewModel.effects.first())
+    }
+
+    @Test
+    fun `teklif kabul edilince kapanir ve OpenAccount effect gonderir`() = runTest(testDispatcher) {
+        seedSession()
+        val viewModel = createViewModel(signInAvailable = true)
+        val effects = mutableListOf<RecipesEffect>()
+        val collector = launch { viewModel.effects.toList(effects) }
+        advanceUntilIdle()
+
+        viewModel.onAction(RecipesAction.SaveRecipe)
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.showSignInOffer)
+
+        viewModel.onAction(RecipesAction.SignInOfferAccepted)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.showSignInOffer)
+        assertEquals(listOf(RecipesEffect.RecipeSaved, RecipesEffect.OpenAccount), effects)
+        collector.cancel()
+    }
+
+    @Test
+    fun `teklif reddedilince kapanir ve sonraki kayitta tekrar gosterilmez`() = runTest(testDispatcher) {
+        seedSession()
+        val firstViewModel = createViewModel(signInAvailable = true)
+        advanceUntilIdle()
+
+        firstViewModel.onAction(RecipesAction.SaveRecipe)
+        advanceUntilIdle()
+        assertTrue(firstViewModel.state.value.showSignInOffer)
+
+        firstViewModel.onAction(RecipesAction.SignInOfferDismissed)
+        advanceUntilIdle()
+        assertFalse(firstViewModel.state.value.showSignInOffer)
+
+        // Yeni bir tarif üretilip kaydedilse bile bayrak kalıcıdır.
+        val secondViewModel = createViewModel(signInAvailable = true)
+        advanceUntilIdle()
+        secondViewModel.onAction(RecipesAction.SaveRecipe)
+        advanceUntilIdle()
+
+        assertTrue(secondViewModel.state.value.isSaved)
+        assertFalse(secondViewModel.state.value.showSignInOffer)
+    }
+
+    @Test
+    fun `datastore hatasinda teklif gosterilmez ama kayit akisi bozulmaz`() = runTest(testDispatcher) {
+        seedSession()
+        val writeFailPrefs = FakeUserPreferencesRepository()
+        val viewModel1 = createViewModel(userPreferences = writeFailPrefs, signInAvailable = true)
+        advanceUntilIdle()
+
+        writeFailPrefs.failOnWrite = true
+        viewModel1.onAction(RecipesAction.SaveRecipe)
+        advanceUntilIdle()
+
+        assertTrue(viewModel1.state.value.isSaved)
+        assertFalse(viewModel1.state.value.showSignInOffer)
+        assertEquals(RecipesEffect.RecipeSaved, viewModel1.effects.first())
+
+        val readFailPrefs = object : UserPreferencesRepository by FakeUserPreferencesRepository() {
+            override val signInOfferShown: Flow<Boolean> = flow { throw IOException("simulated read failure") }
+        }
+        val viewModel2 = createViewModel(userPreferences = readFailPrefs, signInAvailable = true)
+        advanceUntilIdle()
+
+        viewModel2.onAction(RecipesAction.SaveRecipe)
+        advanceUntilIdle()
+
+        assertTrue(viewModel2.state.value.isSaved)
+        assertFalse(viewModel2.state.value.showSignInOffer)
+        assertEquals(RecipesEffect.RecipeSaved, viewModel2.effects.first())
+    }
+
+    @Test
+    fun `teklif kontrolunde CancellationException yutulmaz`() = runTest(testDispatcher) {
+        seedSession()
+        val cancellingPrefs = object : UserPreferencesRepository by FakeUserPreferencesRepository() {
+            override suspend fun markSignInOfferShown() {
+                throw CancellationException("cancelled during persistence")
+            }
+        }
+        val viewModel = createViewModel(userPreferences = cancellingPrefs, signInAvailable = true)
+        val effects = mutableListOf<RecipesEffect>()
+        val collector = launch { viewModel.effects.toList(effects) }
+        advanceUntilIdle()
+
+        viewModel.onAction(RecipesAction.SaveRecipe)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.showSignInOffer)
+        assertTrue("CancellationException yutulup effect üretilmemeli", effects.isEmpty())
+        collector.cancel()
+    }
+
+    @Test
+    fun `giris teklifi durumu surec olumunde korunur`() = runTest(testDispatcher) {
+        seedSession()
+        val savedState = SavedStateHandle()
+        val viewModel = createViewModel(savedState = savedState, signInAvailable = true)
+        advanceUntilIdle()
+
+        viewModel.onAction(RecipesAction.SaveRecipe)
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.showSignInOffer)
+
+        session.clear()
+        val restoredHandle = savedState.afterProcessDeath()
+        val restored = createViewModel(savedState = restoredHandle, signInAvailable = true)
+        advanceUntilIdle()
+        assertTrue(restored.state.value.showSignInOffer)
+
+        restored.onAction(RecipesAction.SignInOfferDismissed)
+        val restoredAfterDismiss = createViewModel(
+            savedState = restoredHandle.afterProcessDeath(),
+            signInAvailable = true,
+        )
+        advanceUntilIdle()
+        assertFalse(restoredAfterDismiss.state.value.showSignInOffer)
     }
 }

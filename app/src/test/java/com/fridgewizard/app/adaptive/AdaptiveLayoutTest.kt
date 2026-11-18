@@ -19,6 +19,9 @@ import com.fridgewizard.app.presentation.onboarding.OnboardingPages
 import com.fridgewizard.app.presentation.onboarding.PantryStaple
 import com.fridgewizard.app.presentation.pantry.PantryContent
 import com.fridgewizard.app.presentation.pantry.PantryUiState
+import com.fridgewizard.app.presentation.recipes.LoadingInputSummary
+import com.fridgewizard.app.presentation.recipes.LoadingPhase
+import com.fridgewizard.app.presentation.recipes.RecipeLoadingContent
 import com.fridgewizard.app.presentation.recipes.RecipesContent
 import com.fridgewizard.app.presentation.recipes.RecipesUiState
 import com.fridgewizard.app.presentation.recognition.RecognitionContent
@@ -177,6 +180,41 @@ class AdaptiveLayoutTest {
             onStartCooking = { _, _ -> },
         )
     }.assertNoViolations("Tarif — kaydedilmiş")
+
+    @Test
+    fun recipeLoadingStages() = auditAdaptive(
+        requiredTags = listOf("recipe_loading_stages", "recipe_loading_cancel"),
+        topLevel = false,
+    ) {
+        RecipeLoadingContent(
+            state = RecipesUiState(
+                isLoading = true,
+                loadingInput = LoadingInputSummary(
+                    ingredientCount = 7,
+                    allergens = listOf("fındık"),
+                    cuisine = "turkish",
+                ),
+                loadingPhase = LoadingPhase.RequestSent,
+            ),
+            onCancel = {},
+        )
+    }.assertNoViolations("Tarif — aşamalı bekleme")
+
+    @Test
+    fun recipeLoadingTakingLong() = auditAdaptive(
+        requiredTags = listOf("recipe_loading_stages", "recipe_loading_long_note", "recipe_loading_cancel"),
+        topLevel = false,
+    ) {
+        RecipeLoadingContent(
+            state = RecipesUiState(
+                isLoading = true,
+                loadingInput = LoadingInputSummary(ingredientCount = 7),
+                loadingPhase = LoadingPhase.RequestSent,
+                isTakingLong = true,
+            ),
+            onCancel = {},
+        )
+    }.assertNoViolations("Tarif — uzayan bekleme")
 
     @Test
     fun recipeError() = auditAdaptive(
@@ -499,7 +537,6 @@ class AdaptiveLayoutTest {
             "onboarding_continue_defaults_button",
             "onboarding_choose_myself_button",
             "onboarding_back_button",
-            "onboarding_sign_in_button",
         ) + KitchenDefaultsOptions.SERVINGS.map { "onboarding_servings_$it" } +
             PantryStaple.entries.map { "onboarding_staple_${it.name.lowercase(Locale.ROOT)}" } +
             KitchenDefaultsOptions.MAX_TIME_MINUTES.map {

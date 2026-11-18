@@ -19,6 +19,14 @@ data class RecipesUiState(
     val isSaved: Boolean = false,
     val isAddingToShoppingList: Boolean = false,
     val isAddedToShoppingList: Boolean = false,
+    /** Bekleme ekranında geri yansıtılan gerçek girdi özeti (issue #201). */
+    val loadingInput: LoadingInputSummary = LoadingInputSummary(),
+    /** İsteğin gerçek aşaması; aşama durumları buradan türetilir, zamandan değil. */
+    val loadingPhase: LoadingPhase = LoadingPhase.Preparing,
+    /** İstek [TAKING_LONG_THRESHOLD_MILLIS]'i aşınca true; yanıt/iptalde false. */
+    val isTakingLong: Boolean = false,
+    /** İlk tarif kaydedildikten sonra ömür boyu bir kez gösterilen giriş teklifi (issue #201). */
+    val showSignInOffer: Boolean = false,
 ) : UiState
 
 sealed interface RecipesAction : UiAction {
@@ -30,6 +38,15 @@ sealed interface RecipesAction : UiAction {
 
     /** Eksik malzemeleri tek işlemle alışveriş listesine ekler (ROADMAP 12.6.4). */
     data object AddMissingToShoppingList : RecipesAction
+
+    /** Süren üretimi gerçekten iptal eder ve Malzemeler ekranına döndürür. */
+    data object CancelGeneration : RecipesAction
+
+    /** Giriş teklifindeki "Google ile giriş yap" seçildi (issue #201). */
+    data object SignInOfferAccepted : RecipesAction
+
+    /** Giriş teklifi reddedildi veya kapatıldı (issue #201). */
+    data object SignInOfferDismissed : RecipesAction
 }
 
 sealed interface RecipesEffect : UiEffect {
@@ -37,4 +54,10 @@ sealed interface RecipesEffect : UiEffect {
     data object SaveFailed : RecipesEffect
     data object AddedToShoppingList : RecipesEffect
     data object AddToShoppingListFailed : RecipesEffect
+
+    /** Üretim iptal edildi; ekran Malzemeler'e dönmeli. */
+    data object Cancelled : RecipesEffect
+
+    /** Giriş teklifi kabul edildi; Hesap ekranı açılmalı (issue #201). */
+    data object OpenAccount : RecipesEffect
 }

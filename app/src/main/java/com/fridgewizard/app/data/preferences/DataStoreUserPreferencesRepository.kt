@@ -170,6 +170,13 @@ class DataStoreUserPreferencesRepository(
     override val isKitchenReadinessCardDismissed: Flow<Boolean> =
         dataStore.data.map { preferences -> preferences[KEY_KITCHEN_READINESS_CARD_DISMISSED] ?: false }
 
+    // ── İlk kayıt sonrası giriş teklifi (issue #201) ─────────────────────────
+
+    // Varsayılan `false`: kullanıcı henüz hiç tarif kaydetmeden teklif
+    // gösterilmemiş demektir; gösterildiği anda `true` olarak mühürlenir.
+    override val signInOfferShown: Flow<Boolean> =
+        dataStore.data.map { preferences -> preferences[KEY_SIGN_IN_OFFER_SHOWN] ?: false }
+
     override suspend fun setDefaultServings(servings: Int) {
         dataStore.edit { preferences ->
             preferences[KEY_DEFAULT_SERVINGS] = servings.coerceIn(RecipeRequestLimits.SERVINGS_RANGE)
@@ -212,6 +219,10 @@ class DataStoreUserPreferencesRepository(
         dataStore.edit { preferences -> preferences[KEY_KITCHEN_READINESS_CARD_DISMISSED] = dismissed }
     }
 
+    override suspend fun markSignInOfferShown() {
+        dataStore.edit { preferences -> preferences[KEY_SIGN_IN_OFFER_SHOWN] = true }
+    }
+
     // "Tüm verilerimi sil" akışı (issue #18): tüm anahtarları kaldırır; okuma
     // akışları böylece varsayılana (dil null, diyet/alerjen boş, mutfak null, tema SYSTEM,
     // gruplama açık, porsiyon 2, süre 30, bilgi satırı kapalı) döner.
@@ -237,5 +248,6 @@ class DataStoreUserPreferencesRepository(
             stringSetPreferencesKey("kitchen_readiness_latched_steps")
         val KEY_KITCHEN_READINESS_CARD_DISMISSED =
             booleanPreferencesKey("kitchen_readiness_card_dismissed")
+        val KEY_SIGN_IN_OFFER_SHOWN = booleanPreferencesKey("sign_in_offer_shown")
     }
 }

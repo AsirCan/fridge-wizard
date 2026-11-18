@@ -261,12 +261,9 @@ internal object ScreenshotFixtures {
     /**
      * Tanıtımın 4. sayfası "Mutfağını tanıyalım" fikstürü (issue #199).
      *
-     * Varsayılan seçimler: 2 kişi, ilk 6 kiler adayı ve 30 dk. Giriş
-     * teklifi de açık tutulur ki alt alandaki tüm eylem düğmeleri üç
-     * kapıda birden denetlensin (`OnboardingContentTest` ile aynı).
+     * Varsayılan seçimler: 2 kişi, ilk 6 kiler adayı ve 30 dk.
      */
     val onboardingKitchen = OnboardingUiState(
-        isSignInAvailable = true,
         servings = UserPreferencesRepository.DEFAULT_SERVINGS,
         selectedStaples = PantryStaple.DEFAULT_SELECTED,
         maxTimeMinutes = UserPreferencesRepository.DEFAULT_MAX_TIME_MINUTES,

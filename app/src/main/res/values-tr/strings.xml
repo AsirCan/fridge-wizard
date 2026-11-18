@@ -95,7 +95,20 @@
     <string name="input_error_empty_ingredients">Devam etmek için en az bir malzeme ekleyin.</string>
 
     <!-- Tarif ekranı -->
-    <string name="recipe_loading">Tarif üretiliyor…</string>
+    <string name="recipe_loading_title">Senin için yazıyoruz</string>
+    <plurals name="recipe_loading_stage_ingredients">
+        <item quantity="one">%1$d malzemen okundu</item>
+        <item quantity="other">%1$d malzemen okundu</item>
+    </plurals>
+    <string name="recipe_loading_stage_allergens">Alerjen filtresi: %1$s</string>
+    <string name="recipe_loading_stage_cuisine">Mutfak: %1$s</string>
+    <string name="recipe_loading_stage_writing">Tarif yazılıyor…</string>
+    <string name="recipe_loading_stage_final_check">Son kontrol</string>
+    <string name="recipe_loading_state_done">Tamamlandı</string>
+    <string name="recipe_loading_state_active">Sürüyor</string>
+    <string name="recipe_loading_state_pending">Bekliyor</string>
+    <string name="recipe_loading_long_note">Biraz uzun sürüyor — iyi tarif yazmak zaman alıyor. Sayfadan çıkmana gerek yok.</string>
+    <string name="recipe_loading_cancel">Vazgeç</string>
     <string name="recipe_retry_button">Yeniden dene</string>
     <string name="recipe_edit_ingredients_button">Malzemeleri düzenle</string>
     <string name="recipe_save_button">Tarifi kaydet</string>
@@ -554,7 +567,9 @@
     <string name="account_delete_dialog_cancel">Vazgeç</string>
     <string name="account_deleted_snackbar">Hesabınız ve cihazdaki veriler silindi.</string>
     <string name="account_delete_failed_snackbar">Silme tamamlanamadı. Lütfen yeniden deneyin.</string>
-    <string name="onboarding_sign_in_note">İsteğe bağlı &#8212; sonra Ayarlar&#8217;dan da yapabilirsiniz.</string>
+    <string name="sign_in_offer_title">Tarifin kaydedildi</string>
+    <string name="sign_in_offer_body">Bunun için hesap açmana gerek kalmadı; tarifin bu telefonda duruyor. İstersen Google ile giriş yapabilirsin — giriş yapmak verilerini hiçbir yere kopyalamaz.</string>
+    <string name="sign_in_offer_dismiss">Şimdi değil</string>
     <string name="account_settings_header">Hesap</string>
     <string name="account_settings_note">İsteğe bağlı. Giriş yapmak verilerinizi hiçbir yere kopyalamaz.</string>
     <string name="account_settings_button">Hesabı yönet</string>

@@ -60,7 +60,6 @@ class OnboardingViewModelTest {
         userPreferencesRepository: UserPreferencesRepository = FakeUserPreferencesRepository(),
         pantryRepository: PantryRepository = FakePantryRepository(),
         savedState: SavedStateHandle = SavedStateHandle(),
-        signInAvailable: Boolean = true,
         clock: EpochClock = EpochClock { fixedClockMillis },
     ) = OnboardingViewModel(
         onboardingRepository = onboardingRepository,
@@ -69,7 +68,6 @@ class OnboardingViewModelTest {
         dispatchers = TestDispatcherProvider(testDispatcher),
         clock = clock,
         savedState = savedState,
-        signInAvailability = { signInAvailable },
     )
 
     @Test
@@ -421,66 +419,6 @@ class OnboardingViewModelTest {
         assertEquals(6, pantry.items.value.size)
         assertEquals(listOf(OnboardingEffect.Completed), effects)
         collector.cancel()
-    }
-
-    // --- Son sayfadaki isteğe bağlı giriş teklifi (issue #103) ---
-
-    @Test
-    fun `giris secildiginde bayrak ve varsayilanlar yazilir, hesap ekranina yonlendirilir`() = runTest {
-        val repository = FakeOnboardingRepository()
-        val preferences = FakeUserPreferencesRepository()
-        val pantry = FakePantryRepository()
-        val viewModel = createViewModel(
-            onboardingRepository = repository,
-            userPreferencesRepository = preferences,
-            pantryRepository = pantry,
-        )
-        val effects = mutableListOf<OnboardingEffect>()
-        val collector = launch { viewModel.effects.toList(effects) }
-
-        viewModel.onAction(OnboardingAction.FinishWithSignIn(DEFAULT_STAPLE_NAMES_TR))
-        advanceUntilIdle()
-
-        assertEquals(2, preferences.defaultServings.first())
-        assertEquals(30, preferences.defaultMaxTimeMinutes.first())
-        assertEquals(DEFAULT_STAPLE_NAMES_TR, pantry.items.value.map { it.name })
-        assertTrue("tanıtım bayrağı yazılmalı", repository.isCompleted)
-        assertEquals(listOf(OnboardingEffect.CompletedWithSignIn), effects)
-        collector.cancel()
-    }
-
-    /**
-     * Disk hatası kullanıcının niyetini geçersiz kılmaz: bayrak yazılamasa da
-     * hesap ekranına gidilir, tanıtım sonraki açılışta yeniden görünür.
-     */
-    @Test
-    fun `bayrak yazilamasa da hesap ekranina gidilir`() = runTest {
-        val repository = FakeOnboardingRepository(failOnWrite = true)
-        val viewModel = createViewModel(onboardingRepository = repository)
-        val effects = mutableListOf<OnboardingEffect>()
-        val collector = launch { viewModel.effects.toList(effects) }
-
-        viewModel.onAction(OnboardingAction.FinishWithSignIn(DEFAULT_STAPLE_NAMES_TR))
-        advanceUntilIdle()
-
-        assertEquals(listOf(OnboardingEffect.CompletedWithSignIn), effects)
-        collector.cancel()
-    }
-
-    @Test
-    fun `giris kullanilamazken teklif gosterilmez`() = runTest {
-        // Debug derlemesi: AUTH_MODE=shared-key olduğu için sunucu belirteç
-        // uçlarını yayımlamıyor; çalışmayan bir düğme gösterilmemeli.
-        val viewModel = createViewModel(signInAvailable = false)
-
-        assertEquals(false, viewModel.state.value.isSignInAvailable)
-    }
-
-    @Test
-    fun `giris kullanilabilirken teklif gosterilir`() = runTest {
-        val viewModel = createViewModel(signInAvailable = true)
-
-        assertEquals(true, viewModel.state.value.isSignInAvailable)
     }
 
     private companion object {
