@@ -33,6 +33,27 @@
 
 ## Son Durum
 
+### 18 Kasım 2026 — Issue #199: Akıllı varsayılanlar (tanıtımın 4. sayfası, kiler tohumu, tercihten okunan porsiyon/süre)
+
+| Kapsam | Değişiklik |
+|---|---|
+| Tercihler | `UserPreferencesRepository`'ye `defaultServings` (2), `defaultMaxTimeMinutes` (30; `null` = sınırsız, ayrı `default_max_time_unlimited` işaret anahtarıyla), `isPantrySeedNoticePending`; `clear()` ve `ClearAllUserDataUseCase` üçünü de sıfırlar (testli). |
+| Tanıtım | 4. etkileşimli sayfa "Mutfağını tanıyalım" (porsiyon `SegmentedButton` 1/2/4/6, 12 kiler adayından ilk 6'sı seçili `FilterChip`, süre 15/30/45/60+). "Atla" her sayfadan ve "Bunlarla devam et" seçimleri yazar; "Kendim seçerim" porsiyon/süreyi yazar, kiler tohumu yazmaz. `OnboardingViewModel` artık `SavedStateHandle` kullanıyor (ADR-0014) → `ProcessDeathCoverageTest` muafiyet listesinden çıktı. |
+| Kiler tohumu | Gerçek Room `PantryItem` kayıtları; idempotent (aynı ad tekrar eklenmez, Türkçe I/İ için cihaz yereli). Kiler ekranında tek seferlik, sayısız bilgi kartı (issue metnindeki "Bu 6 malzemeyi" bilinçli olarak sayısız yazıldı: kiler düzenlendikçe sayı yanlışlaşır). |
+| Malzemeler | `IngredientsUiState.DEFAULT_SERVINGS` kaldırıldı; ilk açılışta porsiyon/süre tercihten okunur, `SavedStateHandle` değeri tercihe üstün gelir. Kiler doluyken boş durum plurals metin + "kilerden ekle" çipleri. |
+| Ayarlar | "Mutfak varsayılanları" bölümü (tanıtımın "Hepsi sonradan Ayarlar'dan düzenlenir" sözü için); seçenekler `presentation/common/KitchenDefaultsOptions.kt` tek kaynağında. |
+| Ekran kapıları | `ScreenScreenshotTest`, `ScreenA11yTest`, `AdaptiveLayoutTest`'e `onboardingKitchen`, `ingredientsPantrySuggestions`, `pantrySeedNotice` eklendi (`ScreenGateCoverageTest`); A11y'de çiplerin `Selected` semantiği doğrulanıyor. Ayrıca `OnboardingContentTest`, `IngredientsContentTest`, `PantryContentTest` (%200 yazı + adaptif). |
+| Cihaz testleri | `androidTest` `OnboardingPagesTest` 4 sayfaya, `MainActivityTest.continueIsDisabledWithoutIngredients` kiler tohumuna uyarlandı (yalnız derlendi: `compileDebugAndroidTestKotlin`). |
+
+**Son durum (`feature/199-akilli-varsayilanlar`)**
+
+| Kapsam | Sonuç |
+|---|---|
+| `.\gradlew.bat testDebugUnitTest lintDebug --continue` (yerel) | ✅ BUILD SUCCESSFUL — 824 test, 0 hata; 6 atlanan (`StoreFeatureGraphicGenerator`, `StoreIconGenerator`, `StoreScreenshotGenerator` — mevcut, bu dalla ilgisiz `@Ignore`'lu üreteçler); lintDebug temiz |
+| `.\gradlew.bat assembleRelease` (yerel) | ✅ BUILD SUCCESSFUL in 2m 1s — `minifyReleaseWithR8` + `lintVitalRelease` |
+| `verifyRoborazziDebug` | ⏸️ **Koşulmadı** — 3 yeni ekran durumunun altını yok ve `settings`/`settingsFull` görüntüleri yeni bölüm nedeniyle değişiyor; altınlar Windows'ta üretilemez (ADR-0012 Karar 8). Push sonrası GitHub Actions **Screenshot Record** ile Linux'ta üretilecek |
+| Cihaz testleri (`ciPixel8DebugAndroidTest`) | ⏸️ **Koşulmadı (yerel)** — `OnboardingPagesTest` ve `MainActivityTest` değişti; yalnız derlendi. Push sonrası `Device Tests` `workflow_dispatch` ile tetiklenecek; çalıştırılmamış test başarılı sayılmaz |
+
 ### 17 Kasım 2026 (üçüncü giriş) — Bağımlılık yığını: dört PR (#215, #216, #220, #218)
 
 | PR | İçerik | Sınıf | Uygulanan ek kontrol |
