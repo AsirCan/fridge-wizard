@@ -13,7 +13,12 @@ import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.domain.repository.ImageEncoder
 import com.fridgewizard.app.domain.repository.IngredientRecognitionRepository
 import com.fridgewizard.app.domain.repository.PantryRepository
+import com.fridgewizard.app.domain.usecase.ObserveKitchenReadinessUseCase
 import com.fridgewizard.app.presentation.ingredients.IngredientsViewModel
+import com.fridgewizard.app.testing.FakeOnboardingRepository
+import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
+import com.fridgewizard.app.testing.FakeSavedRecipeRepository
+import com.fridgewizard.app.testing.FakeShoppingListRepository
 import com.fridgewizard.app.testing.FakeUserPreferencesRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -105,14 +110,26 @@ class RecognitionHandoffTest {
         cameraAvailabilityChecker = { true },
     )
 
-    private fun ingredientsViewModel() = IngredientsViewModel(
-        session = InMemoryRecipeSessionRepository(),
-        recognitionSession = recognitionSession,
-        idGenerator = SequentialIdGenerator(),
-        pantryRepository = EmptyPantryRepository(),
-        userPreferences = FakeUserPreferencesRepository(),
-        savedState = SavedStateHandle(),
-    )
+    private fun ingredientsViewModel(): IngredientsViewModel {
+        val pantry = EmptyPantryRepository()
+        val preferences = FakeUserPreferencesRepository()
+        return IngredientsViewModel(
+            session = InMemoryRecipeSessionRepository(),
+            recognitionSession = recognitionSession,
+            idGenerator = SequentialIdGenerator(),
+            pantryRepository = pantry,
+            userPreferences = preferences,
+            observeKitchenReadiness = ObserveKitchenReadinessUseCase(
+                onboardingRepository = FakeOnboardingRepository(),
+                pantryRepository = pantry,
+                userPreferencesRepository = preferences,
+                recipeHistoryRepository = FakeRecipeHistoryRepository(),
+                savedRecipeRepository = FakeSavedRecipeRepository(),
+                shoppingListRepository = FakeShoppingListRepository(),
+            ),
+            savedState = SavedStateHandle(),
+        )
+    }
 
     @Before
     fun setUp() {

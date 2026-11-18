@@ -155,6 +155,21 @@ class DataStoreUserPreferencesRepository(
     override val isPantrySeedNoticePending: Flow<Boolean> =
         dataStore.data.map { preferences -> preferences[KEY_PANTRY_SEED_NOTICE_PENDING] ?: false }
 
+    // ── Mutfağın hazırlığı (issue #200) ──────────────────────────────────────
+
+    // Varsayılan porsiyon okuması her zaman bir sayı verdiği için "seçildi"
+    // bilgisi ancak anahtarın **varlığından** okunabilir. #199 öncesi
+    // tanıtımı bitirmiş kullanıcıda anahtar yoktur → `false` ve kart porsiyon
+    // adımını haklı olarak tamamlanmamış sayar.
+    override val hasChosenDefaultServings: Flow<Boolean> =
+        dataStore.data.map { preferences -> preferences.contains(KEY_DEFAULT_SERVINGS) }
+
+    override val kitchenReadinessLatchedSteps: Flow<Set<String>> =
+        dataStore.data.map { preferences -> preferences[KEY_KITCHEN_READINESS_LATCHED_STEPS] ?: emptySet() }
+
+    override val isKitchenReadinessCardDismissed: Flow<Boolean> =
+        dataStore.data.map { preferences -> preferences[KEY_KITCHEN_READINESS_CARD_DISMISSED] ?: false }
+
     override suspend fun setDefaultServings(servings: Int) {
         dataStore.edit { preferences ->
             preferences[KEY_DEFAULT_SERVINGS] = servings.coerceIn(RecipeRequestLimits.SERVINGS_RANGE)
@@ -177,9 +192,31 @@ class DataStoreUserPreferencesRepository(
         dataStore.edit { preferences -> preferences[KEY_PANTRY_SEED_NOTICE_PENDING] = pending }
     }
 
+    /**
+     * Birleşim tek `edit` bloğunda yazılır (issue #200): mevcut küme aynı
+     * blokta okunur. Ayrı okuma + yazma olsaydı iki çağrı birbirinin adımını
+     * ezebilirdi.
+     *
+     * Boş küme anahtar **oluşturmaz**: boş yazma, "mandal var" ile "mandal
+     * yok" arasında gereksiz bir fark yaratırdı.
+     */
+    override suspend fun latchKitchenReadinessSteps(steps: Set<String>) {
+        if (steps.isEmpty()) return
+        dataStore.edit { preferences ->
+            val existing = preferences[KEY_KITCHEN_READINESS_LATCHED_STEPS] ?: emptySet()
+            preferences[KEY_KITCHEN_READINESS_LATCHED_STEPS] = existing + steps
+        }
+    }
+
+    override suspend fun setKitchenReadinessCardDismissed(dismissed: Boolean) {
+        dataStore.edit { preferences -> preferences[KEY_KITCHEN_READINESS_CARD_DISMISSED] = dismissed }
+    }
+
     // "Tüm verilerimi sil" akışı (issue #18): tüm anahtarları kaldırır; okuma
     // akışları böylece varsayılana (dil null, diyet/alerjen boş, mutfak null, tema SYSTEM,
     // gruplama açık, porsiyon 2, süre 30, bilgi satırı kapalı) döner.
+    // `preferences.clear()` hazırlık mandalını ve kartın gizlenme tercihini de
+    // siler (issue #200); ayrı bir adım gerekmez, çünkü aynı dosyadadır.
     override suspend fun clear() {
         dataStore.edit { preferences -> preferences.clear() }
     }
@@ -196,5 +233,9 @@ class DataStoreUserPreferencesRepository(
         val KEY_DEFAULT_MAX_TIME_MINUTES = intPreferencesKey("default_max_time_minutes")
         val KEY_DEFAULT_MAX_TIME_UNLIMITED = booleanPreferencesKey("default_max_time_unlimited")
         val KEY_PANTRY_SEED_NOTICE_PENDING = booleanPreferencesKey("pantry_seed_notice_pending")
+        val KEY_KITCHEN_READINESS_LATCHED_STEPS =
+            stringSetPreferencesKey("kitchen_readiness_latched_steps")
+        val KEY_KITCHEN_READINESS_CARD_DISMISSED =
+            booleanPreferencesKey("kitchen_readiness_card_dismissed")
     }
 }

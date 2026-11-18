@@ -152,17 +152,19 @@ private fun FridgeWizardNavHostContent(
     // Kullanıcı ayarı değiştirince bu blok yeniden çalışır ve lambda'lar tazelenir.
     val reduceMotion = LocalReduceMotion.current
 
+    val navigateToTopLevel: (Any) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(IngredientsRoute) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     // Gezinme kabuğu (alt çubuk ↔ ray) ve içerik panosu ayrı bir dosyada:
     // pencere sınıfına bağlı tüm kararlar orada toplanıyor (issue #26).
     AppNavigationScaffold(
         selected = selectedTopLevel,
-        onSelect = { destination ->
-            navController.navigate(destination.route) {
-                popUpTo(IngredientsRoute) { saveState = true }
-                launchSingleTop = true
-                restoreState = true
-            }
-        },
+        onSelect = { destination -> navigateToTopLevel(destination.route) },
     ) {
         NavHost(
             navController = navController,
@@ -201,6 +203,9 @@ private fun FridgeWizardNavHostContent(
                     onNavigateToRecipes = { navController.navigate(RecipesRoute) },
                     onNavigateToRecognition = { navController.navigate(RecognitionRoute) },
                     onNavigateToPantry = { navController.navigate(PantryRoute) },
+                    onNavigateToSavedRecipes = { navigateToTopLevel(SavedRecipesRoute) },
+                    onNavigateToShoppingList = { navigateToTopLevel(ShoppingListRoute) },
+                    onNavigateToSettings = { navigateToTopLevel(SettingsRoute) },
                 )
             }
             composable<PantryRoute> {

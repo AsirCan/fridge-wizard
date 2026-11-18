@@ -39,14 +39,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -78,14 +83,27 @@ fun IngredientsScreen(
     onNavigateToRecipes: () -> Unit,
     onNavigateToRecognition: () -> Unit,
     onNavigateToPantry: () -> Unit,
+    onNavigateToSavedRecipes: () -> Unit,
+    onNavigateToShoppingList: () -> Unit,
+    onNavigateToSettings: () -> Unit,
     viewModel: IngredientsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val ingredientNameFocusRequester = remember { FocusRequester() }
+    val cardDismissedMessage = stringResource(R.string.kitchen_readiness_dismissed_snackbar)
 
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
                 IngredientsEffect.NavigateToRecipes -> onNavigateToRecipes()
+                IngredientsEffect.NavigateToPantry -> onNavigateToPantry()
+                IngredientsEffect.NavigateToSavedRecipes -> onNavigateToSavedRecipes()
+                IngredientsEffect.NavigateToShoppingList -> onNavigateToShoppingList()
+                IngredientsEffect.NavigateToSettings -> onNavigateToSettings()
+                IngredientsEffect.FocusIngredientInput -> ingredientNameFocusRequester.requestFocus()
+                IngredientsEffect.ShowKitchenReadinessDismissed ->
+                    snackbarHostState.showSnackbar(cardDismissedMessage)
             }
         }
     }
@@ -95,6 +113,8 @@ fun IngredientsScreen(
         onAction = viewModel::onAction,
         onNavigateToRecognition = onNavigateToRecognition,
         onNavigateToPantry = onNavigateToPantry,
+        ingredientNameFocusRequester = ingredientNameFocusRequester,
+        snackbarHostState = snackbarHostState,
     )
 }
 
@@ -111,6 +131,8 @@ internal fun IngredientsContent(
     onAction: (IngredientsAction) -> Unit,
     onNavigateToRecognition: () -> Unit,
     onNavigateToPantry: () -> Unit,
+    ingredientNameFocusRequester: FocusRequester = remember { FocusRequester() },
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     // Geçiş süreleri `transitionSpec` içinde okunamaz (composable değil);
     // hareket token'ları burada çözülüp yakalanır.
@@ -119,7 +141,10 @@ internal fun IngredientsContent(
     val headerSizeSpec = motionTween<IntSize>(MotionTokens.DURATION_MEDIUM_MILLIS)
 
     // Kenar dolgusunu hero kendisi yönetir: degrade durum çubuğunun altına uzanır.
-    Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0)) { padding ->
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -135,12 +160,26 @@ internal fun IngredientsContent(
                     .padding(top = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                if (state.isKitchenReadinessCardVisible) {
+                    state.kitchenReadiness?.let { readiness ->
+                        KitchenReadinessCard(
+                            readiness = readiness,
+                            onAction = onAction,
+                        )
+                    }
+                }
+
                 PantryEntryCard(
                     itemCount = state.pantryItemCount,
                     onClick = onNavigateToPantry,
                 )
 
-                DraftCard(state = state, onAction = onAction, onNavigateToRecognition = onNavigateToRecognition)
+                DraftCard(
+                    state = state,
+                    onAction = onAction,
+                    onNavigateToRecognition = onNavigateToRecognition,
+                    ingredientNameFocusRequester = ingredientNameFocusRequester,
+                )
 
                 state.inputError?.let { error ->
                     Surface(
@@ -280,6 +319,7 @@ private fun DraftCard(
     state: IngredientsUiState,
     onAction: (IngredientsAction) -> Unit,
     onNavigateToRecognition: () -> Unit,
+    ingredientNameFocusRequester: FocusRequester,
 ) {
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -299,6 +339,7 @@ private fun DraftCard(
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .focusRequester(ingredientNameFocusRequester)
                     .testTag("ingredient_name_input"),
             )
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

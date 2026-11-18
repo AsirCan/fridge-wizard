@@ -9,12 +9,15 @@ import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.domain.repository.AccountRepository
 import com.fridgewizard.app.domain.repository.AisleOrderLearningRepository
 import com.fridgewizard.app.domain.usecase.ClearAllUserDataUseCase
+import com.fridgewizard.app.domain.usecase.ObserveKitchenReadinessUseCase
 import com.fridgewizard.app.presentation.common.AppLocaleApplier
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import com.fridgewizard.shared.contract.RecipeRequestLimits
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -27,6 +30,7 @@ class SettingsViewModel @Inject constructor(
     private val clearAllUserData: ClearAllUserDataUseCase,
     private val account: AccountRepository,
     private val aisleOrderLearning: AisleOrderLearningRepository,
+    private val observeKitchenReadiness: ObserveKitchenReadinessUseCase,
     private val privacyPolicyUrlProvider: PrivacyPolicyUrlProvider,
 ) : MviViewModel<SettingsUiState, SettingsAction, SettingsEffect>(SettingsUiState()) {
 
@@ -112,6 +116,22 @@ class SettingsViewModel @Inject constructor(
                 setState { copy(accountEmail = session?.email) }
             }
         }
+
+        // Hazırlık kartı yalnız kapatılmışsa ve hazırlık %100 değilse geri
+        // getirilebilir (issue #200); akış hata verirse düğme gizli kalır.
+        viewModelScope.launch(dispatchers.main) {
+            combine(
+                observeKitchenReadiness(),
+                userPreferences.isKitchenReadinessCardDismissed,
+            ) { readiness, dismissed ->
+                dismissed && !readiness.isComplete
+            }
+                .flowOn(dispatchers.io)
+                .catch { emit(false) }
+                .collect { canRestore ->
+                    setState { copy(isRestoreKitchenReadinessVisible = canRestore) }
+                }
+        }
     }
 
     override fun onAction(action: SettingsAction) {
@@ -139,6 +159,9 @@ class SettingsViewModel @Inject constructor(
             }
             is SettingsAction.SetDefaultMaxTime -> viewModelScope.launch(dispatchers.io) {
                 userPreferences.setDefaultMaxTimeMinutes(action.minutes)
+            }
+            SettingsAction.RestoreKitchenReadinessCard -> launchCatching(dispatchers.io) {
+                userPreferences.setKitchenReadinessCardDismissed(false)
             }
             SettingsAction.RequestClearAllData -> setState { copy(isClearDataDialogVisible = true) }
             SettingsAction.DismissClearDataDialog -> setState { copy(isClearDataDialogVisible = false) }

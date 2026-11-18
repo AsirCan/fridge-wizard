@@ -96,6 +96,27 @@ class ScreenScreenshotTest {
         )
     }
 
+    @Test
+    fun ingredientsReadinessMidway() = captureScreenshotMatrix("ingredients_readiness_midway") {
+        IngredientsContent(
+            state = ScreenshotFixtures.ingredientsReadinessMidway,
+            onAction = {},
+            onNavigateToRecognition = {},
+            onNavigateToPantry = {},
+        )
+    }
+
+    @Test
+    fun ingredientsReadinessFinalStretch() =
+        captureScreenshotMatrix("ingredients_readiness_final_stretch") {
+            IngredientsContent(
+                state = ScreenshotFixtures.ingredientsReadinessFinalStretch,
+                onAction = {},
+                onNavigateToRecognition = {},
+                onNavigateToPantry = {},
+            )
+        }
+
     // ── Tarif ───────────────────────────────────────────────────────────────
 
     @Test

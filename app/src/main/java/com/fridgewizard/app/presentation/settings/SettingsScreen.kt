@@ -27,6 +27,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -590,6 +591,16 @@ internal fun SettingsContent(
                     modifier = Modifier.testTag("show_onboarding_button"),
                 ) {
                     Text(text = stringResource(R.string.settings_onboarding_button))
+                }
+                if (state.isRestoreKitchenReadinessVisible) {
+                    OutlinedButton(
+                        onClick = { onAction(SettingsAction.RestoreKitchenReadinessCard) },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("restore_readiness_card_button"),
+                    ) {
+                        Text(text = stringResource(R.string.settings_restore_readiness_card_button))
+                    }
                 }
 
                 // Gizlilik politikası (issue #9). Satır yalnız adres

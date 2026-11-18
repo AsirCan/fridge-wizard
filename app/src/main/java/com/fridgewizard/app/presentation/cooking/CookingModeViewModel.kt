@@ -5,12 +5,14 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.common.EpochClock
+import com.fridgewizard.app.core.model.KitchenReadinessStep
 import com.fridgewizard.app.core.model.RecipeScaler
 import com.fridgewizard.app.core.model.StepDurationParser
 import com.fridgewizard.app.domain.repository.CookingTimerNotifier
 import com.fridgewizard.app.domain.repository.CookingTimerSession
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
+import com.fridgewizard.app.domain.usecase.MarkKitchenReadinessStepUseCase
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import com.fridgewizard.app.presentation.navigation.CookingModeRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -58,6 +60,7 @@ class CookingModeViewModel @Inject constructor(
     private val dispatchers: DispatcherProvider,
     private val clock: EpochClock,
     private val notifier: CookingTimerNotifier,
+    private val markKitchenReadinessStep: MarkKitchenReadinessStepUseCase,
     private val savedState: SavedStateHandle,
 ) : MviViewModel<CookingModeUiState, CookingModeAction, CookingModeEffect>(CookingModeUiState()) {
 
@@ -86,6 +89,12 @@ class CookingModeViewModel @Inject constructor(
         // gönderilirdi (issue #164).
         if (restoredTimer?.isRunning == true) tickUntilDeadline()
         observeRecipe()
+        // "Pişirme Modu'nu dene" adımının gerçek kaynağı budur (issue #200):
+        // ekranın kalıcı bir kaydı yok, ekranın açılmış olması kanıtın kendisi.
+        // Mandal birleşimli yazar; adım zaten işaretliyse tekrar yazmak zararsız.
+        viewModelScope.launch(dispatchers.io) {
+            markKitchenReadinessStep(KitchenReadinessStep.COOKING_MODE)
+        }
     }
 
     override fun onStateChanged(state: CookingModeUiState) {

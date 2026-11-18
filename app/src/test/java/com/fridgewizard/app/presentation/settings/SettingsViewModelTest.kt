@@ -2,14 +2,17 @@ package com.fridgewizard.app.presentation.settings
 
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.model.DietTags
+import com.fridgewizard.app.core.model.KitchenReadinessStep
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.RecipeRequest
 import com.fridgewizard.app.core.model.ThemeMode
 import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
 import com.fridgewizard.app.domain.usecase.ClearAllUserDataUseCase
+import com.fridgewizard.app.domain.usecase.ObserveKitchenReadinessUseCase
 import com.fridgewizard.app.presentation.common.AppLocaleApplier
 import com.fridgewizard.app.testing.FakeAccountRepository
 import com.fridgewizard.app.testing.FakeAisleOrderLearningRepository
+import com.fridgewizard.app.testing.FakeOnboardingRepository
 import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
 import com.fridgewizard.app.testing.FakeSavedRecipeRepository
 import com.fridgewizard.app.testing.FakePantryRepository
@@ -60,6 +63,7 @@ class SettingsViewModelTest {
     private val pantryRepo = FakePantryRepository()
     private val accountRepo = FakeAccountRepository()
     private val learningRepo = FakeAisleOrderLearningRepository()
+    private val onboardingRepo = FakeOnboardingRepository()
 
     /**
      * Adres derleme zamanından geliyor; testte değiştirilebilir olması
@@ -84,6 +88,14 @@ class SettingsViewModelTest {
         ),
         account = accountRepo,
         aisleOrderLearning = learningRepo,
+        observeKitchenReadiness = ObserveKitchenReadinessUseCase(
+            onboardingRepository = onboardingRepo,
+            pantryRepository = pantryRepo,
+            userPreferencesRepository = repository,
+            recipeHistoryRepository = historyRepo,
+            savedRecipeRepository = savedRepo,
+            shoppingListRepository = shoppingRepo,
+        ),
         privacyPolicyUrlProvider = { privacyPolicyUrl },
     )
 
@@ -435,5 +447,65 @@ class SettingsViewModelTest {
         advanceUntilIdle()
 
         assertNull(viewModel.state.value.privacyPolicyUrl)
+    }
+
+    // ── Hazırlık kartını geri getir (issue #200) ───────────────────────────
+
+    @Test
+    fun `kart gizli ve hazirlik yuzde 100 degilken geri getirme butonu gorunur`() =
+        runTest(testDispatcher) {
+            val preferences = FakeUserPreferencesRepository(
+                initialKitchenReadinessLatchedSteps = setOf(KitchenReadinessStep.ONBOARDING.name),
+                initialKitchenReadinessCardDismissed = true,
+            )
+
+            val viewModel = createViewModel(preferences)
+            advanceUntilIdle()
+
+            assertTrue(viewModel.state.value.isRestoreKitchenReadinessVisible)
+        }
+
+    @Test
+    fun `kart gizli degilken geri getirme butonu gizlidir`() = runTest(testDispatcher) {
+        val preferences = FakeUserPreferencesRepository(
+            initialKitchenReadinessCardDismissed = false,
+        )
+
+        val viewModel = createViewModel(preferences)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.isRestoreKitchenReadinessVisible)
+    }
+
+    @Test
+    fun `hazirlik yuzde 100 iken kart gizli olsa bile geri getirme butonu gizlidir`() =
+        runTest(testDispatcher) {
+            val preferences = FakeUserPreferencesRepository(
+                initialKitchenReadinessLatchedSteps =
+                    KitchenReadinessStep.entries.map { it.name }.toSet(),
+                initialKitchenReadinessCardDismissed = true,
+            )
+
+            val viewModel = createViewModel(preferences)
+            advanceUntilIdle()
+
+            assertFalse(viewModel.state.value.isRestoreKitchenReadinessVisible)
+        }
+
+    @Test
+    fun `geri getirme eylemi tercihi false yazar ve butonu gizler`() = runTest(testDispatcher) {
+        val preferences = FakeUserPreferencesRepository(
+            initialKitchenReadinessLatchedSteps = setOf(KitchenReadinessStep.ONBOARDING.name),
+            initialKitchenReadinessCardDismissed = true,
+        )
+        val viewModel = createViewModel(preferences)
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.isRestoreKitchenReadinessVisible)
+
+        viewModel.onAction(SettingsAction.RestoreKitchenReadinessCard)
+        advanceUntilIdle()
+
+        assertFalse(preferences.isKitchenReadinessCardDismissed.first())
+        assertFalse(viewModel.state.value.isRestoreKitchenReadinessVisible)
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -21,6 +22,7 @@ import com.fridgewizard.app.ui.theme.LocalReduceMotion
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
@@ -255,6 +257,43 @@ class SettingsContentTest {
         onNodeWithTag("privacy_policy_button").performScrollTo().performClick()
 
         assertEquals(listOf(POLICY_URL), opened)
+    }
+
+    // ── Hazırlık kartını geri getir (issue #200) ───────────────────────────
+
+    @Test
+    fun `hazirlik kartini geri getir bayragi kapaliyken buton cizilmez`() = runComposeUiTest {
+        setContent(content(loaded()))
+
+        assertEquals(0, onAllNodesWithTag("restore_readiness_card_button").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `hazirlik kartini geri getir bayragi acikken buton gorunur ve aksiyon verir`() {
+        runComposeUiTest {
+            val actions = mutableListOf<SettingsAction>()
+            setContent(
+                content(
+                    state = loaded().copy(isRestoreKitchenReadinessVisible = true),
+                    onAction = actions::add,
+                ),
+            )
+
+            onNodeWithText("Hazırlık kartını geri getir").performScrollTo().assertIsDisplayed()
+            onNodeWithTag("restore_readiness_card_button").performScrollTo().performClick()
+
+            assertEquals(listOf(SettingsAction.RestoreKitchenReadinessCard), actions)
+        }
+
+        RuntimeEnvironment.setQualifiers("en-rUS-w411dp-h891dp-xhdpi")
+        runComposeUiTest {
+            setContent(
+                content(
+                    state = loaded().copy(isRestoreKitchenReadinessVisible = true),
+                ),
+            )
+            onNodeWithText("Bring back the readiness card").performScrollTo().assertIsDisplayed()
+        }
     }
 
     private companion object {

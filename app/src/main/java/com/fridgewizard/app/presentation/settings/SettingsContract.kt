@@ -57,6 +57,12 @@ data class SettingsUiState(
      * çalışmayan bir bağlantı göstermek, hiç göstermemekten kötüdür.
      */
     val privacyPolicyUrl: String? = null,
+
+    /**
+     * "Mutfağın hazırlığı" kartı gizlendiyse ve hazırlık henüz %100 olmadıysa
+     * Ayarlar → Tanıtım bölümünde geri getirme düğmesi görünür (issue #200).
+     */
+    val isRestoreKitchenReadinessVisible: Boolean = false,
 ) : UiState
 
 sealed interface SettingsAction : UiAction {
@@ -86,6 +92,9 @@ sealed interface SettingsAction : UiAction {
 
     /** Öğrenileni sil; sıra kullanıcının elle düzenine döner. */
     data object ResetAisleOrderLearning : SettingsAction
+
+    /** Gizlenen "Mutfağın hazırlığı" kartını Malzemeler'de yeniden gösterir (issue #200). */
+    data object RestoreKitchenReadinessCard : SettingsAction
 
     /** "Tüm verilerimi sil" akışı (issue #18). */
     data object RequestClearAllData : SettingsAction

@@ -71,6 +71,36 @@ interface UserPreferencesRepository {
      */
     val isPantrySeedNoticePending: Flow<Boolean>
 
+    /**
+     * Kullanıcı varsayılan porsiyonu **kendisi seçti mi** (issue #200).
+     *
+     * [defaultServings] akışı her zaman bir değer yayar (varsayılan 2), bu
+     * yüzden "seçildi" ile "varsayılanda duruyor" ayırt edilemez. Hazırlık
+     * kartı yalnız gerçekten yapılmış işi saydığı için ayrı bir işaret gerekir:
+     * yazma anında anahtarın **varlığı** ölçülür, okunan değer değil. #199
+     * öncesi tanıtımı bitirmiş kullanıcıda anahtar yoktur ve `false` döner.
+     */
+    val hasChosenDefaultServings: Flow<Boolean>
+
+    /**
+     * Gerçek veriden bir kez gözlenmiş hazırlık adımlarının **mandalı**
+     * (issue #200).
+     *
+     * Değerler [com.fridgewizard.app.core.model.KitchenReadinessStep]
+     * adlarıdır; tanınmayan adlar tüketici tarafında sessizce yok sayılır.
+     * Mandalın amacı kabul ölçütüdür: yüzde **asla azalmaz**. Kiler boşaltılıp
+     * tarif geçmişi silinse bile bir zamanlar tamamlanmış adım tamamlanmış
+     * kalır.
+     *
+     * Bu bir "sahte ilerleme" alanı **değildir**: yalnız gerçekten gözlenmiş
+     * adımlar yazılır ([latchKitchenReadinessSteps] çağıranları bunu türetilmiş
+     * kümeden alır), kullanıcıya yapmadığı iş sayılmaz.
+     */
+    val kitchenReadinessLatchedSteps: Flow<Set<String>>
+
+    /** "Mutfağın hazırlığı" kartı kullanıcı tarafından gizlendi mi (issue #200). */
+    val isKitchenReadinessCardDismissed: Flow<Boolean>
+
     suspend fun setPreferredRecipeLanguage(language: RecipeLanguage?)
     suspend fun setDietTags(tags: Set<String>)
     suspend fun setAllergens(allergens: List<String>)
@@ -95,7 +125,21 @@ interface UserPreferencesRepository {
     /** Kiler tohumu bilgi satırının bekleyip beklemediğini kaydeder (issue #199). */
     suspend fun setPantrySeedNoticePending(pending: Boolean)
 
-    /** Tüm tercihleri varsayılana döndürür ("tüm verilerimi sil" akışı — issue #18). */
+    /**
+     * Adımları mevcut mandalla **birleştirerek** yazar (issue #200).
+     *
+     * Tek `edit` bloğunda yapılır: oku-değiştir-yaz iki ayrı işlem olsaydı eş
+     * zamanlı iki çağrı birbirinin adımını ezebilirdi.
+     */
+    suspend fun latchKitchenReadinessSteps(steps: Set<String>)
+
+    /** Kartın gizlenme tercihini kaydeder (issue #200). */
+    suspend fun setKitchenReadinessCardDismissed(dismissed: Boolean)
+
+    /**
+     * Tüm tercihleri varsayılana döndürür ("tüm verilerimi sil" akışı — issue #18).
+     * Hazırlık mandalı ve kartın gizlenme durumu da bu kapsamdadır (issue #200).
+     */
     suspend fun clear()
 
     companion object {

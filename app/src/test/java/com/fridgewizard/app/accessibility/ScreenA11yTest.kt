@@ -124,6 +124,26 @@ class ScreenA11yTest {
         )
     }.assertNoViolations("Malzemeler — giriş hatası")
 
+    @Test
+    fun ingredientsReadinessMidway() = auditScreen {
+        IngredientsContent(
+            state = ScreenshotFixtures.ingredientsReadinessMidway,
+            onAction = {},
+            onNavigateToRecognition = {},
+            onNavigateToPantry = {},
+        )
+    }.assertNoViolations("Malzemeler — hazırlık kartı (3/8)")
+
+    @Test
+    fun ingredientsReadinessFinalStretch() = auditScreen {
+        IngredientsContent(
+            state = ScreenshotFixtures.ingredientsReadinessFinalStretch,
+            onAction = {},
+            onNavigateToRecognition = {},
+            onNavigateToPantry = {},
+        )
+    }.assertNoViolations("Malzemeler — hazırlık kartı (son düzlük 6/8)")
+
     // ── Tarif ───────────────────────────────────────────────────────────────
 
     @Test
