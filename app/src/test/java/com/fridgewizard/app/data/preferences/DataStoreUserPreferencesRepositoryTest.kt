@@ -266,4 +266,55 @@ class DataStoreUserPreferencesRepositoryTest {
         assertEquals(30, repository.defaultMaxTimeMinutes.first())
         assertEquals(false, repository.isPantrySeedNoticePending.first())
     }
+
+    // ── Mutfağın hazırlığı (issue #200) ─────────────────────────────────────
+
+    /**
+     * Porsiyon okuması her zaman bir sayı verdiği için "seçildi" bilgisi
+     * anahtarın **varlığından** okunur. #199 öncesi tanıtımı bitirmiş
+     * kullanıcıda anahtar yoktur; varsayılan değeri okumak onu "seçti"
+     * saymaz.
+     */
+    @Test
+    fun `porsiyon secilmeden once secildi false, yazinca true`() = runTest {
+        assertEquals(false, repository.hasChosenDefaultServings.first())
+
+        repository.setDefaultServings(4)
+
+        assertEquals(true, repository.hasChosenDefaultServings.first())
+    }
+
+    @Test
+    fun `mandal mevcut kumeyle birlesim yazar`() = runTest {
+        repository.latchKitchenReadinessSteps(setOf("ONBOARDING", "PANTRY"))
+
+        repository.latchKitchenReadinessSteps(setOf("PANTRY", "FIRST_RECIPE"))
+
+        assertEquals(
+            setOf("ONBOARDING", "PANTRY", "FIRST_RECIPE"),
+            repository.kitchenReadinessLatchedSteps.first(),
+        )
+    }
+
+    @Test
+    fun `kartin gizlenme tercihi kalicidir`() = runTest {
+        assertEquals(false, repository.isKitchenReadinessCardDismissed.first())
+
+        repository.setKitchenReadinessCardDismissed(true)
+
+        assertEquals(true, repository.isKitchenReadinessCardDismissed.first())
+    }
+
+    @Test
+    fun `clear hazirlik durumunu da sifirlar`() = runTest {
+        repository.setDefaultServings(6)
+        repository.latchKitchenReadinessSteps(setOf("ONBOARDING", "COOKING_MODE"))
+        repository.setKitchenReadinessCardDismissed(true)
+
+        repository.clear()
+
+        assertEquals(false, repository.hasChosenDefaultServings.first())
+        assertEquals(emptySet<String>(), repository.kitchenReadinessLatchedSteps.first())
+        assertEquals(false, repository.isKitchenReadinessCardDismissed.first())
+    }
 }

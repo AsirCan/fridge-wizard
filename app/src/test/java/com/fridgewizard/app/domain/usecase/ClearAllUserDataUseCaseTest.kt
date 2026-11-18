@@ -116,6 +116,24 @@ class ClearAllUserDataUseCaseTest {
     }
 
     /**
+     * Hazırlık durumu da "tüm verilerimi sil" kapsamındadır (issue #200):
+     * mandal temizlenmezse silme sonrası kart, silinen verilerle kazanılmış
+     * ilerlemeyi göstermeye devam ederdi.
+     */
+    @Test
+    fun `hazirlik durumu da sifirlanir`() = runTest {
+        prefs.setDefaultServings(4)
+        prefs.latchKitchenReadinessSteps(setOf("ONBOARDING"))
+        prefs.setKitchenReadinessCardDismissed(true)
+
+        useCase()
+
+        assertFalse("porsiyon seçimi sıfırlanmalı", prefs.hasChosenDefaultServings.first())
+        assertTrue("mandal boşalmalı", prefs.kitchenReadinessLatchedSteps.first().isEmpty())
+        assertFalse("kart yeniden görünür olmalı", prefs.isKitchenReadinessCardDismissed.first())
+    }
+
+    /**
      * Bellek içi tarif oturumu da silinmeli (issue #106).
      *
      * Temizlenmezse silmeden sonra tarif ekranına dönen kullanıcı, **az önce

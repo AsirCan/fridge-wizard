@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.fridgewizard.app.core.common.IdGenerator
 import com.fridgewizard.app.core.model.Ingredient
+import com.fridgewizard.app.core.model.KitchenReadinessStep
 import com.fridgewizard.shared.contract.RecipeRequestLimits
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.core.model.PantryMerger
@@ -14,10 +15,13 @@ import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.domain.repository.RecipeSessionRepository
 import com.fridgewizard.app.domain.repository.RecognitionSessionRepository
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
+import com.fridgewizard.app.domain.usecase.ObserveKitchenReadinessUseCase
 import com.fridgewizard.app.presentation.common.SavedStateCodec
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -39,6 +43,7 @@ class IngredientsViewModel @Inject constructor(
     private val idGenerator: IdGenerator,
     private val pantryRepository: PantryRepository,
     private val userPreferences: UserPreferencesRepository,
+    private val observeKitchenReadiness: ObserveKitchenReadinessUseCase,
     private val savedState: SavedStateHandle,
 ) : MviViewModel<IngredientsUiState, IngredientsAction, IngredientsEffect>(
     savedState.restoredIngredientsState(),
@@ -93,9 +98,28 @@ class IngredientsViewModel @Inject constructor(
         viewModelScope.launch {
             // Kiler yalnız gösterim, hızlı ekleme çipleri ve istek kurulumu için
             // izlenir; kullanıcının düzenlediği listeye otomatik karıştırılmaz (issue #21, #199).
-            pantryRepository.observeItems().collect { items ->
-                setState { copy(pantryItems = items) }
-            }
+            pantryRepository.observeItems()
+                .catch { /* Kiler okunamasa da ekran çalışmaya devam eder. */ }
+                .collect { items ->
+                    setState { copy(pantryItems = items) }
+                }
+        }
+        viewModelScope.launch {
+            // Hazırlık kartı tamamen yerel veriden akar; hata olursa gizlenir ve
+            // Malzemeler ekranı kesintisiz çalışmayı sürdürür (issue #200).
+            combine(
+                observeKitchenReadiness(),
+                userPreferences.isKitchenReadinessCardDismissed,
+            ) { readiness, dismissed -> readiness to dismissed }
+                .catch { setState { copy(kitchenReadiness = null) } }
+                .collect { (readiness, dismissed) ->
+                    setState {
+                        copy(
+                            kitchenReadiness = readiness,
+                            isKitchenReadinessCardDismissed = dismissed,
+                        )
+                    }
+                }
         }
         viewModelScope.launch {
             recognitionSession.recognizedIngredients.collect { incoming ->
@@ -130,6 +154,9 @@ class IngredientsViewModel @Inject constructor(
      * - [IngredientsUiState.pantryItems] ve ondan türeyen
      *   [IngredientsUiState.pantrySuggestions]: Room'dan gelir, açılışta yeniden
      *   akar. Bundle'da ikinci bir kopyasını taşımak boşuna yer kaplardı.
+     * - [IngredientsUiState.kitchenReadiness] ve
+     *   [IngredientsUiState.isKitchenReadinessCardDismissed]: yerel Room ve
+     *   DataStore akışlarından yeniden türetilir (issue #200).
      */
     override fun onStateChanged(state: IngredientsUiState) {
         savedState[KEY_DRAFT_NAME] = state.draftName
@@ -168,6 +195,41 @@ class IngredientsViewModel @Inject constructor(
                 setState { copy(maxTimeText = action.value, inputError = null) }
             }
             IngredientsAction.ContinueToRecipes -> continueToRecipes()
+            IngredientsAction.KitchenReadinessPrimaryClick -> onKitchenReadinessAction()
+            IngredientsAction.DismissKitchenReadinessCard -> dismissKitchenReadinessCard()
+        }
+    }
+
+    private fun onKitchenReadinessAction() {
+        val nextStep = state.value.kitchenReadiness?.nextStep ?: return
+        when (nextStep) {
+            KitchenReadinessStep.ONBOARDING,
+            KitchenReadinessStep.SERVINGS,
+            KitchenReadinessStep.DIET_PREFERENCES,
+            -> sendEffect(IngredientsEffect.NavigateToSettings)
+
+            KitchenReadinessStep.PANTRY -> sendEffect(IngredientsEffect.NavigateToPantry)
+
+            KitchenReadinessStep.FIRST_RECIPE -> {
+                if (state.value.ingredients.isNotEmpty()) {
+                    continueToRecipes()
+                } else {
+                    sendEffect(IngredientsEffect.FocusIngredientInput)
+                }
+            }
+
+            KitchenReadinessStep.FIRST_SAVE,
+            KitchenReadinessStep.COOKING_MODE,
+            -> sendEffect(IngredientsEffect.NavigateToSavedRecipes)
+
+            KitchenReadinessStep.SHOPPING_LIST -> sendEffect(IngredientsEffect.NavigateToShoppingList)
+        }
+    }
+
+    private fun dismissKitchenReadinessCard() {
+        launchCatching {
+            userPreferences.setKitchenReadinessCardDismissed(true)
+            sendEffect(IngredientsEffect.ShowKitchenReadinessDismissed)
         }
     }
 

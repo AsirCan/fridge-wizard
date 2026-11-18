@@ -3,12 +3,15 @@ package com.fridgewizard.app.presentation.cooking
 import androidx.lifecycle.SavedStateHandle
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.common.EpochClock
+import com.fridgewizard.app.core.model.KitchenReadinessStep
 import com.fridgewizard.app.core.model.RecipeHistoryEntry
 import com.fridgewizard.app.core.model.RecipeIngredient
 import com.fridgewizard.app.core.model.RecipeStep
+import com.fridgewizard.app.domain.usecase.MarkKitchenReadinessStepUseCase
 import com.fridgewizard.app.testing.FakeCookingTimerNotifier
 import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
 import com.fridgewizard.app.testing.FakeSavedRecipeRepository
+import com.fridgewizard.app.testing.FakeUserPreferencesRepository
 import com.fridgewizard.app.testing.afterProcessDeath
 import com.fridgewizard.app.testing.sampleRecipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -65,6 +68,7 @@ class CookingModeViewModelTest {
     private val savedRecipes = FakeSavedRecipeRepository()
     private val history = FakeRecipeHistoryRepository(clock = { clock.nowMillis() })
     private val notifier = FakeCookingTimerNotifier()
+    private val preferences = FakeUserPreferencesRepository()
 
     private val steps = listOf(
         RecipeStep(order = 1, text = "Sebzeleri doğrayın."),
@@ -90,6 +94,7 @@ class CookingModeViewModelTest {
         dispatchers = TestDispatcherProvider(testDispatcher),
         clock = clock,
         notifier = notifier,
+        markKitchenReadinessStep = MarkKitchenReadinessStepUseCase(preferences),
         savedState = savedState,
     )
 
@@ -541,6 +546,26 @@ class CookingModeViewModelTest {
         assertEquals(first + 10 * 60_000L, second)
         assertEquals(listOf("start", "cancel", "start"), notifier.calls)
     }
+    // ── Mutfağın hazırlığı (issue #200) ─────────────────────────────────────
+
+    /**
+     * "Pişirme Modu'nu dene" adımının gerçek kaynağı ekranın açılmasıdır: kalıcı
+     * bir veri yok, bu yüzden ViewModel oluşurken adım mandala yazılır.
+     */
+    @Test
+    fun `viewmodel olusunca pisirme modu adimi mandala yazilir`() = runTest(testDispatcher) {
+        assertEquals(emptySet<String>(), preferences.kitchenReadinessLatchedSteps.first())
+
+        createViewModel()
+        advanceUntilIdle()
+
+        assertTrue(
+            "COOKING_MODE mandala yazılmalı",
+            preferences.kitchenReadinessLatchedSteps.first()
+                .contains(KitchenReadinessStep.COOKING_MODE.name),
+        )
+    }
+
     private companion object {
         const val RECIPE_ID = "rcp-cooking"
     }

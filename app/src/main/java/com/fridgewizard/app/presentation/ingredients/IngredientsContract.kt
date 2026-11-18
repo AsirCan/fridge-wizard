@@ -1,6 +1,7 @@
 package com.fridgewizard.app.presentation.ingredients
 
 import com.fridgewizard.app.core.model.Ingredient
+import com.fridgewizard.app.core.model.KitchenReadiness
 import com.fridgewizard.app.core.model.PantryItem
 import com.fridgewizard.app.core.model.ingredientNameKey
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
@@ -42,7 +43,26 @@ data class IngredientsUiState(
      * Room'dan akar ve süreç ölümünde `SavedStateHandle`'da saklanmaz (ADR-0014).
      */
     val pantryItems: List<PantryItem> = emptyList(),
+    /**
+     * "Mutfağın hazırlığı" kartının durumu (issue #200).
+     *
+     * `null` iken veri henüz yüklenmemiştir ya da akış hata vermiştir; iki
+     * durumda da kart çizilmez. Yerel verilerden akar ve süreç ölümünde
+     * `SavedStateHandle`'da saklanmaz (ADR-0014).
+     */
+    val kitchenReadiness: KitchenReadiness? = null,
+    /** Kullanıcı hazırlık kartını gizlediyse `true` (issue #200). */
+    val isKitchenReadinessCardDismissed: Boolean = false,
 ) : UiState {
+    /**
+     * Hazırlık kartı yalnız veri yüklendiğinde, gizlenmediğinde ve tüm
+     * adımlar tamamlanmadığında görünür (issue #200).
+     */
+    val isKitchenReadinessCardVisible: Boolean
+        get() = kitchenReadiness != null &&
+            !isKitchenReadinessCardDismissed &&
+            !kitchenReadiness.isComplete
+
     val canContinue: Boolean
         get() = ingredients.isNotEmpty() || pantryItems.isNotEmpty()
 
@@ -79,8 +99,16 @@ sealed interface IngredientsAction : UiAction {
     data object DecreaseServings : IngredientsAction
     data class UpdateMaxTime(val value: String) : IngredientsAction
     data object ContinueToRecipes : IngredientsAction
+    data object KitchenReadinessPrimaryClick : IngredientsAction
+    data object DismissKitchenReadinessCard : IngredientsAction
 }
 
 sealed interface IngredientsEffect : UiEffect {
     data object NavigateToRecipes : IngredientsEffect
+    data object NavigateToPantry : IngredientsEffect
+    data object NavigateToSavedRecipes : IngredientsEffect
+    data object NavigateToShoppingList : IngredientsEffect
+    data object NavigateToSettings : IngredientsEffect
+    data object FocusIngredientInput : IngredientsEffect
+    data object ShowKitchenReadinessDismissed : IngredientsEffect
 }

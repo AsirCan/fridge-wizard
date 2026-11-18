@@ -7,6 +7,8 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import com.fridgewizard.app.core.model.ImportedIngredientParser
 import com.fridgewizard.app.core.model.ImportedRecipe
 import com.fridgewizard.app.core.model.Ingredient
+import com.fridgewizard.app.core.model.KitchenReadiness
+import com.fridgewizard.app.core.model.KitchenReadinessStep
 import com.fridgewizard.app.core.model.PantryItem
 import com.fridgewizard.app.core.model.Recipe
 import com.fridgewizard.app.core.model.RecipeHistoryEntry
@@ -290,6 +292,42 @@ internal object ScreenshotFixtures {
 
     val ingredientsPantrySuggestions = IngredientsUiState(
         pantryItems = pantrySuggestionItems,
+    )
+
+    /**
+     * Malzemeler + "Mutfağın hazırlığı" kartının orta ilerleme hâli: 3/8 (%37)
+     * (issue #200).
+     */
+    val ingredientsReadinessMidway = IngredientsUiState(
+        pantryItems = pantrySuggestionItems,
+        kitchenReadiness = KitchenReadiness(
+            setOf(
+                KitchenReadinessStep.ONBOARDING,
+                KitchenReadinessStep.PANTRY,
+                KitchenReadinessStep.SERVINGS,
+            ),
+        ),
+    )
+
+    /**
+     * Malzemeler + "Mutfağın hazırlığı" kartının son düzlük hâli: 6/8 (%75)
+     * (issue #200). Vurgulu kalın ilerleme çubuğu ve plurals başlık bu durumda
+     * devreye girer.
+     */
+    val ingredientsReadinessFinalStretch = IngredientsUiState(
+        ingredients = ingredients,
+        servings = 4,
+        maxTimeText = "45",
+        kitchenReadiness = KitchenReadiness(
+            setOf(
+                KitchenReadinessStep.ONBOARDING,
+                KitchenReadinessStep.PANTRY,
+                KitchenReadinessStep.SERVINGS,
+                KitchenReadinessStep.FIRST_RECIPE,
+                KitchenReadinessStep.FIRST_SAVE,
+                KitchenReadinessStep.DIET_PREFERENCES,
+            ),
+        ),
     )
 
     /**

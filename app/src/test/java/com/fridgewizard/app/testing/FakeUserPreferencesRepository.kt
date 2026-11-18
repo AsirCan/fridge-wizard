@@ -20,6 +20,9 @@ class FakeUserPreferencesRepository(
     initialDefaultServings: Int = UserPreferencesRepository.DEFAULT_SERVINGS,
     initialDefaultMaxTimeMinutes: Int? = UserPreferencesRepository.DEFAULT_MAX_TIME_MINUTES,
     initialPantrySeedNoticePending: Boolean = false,
+    initialHasChosenDefaultServings: Boolean = false,
+    initialKitchenReadinessLatchedSteps: Set<String> = emptySet(),
+    initialKitchenReadinessCardDismissed: Boolean = false,
 ) : UserPreferencesRepository {
 
     /** Yazma hatası yolunu sürmek için; okuma akışları etkilenmez. */
@@ -35,6 +38,11 @@ class FakeUserPreferencesRepository(
     private val _defaultServings = MutableStateFlow(initialDefaultServings)
     private val _defaultMaxTimeMinutes = MutableStateFlow(initialDefaultMaxTimeMinutes)
     private val _pantrySeedNoticePending = MutableStateFlow(initialPantrySeedNoticePending)
+    private val _hasChosenDefaultServings = MutableStateFlow(initialHasChosenDefaultServings)
+    private val _kitchenReadinessLatchedSteps =
+        MutableStateFlow(initialKitchenReadinessLatchedSteps)
+    private val _kitchenReadinessCardDismissed =
+        MutableStateFlow(initialKitchenReadinessCardDismissed)
 
     override val preferredRecipeLanguage: Flow<RecipeLanguage?> = _language
     override val dietTags: Flow<Set<String>> = _dietTags
@@ -47,6 +55,9 @@ class FakeUserPreferencesRepository(
     override val defaultServings: Flow<Int> = _defaultServings
     override val defaultMaxTimeMinutes: Flow<Int?> = _defaultMaxTimeMinutes
     override val isPantrySeedNoticePending: Flow<Boolean> = _pantrySeedNoticePending
+    override val hasChosenDefaultServings: Flow<Boolean> = _hasChosenDefaultServings
+    override val kitchenReadinessLatchedSteps: Flow<Set<String>> = _kitchenReadinessLatchedSteps
+    override val isKitchenReadinessCardDismissed: Flow<Boolean> = _kitchenReadinessCardDismissed
 
     override suspend fun setPreferredRecipeLanguage(language: RecipeLanguage?) {
         _language.value = language
@@ -82,6 +93,9 @@ class FakeUserPreferencesRepository(
     override suspend fun setDefaultServings(servings: Int) {
         if (failOnWrite) throw IOException("simulated persistence failure")
         _defaultServings.value = servings.coerceIn(RecipeRequestLimits.SERVINGS_RANGE)
+        // Gerçek depoda yazma anahtarı **oluşturur**; "seçildi" bilgisi bu
+        // anahtarın varlığından okunur (issue #200).
+        _hasChosenDefaultServings.value = true
     }
 
     override suspend fun setDefaultMaxTimeMinutes(minutes: Int?) {
@@ -92,6 +106,18 @@ class FakeUserPreferencesRepository(
     override suspend fun setPantrySeedNoticePending(pending: Boolean) {
         if (failOnWrite) throw IOException("simulated persistence failure")
         _pantrySeedNoticePending.value = pending
+    }
+
+    override suspend fun latchKitchenReadinessSteps(steps: Set<String>) {
+        if (failOnWrite) throw IOException("simulated persistence failure")
+        if (steps.isEmpty()) return
+        // Gerçek depo gibi birleşim yazar; ikinci çağrı öncekini ezmez.
+        _kitchenReadinessLatchedSteps.value = _kitchenReadinessLatchedSteps.value + steps
+    }
+
+    override suspend fun setKitchenReadinessCardDismissed(dismissed: Boolean) {
+        if (failOnWrite) throw IOException("simulated persistence failure")
+        _kitchenReadinessCardDismissed.value = dismissed
     }
 
     override suspend fun clear() {
@@ -108,5 +134,10 @@ class FakeUserPreferencesRepository(
         _defaultServings.value = UserPreferencesRepository.DEFAULT_SERVINGS
         _defaultMaxTimeMinutes.value = UserPreferencesRepository.DEFAULT_MAX_TIME_MINUTES
         _pantrySeedNoticePending.value = false
+        // Hazırlık durumu da sıfırlanır (issue #200): "seçildi" işareti
+        // geri döner, mandal boşalır, kart yeniden görünür.
+        _hasChosenDefaultServings.value = false
+        _kitchenReadinessLatchedSteps.value = emptySet()
+        _kitchenReadinessCardDismissed.value = false
     }
 }

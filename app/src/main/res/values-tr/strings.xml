@@ -478,6 +478,33 @@
     <string name="settings_onboarding_header">Tanıtım</string>
     <string name="settings_onboarding_note">Tanıtım sayfalarını ve gizlilik özetini istediğiniz zaman yeniden okuyabilirsiniz.</string>
     <string name="settings_onboarding_button">Tanıtımı yeniden göster</string>
+    <string name="settings_restore_readiness_card_button">Hazırlık kartını geri getir</string>
+
+    <!-- Mutfağın hazırlığı kartı (issue #200) -->
+    <string name="kitchen_readiness_title">Mutfağın %%%1$d hazır</string>
+    <plurals name="kitchen_readiness_final_stretch_title">
+        <item quantity="one">Son adım — neredeyse tamam</item>
+        <item quantity="other">Son %1$d adım — neredeyse tamam</item>
+    </plurals>
+    <string name="kitchen_readiness_dismiss_content_desc">Bu kartı gizle</string>
+    <string name="kitchen_readiness_dismissed_snackbar">Gizlendi. Ayarlar → Tanıtım\'dan geri getirebilirsin.</string>
+    <string name="kitchen_readiness_summary_content_desc">Mutfak hazırlığı, yüzde %1$d. %2$d adımdan %3$d tanesi tamam. Sıradaki: %4$s.</string>
+    <string name="kitchen_readiness_desc_onboarding">Sırada: tanıtımı bitirmek.</string>
+    <string name="kitchen_readiness_action_onboarding">Tanıtımı aç</string>
+    <string name="kitchen_readiness_desc_pantry">Sırada: kilerini kurmak.</string>
+    <string name="kitchen_readiness_action_pantry">Kilerini kur</string>
+    <string name="kitchen_readiness_desc_servings">Sırada: kaç kişilik pişirdiğini seçmek.</string>
+    <string name="kitchen_readiness_action_servings">Porsiyonu seç</string>
+    <string name="kitchen_readiness_desc_first_recipe">Kileri kurdun, porsiyonu seçtin. Sırada: ilk tarifin.</string>
+    <string name="kitchen_readiness_action_first_recipe">İlk tarifi üret</string>
+    <string name="kitchen_readiness_desc_first_save">Sırada: beğendiğin bir tarifi kaydetmek.</string>
+    <string name="kitchen_readiness_action_first_save">Bir tarifi kaydet</string>
+    <string name="kitchen_readiness_desc_diet">Sırada: diyet ve alerjen tercihlerin.</string>
+    <string name="kitchen_readiness_action_diet">Alerjenlerini ekle</string>
+    <string name="kitchen_readiness_desc_shopping">Sırada: alışveriş listene bir şey eklemek.</string>
+    <string name="kitchen_readiness_action_shopping">Alışveriş listesini aç</string>
+    <string name="kitchen_readiness_desc_cooking">Sırada: Pişirme Modu\'nu denemek.</string>
+    <string name="kitchen_readiness_action_cooking">Pişirme Modu\'nu dene</string>
 
     <!-- Kamera & CameraX (issue #4) -->
     <string name="title_camera">Fotoğraf Çek</string>

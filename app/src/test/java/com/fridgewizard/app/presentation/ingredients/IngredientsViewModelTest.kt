@@ -6,14 +6,22 @@ import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
 import com.fridgewizard.app.data.session.InMemoryRecognitionSessionRepository
 import com.fridgewizard.app.core.model.Ingredient
 import com.fridgewizard.app.core.model.IngredientSource
+import com.fridgewizard.app.core.model.KitchenReadinessStep
 import com.fridgewizard.shared.contract.RecipeRequestLimits
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.core.model.PantryItem
 import com.fridgewizard.app.core.model.RecipeRequest
 import com.fridgewizard.app.domain.repository.PantryRepository
+import com.fridgewizard.app.domain.repository.SavedRecipeRepository
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
+import com.fridgewizard.app.domain.usecase.ObserveKitchenReadinessUseCase
+import com.fridgewizard.app.testing.FakeOnboardingRepository
+import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
+import com.fridgewizard.app.testing.FakeSavedRecipeRepository
+import com.fridgewizard.app.testing.FakeShoppingListRepository
 import com.fridgewizard.app.testing.FakeUserPreferencesRepository
 import com.fridgewizard.app.testing.afterProcessDeath
+import com.fridgewizard.app.testing.sampleRecipe
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,6 +29,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -57,17 +67,30 @@ class IngredientsViewModelTest {
     private val session = InMemoryRecipeSessionRepository()
     private val recognitionSession = InMemoryRecognitionSessionRepository()
     private val pantryRepository = FakePantryRepository()
+    private val onboardingRepository = FakeOnboardingRepository()
+    private val recipeHistoryRepository = FakeRecipeHistoryRepository()
+    private val savedRecipeRepository = FakeSavedRecipeRepository()
+    private val shoppingListRepository = FakeShoppingListRepository()
     private var userPreferences: UserPreferencesRepository = FakeUserPreferencesRepository()
 
     private fun createViewModel(
         savedState: SavedStateHandle = SavedStateHandle(),
         preferences: UserPreferencesRepository = userPreferences,
+        observeKitchenReadiness: ObserveKitchenReadinessUseCase = ObserveKitchenReadinessUseCase(
+            onboardingRepository = onboardingRepository,
+            pantryRepository = pantryRepository,
+            userPreferencesRepository = preferences,
+            recipeHistoryRepository = recipeHistoryRepository,
+            savedRecipeRepository = savedRecipeRepository,
+            shoppingListRepository = shoppingListRepository,
+        ),
     ) = IngredientsViewModel(
         session = session,
         recognitionSession = recognitionSession,
         idGenerator = SequentialIdGenerator(),
         pantryRepository = pantryRepository,
         userPreferences = preferences,
+        observeKitchenReadiness = observeKitchenReadiness,
         savedState = savedState,
     )
 
@@ -638,4 +661,251 @@ class IngredientsViewModelTest {
             savedState.keys().none { it.contains("pantry", ignoreCase = true) },
         )
     }
+
+    // --- Mutfağın hazırlığı kartı (issue #200) ---
+
+    @Test
+    fun `hazirlik verisi yuklenmeden kart gorunmez`() {
+        val viewModel = createViewModel()
+
+        assertNull(viewModel.state.value.kitchenReadiness)
+        assertFalse(viewModel.state.value.isKitchenReadinessCardVisible)
+    }
+
+    @Test
+    fun `3 adim tamamlandiginda kart gorunur ve yuzde 37 olur`() = runTest(testDispatcher) {
+        val prefs = FakeUserPreferencesRepository()
+        onboardingRepository.setValue(true)
+        pantryRepository.pantryItems.value = listOf(
+            PantryItem(id = "p1", name = "Tuz", addedAtEpochMillis = 0L),
+        )
+        prefs.setDefaultServings(2)
+
+        val viewModel = createViewModel(preferences = prefs)
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertTrue(state.isKitchenReadinessCardVisible)
+        assertEquals(3, state.kitchenReadiness?.completedCount)
+        assertEquals(37, state.kitchenReadiness?.percent)
+        assertEquals(KitchenReadinessStep.FIRST_RECIPE, state.kitchenReadiness?.nextStep)
+    }
+
+    @Test
+    fun `kart kapatilmissa gorunmez`() = runTest(testDispatcher) {
+        val prefs = FakeUserPreferencesRepository(
+            initialKitchenReadinessLatchedSteps = setOf(
+                KitchenReadinessStep.ONBOARDING.name,
+                KitchenReadinessStep.PANTRY.name,
+                KitchenReadinessStep.SERVINGS.name,
+            ),
+            initialKitchenReadinessCardDismissed = true,
+        )
+
+        val viewModel = createViewModel(preferences = prefs)
+        advanceUntilIdle()
+
+        assertNotNull(viewModel.state.value.kitchenReadiness)
+        assertFalse(viewModel.state.value.isKitchenReadinessCardVisible)
+    }
+
+    @Test
+    fun `tum adimlar 8de 8 tamamlaninca kart kalici gizlenir`() = runTest(testDispatcher) {
+        val prefs = FakeUserPreferencesRepository(
+            initialKitchenReadinessLatchedSteps = setOf(KitchenReadinessStep.COOKING_MODE.name),
+            initialAllergens = listOf("fındık"),
+        )
+        onboardingRepository.setValue(true)
+        pantryRepository.pantryItems.value = listOf(
+            PantryItem(id = "p1", name = "Tuz", addedAtEpochMillis = 0L),
+        )
+        prefs.setDefaultServings(2)
+        recipeHistoryRepository.record(sampleRecipe(id = "rcp-h"))
+        savedRecipeRepository.save(sampleRecipe(id = "rcp-s"))
+        shoppingListRepository.addItemsMerging(
+            listOf(
+                com.fridgewizard.app.core.model.ShoppingListItem(
+                    id = "s1",
+                    name = "Domates",
+                    quantity = 2.0,
+                    unit = MeasurementUnit.PIECE,
+                    addedAtEpochMillis = 0L,
+                ),
+            ),
+        )
+
+        val viewModel = createViewModel(preferences = prefs)
+        advanceUntilIdle()
+
+        val readiness = viewModel.state.value.kitchenReadiness
+        assertEquals(8, readiness?.completedCount)
+        assertEquals(100, readiness?.percent)
+        assertTrue(readiness?.isComplete == true)
+        assertFalse(viewModel.state.value.isKitchenReadinessCardVisible)
+    }
+
+    @Test
+    fun `dismiss eylemi tercihi kalici yazar ve snackbar effect uretir`() = runTest(testDispatcher) {
+        val prefs = FakeUserPreferencesRepository(
+            initialKitchenReadinessLatchedSteps = setOf(
+                KitchenReadinessStep.ONBOARDING.name,
+                KitchenReadinessStep.PANTRY.name,
+                KitchenReadinessStep.SERVINGS.name,
+            ),
+        )
+        val viewModel = createViewModel(preferences = prefs)
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.isKitchenReadinessCardVisible)
+
+        val effects = mutableListOf<IngredientsEffect>()
+        val job = launch { viewModel.effects.toList(effects) }
+
+        viewModel.onAction(IngredientsAction.DismissKitchenReadinessCard)
+        advanceUntilIdle()
+
+        assertTrue(prefs.isKitchenReadinessCardDismissed.first())
+        assertFalse(viewModel.state.value.isKitchenReadinessCardVisible)
+        assertEquals(
+            listOf<IngredientsEffect>(IngredientsEffect.ShowKitchenReadinessDismissed),
+            effects,
+        )
+        job.cancel()
+    }
+
+    @Test
+    fun `her nextStep icin dogru navigasyon effecti yayinlanir`() = runTest(testDispatcher) {
+        suspend fun emitFor(
+            completed: Set<KitchenReadinessStep>,
+            withIngredient: Boolean = false,
+        ): IngredientsEffect {
+            val prefs = FakeUserPreferencesRepository(
+                initialKitchenReadinessLatchedSteps = completed.map { it.name }.toSet(),
+            )
+            val viewModel = createViewModel(preferences = prefs)
+            advanceUntilIdle()
+            if (withIngredient) {
+                viewModel.submit(name = "Domates")
+                advanceUntilIdle()
+            }
+            val effects = mutableListOf<IngredientsEffect>()
+            val job = launch { viewModel.effects.toList(effects) }
+            viewModel.onAction(IngredientsAction.KitchenReadinessPrimaryClick)
+            advanceUntilIdle()
+            job.cancel()
+            return effects.single()
+        }
+
+        assertEquals(IngredientsEffect.NavigateToSettings, emitFor(emptySet()))
+        assertEquals(
+            IngredientsEffect.NavigateToPantry,
+            emitFor(setOf(KitchenReadinessStep.ONBOARDING)),
+        )
+        assertEquals(
+            IngredientsEffect.NavigateToSettings,
+            emitFor(setOf(KitchenReadinessStep.ONBOARDING, KitchenReadinessStep.PANTRY)),
+        )
+        assertEquals(
+            IngredientsEffect.FocusIngredientInput,
+            emitFor(
+                completed = setOf(
+                    KitchenReadinessStep.ONBOARDING,
+                    KitchenReadinessStep.PANTRY,
+                    KitchenReadinessStep.SERVINGS,
+                ),
+                withIngredient = false,
+            ),
+        )
+        assertEquals(
+            IngredientsEffect.NavigateToRecipes,
+            emitFor(
+                completed = setOf(
+                    KitchenReadinessStep.ONBOARDING,
+                    KitchenReadinessStep.PANTRY,
+                    KitchenReadinessStep.SERVINGS,
+                ),
+                withIngredient = true,
+            ),
+        )
+        assertNotNull(session.pendingInput.value)
+
+        assertEquals(
+            IngredientsEffect.NavigateToSavedRecipes,
+            emitFor(
+                setOf(
+                    KitchenReadinessStep.ONBOARDING,
+                    KitchenReadinessStep.PANTRY,
+                    KitchenReadinessStep.SERVINGS,
+                    KitchenReadinessStep.FIRST_RECIPE,
+                ),
+            ),
+        )
+        assertEquals(
+            IngredientsEffect.NavigateToSettings,
+            emitFor(
+                setOf(
+                    KitchenReadinessStep.ONBOARDING,
+                    KitchenReadinessStep.PANTRY,
+                    KitchenReadinessStep.SERVINGS,
+                    KitchenReadinessStep.FIRST_RECIPE,
+                    KitchenReadinessStep.FIRST_SAVE,
+                ),
+            ),
+        )
+        assertEquals(
+            IngredientsEffect.NavigateToShoppingList,
+            emitFor(
+                setOf(
+                    KitchenReadinessStep.ONBOARDING,
+                    KitchenReadinessStep.PANTRY,
+                    KitchenReadinessStep.SERVINGS,
+                    KitchenReadinessStep.FIRST_RECIPE,
+                    KitchenReadinessStep.FIRST_SAVE,
+                    KitchenReadinessStep.DIET_PREFERENCES,
+                ),
+            ),
+        )
+        assertEquals(
+            IngredientsEffect.NavigateToSavedRecipes,
+            emitFor(
+                setOf(
+                    KitchenReadinessStep.ONBOARDING,
+                    KitchenReadinessStep.PANTRY,
+                    KitchenReadinessStep.SERVINGS,
+                    KitchenReadinessStep.FIRST_RECIPE,
+                    KitchenReadinessStep.FIRST_SAVE,
+                    KitchenReadinessStep.DIET_PREFERENCES,
+                    KitchenReadinessStep.SHOPPING_LIST,
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `kullanim durumu akisi hata verince kart gizli kalir ve ekran calismaya devam eder`() =
+        runTest(testDispatcher) {
+            val failingSavedRepo = object : SavedRecipeRepository by FakeSavedRecipeRepository() {
+                override fun observeSavedCount(): Flow<Int> = flow {
+                    throw IOException("veritabani hatasi")
+                }
+            }
+            val failingUseCase = ObserveKitchenReadinessUseCase(
+                onboardingRepository = onboardingRepository,
+                pantryRepository = pantryRepository,
+                userPreferencesRepository = userPreferences,
+                recipeHistoryRepository = recipeHistoryRepository,
+                savedRecipeRepository = failingSavedRepo,
+                shoppingListRepository = shoppingListRepository,
+            )
+
+            val viewModel = createViewModel(observeKitchenReadiness = failingUseCase)
+            advanceUntilIdle()
+
+            assertNull(viewModel.state.value.kitchenReadiness)
+            assertFalse(viewModel.state.value.isKitchenReadinessCardVisible)
+
+            // Hata sonrası kullanıcı normal akışına devam edebilmeli.
+            viewModel.submit(name = "Domates")
+            advanceUntilIdle()
+            assertEquals(listOf("Domates"), viewModel.state.value.ingredients.map { it.name })
+        }
 }

@@ -492,6 +492,34 @@
     <string name="settings_onboarding_header">Intro</string>
     <string name="settings_onboarding_note">Read the intro pages and the privacy summary again whenever you like.</string>
     <string name="settings_onboarding_button">Show the intro again</string>
+    <string name="settings_restore_readiness_card_button">Bring back the readiness card</string>
+
+    <!-- Kitchen readiness card (issue #200) -->
+    <string name="kitchen_readiness_title">Your kitchen is %1$d%% ready</string>
+    <plurals name="kitchen_readiness_final_stretch_title">
+        <item quantity="one">Last step — almost there</item>
+        <item quantity="other">%1$d steps left — almost there</item>
+    </plurals>
+    <string name="kitchen_readiness_dismiss_content_desc">Hide this card</string>
+    <string name="kitchen_readiness_dismissed_snackbar">Hidden. You can bring it back from Settings → Intro.</string>
+    <!-- Yüzde İngilizcede daima tekil "percent"tir ve toplam adım sayısı (8) sabittir (ADR-0004). -->
+    <string name="kitchen_readiness_summary_content_desc" tools:ignore="PluralsCandidate">Kitchen readiness, %1$d percent. %3$d of %2$d steps done. Next: %4$s.</string>
+    <string name="kitchen_readiness_desc_onboarding">Next: finish the intro.</string>
+    <string name="kitchen_readiness_action_onboarding">Open intro</string>
+    <string name="kitchen_readiness_desc_pantry">Next: set up your pantry.</string>
+    <string name="kitchen_readiness_action_pantry">Set up pantry</string>
+    <string name="kitchen_readiness_desc_servings">Next: choose how many you cook for.</string>
+    <string name="kitchen_readiness_action_servings">Choose servings</string>
+    <string name="kitchen_readiness_desc_first_recipe">Pantry set, servings chosen. Next: your first recipe.</string>
+    <string name="kitchen_readiness_action_first_recipe">Generate first recipe</string>
+    <string name="kitchen_readiness_desc_first_save">Next: save a recipe you like.</string>
+    <string name="kitchen_readiness_action_first_save">Save a recipe</string>
+    <string name="kitchen_readiness_desc_diet">Next: your diet and allergen preferences.</string>
+    <string name="kitchen_readiness_action_diet">Add your allergens</string>
+    <string name="kitchen_readiness_desc_shopping">Next: add something to your shopping list.</string>
+    <string name="kitchen_readiness_action_shopping">Open shopping list</string>
+    <string name="kitchen_readiness_desc_cooking">Next: try Cooking Mode.</string>
+    <string name="kitchen_readiness_action_cooking">Try Cooking Mode</string>
 
     <!-- Camera & CameraX (issue #4) -->
     <string name="title_camera">Take Photo</string>

@@ -120,6 +120,30 @@ class AdaptiveLayoutTest {
         )
     }.assertNoViolations("Malzemeler — giriş hatası")
 
+    @Test
+    fun ingredientsReadinessMidway() = auditAdaptive(
+        requiredTags = INGREDIENT_ACTIONS + READINESS_CARD_TAGS,
+    ) {
+        IngredientsContent(
+            state = ScreenshotFixtures.ingredientsReadinessMidway,
+            onAction = {},
+            onNavigateToRecognition = {},
+            onNavigateToPantry = {},
+        )
+    }.assertNoViolations("Malzemeler — hazırlık kartı (3/8)")
+
+    @Test
+    fun ingredientsReadinessFinalStretch() = auditAdaptive(
+        requiredTags = INGREDIENT_ACTIONS + READINESS_CARD_TAGS,
+    ) {
+        IngredientsContent(
+            state = ScreenshotFixtures.ingredientsReadinessFinalStretch,
+            onAction = {},
+            onNavigateToRecognition = {},
+            onNavigateToPantry = {},
+        )
+    }.assertNoViolations("Malzemeler — hazırlık kartı (son düzlük 6/8)")
+
     // ── Tarif ───────────────────────────────────────────────────────────────
 
     @Test
@@ -503,6 +527,12 @@ private val INGREDIENT_ACTIONS = listOf(
     "max_time_input",
     "continue_button",
     "pantry_entry_card",
+)
+
+private val READINESS_CARD_TAGS = listOf(
+    "kitchen_readiness_card",
+    "kitchen_readiness_primary_button",
+    "kitchen_readiness_dismiss_button",
 )
 
 private val SAVED_SECTIONS = listOf("saved_section_saved", "saved_section_history")
