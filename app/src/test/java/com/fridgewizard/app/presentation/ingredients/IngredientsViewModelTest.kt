@@ -11,11 +11,16 @@ import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.core.model.PantryItem
 import com.fridgewizard.app.core.model.RecipeRequest
 import com.fridgewizard.app.domain.repository.PantryRepository
+import com.fridgewizard.app.domain.repository.UserPreferencesRepository
+import com.fridgewizard.app.testing.FakeUserPreferencesRepository
 import com.fridgewizard.app.testing.afterProcessDeath
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -30,6 +35,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class IngredientsViewModelTest {
 
     private class SequentialIdGenerator : IdGenerator {
@@ -51,12 +57,17 @@ class IngredientsViewModelTest {
     private val session = InMemoryRecipeSessionRepository()
     private val recognitionSession = InMemoryRecognitionSessionRepository()
     private val pantryRepository = FakePantryRepository()
+    private var userPreferences: UserPreferencesRepository = FakeUserPreferencesRepository()
 
-    private fun createViewModel(savedState: SavedStateHandle = SavedStateHandle()) = IngredientsViewModel(
+    private fun createViewModel(
+        savedState: SavedStateHandle = SavedStateHandle(),
+        preferences: UserPreferencesRepository = userPreferences,
+    ) = IngredientsViewModel(
         session = session,
         recognitionSession = recognitionSession,
         idGenerator = SequentialIdGenerator(),
         pantryRepository = pantryRepository,
+        userPreferences = preferences,
         savedState = savedState,
     )
 
@@ -84,7 +95,7 @@ class IngredientsViewModelTest {
         assertEquals("", state.draftName)
         assertEquals("", state.draftQuantity)
         assertEquals("", state.draftUnit)
-        assertEquals(IngredientsUiState.DEFAULT_SERVINGS, state.servings)
+        assertEquals(UserPreferencesRepository.DEFAULT_SERVINGS, state.servings)
         assertEquals("", state.maxTimeText)
         assertNull(state.inputError)
         assertFalse(state.canContinue)
@@ -293,7 +304,7 @@ class IngredientsViewModelTest {
         assertNotNull(pending)
         assertEquals(1, pending!!.ingredients.size)
         assertEquals("yumurta", pending.ingredients.single().name)
-        assertEquals(IngredientsUiState.DEFAULT_SERVINGS + 1, pending.servings)
+        assertEquals(UserPreferencesRepository.DEFAULT_SERVINGS + 1, pending.servings)
         assertEquals(30, pending.maxTimeMinutes)
 
         assertEquals(IngredientsEffect.NavigateToRecipes, viewModel.effects.first())
@@ -438,7 +449,7 @@ class IngredientsViewModelTest {
         assertEquals(3.0, state.ingredients[0].quantity!!, 0.0001)
         assertEquals(MeasurementUnit.PIECE, state.ingredients[0].unit)
         assertEquals(MeasurementUnit.GRAM, state.ingredients[1].unit)
-        assertEquals(IngredientsUiState.DEFAULT_SERVINGS + 1, state.servings)
+        assertEquals(UserPreferencesRepository.DEFAULT_SERVINGS + 1, state.servings)
         assertEquals("45", state.maxTimeText)
         assertEquals("Süt", state.draftName)
     }
@@ -477,5 +488,154 @@ class IngredientsViewModelTest {
         advanceUntilIdle()
 
         assertNull(restored.state.value.inputError)
+    }
+
+    // --- Akıllı varsayılanlar ve kiler önerileri (issue #199) ---
+
+    @Test
+    fun `ilk acilista porsiyon ve sure tercihten okunur`() = runTest(testDispatcher) {
+        val prefs = FakeUserPreferencesRepository(
+            initialDefaultServings = 4,
+            initialDefaultMaxTimeMinutes = 45,
+        )
+        val viewModel = createViewModel(preferences = prefs)
+        advanceUntilIdle()
+
+        assertEquals(4, viewModel.state.value.servings)
+        assertEquals("45", viewModel.state.value.maxTimeText)
+    }
+
+    @Test
+    fun `sinirsiz sure tercihi null geldiginde sure alani bos kalir`() = runTest(testDispatcher) {
+        val prefs = FakeUserPreferencesRepository(
+            initialDefaultServings = 6,
+            initialDefaultMaxTimeMinutes = null,
+        )
+        val viewModel = createViewModel(preferences = prefs)
+        advanceUntilIdle()
+
+        assertEquals(6, viewModel.state.value.servings)
+        assertEquals("", viewModel.state.value.maxTimeText)
+    }
+
+    @Test
+    fun `tercih okuma hatasinda mevcut varsayilanlarla devam edilir`() = runTest(testDispatcher) {
+        val failingPrefs = object : UserPreferencesRepository by FakeUserPreferencesRepository() {
+            override val defaultServings: Flow<Int> = flow { throw IOException("disk hatasi") }
+            override val defaultMaxTimeMinutes: Flow<Int?> = flow { throw IOException("disk hatasi") }
+        }
+        val viewModel = createViewModel(preferences = failingPrefs)
+        advanceUntilIdle()
+
+        assertEquals(UserPreferencesRepository.DEFAULT_SERVINGS, viewModel.state.value.servings)
+        assertEquals("", viewModel.state.value.maxTimeText)
+    }
+
+    @Test
+    fun `SavedStateHandle degeri tercihe ustun gelir ve tercih okunmaz`() = runTest(testDispatcher) {
+        val initialPrefs = FakeUserPreferencesRepository(
+            initialDefaultServings = 4,
+            initialDefaultMaxTimeMinutes = 45,
+        )
+        val savedState = SavedStateHandle()
+        val viewModel = createViewModel(savedState = savedState, preferences = initialPrefs)
+        advanceUntilIdle()
+
+        viewModel.onAction(IngredientsAction.IncreaseServings)
+        viewModel.onAction(IngredientsAction.UpdateMaxTime("20"))
+        advanceUntilIdle()
+
+        var preferenceFlowCollected = false
+        val trackingPrefs = object : UserPreferencesRepository by FakeUserPreferencesRepository(
+            initialDefaultServings = 1,
+            initialDefaultMaxTimeMinutes = 15,
+        ) {
+            override val defaultServings: Flow<Int> = flow {
+                preferenceFlowCollected = true
+                emit(1)
+            }
+            override val defaultMaxTimeMinutes: Flow<Int?> = flow {
+                preferenceFlowCollected = true
+                emit(15)
+            }
+        }
+
+        val restored = createViewModel(
+            savedState = savedState.afterProcessDeath(),
+            preferences = trackingPrefs,
+        )
+        advanceUntilIdle()
+
+        assertFalse("süreç ölümünden dönüşte tercih akışı okunmamalı", preferenceFlowCollected)
+        assertEquals(5, restored.state.value.servings)
+        assertEquals("20", restored.state.value.maxTimeText)
+    }
+
+    /**
+     * Kullanıcı süre sınırını bilerek boşalttığında ("") süreç ölümünden sonra
+     * tekrar tercihteki 30'a dönmemelidir.
+     */
+    @Test
+    fun `kullanicinin bosalttigi sure siniri surec olumunden sonra korunur`() = runTest(testDispatcher) {
+        val prefs = FakeUserPreferencesRepository(
+            initialDefaultServings = 2,
+            initialDefaultMaxTimeMinutes = 30,
+        )
+        val savedState = SavedStateHandle()
+        val viewModel = createViewModel(savedState = savedState, preferences = prefs)
+        advanceUntilIdle()
+        assertEquals("30", viewModel.state.value.maxTimeText)
+
+        viewModel.onAction(IngredientsAction.UpdateMaxTime(""))
+        advanceUntilIdle()
+
+        val restored = createViewModel(
+            savedState = savedState.afterProcessDeath(),
+            preferences = prefs,
+        )
+        advanceUntilIdle()
+
+        assertEquals("", restored.state.value.maxTimeText)
+    }
+
+    @Test
+    fun `kiler doluyken oneriler state te yer alir ve listedekiler dislanir`() = runTest(testDispatcher) {
+        pantryRepository.pantryItems.value = listOf(
+            PantryItem(id = "p1", name = "Tuz", addedAtEpochMillis = 0),
+            PantryItem(id = "p2", name = "Yağ", addedAtEpochMillis = 0),
+            PantryItem(id = "p3", name = "un", addedAtEpochMillis = 0),
+            PantryItem(id = "p4", name = "UN", addedAtEpochMillis = 0),
+        )
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        assertEquals(listOf("Tuz", "Yağ", "un"), viewModel.state.value.pantrySuggestions)
+
+        viewModel.submit(name = " tuz ")
+        assertEquals(listOf("Yağ", "un"), viewModel.state.value.pantrySuggestions)
+    }
+
+    @Test
+    fun `AddFromPantry malzemeyi listeye ekler ve oneri listeden duser`() = runTest(testDispatcher) {
+        pantryRepository.pantryItems.value = listOf(
+            PantryItem(id = "p1", name = "Tuz", addedAtEpochMillis = 0),
+            PantryItem(id = "p2", name = "Yağ", addedAtEpochMillis = 0),
+        )
+        val savedState = SavedStateHandle()
+        val viewModel = createViewModel(savedState = savedState)
+        advanceUntilIdle()
+
+        viewModel.onAction(IngredientsAction.AddFromPantry("Tuz"))
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(listOf("Tuz"), state.ingredients.map { it.name })
+        assertEquals(IngredientSource.USER, state.ingredients.single().source)
+        assertTrue(state.ingredients.single().userVerified)
+        assertEquals(listOf("Yağ"), state.pantrySuggestions)
+        assertTrue(
+            "Kiler adları SavedStateHandle'a yazılmamalı",
+            savedState.keys().none { it.contains("pantry", ignoreCase = true) },
+        )
     }
 }

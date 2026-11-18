@@ -349,6 +349,68 @@ class SettingsViewModelTest {
         assertEquals(ThemeMode.LIGHT, viewModel.state.value.themeMode)
     }
 
+    // ── Mutfak varsayılanları (issue #199) ─────────────────────────────────
+
+    /**
+     * Tanıtımda kaydedilen değerler Ayarlar'da **okunmuş** görünmeli; yoksa
+     * kullanıcı tanıtımda verdiği kararı burada göremez ve söz tutulmamış olur.
+     */
+    @Test
+    fun `kayitli mutfak varsayilanlari duruma yansir`() = runTest(testDispatcher) {
+        val preferences = FakeUserPreferencesRepository(
+            initialDefaultServings = 6,
+            initialDefaultMaxTimeMinutes = null,
+        )
+        val viewModel = createViewModel(preferences)
+        advanceUntilIdle()
+
+        assertEquals(6, viewModel.state.value.defaultServings)
+        assertNull(viewModel.state.value.defaultMaxTimeMinutes)
+    }
+
+    @Test
+    fun `porsiyon secimi kaydedilir ve duruma yansir`() = runTest(testDispatcher) {
+        val preferences = FakeUserPreferencesRepository()
+        val viewModel = createViewModel(preferences)
+        advanceUntilIdle()
+
+        viewModel.onAction(SettingsAction.SetDefaultServings(4))
+        advanceUntilIdle()
+
+        assertEquals(4, preferences.defaultServings.first())
+        assertEquals(4, viewModel.state.value.defaultServings)
+    }
+
+    @Test
+    fun `sure secimi kaydedilir ve duruma yansir`() = runTest(testDispatcher) {
+        val preferences = FakeUserPreferencesRepository()
+        val viewModel = createViewModel(preferences)
+        advanceUntilIdle()
+
+        viewModel.onAction(SettingsAction.SetDefaultMaxTime(45))
+        advanceUntilIdle()
+
+        assertEquals(45, preferences.defaultMaxTimeMinutes.first())
+        assertEquals(45, viewModel.state.value.defaultMaxTimeMinutes)
+    }
+
+    /**
+     * "60 dk+" seçimi `null` olarak saklanır; 30 ile karışmamalı — aksi hâlde
+     * sınırsız seçen kullanıcıya sessizce bir sınır konmuş olurdu.
+     */
+    @Test
+    fun `sinirsiz sure null olarak kaydedilir`() = runTest(testDispatcher) {
+        val preferences = FakeUserPreferencesRepository(initialDefaultMaxTimeMinutes = 30)
+        val viewModel = createViewModel(preferences)
+        advanceUntilIdle()
+
+        viewModel.onAction(SettingsAction.SetDefaultMaxTime(null))
+        advanceUntilIdle()
+
+        assertNull(preferences.defaultMaxTimeMinutes.first())
+        assertNull(viewModel.state.value.defaultMaxTimeMinutes)
+    }
+
     // ── Gizlilik politikası adresi (issue #9) ───────────────────────────────
 
     @Test

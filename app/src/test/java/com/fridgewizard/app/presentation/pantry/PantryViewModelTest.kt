@@ -2,6 +2,7 @@ package com.fridgewizard.app.presentation.pantry
 
 import androidx.lifecycle.SavedStateHandle
 import com.fridgewizard.app.testing.FakePantryRepository
+import com.fridgewizard.app.testing.FakeUserPreferencesRepository
 import com.fridgewizard.app.testing.afterProcessDeath
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.model.PantryExpiryStatus
@@ -13,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -50,9 +52,14 @@ class PantryViewModelTest {
 
 
     private lateinit var repository: FakePantryRepository
+    private lateinit var userPreferences: FakeUserPreferencesRepository
 
-    private fun viewModel(savedState: SavedStateHandle = SavedStateHandle()) = PantryViewModel(
+    private fun viewModel(
+        savedState: SavedStateHandle = SavedStateHandle(),
+        preferences: FakeUserPreferencesRepository = userPreferences,
+    ) = PantryViewModel(
         pantryRepository = repository,
+        userPreferences = preferences,
         dispatchers = object : DispatcherProvider {
             override val io: CoroutineDispatcher = dispatcher
             override val default: CoroutineDispatcher = dispatcher
@@ -66,6 +73,7 @@ class PantryViewModelTest {
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         repository = FakePantryRepository()
+        userPreferences = FakeUserPreferencesRepository()
     }
 
     @After
@@ -297,8 +305,64 @@ class PantryViewModelTest {
 
         val keys = savedState.keys()
         assertTrue(
-            "Liste ya da yükleme durumu handle'a yazılmış: $keys",
-            keys.none { it.contains("items") || it.contains("loading") },
+            "Liste, yükleme ya da tohum bilgi durumu handle'a yazılmış: $keys",
+            keys.none { it.contains("items") || it.contains("loading") || it.contains("notice") },
         )
+    }
+
+    // --- Kiler tohumu bilgi kartı (issue #199) ---
+
+    @Test
+    fun `bilgi bayragi true ve kiler doluyken kart gorunur`() = runTest(dispatcher) {
+        repository.items.value = listOf(PantryItem(id = "p1", name = "Tuz", addedAtEpochMillis = 0))
+        val prefs = FakeUserPreferencesRepository(initialPantrySeedNoticePending = true)
+        val viewModel = viewModel(preferences = prefs)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.isSeedNoticePending)
+        assertTrue(viewModel.state.value.isSeedNoticeVisible)
+    }
+
+    @Test
+    fun `bilgi karti kapatilinca bayrak false olur ve kart gizlenir`() = runTest(dispatcher) {
+        repository.items.value = listOf(PantryItem(id = "p1", name = "Tuz", addedAtEpochMillis = 0))
+        val prefs = FakeUserPreferencesRepository(initialPantrySeedNoticePending = true)
+        val viewModel = viewModel(preferences = prefs)
+        advanceUntilIdle()
+
+        viewModel.onAction(PantryAction.DismissSeedNotice)
+        advanceUntilIdle()
+
+        assertFalse(prefs.isPantrySeedNoticePending.first())
+        assertFalse(viewModel.state.value.isSeedNoticePending)
+        assertFalse(viewModel.state.value.isSeedNoticeVisible)
+    }
+
+    @Test
+    fun `kilerden oge silinince geride oge kalsa bile bilgi bayragi false olur`() = runTest(dispatcher) {
+        repository.items.value = listOf(
+            PantryItem(id = "p1", name = "Tuz", addedAtEpochMillis = 0),
+            PantryItem(id = "p2", name = "Yağ", addedAtEpochMillis = 0),
+        )
+        val prefs = FakeUserPreferencesRepository(initialPantrySeedNoticePending = true)
+        val viewModel = viewModel(preferences = prefs)
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.isSeedNoticeVisible)
+
+        viewModel.onAction(PantryAction.Delete("p1"))
+        advanceUntilIdle()
+
+        assertFalse(prefs.isPantrySeedNoticePending.first())
+        assertFalse(viewModel.state.value.isSeedNoticeVisible)
+    }
+
+    @Test
+    fun `kiler bosken bayrak true olsa dahi bilgi karti gosterilmez`() = runTest(dispatcher) {
+        val prefs = FakeUserPreferencesRepository(initialPantrySeedNoticePending = true)
+        val viewModel = viewModel(preferences = prefs)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.isSeedNoticePending)
+        assertFalse(viewModel.state.value.isSeedNoticeVisible)
     }
 }

@@ -79,6 +79,11 @@
     <string name="amount_unit_optional_note">Amount and unit are optional.</string>
     <string name="ingredient_add_button">Add</string>
     <string name="ingredients_empty">No ingredients added yet.</string>
+    <plurals name="ingredients_empty_with_pantry">
+        <item quantity="one">You have %1$d item in your pantry. Tap one to add it to your list.</item>
+        <item quantity="other">You have %1$d items in your pantry. Tap one to add it to your list.</item>
+    </plurals>
+    <string name="pantry_suggestion_add_content_desc">%1$s, add to your list</string>
     <string name="ingredient_delete_content_desc">Delete %1$s</string>
     <string name="servings_label">Servings: %1$d</string>
     <string name="servings_decrease_content_desc">Decrease servings</string>
@@ -370,6 +375,10 @@
     <string name="settings_cuisine_show_all">Show all cuisines</string>
     <string name="settings_cuisine_sheet_title">Cuisines</string>
 
+    <!-- Kitchen defaults (issue #199) — labels reuse the onboarding strings -->
+    <string name="settings_defaults_header">Kitchen defaults</string>
+    <string name="settings_defaults_note">New recipe requests start with these values.</string>
+
     <!-- Data management (delete all) -->
     <string name="settings_data_header">Manage data</string>
     <string name="settings_data_summary">Stored on this device: saved recipes, recipe history, shopping list, pantry, and your preferences (language, diet, allergens).</string>
@@ -436,12 +445,16 @@
     <string name="pantry_error_unit_unknown">We don\'t recognise this unit. Try g, kg, ml, l, piece, cup…</string>
     <string name="pantry_error_duplicate">This ingredient is already in your pantry.</string>
     <string name="ingredients_from_pantry_label">From pantry</string>
+    <!-- Sayı bilinçli olarak yazılmadı: kullanıcı kileri düzenledikçe sayı yanlışlaşır (issue #199). -->
+    <string name="pantry_seed_notice">We added these when you set up. Delete any you don\'t have.</string>
+    <string name="pantry_seed_notice_dismiss_desc">Dismiss notice</string>
 
-    <!-- Onboarding (issue #22) -->
+    <!-- Onboarding (issue #22, #199) -->
     <string name="onboarding_skip">Skip</string>
     <string name="onboarding_back">Back</string>
     <string name="onboarding_next">Next</string>
-    <string name="onboarding_start">Let\'s start</string>
+    <string name="onboarding_continue_defaults">Continue with these</string>
+    <string name="onboarding_choose_myself">I\'ll choose myself</string>
     <string name="onboarding_page_indicator_desc">Page %1$d of %2$d</string>
     <string name="onboarding_page1_emoji" translatable="false">🧊✨</string>
     <string name="onboarding_page1_title">Cook with what you already have</string>
@@ -453,6 +466,29 @@
     <string name="onboarding_page3_emoji" translatable="false">🔒</string>
     <string name="onboarding_page3_title">Your data stays on your device</string>
     <string name="onboarding_page3_body">Photos are used only for that analysis and are not stored. Your recipes, your list and your preferences are kept on this device; you can delete all of them from Settings.</string>
+    <string name="onboarding_page4_title">Let\'s get to know your kitchen</string>
+    <string name="onboarding_page4_body">We picked all three for now — tap anything to change it. You can edit them later in Settings.</string>
+    <string name="onboarding_defaults_servings_header">How many people do you cook for?</string>
+    <string name="onboarding_servings_option" translatable="false">%1$d</string>
+    <string name="onboarding_defaults_pantry_header">Always in your kitchen</string>
+    <string name="onboarding_staple_salt">Salt</string>
+    <string name="onboarding_staple_oil">Oil</string>
+    <string name="onboarding_staple_flour">Flour</string>
+    <string name="onboarding_staple_eggs">Eggs</string>
+    <string name="onboarding_staple_onion">Onion</string>
+    <string name="onboarding_staple_tomato_paste">Tomato paste</string>
+    <string name="onboarding_staple_garlic">Garlic</string>
+    <string name="onboarding_staple_rice">Rice</string>
+    <string name="onboarding_staple_pasta">Pasta</string>
+    <string name="onboarding_staple_milk">Milk</string>
+    <string name="onboarding_staple_sugar">Sugar</string>
+    <string name="onboarding_staple_black_pepper">Black pepper</string>
+    <string name="onboarding_defaults_time_header">How much time do you have?</string>
+    <plurals name="onboarding_time_minutes">
+        <item quantity="one">%1$d min</item>
+        <item quantity="other">%1$d min</item>
+    </plurals>
+    <string name="onboarding_time_unlimited">%1$d+ min</string>
     <string name="settings_onboarding_header">Intro</string>
     <string name="settings_onboarding_note">Read the intro pages and the privacy summary again whenever you like.</string>
     <string name="settings_onboarding_button">Show the intro again</string>

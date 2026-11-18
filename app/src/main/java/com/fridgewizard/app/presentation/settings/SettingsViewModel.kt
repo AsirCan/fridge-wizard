@@ -38,6 +38,8 @@ class SettingsViewModel @Inject constructor(
         val dietTags: Set<String>,
         val allergens: List<String>,
         val cuisine: String?,
+        val defaultServings: Int,
+        val defaultMaxTimeMinutes: Int?,
     )
 
     init {
@@ -57,13 +59,32 @@ class SettingsViewModel @Inject constructor(
                 userPreferences.isAisleOrderLearningEnabled,
             ) { language, themeMode, learning -> Triple(language, themeMode, learning) }
 
+            // Mutfak varsayılanları (issue #199) kendi demetinde: ikisi de
+            // "yeni tarif isteği nasıl başlasın" sorusunun cevabı ve tanıtımda
+            // birlikte soruluyor. Dış `combine` böylece beş akışta kalır;
+            // altıncıda tipli aşırı yükleme bittiği için ayrı gruplandı.
+            val kitchenDefaults = combine(
+                userPreferences.defaultServings,
+                userPreferences.defaultMaxTimeMinutes,
+            ) { servings, maxTimeMinutes -> servings to maxTimeMinutes }
+
             combine(
                 appearance,
+                kitchenDefaults,
                 userPreferences.dietTags,
                 userPreferences.allergens,
                 userPreferences.preferredCuisine,
-            ) { (language, themeMode, learning), dietTags, allergens, cuisine ->
-                PreferencesSnapshot(language, themeMode, learning, dietTags, allergens, cuisine)
+            ) { (language, themeMode, learning), (servings, maxTimeMinutes), dietTags, allergens, cuisine ->
+                PreferencesSnapshot(
+                    language = language,
+                    themeMode = themeMode,
+                    aisleOrderLearning = learning,
+                    dietTags = dietTags,
+                    allergens = allergens,
+                    cuisine = cuisine,
+                    defaultServings = servings,
+                    defaultMaxTimeMinutes = maxTimeMinutes,
+                )
             }.collect { snapshot ->
                 setState {
                     copy(
@@ -75,6 +96,8 @@ class SettingsViewModel @Inject constructor(
                         preferredCuisine = snapshot.cuisine,
                         themeMode = snapshot.themeMode,
                         isAisleOrderLearningEnabled = snapshot.aisleOrderLearning,
+                        defaultServings = snapshot.defaultServings,
+                        defaultMaxTimeMinutes = snapshot.defaultMaxTimeMinutes,
                     )
                 }
             }
@@ -107,6 +130,15 @@ class SettingsViewModel @Inject constructor(
             }
             SettingsAction.ResetAisleOrderLearning -> viewModelScope.launch(dispatchers.io) {
                 aisleOrderLearning.reset()
+            }
+            is SettingsAction.SetDefaultServings -> viewModelScope.launch(dispatchers.io) {
+                // Durum tercihten akışla döner (tema ile aynı ilke): yazma
+                // düşerse ekran da değişmez, kullanıcıya olmayan bir seçim
+                // gösterilmez.
+                userPreferences.setDefaultServings(action.servings)
+            }
+            is SettingsAction.SetDefaultMaxTime -> viewModelScope.launch(dispatchers.io) {
+                userPreferences.setDefaultMaxTimeMinutes(action.minutes)
             }
             SettingsAction.RequestClearAllData -> setState { copy(isClearDataDialogVisible = true) }
             SettingsAction.DismissClearDataDialog -> setState { copy(isClearDataDialogVisible = false) }

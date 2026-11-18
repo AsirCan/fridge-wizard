@@ -7,6 +7,7 @@ import com.fridgewizard.app.core.common.EpochClock
 import com.fridgewizard.app.core.model.PantryItem
 import com.fridgewizard.app.core.model.ingredientNameKey
 import com.fridgewizard.app.domain.repository.PantryRepository
+import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import com.fridgewizard.shared.contract.RecipeRequestLimits
 import com.fridgewizard.shared.measurement.MeasurementUnit
@@ -34,6 +35,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class PantryViewModel @Inject constructor(
     private val pantryRepository: PantryRepository,
+    private val userPreferences: UserPreferencesRepository,
     private val dispatchers: DispatcherProvider,
     private val clock: EpochClock,
     private val savedState: SavedStateHandle,
@@ -46,6 +48,11 @@ class PantryViewModel @Inject constructor(
         viewModelScope.launch(dispatchers.io) {
             pantryRepository.observeItems().collect { items ->
                 setState { copy(isLoading = false, items = items) }
+            }
+        }
+        viewModelScope.launch(dispatchers.io) {
+            userPreferences.isPantrySeedNoticePending.collect { pending ->
+                setState { copy(isSeedNoticePending = pending) }
             }
         }
     }
@@ -73,6 +80,8 @@ class PantryViewModel @Inject constructor(
             PantryAction.CancelEditing -> setState { clearedDraft() }
 
             is PantryAction.Delete -> delete(action.itemId)
+
+            PantryAction.DismissSeedNotice -> dismissSeedNotice()
         }
     }
 
@@ -125,8 +134,19 @@ class PantryViewModel @Inject constructor(
         write({ pantryRepository.delete(itemId) }) {
             // Silinen kalem düzenleniyorsa taslak da temizlenir.
             if (state.value.editingItemId == itemId) setState { clearedDraft() }
+            // Kullanıcı kilerden bir öğe sildiğinde başlangıç bilgi satırı
+            // bir daha gösterilmez: artık kilerini kendi düzenlemiştir (issue #199).
+            if (state.value.isSeedNoticePending) {
+                launchCatching(dispatchers.io) {
+                    userPreferences.setPantrySeedNoticePending(false)
+                }
+            }
             sendEffect(PantryEffect.ItemDeleted(name))
         }
+    }
+
+    private fun dismissSeedNotice() {
+        write({ userPreferences.setPantrySeedNoticePending(false) }) {}
     }
 
     private fun validateName(value: String): PantryInputError? = when {
@@ -215,6 +235,9 @@ class PantryViewModel @Inject constructor(
      *   döndüğünde yapmadığı bir hatanın kalıntısını görmemeli (Karar 2).
      * - [PantryUiState.todayEpochDay]: saatten türer, `init` yeniden hesaplar —
      *   üstelik ertesi gün dönülürse eski değer **yanlış** olurdu.
+     * - [PantryUiState.isSeedNoticePending]: DataStore'da kalıcı ve `init`
+     *   akışından yeniden okunur; Bundle'da ikinci kopya iki doğruluk kaynağı
+     *   üretirdi (ADR-0014 Karar 2).
      */
     override fun onStateChanged(state: PantryUiState) {
         savedState[KEY_NAME_DRAFT] = state.nameDraft

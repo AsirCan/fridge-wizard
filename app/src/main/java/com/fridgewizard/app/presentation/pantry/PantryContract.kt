@@ -24,11 +24,23 @@ data class PantryUiState(
     val inputError: PantryInputError? = null,
     /** Düzenlenen kalemin kimliği; null ise yeni kalem ekleniyor. */
     val editingItemId: String? = null,
+    /** Tanıtım kilere tohum eklediyse ve kullanıcı henüz kapatmadıysa `true` (issue #199). */
+    val isSeedNoticePending: Boolean = false,
 ) : UiState {
 
     val isEditing: Boolean get() = editingItemId != null
 
     val isEmpty: Boolean get() = !isLoading && items.isEmpty()
+
+    /**
+     * Başlangıç kiler bilgi satırının gösterilip gösterilmeyeceği (issue #199).
+     *
+     * Kiler boşken (ya da yüklenirken) gösterilmez: boş ekranda başlangıç
+     * malzemelerinden söz etmek çelişkili olurdu. Metinde sayı bilinçli
+     * olarak kullanılmaz; kullanıcı kileri düzenledikçe sabit sayı
+     * yanlışlaşacağı için sayısız ifade tercih edildi.
+     */
+    val isSeedNoticeVisible: Boolean get() = !isLoading && items.isNotEmpty() && isSeedNoticePending
 
     fun expiryStatusOf(item: PantryItem): PantryExpiryStatus =
         PantryExpiry.statusOf(item.expiryEpochDay, todayEpochDay)
@@ -63,6 +75,7 @@ sealed interface PantryAction : UiAction {
     data class StartEditing(val itemId: String) : PantryAction
     data object CancelEditing : PantryAction
     data class Delete(val itemId: String) : PantryAction
+    data object DismissSeedNotice : PantryAction
 }
 
 sealed interface PantryEffect : UiEffect {

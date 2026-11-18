@@ -8,9 +8,15 @@ import com.fridgewizard.app.presentation.account.AccountUiState
 import com.fridgewizard.app.presentation.cooking.CookingModeContent
 import com.fridgewizard.app.presentation.importrecipe.ImportPreviewContent
 import com.fridgewizard.app.presentation.importrecipe.ImportPreviewUiState
+import com.fridgewizard.app.presentation.aisles.AisleSettingsContent
+import com.fridgewizard.app.presentation.aisles.AisleSettingsUiState
+import com.fridgewizard.app.presentation.common.KitchenDefaultsOptions
+import com.fridgewizard.app.presentation.common.kitchenDefaultMaxTimeTagSuffix
 import com.fridgewizard.app.presentation.ingredients.IngredientInputError
 import com.fridgewizard.app.presentation.ingredients.IngredientsContent
 import com.fridgewizard.app.presentation.ingredients.IngredientsUiState
+import com.fridgewizard.app.presentation.onboarding.OnboardingPages
+import com.fridgewizard.app.presentation.onboarding.PantryStaple
 import com.fridgewizard.app.presentation.pantry.PantryContent
 import com.fridgewizard.app.presentation.pantry.PantryUiState
 import com.fridgewizard.app.presentation.recipes.RecipesContent
@@ -19,14 +25,13 @@ import com.fridgewizard.app.presentation.recognition.RecognitionContent
 import com.fridgewizard.app.presentation.saved.SavedRecipesContent
 import com.fridgewizard.app.presentation.saved.SavedRecipesUiState
 import com.fridgewizard.app.presentation.saved.SavedSection
-import com.fridgewizard.app.presentation.aisles.AisleSettingsContent
-import com.fridgewizard.app.presentation.aisles.AisleSettingsUiState
 import com.fridgewizard.app.presentation.settings.SettingsContent
 import com.fridgewizard.app.presentation.settings.SettingsUiState
 import com.fridgewizard.app.presentation.shopping.ShoppingListContent
 import com.fridgewizard.app.presentation.shopping.ShoppingListUiState
 import com.fridgewizard.app.screenshot.ScreenshotFixtures
 import com.fridgewizard.app.screenshot.pagingItemsOf
+import java.util.Locale
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -69,6 +74,20 @@ class AdaptiveLayoutTest {
             onNavigateToPantry = {},
         )
     }.assertNoViolations("Malzemeler — boş")
+
+    @Test
+    fun ingredientsPantrySuggestions() = auditAdaptive(
+        requiredTags = INGREDIENT_ACTIONS +
+            listOf("ingredients_empty_pantry_prompt", "pantry_suggestions_row") +
+            ScreenshotFixtures.pantrySuggestionItems.indices.map { "pantry_suggestion_chip_$it" },
+    ) {
+        IngredientsContent(
+            state = ScreenshotFixtures.ingredientsPantrySuggestions,
+            onAction = {},
+            onNavigateToRecognition = {},
+            onNavigateToPantry = {},
+        )
+    }.assertNoViolations("Malzemeler — kiler önerileri")
 
     @Test
     fun ingredientsFilled() = auditAdaptive(
@@ -227,6 +246,22 @@ class AdaptiveLayoutTest {
         )
     }.assertNoViolations("Kiler — liste")
 
+    @Test
+    fun pantrySeedNotice() = auditAdaptive(
+        requiredTags = listOf(
+            "back_button",
+            "pantry_seed_notice",
+            "pantry_seed_notice_dismiss",
+        ),
+        topLevel = false,
+    ) {
+        PantryContent(
+            state = ScreenshotFixtures.pantrySeedNotice,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Kiler — başlangıç bilgi kartı")
+
     // ── Tanıma ──────────────────────────────────────────────────────────────
 
     /**
@@ -254,6 +289,9 @@ class AdaptiveLayoutTest {
         requiredTags = listOf(
             "allergen_input",
             "allergen_add_button",
+            "kitchen_defaults_header",
+            "kitchen_defaults_servings_2",
+            "kitchen_defaults_time_30",
             "show_onboarding_button",
             "privacy_policy_button",
             "delete_all_data_button",
@@ -426,6 +464,31 @@ class AdaptiveLayoutTest {
             onNavigateBack = {},
         )
     }.assertNoViolations("İçe aktarma — hata")
+
+    // ── Tanıtım (issue #199) ────────────────────────────────────────────────
+
+    @Test
+    fun onboardingKitchen() = auditAdaptive(
+        requiredTags = listOf(
+            "onboarding_skip_button",
+            "onboarding_page_3",
+            "onboarding_continue_defaults_button",
+            "onboarding_choose_myself_button",
+            "onboarding_back_button",
+            "onboarding_sign_in_button",
+        ) + KitchenDefaultsOptions.SERVINGS.map { "onboarding_servings_$it" } +
+            PantryStaple.entries.map { "onboarding_staple_${it.name.lowercase(Locale.ROOT)}" } +
+            KitchenDefaultsOptions.MAX_TIME_MINUTES.map {
+                "onboarding_time_${kitchenDefaultMaxTimeTagSuffix(it)}"
+            },
+        topLevel = false,
+    ) {
+        OnboardingPages(
+            state = ScreenshotFixtures.onboardingKitchen,
+            onAction = {},
+            initialPage = 3,
+        )
+    }.assertNoViolations("Tanıtım — mutfak varsayılanları")
 }
 
 /** Malzeme girişinin her pencerede ayakta kalması gereken çekirdeği. */

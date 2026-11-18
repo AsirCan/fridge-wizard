@@ -30,12 +30,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,6 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,6 +63,7 @@ import com.fridgewizard.app.core.model.DietTags
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.RecipeRequest
 import com.fridgewizard.app.core.model.ThemeMode
+import com.fridgewizard.app.presentation.common.KitchenDefaultsOptions
 import com.fridgewizard.app.presentation.common.PickerGroup
 import com.fridgewizard.app.presentation.common.SearchablePickerSheet
 import com.fridgewizard.app.presentation.common.TabHeader
@@ -64,6 +71,9 @@ import com.fridgewizard.app.presentation.common.cuisineLabel
 import com.fridgewizard.app.presentation.common.cuisineRegionLabel
 import com.fridgewizard.app.presentation.common.dietCategoryLabel
 import com.fridgewizard.app.presentation.common.dietTagLabel
+import com.fridgewizard.app.presentation.common.kitchenDefaultMaxTimeLabel
+import com.fridgewizard.app.presentation.common.kitchenDefaultMaxTimeTagSuffix
+import com.fridgewizard.app.presentation.common.kitchenDefaultServingsLabel
 import com.fridgewizard.shared.contract.RecipeRequestLimits
 
 /** Ayarlar sekmesi: tarif dili, diyet ve alerjen tercihleri (Faz 6b F1). */
@@ -403,6 +413,76 @@ internal fun SettingsContent(
                     modifier = Modifier.testTag("cuisine_show_all_button"),
                 ) {
                     Text(text = stringResource(R.string.settings_cuisine_show_all))
+                }
+
+                // ── Mutfak varsayılanları (issue #199) ──
+                // Tanıtımın "Hepsi sonradan Ayarlar'dan düzenlenir" sözü burada
+                // tutulur: porsiyon ve süre seçenekleri tanıtımla aynı listeden
+                // (`KitchenDefaultsOptions`) gelir, etiketler aynı string
+                // kaynaklarından çözülür. Kiler malzemeleri burada tekrarlanmaz;
+                // onlar Kiler ekranından düzenlenir.
+                Text(
+                    text = stringResource(R.string.settings_defaults_header),
+                    style = MaterialTheme.typography.titleMedium,
+                    // Bölüm başlığı TalkBack'te başlık olarak okunur (tanıtımın
+                    // bölüm başlıklarıyla aynı semantik).
+                    modifier = Modifier
+                        .padding(top = 12.dp)
+                        .semantics { heading() }
+                        .testTag("kitchen_defaults_header"),
+                )
+                Text(
+                    text = stringResource(R.string.settings_defaults_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.onboarding_defaults_servings_header),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                // Tek doğruluk kaynağı DataStore: kayıtlı değer seçenek
+                // listesinde yoksa hiçbir segment seçili görünmez (uydurma bir
+                // seçim göstermek yanlış olurdu).
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    KitchenDefaultsOptions.SERVINGS.forEachIndexed { index, servingsOption ->
+                        SegmentedButton(
+                            selected = state.defaultServings == servingsOption,
+                            onClick = {
+                                onAction(SettingsAction.SetDefaultServings(servingsOption))
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = KitchenDefaultsOptions.SERVINGS.size,
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("kitchen_defaults_servings_$servingsOption"),
+                        ) {
+                            Text(text = kitchenDefaultServingsLabel(servingsOption))
+                        }
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.onboarding_defaults_time_header),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KitchenDefaultsOptions.MAX_TIME_MINUTES.forEach { timeMinutes ->
+                        FilterChip(
+                            selected = state.defaultMaxTimeMinutes == timeMinutes,
+                            onClick = {
+                                onAction(SettingsAction.SetDefaultMaxTime(timeMinutes))
+                            },
+                            label = { Text(text = kitchenDefaultMaxTimeLabel(timeMinutes)) },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag(
+                                    "kitchen_defaults_time_${
+                                        kitchenDefaultMaxTimeTagSuffix(timeMinutes)
+                                    }",
+                                ),
+                        )
+                    }
                 }
 
                 // Hesap (issue #103): giriş isteğe bağlıdır ve hiçbir işlevi

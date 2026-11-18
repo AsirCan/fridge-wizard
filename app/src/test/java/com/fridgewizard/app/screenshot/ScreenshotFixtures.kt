@@ -16,10 +16,15 @@ import com.fridgewizard.app.core.model.RecipeStep
 import com.fridgewizard.app.core.model.SavedRecipe
 import com.fridgewizard.app.core.model.ShoppingAisle
 import com.fridgewizard.app.core.model.ShoppingListItem
+import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.presentation.cooking.CookingModeUiState
 import com.fridgewizard.app.presentation.cooking.CookingTimerState
 import com.fridgewizard.app.presentation.importrecipe.EditableIngredientLine
 import com.fridgewizard.app.presentation.importrecipe.ImportPreviewUiState
+import com.fridgewizard.app.presentation.ingredients.IngredientsUiState
+import com.fridgewizard.app.presentation.onboarding.OnboardingUiState
+import com.fridgewizard.app.presentation.onboarding.PantryStaple
+import com.fridgewizard.app.presentation.pantry.PantryUiState
 import com.fridgewizard.app.presentation.recognition.RecognitionUiState
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import kotlinx.coroutines.flow.flowOf
@@ -249,6 +254,54 @@ internal object ScreenshotFixtures {
                 isIncluded = line != "1 demet taze dereotu",
             )
         },
+    )
+
+    /**
+     * Tanıtımın 4. sayfası "Mutfağını tanıyalım" fikstürü (issue #199).
+     *
+     * Varsayılan seçimler: 2 kişi, ilk 6 kiler adayı ve 30 dk. Giriş
+     * teklifi de açık tutulur ki alt alandaki tüm eylem düğmeleri üç
+     * kapıda birden denetlensin (`OnboardingContentTest` ile aynı).
+     */
+    val onboardingKitchen = OnboardingUiState(
+        isSignInAvailable = true,
+        servings = UserPreferencesRepository.DEFAULT_SERVINGS,
+        selectedStaples = PantryStaple.DEFAULT_SELECTED,
+        maxTimeMinutes = UserPreferencesRepository.DEFAULT_MAX_TIME_MINUTES,
+    )
+
+    /**
+     * Malzemeler boş durumunda kiler öneri çipleri için 6 kalemlik fikstür
+     * (issue #199).
+     *
+     * Mevcut [pantryItems] fikstürü `pantryList` altınlarını sabit tutmak
+     * için 2 kalemde bırakılır; burada 6 Türkçe ad (`FlowRow` çok satırlı
+     * sarılma, `plurals` çoğul dalı ve Türkçe karakterler) ile öneri şeridi
+     * sınanır.
+     */
+    val pantrySuggestionItems = listOf(
+        PantryItem(id = "pnt-sugg-1", name = "Tuz", addedAtEpochMillis = FIXED_NOW_MILLIS),
+        PantryItem(id = "pnt-sugg-2", name = "Zeytinyağı", addedAtEpochMillis = FIXED_NOW_MILLIS),
+        PantryItem(id = "pnt-sugg-3", name = "Un", addedAtEpochMillis = FIXED_NOW_MILLIS),
+        PantryItem(id = "pnt-sugg-4", name = "Yumurta", addedAtEpochMillis = FIXED_NOW_MILLIS),
+        PantryItem(id = "pnt-sugg-5", name = "Soğan", addedAtEpochMillis = FIXED_NOW_MILLIS),
+        PantryItem(id = "pnt-sugg-6", name = "Domates salçası", addedAtEpochMillis = FIXED_NOW_MILLIS),
+    )
+
+    val ingredientsPantrySuggestions = IngredientsUiState(
+        pantryItems = pantrySuggestionItems,
+    )
+
+    /**
+     * Kiler ekranının tek seferlik başlangıç bilgi kartı hâli (issue #199).
+     *
+     * Mevcut [pantryItems] ile kurulup `isSeedNoticePending = true` açılır;
+     * `pantryList` testinde bayrak kapalı kalır.
+     */
+    val pantrySeedNotice = PantryUiState(
+        isLoading = false,
+        items = pantryItems,
+        isSeedNoticePending = true,
     )
 }
 

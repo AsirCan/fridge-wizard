@@ -1,16 +1,29 @@
 package com.fridgewizard.app.accessibility
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.presentation.account.AccountContent
 import com.fridgewizard.app.presentation.account.AccountSignInError
 import com.fridgewizard.app.presentation.account.AccountUiState
+import com.fridgewizard.app.presentation.aisles.AisleSettingsContent
+import com.fridgewizard.app.presentation.aisles.AisleSettingsUiState
+import com.fridgewizard.app.presentation.common.KitchenDefaultsOptions
+import com.fridgewizard.app.presentation.common.kitchenDefaultMaxTimeTagSuffix
 import com.fridgewizard.app.presentation.cooking.CookingModeContent
 import com.fridgewizard.app.presentation.importrecipe.ImportPreviewContent
 import com.fridgewizard.app.presentation.importrecipe.ImportPreviewUiState
 import com.fridgewizard.app.presentation.ingredients.IngredientInputError
 import com.fridgewizard.app.presentation.ingredients.IngredientsContent
 import com.fridgewizard.app.presentation.ingredients.IngredientsUiState
+import com.fridgewizard.app.presentation.onboarding.OnboardingPages
+import com.fridgewizard.app.presentation.onboarding.PantryStaple
 import com.fridgewizard.app.presentation.pantry.PantryContent
 import com.fridgewizard.app.presentation.pantry.PantryUiState
 import com.fridgewizard.app.presentation.recipes.RecipesContent
@@ -19,14 +32,16 @@ import com.fridgewizard.app.presentation.recognition.RecognitionContent
 import com.fridgewizard.app.presentation.saved.SavedRecipesContent
 import com.fridgewizard.app.presentation.saved.SavedRecipesUiState
 import com.fridgewizard.app.presentation.saved.SavedSection
-import com.fridgewizard.app.presentation.aisles.AisleSettingsContent
-import com.fridgewizard.app.presentation.aisles.AisleSettingsUiState
 import com.fridgewizard.app.presentation.settings.SettingsContent
 import com.fridgewizard.app.presentation.settings.SettingsUiState
 import com.fridgewizard.app.presentation.shopping.ShoppingListContent
 import com.fridgewizard.app.presentation.shopping.ShoppingListUiState
 import com.fridgewizard.app.screenshot.ScreenshotFixtures
 import com.fridgewizard.app.screenshot.pagingItemsOf
+import com.fridgewizard.app.ui.theme.FridgeWizardTheme
+import com.fridgewizard.app.ui.theme.LocalReduceMotion
+import java.util.Locale
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -71,6 +86,16 @@ class ScreenA11yTest {
             onNavigateToPantry = {},
         )
     }.assertNoViolations("Malzemeler — boş")
+
+    @Test
+    fun ingredientsPantrySuggestions() = auditScreen {
+        IngredientsContent(
+            state = ScreenshotFixtures.ingredientsPantrySuggestions,
+            onAction = {},
+            onNavigateToRecognition = {},
+            onNavigateToPantry = {},
+        )
+    }.assertNoViolations("Malzemeler — kiler önerileri")
 
     @Test
     fun ingredientsFilled() = auditScreen {
@@ -199,6 +224,15 @@ class ScreenA11yTest {
         )
     }.assertNoViolations("Kiler — liste")
 
+    @Test
+    fun pantrySeedNotice() = auditScreen {
+        PantryContent(
+            state = ScreenshotFixtures.pantrySeedNotice,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Kiler — başlangıç bilgi kartı")
+
     // ── Tanıma ──────────────────────────────────────────────────────────────
 
     @Test
@@ -214,22 +248,44 @@ class ScreenA11yTest {
     // ── Ayarlar ─────────────────────────────────────────────────────────────
 
     @Test
-    fun settings() = auditScreen {
-        SettingsContent(
-            state = SettingsUiState(
-                dietTags = setOf("vegetarian", "gluten_free"),
-                allergens = listOf("fındık"),
-                // Adres yapılandırılmış hâl: bağlantı satırı kapılara girsin (issue #9).
-                privacyPolicyUrl = "https://buzdolabisihirbazi.example/gizlilik",
-            ),
-            onAction = {},
-            onNavigateToOnboarding = {},
-            onNavigateToOssLicenses = {},
-            onOpenPrivacyPolicy = {},
-            onNavigateToAisleSettings = {},
-            onNavigateToAccount = {},
+    fun settings() {
+        val state = SettingsUiState(
+            dietTags = setOf("vegetarian", "gluten_free"),
+            allergens = listOf("fındık"),
+            // Adres yapılandırılmış hâl: bağlantı satırı kapılara girsin (issue #9).
+            privacyPolicyUrl = "https://buzdolabisihirbazi.example/gizlilik",
         )
-    }.assertNoViolations("Ayarlar")
+        auditScreen {
+            SettingsContent(
+                state = state,
+                onAction = {},
+                onNavigateToOnboarding = {},
+                onNavigateToOssLicenses = {},
+                onOpenPrivacyPolicy = {},
+                onNavigateToAisleSettings = {},
+                onNavigateToAccount = {},
+            )
+        }.assertNoViolations("Ayarlar")
+
+        assertSelectionSemantics(
+            expectedSelections = KitchenDefaultsOptions.SERVINGS.map { servings ->
+                "kitchen_defaults_servings_$servings" to (state.defaultServings == servings)
+            } + KitchenDefaultsOptions.MAX_TIME_MINUTES.map { minutes ->
+                "kitchen_defaults_time_${kitchenDefaultMaxTimeTagSuffix(minutes)}" to
+                    (state.defaultMaxTimeMinutes == minutes)
+            },
+        ) {
+            SettingsContent(
+                state = state,
+                onAction = {},
+                onNavigateToOnboarding = {},
+                onNavigateToOssLicenses = {},
+                onOpenPrivacyPolicy = {},
+                onNavigateToAisleSettings = {},
+                onNavigateToAccount = {},
+            )
+        }
+    }
 
     // -- Reyon yönetimi (issue #154) ---------------------------------------
 
@@ -341,4 +397,63 @@ class ScreenA11yTest {
             onNavigateBack = {},
         )
     }.assertNoViolations("İçe aktarma — hata")
+
+    // -- Tanıtım (issue #199) ----------------------------------------------
+
+    @Test
+    fun onboardingKitchen() {
+        val state = ScreenshotFixtures.onboardingKitchen
+        auditScreen {
+            OnboardingPages(
+                state = state,
+                onAction = {},
+                initialPage = 3,
+            )
+        }.assertNoViolations("Tanıtım — mutfak varsayılanları")
+
+        // TalkBack seçili/seçisiz durumunu okuyabilsin diye çiplerin ve
+        // segmentlerin SemanticsProperties.Selected taşıdığı doğrulanır.
+        assertSelectionSemantics(
+            expectedSelections = KitchenDefaultsOptions.SERVINGS.map { servings ->
+                "onboarding_servings_$servings" to (state.servings == servings)
+            } + PantryStaple.entries.map { staple ->
+                "onboarding_staple_${staple.name.lowercase(Locale.ROOT)}" to
+                    (staple in state.selectedStaples)
+            } + KitchenDefaultsOptions.MAX_TIME_MINUTES.map { minutes ->
+                "onboarding_time_${kitchenDefaultMaxTimeTagSuffix(minutes)}" to
+                    (state.maxTimeMinutes == minutes)
+            },
+        ) {
+            OnboardingPages(
+                state = state,
+                onAction = {},
+                initialPage = 3,
+            )
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun assertSelectionSemantics(
+        expectedSelections: List<Pair<String, Boolean>>,
+        content: @Composable () -> Unit,
+    ) {
+        runComposeUiTest {
+            setContent {
+                FridgeWizardTheme {
+                    CompositionLocalProvider(LocalReduceMotion provides true) {
+                        content()
+                    }
+                }
+            }
+
+            expectedSelections.forEach { (tag, expected) ->
+                val node = onNodeWithTag(tag).fetchSemanticsNode()
+                assertEquals(
+                    "$tag düğmesi Selected semantiği taşımalı",
+                    expected,
+                    node.config.getOrNull(SemanticsProperties.Selected),
+                )
+            }
+        }
+    }
 }

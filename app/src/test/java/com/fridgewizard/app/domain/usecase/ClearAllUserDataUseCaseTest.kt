@@ -17,7 +17,8 @@ import com.fridgewizard.app.testing.FakeUserPreferencesRepository
 import com.fridgewizard.app.testing.sampleRecipe
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -94,6 +95,26 @@ class ClearAllUserDataUseCaseTest {
 
         assertTrue("depo hatası çağırana iletilmeli", threw)
     }
+    /**
+     * Akıllı varsayılanlar da sıfırlanır (issue #199 kabul ölçütü).
+     *
+     * Silme sonrası kullanıcı, **sildiği** varsayılanlarla değil ürünün
+     * başlangıç değerleriyle (2 porsiyon, 30 dk, kiler bilgi satırı kapalı)
+     * karşılaşmalı; aksi hâlde "tüm verilerimi sil" kısmi silme olurdu.
+     */
+    @Test
+    fun `akilli varsayilanlar da sifirlanir`() = runTest {
+        prefs.setDefaultServings(4)
+        prefs.setDefaultMaxTimeMinutes(null)
+        prefs.setPantrySeedNoticePending(true)
+
+        useCase()
+
+        assertEquals(2, prefs.defaultServings.first())
+        assertEquals(30, prefs.defaultMaxTimeMinutes.first())
+        assertFalse(prefs.isPantrySeedNoticePending.first())
+    }
+
     /**
      * Bellek içi tarif oturumu da silinmeli (issue #106).
      *

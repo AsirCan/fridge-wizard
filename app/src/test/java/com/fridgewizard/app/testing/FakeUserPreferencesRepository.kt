@@ -3,6 +3,7 @@ package com.fridgewizard.app.testing
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.ThemeMode
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
+import com.fridgewizard.shared.contract.RecipeRequestLimits
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +17,9 @@ class FakeUserPreferencesRepository(
     initialShoppingGroupedByAisle: Boolean = true,
     initialThemeMode: ThemeMode = ThemeMode.SYSTEM,
     initialAisleOrderLearning: Boolean = false,
+    initialDefaultServings: Int = UserPreferencesRepository.DEFAULT_SERVINGS,
+    initialDefaultMaxTimeMinutes: Int? = UserPreferencesRepository.DEFAULT_MAX_TIME_MINUTES,
+    initialPantrySeedNoticePending: Boolean = false,
 ) : UserPreferencesRepository {
 
     /** Yazma hatası yolunu sürmek için; okuma akışları etkilenmez. */
@@ -28,6 +32,9 @@ class FakeUserPreferencesRepository(
     private val _shoppingGroupedByAisle = MutableStateFlow(initialShoppingGroupedByAisle)
     private val _themeMode = MutableStateFlow(initialThemeMode)
     private val _aisleOrderLearning = MutableStateFlow(initialAisleOrderLearning)
+    private val _defaultServings = MutableStateFlow(initialDefaultServings)
+    private val _defaultMaxTimeMinutes = MutableStateFlow(initialDefaultMaxTimeMinutes)
+    private val _pantrySeedNoticePending = MutableStateFlow(initialPantrySeedNoticePending)
 
     override val preferredRecipeLanguage: Flow<RecipeLanguage?> = _language
     override val dietTags: Flow<Set<String>> = _dietTags
@@ -36,6 +43,10 @@ class FakeUserPreferencesRepository(
     override val isShoppingGroupedByAisle: Flow<Boolean> = _shoppingGroupedByAisle
     override val themeMode: Flow<ThemeMode> = _themeMode
     override val isAisleOrderLearningEnabled: Flow<Boolean> = _aisleOrderLearning
+
+    override val defaultServings: Flow<Int> = _defaultServings
+    override val defaultMaxTimeMinutes: Flow<Int?> = _defaultMaxTimeMinutes
+    override val isPantrySeedNoticePending: Flow<Boolean> = _pantrySeedNoticePending
 
     override suspend fun setPreferredRecipeLanguage(language: RecipeLanguage?) {
         _language.value = language
@@ -68,6 +79,21 @@ class FakeUserPreferencesRepository(
         _aisleOrderLearning.value = enabled
     }
 
+    override suspend fun setDefaultServings(servings: Int) {
+        if (failOnWrite) throw IOException("simulated persistence failure")
+        _defaultServings.value = servings.coerceIn(RecipeRequestLimits.SERVINGS_RANGE)
+    }
+
+    override suspend fun setDefaultMaxTimeMinutes(minutes: Int?) {
+        if (failOnWrite) throw IOException("simulated persistence failure")
+        _defaultMaxTimeMinutes.value = minutes
+    }
+
+    override suspend fun setPantrySeedNoticePending(pending: Boolean) {
+        if (failOnWrite) throw IOException("simulated persistence failure")
+        _pantrySeedNoticePending.value = pending
+    }
+
     override suspend fun clear() {
         _language.value = null
         _dietTags.value = emptySet()
@@ -79,5 +105,8 @@ class FakeUserPreferencesRepository(
         _shoppingGroupedByAisle.value = true
         _themeMode.value = ThemeMode.SYSTEM
         _aisleOrderLearning.value = false
+        _defaultServings.value = UserPreferencesRepository.DEFAULT_SERVINGS
+        _defaultMaxTimeMinutes.value = UserPreferencesRepository.DEFAULT_MAX_TIME_MINUTES
+        _pantrySeedNoticePending.value = false
     }
 }
