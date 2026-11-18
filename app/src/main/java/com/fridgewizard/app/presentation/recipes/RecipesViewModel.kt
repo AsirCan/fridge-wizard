@@ -11,6 +11,7 @@ import com.fridgewizard.app.core.common.onFailure
 import com.fridgewizard.app.core.common.onSuccess
 import com.fridgewizard.app.core.model.PendingRecipeInput
 import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.RecipePersonalization
 import com.fridgewizard.app.core.model.RecipeRequest
 import com.fridgewizard.app.core.model.ShoppingListItem
 import com.fridgewizard.app.domain.repository.AccountRepository
@@ -71,6 +72,7 @@ class RecipesViewModel @Inject constructor(
     private val restoredIsSaved: Boolean = savedState[KEY_IS_SAVED] ?: false
     private val restoredIsAddedToShoppingList: Boolean = savedState[KEY_IS_ADDED_TO_SHOPPING_LIST] ?: false
     private val restoredShowSignInOffer: Boolean = savedState[KEY_SHOW_SIGN_IN_OFFER] ?: false
+    private val restoredShowSaveSheet: Boolean = savedState[KEY_SHOW_SAVE_SHEET] ?: false
 
     /** Süren üretim/geri yükleme işi; "Vazgeç" bunu iptal eder. */
     private var generationJob: Job? = null
@@ -92,13 +94,16 @@ class RecipesViewModel @Inject constructor(
         savedState[KEY_IS_SAVED] = state.isSaved
         savedState[KEY_IS_ADDED_TO_SHOPPING_LIST] = state.isAddedToShoppingList
         savedState[KEY_SHOW_SIGN_IN_OFFER] = state.showSignInOffer
+        savedState[KEY_SHOW_SAVE_SHEET] = state.showSaveSheet
     }
 
     override fun onAction(action: RecipesAction) {
         when (action) {
             RecipesAction.Retry -> generate()
             RecipesAction.CancelGeneration -> cancelGeneration()
-            RecipesAction.SaveRecipe -> save()
+            RecipesAction.OpenSaveSheet -> openSaveSheet()
+            RecipesAction.DismissSaveSheet -> setState { copy(showSaveSheet = false) }
+            is RecipesAction.SaveRecipe -> save(action.personalization)
             RecipesAction.AddMissingToShoppingList -> addMissingToShoppingList()
             RecipesAction.SignInOfferAccepted -> {
                 setState { copy(showSignInOffer = false) }
@@ -138,6 +143,7 @@ class RecipesViewModel @Inject constructor(
                     isSaved = restoredIsSaved,
                     isAddedToShoppingList = restoredIsAddedToShoppingList,
                     showSignInOffer = restoredShowSignInOffer,
+                    showSaveSheet = restoredShowSaveSheet && !restoredIsSaved,
                 )
             }
         }
@@ -173,6 +179,7 @@ class RecipesViewModel @Inject constructor(
                 isSaved = false,
                 isAddedToShoppingList = false,
                 showSignInOffer = false,
+                showSaveSheet = false,
                 // İstek henüz kurulmadı: yalnız malzeme sayısı gerçekten biliniyor.
                 loadingInput = LoadingInputSummary(ingredientCount = input.ingredients.size),
                 loadingPhase = LoadingPhase.Preparing,
@@ -261,10 +268,16 @@ class RecipesViewModel @Inject constructor(
         }
     }
 
-    private fun save() {
+    private fun openSaveSheet() {
+        val current = state.value
+        if (current.recipe == null || current.isSaving || current.isSaved) return
+        setState { copy(showSaveSheet = true) }
+    }
+
+    private fun save(personalization: RecipePersonalization?) {
         val recipe = state.value.recipe ?: return
         if (state.value.isSaving || state.value.isSaved) return
-        setState { copy(isSaving = true) }
+        setState { copy(isSaving = true, showSaveSheet = false) }
         launchCatching(
             dispatchers.io,
             onError = {
@@ -272,7 +285,7 @@ class RecipesViewModel @Inject constructor(
                 sendEffect(RecipesEffect.SaveFailed)
             },
         ) {
-            savedRecipeRepository.save(recipe)
+            savedRecipeRepository.save(recipe, personalization = personalization)
             val showOffer = shouldOfferSignInAfterSave()
             setState { copy(isSaving = false, isSaved = true, showSignInOffer = showOffer) }
             sendEffect(RecipesEffect.RecipeSaved)
@@ -337,3 +350,4 @@ private const val KEY_PENDING_INPUT = "pending_input"
 private const val KEY_IS_SAVED = "is_saved"
 private const val KEY_IS_ADDED_TO_SHOPPING_LIST = "is_added_to_shopping_list"
 private const val KEY_SHOW_SIGN_IN_OFFER = "show_sign_in_offer"
+private const val KEY_SHOW_SAVE_SHEET = "show_save_sheet"

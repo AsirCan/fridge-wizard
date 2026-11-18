@@ -2,6 +2,7 @@ package com.fridgewizard.app.domain.repository
 
 import androidx.paging.PagingData
 import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.RecipePersonalization
 import com.fridgewizard.app.core.model.SavedRecipe
 import kotlinx.coroutines.flow.Flow
 
@@ -39,8 +40,27 @@ interface SavedRecipeRepository {
      * kullanıcı kaydettiği tarifin nereden geldiğini görebilmeli. Üretilen
      * tariflerde `null` ve varsayılan da o — çağıranların çoğu bu alanı hiç
      * bilmek zorunda değil.
+     *
+     * [personalization] isteğe bağlı sahiplenme bilgisidir (issue #202).
+     * `null` (ya da iki alanı da boş) yeniden kaydetmenin mevcut adı/notu
+     * **koruduğu** anlamına gelir; dolu alan ise yazılır. Sessiz bir yeniden
+     * kayıt kullanıcının verdiği adı düşürmemeli.
      */
-    suspend fun save(recipe: Recipe, sourceUrl: String? = null)
+    suspend fun save(
+        recipe: Recipe,
+        sourceUrl: String? = null,
+        personalization: RecipePersonalization? = null,
+    )
+
+    /**
+     * Tarif bir kez pişirildi olarak işaretlenir (issue #202).
+     *
+     * Dönen değer **yeni** sayaçtır; tarif kayıtlı değilse `null` döner ve
+     * hiçbir satır yazılmaz. Böylece çağıran "kayıt yok" ile "sayaç 0"
+     * durumunu ayırt edebilir.
+     */
+    suspend fun recordCooked(recipeId: String): Int?
+
     suspend fun delete(recipeId: String)
     suspend fun setFavorite(recipeId: String, isFavorite: Boolean)
 

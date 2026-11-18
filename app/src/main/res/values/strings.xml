@@ -139,9 +139,40 @@
     <string name="saved_delete_failed_snackbar">The recipe could not be deleted. Please try again.</string>
     <string name="saved_recipe_not_found">This recipe is no longer available.</string>
 
+    <!-- Recipe ownership & personal notes (issue #202) -->
+    <string name="save_sheet_title">Save recipe your way</string>
+    <string name="save_sheet_description">The title and note are yours; the recipe itself stays the same.</string>
+    <string name="save_sheet_title_label">Give the recipe a name</string>
+    <string name="save_sheet_title_placeholder">Mom\'s lentil soup</string>
+    <string name="save_sheet_note_label">Your note (optional)</string>
+    <string name="save_sheet_note_placeholder">light on salt, don\'t forget pepper</string>
+    <string name="save_sheet_confirm">Save</string>
+    <string name="save_sheet_skip">Save without renaming</string>
+    <string name="saved_badge_personalized">Your version</string>
+    <plurals name="saved_badge_cooked">
+        <item quantity="one">Cooked %1$d time</item>
+        <item quantity="other">Cooked %1$d times</item>
+    </plurals>
+    <plurals name="saved_badge_personalized_and_cooked">
+        <item quantity="one">Your version · Cooked %1$d time</item>
+        <item quantity="other">Your version · Cooked %1$d times</item>
+    </plurals>
+    <plurals name="saved_badge_personalized_and_cooked_desc">
+        <item quantity="one">Your version, cooked %1$d time</item>
+        <item quantity="other">Your version, cooked %1$d times</item>
+    </plurals>
+    <string name="saved_open_content_desc">Open recipe %1$s</string>
+    <string name="saved_user_note_header">Your note</string>
+    <string name="cooking_completed_count">Times you\'ve cooked this recipe: %1$d.</string>
+    <string name="cooking_completed_close">Close</string>
+
     <!-- Recipe sharing -->
     <string name="recipe_share_content_desc">Share recipe</string>
     <string name="share_footer">Shared from Fridge Wizard</string>
+    <string name="share_note_dialog_title">Share recipe</string>
+    <string name="share_include_note">Include my note</string>
+    <string name="share_dialog_confirm">Share</string>
+    <string name="share_dialog_cancel">Cancel</string>
 
     <!-- Cooking mode (issue #149) -->
     <string name="title_cooking_mode">Cooking Mode</string>

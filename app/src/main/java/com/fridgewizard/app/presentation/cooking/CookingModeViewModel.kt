@@ -75,14 +75,38 @@ class CookingModeViewModel @Inject constructor(
     private val restoredDeadlineMillis: Long? = savedState[KEY_TIMER_DEADLINE]
     private val restoredTimer: CookingTimerState? = restoreTimer()
 
+    /**
+     * Tamamlanma panelinin sayısı da korunur (issue #202): panel görünürken
+     * döndürme ya da süreç ölümü olursa kullanıcı "kaçıncı kez pişirdim"
+     * bilgisini kaybetmemeli.
+     */
+    private val restoredCompletedCookCount: Int? = savedState[KEY_COMPLETED_COUNT]
+
     /** Çalışan sayacın bitiş anı; duraklatılmış ya da yokken `null`. */
     private var deadlineMillis: Long? = null
 
     private var timerJob: Job? = null
 
+    /**
+     * Bu oturumda `recordCooked` çağrıldı mı? Bayrak **çağrıdan önce**
+     * yazılıyor: çift dokunma, yazma dönmeden ikinci kez basma ve konfigürasyon
+     * değişimi aynı tarifi iki kez saymamalı. `SavedStateHandle`'da tutulması
+     * süreç ölümünden sonra da aynı garantiyi veriyor.
+     */
+    private var cookRecorded: Boolean = savedState[KEY_COOK_RECORDED] ?: false
+
+    /** Devam eden yazma; ikinci "Tamamla" bunu görüp yeni istek açmıyor. */
+    private var recordCookJob: Job? = null
+
     init {
         deadlineMillis = if (restoredTimer?.isRunning == true) restoredDeadlineMillis else null
-        setState { copy(currentStepIndex = restoredStepIndex, timer = restoredTimer) }
+        setState {
+            copy(
+                currentStepIndex = restoredStepIndex,
+                timer = restoredTimer,
+                completedCookCount = restoredCompletedCookCount,
+            )
+        }
         // Bildirim ve alarm süreç ölümünden **kendiliğinden** sağ çıkar: ikisi
         // de sistemde durur, uygulamanın süreciyle ölmez. Burada yeniden
         // kurulsalardı aynı alarm ikinci kez planlanır ve bildirim yeniden
@@ -105,6 +129,7 @@ class CookingModeViewModel @Inject constructor(
         savedState[KEY_TIMER_REMAINING] = timer?.remainingSeconds
         savedState[KEY_TIMER_RUNNING] = timer?.isRunning
         savedState[KEY_TIMER_DEADLINE] = deadlineMillis
+        savedState[KEY_COMPLETED_COUNT] = state.completedCookCount
     }
 
     override fun onAction(action: CookingModeAction) {
@@ -112,6 +137,7 @@ class CookingModeViewModel @Inject constructor(
             CookingModeAction.NextStep -> moveStep(+1)
             CookingModeAction.PreviousStep -> moveStep(-1)
             CookingModeAction.Finish -> finish()
+            CookingModeAction.DismissCompleted -> sendEffect(CookingModeEffect.Finished)
             CookingModeAction.StartTimer -> startTimer()
             CookingModeAction.PauseTimer -> pauseTimer()
             CookingModeAction.DismissTimer -> dismissTimer()
@@ -223,13 +249,45 @@ class CookingModeViewModel @Inject constructor(
      * "Tamamla": pişirme bitti, sayaç da bitti. Ekrandan **çıkmak** sayacı
      * durdurmaz (fırın hâlâ çalışıyor olabilir) ama pişirmeyi bitirmek durdurur
      * — issue #164'teki ayrım tam olarak bu.
+     *
+     * Sayaç durduktan sonra tarifin pişirme sayısı artırılır (issue #202).
+     * Sonuç `null` ise tarif kayıtlı değildir (geçmişten açılmış); yazma
+     * başarısız olsa da kullanıcı pişirme ekranında kilitlenmez, ikisinde de
+     * ekran eskisi gibi kapanır. Sayaç **bir kez** artar: bayrak yazma
+     * isteğinden önce [SavedStateHandle]'a yazılıyor, çünkü çift dokunma da
+     * süreç ölümünden dönüş de aynı oturumdur.
      */
     private fun finish() {
         timerJob?.cancel()
         timerJob = null
         deadlineMillis = null
         notifier.cancel()
-        sendEffect(CookingModeEffect.Finished)
+
+        if (cookRecorded) {
+            // Yazma hâlâ sürüyorsa beklenir; sonucu o istek getirecek. Yazma
+            // hiç tamamlanmadan süreç öldüyse (uçuşan iş yok) sayaç zaten
+            // harcanmıştır, ekranı kilitlememek için kapanır.
+            if (recordCookJob?.isActive != true && state.value.completedCookCount == null) {
+                sendEffect(CookingModeEffect.Finished)
+            }
+            return
+        }
+
+        cookRecorded = true
+        savedState[KEY_COOK_RECORDED] = true
+        recordCookJob = launchCatching(
+            dispatchers.io,
+            // Kalıcılık hatası kullanıcıyı ekranda bırakmaz: sayaç tutulamadı
+            // diye pişirme bitmemiş sayılmaz.
+            onError = { sendEffect(CookingModeEffect.Finished) },
+        ) {
+            val count = savedRecipeRepository.recordCooked(route.recipeId)
+            if (count == null) {
+                sendEffect(CookingModeEffect.Finished)
+            } else {
+                setState { copy(completedCookCount = count) }
+            }
+        }
     }
 
     /**
@@ -323,6 +381,13 @@ class CookingModeViewModel @Inject constructor(
         const val KEY_TIMER_REMAINING = "cooking_timer_remaining"
         const val KEY_TIMER_RUNNING = "cooking_timer_running"
         const val KEY_TIMER_DEADLINE = "cooking_timer_deadline"
+
+        /**
+         * Aynı tarifin iki kez sayılmaması için oturum bayrağı; sayaç
+         * yazılmadan **önce** işaretlenir (issue #202).
+         */
+        const val KEY_COOK_RECORDED = "cooking_cook_recorded"
+        const val KEY_COMPLETED_COUNT = "cooking_completed_count"
 
         const val MILLIS_PER_SECOND = 1_000L
 

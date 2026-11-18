@@ -3,7 +3,9 @@ package com.fridgewizard.app.testing
 import androidx.paging.PagingData
 import com.fridgewizard.app.core.common.SearchText
 import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.core.model.RecipePersonalization
 import com.fridgewizard.app.core.model.SavedRecipe
+import com.fridgewizard.app.data.local.normalizedOrNull
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
@@ -12,9 +14,12 @@ import kotlinx.coroutines.flow.map
 
 /**
  * Bellek içi kayıtlı tarif deposu; gerçek uygulama gibi yeniden kayıtta
- * favori işaretini korur. [failOnWrite] kalıcılık hatası simüle eder.
+ * favori işaretini, kullanıcı adını/notunu ve pişirme sayacını korur.
+ * [failOnWrite] kalıcılık hatası simüle eder.
  */
-class FakeSavedRecipeRepository : SavedRecipeRepository {
+class FakeSavedRecipeRepository(
+    private val clock: () -> Long = System::currentTimeMillis,
+) : SavedRecipeRepository {
 
     var failOnWrite: Boolean = false
 
@@ -46,7 +51,7 @@ class FakeSavedRecipeRepository : SavedRecipeRepository {
             PagingData.from(
                 all.filter { saved ->
                     (!favoritesOnly || saved.isFavorite) &&
-                        (query.isBlank() || SearchText.matches(saved.recipe.title, query))
+                        (query.isBlank() || saved.matches(query))
                 },
             )
         }
@@ -59,7 +64,7 @@ class FakeSavedRecipeRepository : SavedRecipeRepository {
     fun filtered(query: String, favoritesOnly: Boolean): List<SavedRecipe> =
         _saved.value.filter { saved ->
             (!favoritesOnly || saved.isFavorite) &&
-                (query.isBlank() || SearchText.matches(saved.recipe.title, query))
+                (query.isBlank() || saved.matches(query))
         }
 
     override fun observeSavedCount(): Flow<Int> = _saved.map { it.size }
@@ -67,15 +72,37 @@ class FakeSavedRecipeRepository : SavedRecipeRepository {
     override fun observeSavedRecipe(recipeId: String): Flow<SavedRecipe?> =
         _saved.map { all -> all.firstOrNull { it.recipe.id == recipeId } }
 
-    override suspend fun save(recipe: Recipe, sourceUrl: String?) {
+    override suspend fun save(
+        recipe: Recipe,
+        sourceUrl: String?,
+        personalization: RecipePersonalization?,
+    ) {
         if (failOnWrite) throw IOException("simulated persistence failure")
         val existing = _saved.value.firstOrNull { it.recipe.id == recipe.id }
+        // Gerçek DAO gibi: verilmeyen ad/not korunur, verilen yazılır.
+        val userTitle = personalization?.userTitle.normalizedOrNull() ?: existing?.userTitle
+        val userNote = personalization?.userNote.normalizedOrNull() ?: existing?.userNote
         _saved.value = _saved.value.filterNot { it.recipe.id == recipe.id } +
             SavedRecipe(
                 recipe = recipe,
                 isFavorite = existing?.isFavorite ?: false,
                 sourceUrl = sourceUrl,
+                userTitle = userTitle,
+                userNote = userNote,
+                cookCount = existing?.cookCount ?: 0,
+                lastCookedAtEpochMillis = existing?.lastCookedAtEpochMillis,
             )
+    }
+
+    override suspend fun recordCooked(recipeId: String): Int? {
+        if (failOnWrite) throw IOException("simulated persistence failure")
+        val existing = _saved.value.firstOrNull { it.recipe.id == recipeId } ?: return null
+        val updated = existing.copy(
+            cookCount = existing.cookCount + 1,
+            lastCookedAtEpochMillis = clock(),
+        )
+        _saved.value = _saved.value.map { if (it.recipe.id == recipeId) updated else it }
+        return updated.cookCount
     }
 
     override suspend fun delete(recipeId: String) {
@@ -95,3 +122,13 @@ class FakeSavedRecipeRepository : SavedRecipeRepository {
         _saved.value = emptyList()
     }
 }
+
+/**
+ * Gerçek `searchableText` gibi kullanıcı adı ile AI başlığını **birlikte**
+ * arar (issue #202): liste kartında görünen ad da aramada bulunmalı.
+ */
+private fun SavedRecipe.matches(query: String): Boolean =
+    SearchText.matches(
+        listOfNotNull(userTitle?.takeIf { it.isNotBlank() }, recipe.title).joinToString(" "),
+        query,
+    )

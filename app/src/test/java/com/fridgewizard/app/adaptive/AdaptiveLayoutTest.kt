@@ -11,6 +11,7 @@ import com.fridgewizard.app.presentation.importrecipe.ImportPreviewUiState
 import com.fridgewizard.app.presentation.aisles.AisleSettingsContent
 import com.fridgewizard.app.presentation.aisles.AisleSettingsUiState
 import com.fridgewizard.app.presentation.common.KitchenDefaultsOptions
+import com.fridgewizard.app.presentation.common.SaveRecipeSheetContent
 import com.fridgewizard.app.presentation.common.kitchenDefaultMaxTimeTagSuffix
 import com.fridgewizard.app.presentation.ingredients.IngredientInputError
 import com.fridgewizard.app.presentation.ingredients.IngredientsContent
@@ -479,6 +480,27 @@ class AdaptiveLayoutTest {
         )
     }.assertNoViolations("Pişirme — sayaç çalışıyor")
 
+    /**
+     * Tamamlanma paneli (issue #202). Adım gezinme çubuğu çizilmediği için
+     * [COOKING_NAVIGATION] yerine panelin kendi çekirdeği isteniyor: çıkış,
+     * panel ve tek eylem. Dar pencerede de bu üçü ayakta kalmalı.
+     */
+    @Test
+    fun cookingModeCompleted() = auditAdaptive(
+        requiredTags = listOf(
+            "back_button",
+            "cooking_completed_panel",
+            "cooking_completed_close",
+        ),
+        topLevel = false,
+    ) {
+        CookingModeContent(
+            state = ScreenshotFixtures.cookingCompleted,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Pişirme — tamamlandı paneli")
+
 
     // -- Bağlantıdan içe aktarma (issue #150) -------------------------------
 
@@ -557,6 +579,45 @@ class AdaptiveLayoutTest {
             initialPage = 3,
         )
     }.assertNoViolations("Tanıtım — mutfak varsayılanları")
+
+    // ── Tarif sahiplenme (issue #202) ───────────────────────────────────────
+
+    @Test
+    fun saveRecipeSheet() = auditAdaptive(
+        requiredTags = listOf(
+            "save_sheet",
+            "save_sheet_title_field",
+            "save_sheet_note_field",
+            "save_sheet_confirm",
+            "save_sheet_skip",
+        ),
+        topLevel = false,
+    ) {
+        SaveRecipeSheetContent(
+            title = ScreenshotFixtures.SAVE_SHEET_TITLE,
+            note = ScreenshotFixtures.SAVE_SHEET_NOTE,
+            onTitleChange = {},
+            onNoteChange = {},
+            onConfirm = {},
+            onSkip = {},
+        )
+    }.assertNoViolations("Tarif kaydetme sayfası")
+
+    @Test
+    fun savedListPersonalized() = auditAdaptive(
+        requiredTags = SAVED_SECTIONS + listOf("saved_search_field", "saved_favorites_filter"),
+    ) {
+        SavedRecipesContent(
+            state = SavedRecipesUiState(
+                isLoading = false,
+                savedCount = ScreenshotFixtures.personalizedSavedRecipes.size,
+            ),
+            recipes = pagingItemsOf(ScreenshotFixtures.personalizedSavedRecipes),
+            onAction = {},
+            onOpenRecipe = {},
+            onOpenHistoryRecipe = {},
+        )
+    }.assertNoViolations("Kayıtlı — sahiplenilmiş rozetli liste")
 }
 
 /** Malzeme girişinin her pencerede ayakta kalması gereken çekirdeği. */

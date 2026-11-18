@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fridgewizard.app.accessibility.assertNoViolations
@@ -17,6 +18,7 @@ import com.fridgewizard.app.accessibility.auditScreen
 import com.fridgewizard.app.adaptive.assertNoViolations
 import com.fridgewizard.app.adaptive.auditAdaptive
 import com.fridgewizard.app.core.common.AppError
+import com.fridgewizard.app.core.model.RecipePersonalization
 import com.fridgewizard.app.screenshot.ScreenshotFixtures
 import com.fridgewizard.app.ui.theme.FridgeWizardTheme
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
@@ -69,6 +71,7 @@ class RecipesContentTest {
         isAddingToShoppingList: Boolean = false,
         isAddedToShoppingList: Boolean = false,
         showSignInOffer: Boolean = false,
+        showSaveSheet: Boolean = false,
     ) = RecipesUiState(
         recipe = ScreenshotFixtures.recipe,
         isSaving = isSaving,
@@ -76,6 +79,7 @@ class RecipesContentTest {
         isAddingToShoppingList = isAddingToShoppingList,
         isAddedToShoppingList = isAddedToShoppingList,
         showSignInOffer = showSignInOffer,
+        showSaveSheet = showSaveSheet,
     )
 
     // ── Yükleme aşaması ─────────────────────────────────────────────────────
@@ -188,13 +192,38 @@ class RecipesContentTest {
     // ── Hazır aşama: kaydetme ───────────────────────────────────────────────
 
     @Test
-    fun `kaydet dokunusu save aksiyonu verir`() = runComposeUiTest {
+    fun `kaydet dokunusu sheet acma aksiyonu verir`() = runComposeUiTest {
         val actions = mutableListOf<RecipesAction>()
         setContent(content(ready(), actions::add))
 
         onNodeWithTag("save_button").performScrollTo().assertIsEnabled().performClick()
 
-        assertEquals(listOf(RecipesAction.SaveRecipe), actions)
+        assertEquals(listOf(RecipesAction.OpenSaveSheet), actions)
+    }
+
+    @Test
+    fun `sahiplenme sayfasi acikken ad ve notla kaydetme ve atlama calisir`() = runComposeUiTest {
+        val actions = mutableListOf<RecipesAction>()
+        setContent(content(ready(showSaveSheet = true), actions::add))
+
+        onNodeWithTag("save_sheet").assertIsDisplayed()
+        onNodeWithTag("save_sheet_title_field").performTextInput("Annemin usulü mercimek")
+        onNodeWithTag("save_sheet_note_field").performTextInput("tuzu az, biberi unutma")
+        onNodeWithTag("save_sheet_confirm").assertIsEnabled().performClick()
+        onNodeWithTag("save_sheet_skip").assertIsEnabled().performClick()
+
+        assertEquals(
+            listOf(
+                RecipesAction.SaveRecipe(
+                    RecipePersonalization(
+                        userTitle = "Annemin usulü mercimek",
+                        userNote = "tuzu az, biberi unutma",
+                    ),
+                ),
+                RecipesAction.SaveRecipe(personalization = null),
+            ),
+            actions,
+        )
     }
 
     /**

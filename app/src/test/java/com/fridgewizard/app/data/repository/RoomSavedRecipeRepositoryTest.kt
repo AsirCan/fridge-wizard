@@ -4,6 +4,7 @@ import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import androidx.paging.testing.asSnapshot
 import com.fridgewizard.app.core.common.SearchText
+import com.fridgewizard.app.core.model.RecipePersonalization
 import com.fridgewizard.app.data.local.SavedRecipeDao
 import com.fridgewizard.app.data.local.SavedRecipeEntity
 import com.fridgewizard.app.data.local.SavedRecipeMapper
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -82,6 +84,21 @@ class RoomSavedRecipeRepositoryTest {
         override suspend fun deleteAll() {
             rows.value = emptyList()
         }
+
+        override suspend fun incrementCookCount(id: String, atEpochMillis: Long): Int {
+            if (rows.value.none { it.id == id }) return 0
+            rows.value = rows.value.map { row ->
+                if (row.id == id) {
+                    row.copy(cookCount = row.cookCount + 1, lastCookedAtEpochMillis = atEpochMillis)
+                } else {
+                    row
+                }
+            }
+            return 1
+        }
+
+        override suspend fun getCookCount(id: String): Int? =
+            rows.value.firstOrNull { it.id == id }?.cookCount
     }
 
     private val dao = FakeSavedRecipeDao()
@@ -177,5 +194,88 @@ class RoomSavedRecipeRepositoryTest {
         savedRecipes(query = "   ")
 
         assertEquals("", dao.lastQuery)
+    }
+
+    /**
+     * Kullanıcının verdiği ad `searchableText`'e de katlanır (issue #202):
+     * kullanıcı listede gördüğü adı yazacak, AI başlığını değil. Katlama
+     * olmasaydı "sut" yazımı "Sütlü..." kaydını bulamazdı.
+     */
+    @Test
+    fun `user given title is found by folded search on its own`() = runTest {
+        repository.save(
+            recipe = sampleRecipe(id = "rcp-1", title = "Fırında Tavuk"),
+            personalization = RecipePersonalization(userTitle = "Sütlü Anne Keki"),
+        )
+
+        val saved = savedRecipes(query = "sut").single()
+        assertEquals("Sütlü Anne Keki", saved.displayTitle)
+        // AI başlığı da katlanmaya devam eder; ad onu dışlamaz.
+        assertEquals(listOf("rcp-1"), savedRecipes(query = "firinda").map { it.recipe.id })
+    }
+
+    /**
+     * Kullanıcı verisi tarifin yeni sürümünden bağımsızdır (issue #202):
+     * otomatik/yeniden kayıt favoriyi, adı, notu ve pişirme geçmişini
+     * sıfırlamamalı. `personalization = null` "bu kayıtta değişiklik yok"
+     * demektir.
+     */
+    @Test
+    fun `re-saving without personalization keeps favorite title note and cook count`() = runTest {
+        repository.save(
+            recipe = sampleRecipe(id = "rcp-1", title = "İlk sürüm"),
+            personalization = RecipePersonalization(userTitle = "Anne Keki", userNote = "Tuzu azalt"),
+        )
+        repository.setFavorite("rcp-1", true)
+        assertEquals(1, repository.recordCooked("rcp-1"))
+
+        now = 99L
+        repository.save(sampleRecipe(id = "rcp-1", title = "Güncel sürüm"))
+
+        val saved = savedRecipes().single()
+        assertEquals("Güncel sürüm", saved.recipe.title)
+        assertTrue("favori korunmalı", saved.isFavorite)
+        assertEquals("Anne Keki", saved.userTitle)
+        assertEquals("Tuzu azalt", saved.userNote)
+        assertEquals(1, saved.cookCount)
+        assertEquals("pişirme zamanı korunmalı", 0L, saved.lastCookedAtEpochMillis)
+        assertTrue(saved.isPersonalized)
+    }
+
+    @Test
+    fun `record cooked returns null for an unsaved recipe`() = runTest {
+        assertNull(repository.recordCooked("rcp-yok"))
+        assertTrue(savedRecipes().isEmpty())
+    }
+
+    @Test
+    fun `record cooked increments and returns the new counter`() = runTest {
+        repository.save(sampleRecipe(id = "rcp-1"))
+
+        assertEquals(1, repository.recordCooked("rcp-1"))
+        now = 42L
+        assertEquals(2, repository.recordCooked("rcp-1"))
+
+        val saved = savedRecipes().single()
+        assertEquals(2, saved.cookCount)
+        assertEquals(42L, saved.lastCookedAtEpochMillis)
+    }
+
+    /**
+     * Boş/boşluk ad `null`'a normalize edilir; aksi halde ekran boş bir
+     * başlık çizerdi. Gösterim AI başlığına düşer (issue #202).
+     */
+    @Test
+    fun `blank user title is normalized to null and display falls back to ai title`() = runTest {
+        repository.save(
+            recipe = sampleRecipe(id = "rcp-1", title = "Menemen"),
+            personalization = RecipePersonalization(userTitle = "   ", userNote = "  "),
+        )
+
+        val saved = savedRecipes().single()
+        assertNull(saved.userTitle)
+        assertNull(saved.userNote)
+        assertEquals("Menemen", saved.displayTitle)
+        assertFalse(saved.isPersonalized)
     }
 }

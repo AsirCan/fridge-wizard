@@ -216,6 +216,16 @@ internal object ScreenshotFixtures {
     )
 
     /**
+     * Tamamlanma paneli (issue #202): "Tamamla" sonrası adım gövdesi ve alt
+     * gezinme çubuğu çizilmez, yerine tek eylemli panel gelir.
+     *
+     * Sayaç kurulmamış hâlin üzerine kuruluyor çünkü panel görünürken sayaç
+     * zaten yok sayılıyor; üç kapı da böylece aynı fikstürü çiziyor ve panelin
+     * ekrandaki tek içerik olduğu doğrulanıyor.
+     */
+    val cookingCompleted = cookingTimerIdle.copy(completedCookCount = 3)
+
+    /**
      * Bağlantıdan içe aktarma önizlemesi (issue #150, ADR-0023).
      *
      * Satırlar bilinçli olarak **karışık**: ikisi eksiksiz ayrıştırılıyor, biri
@@ -337,6 +347,42 @@ internal object ScreenshotFixtures {
         isLoading = false,
         items = pantryItems,
         isSeedNoticePending = true,
+    )
+
+    /**
+     * Sahiplenme alt sayfasının ekran görüntüsü ve erişilebilirlik fikstürü
+     * (issue #202): dolu ad ve çok satırlı not içerir ki iki alanın da
+     * `label` semantiği ve sarılması sınansın.
+     */
+    const val SAVE_SHEET_TITLE = "Annemin usulü sebzeli kaşarlı güveç"
+    const val SAVE_SHEET_NOTE = "Tuzu biraz az koy, son 5 dakikada kaşarı üzerine ekle."
+
+    /**
+     * Sahiplenilmiş ve pişirilmiş kayıtlı tarif listesi (issue #202):
+     * üç rozet durumunu ("Senin sürümün · N kez pişirdin", yalnız
+     * "Senin sürümün" ve yalnız "N kez pişirdin") tek karede toplar.
+     */
+    val personalizedSavedRecipes = listOf(
+        SavedRecipe(
+            recipe = recipe,
+            isFavorite = true,
+            userTitle = "Annemin usulü sebzeli kaşarlı güveç",
+            userNote = "Tuzu az koy, son 5 dakikada kaşarı ekle.",
+            cookCount = 3,
+            lastCookedAtEpochMillis = FIXED_NOW_MILLIS - 3_600_000L,
+        ),
+        SavedRecipe(
+            recipe = recipe.copy(id = "rcp-2", title = "Mercimek çorbası"),
+            isFavorite = false,
+            userTitle = "Kışlık kremalı mercimek çorbası",
+            cookCount = 0,
+        ),
+        SavedRecipe(
+            recipe = recipe.copy(id = "rcp-3", title = "Zeytinyağlı taze fasulye"),
+            isFavorite = false,
+            cookCount = 2,
+            lastCookedAtEpochMillis = FIXED_NOW_MILLIS - 86_400_000L,
+        ),
     )
 }
 

@@ -2,9 +2,13 @@ package com.fridgewizard.app.presentation.saved
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
@@ -15,8 +19,10 @@ import com.fridgewizard.app.screenshot.pagingItemsOf
 import com.fridgewizard.app.ui.theme.FridgeWizardTheme
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
@@ -164,5 +170,108 @@ class SavedRecipesContentTest {
 
         onNodeWithTag("saved_empty").assertIsDisplayed()
         onNodeWithTag("saved_search_field").assertDoesNotExist()
+    }
+
+    // ── Sahiplenme ve pişirme rozetleri (issue #202) ────────────────────────
+
+    @Test
+    fun `kullanici adi varken kart displayTitle ve a11y etiketlerini kullanir`() = runComposeUiTest {
+        val personalized = SavedRecipe(
+            recipe = ScreenshotFixtures.recipe.copy(id = "rcp-own", title = "AI Başlığı"),
+            isFavorite = false,
+            userTitle = "Annemin usulü mercimek",
+            cookCount = 0,
+        )
+        setContent(
+            content(
+                state = SavedRecipesUiState(isLoading = false, savedCount = 1),
+                recipes = listOf(personalized),
+            ),
+        )
+
+        onNodeWithText("Annemin usulü mercimek").assertIsDisplayed()
+        onNodeWithText("AI Başlığı").assertDoesNotExist()
+        onNode(hasContentDescription("Annemin usulü mercimek tarifini favorilere ekle"))
+            .assertIsDisplayed()
+        onNode(hasContentDescription("Annemin usulü mercimek malzemesini sil"))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `rozet kurallari dort durumda dogru metin ve tek cumle TalkBack semantigi uretir`() {
+        val items = listOf(
+            SavedRecipe(
+                recipe = ScreenshotFixtures.recipe.copy(id = "both"),
+                userTitle = "Özel güveç",
+                cookCount = 3,
+            ),
+            SavedRecipe(
+                recipe = ScreenshotFixtures.recipe.copy(id = "only-own", title = "Mercimek"),
+                userNote = "Tuzu az",
+                cookCount = 0,
+            ),
+            SavedRecipe(
+                recipe = ScreenshotFixtures.recipe.copy(id = "only-cooked", title = "Menemen"),
+                cookCount = 1,
+            ),
+            SavedRecipe(
+                recipe = ScreenshotFixtures.recipe.copy(id = "plain", title = "Sade"),
+                cookCount = 0,
+            ),
+        )
+
+        runComposeUiTest {
+            setContent(
+                content(
+                    state = SavedRecipesUiState(isLoading = false, savedCount = items.size),
+                    recipes = items,
+                ),
+            )
+
+            val bothNode = onNodeWithTag("saved_recipe_badge_both", useUnmergedTree = true)
+                .fetchSemanticsNode()
+            assertEquals(
+                listOf("Senin sürümün, 3 kez pişirdin"),
+                bothNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+            assertNull(bothNode.config.getOrNull(SemanticsProperties.Text))
+
+            val onlyOwnNode = onNodeWithTag("saved_recipe_badge_only-own", useUnmergedTree = true)
+                .fetchSemanticsNode()
+            assertEquals(
+                listOf("Senin sürümün"),
+                onlyOwnNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+            val onlyCookedNode = onNodeWithTag("saved_recipe_badge_only-cooked", useUnmergedTree = true)
+                .fetchSemanticsNode()
+            assertEquals(
+                listOf("1 kez pişirdin"),
+                onlyCookedNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+            onNodeWithTag("saved_recipe_badge_plain", useUnmergedTree = true).assertDoesNotExist()
+        }
+
+        RuntimeEnvironment.setQualifiers("en-rUS-w411dp-h891dp-xhdpi")
+        runComposeUiTest {
+            setContent(
+                content(
+                    state = SavedRecipesUiState(isLoading = false, savedCount = items.size),
+                    recipes = items,
+                ),
+            )
+
+            val bothNodeEn = onNodeWithTag("saved_recipe_badge_both", useUnmergedTree = true)
+                .fetchSemanticsNode()
+            assertEquals(
+                listOf("Your version, cooked 3 times"),
+                bothNodeEn.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+            val onlyCookedNodeEn = onNodeWithTag("saved_recipe_badge_only-cooked", useUnmergedTree = true)
+                .fetchSemanticsNode()
+            assertEquals(
+                listOf("Cooked 1 time"),
+                onlyCookedNodeEn.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+        }
     }
 }

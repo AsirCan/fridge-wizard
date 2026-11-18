@@ -198,6 +198,30 @@ class CookingModeContentTest {
         assertEquals(0, onAllNodesWithTag("cooking_timer_card").fetchSemanticsNodes().size)
     }
 
+    /**
+     * Tamamlanma paneli "kaçıncı kez" bilgisini taşır ve tek birincil
+     * düğmeyle kapanır (issue #202). Adım gezintisi panel görünürken
+     * çizilmez: pişirme bitmiştir, ikinci birincil eylem yanıltırdı.
+     */
+    @Test
+    fun `tamamlanma paneli sayiyi gosterir ve kapatma aksiyonu gonderir`() = runComposeUiTest {
+        val actions = mutableListOf<CookingModeAction>()
+        setContent(
+            content(
+                ScreenshotFixtures.cookingTimerIdle.copy(completedCookCount = 3),
+                onAction = { actions += it },
+            ),
+        )
+
+        onNodeWithTag("cooking_completed_panel").assertIsDisplayed()
+        onNodeWithText("Bu tarifi 3. kez pişirdin.").assertIsDisplayed()
+        assertEquals(0, onAllNodesWithTag("cooking_finish_button").fetchSemanticsNodes().size)
+
+        onNodeWithTag("cooking_completed_close").performClick()
+
+        assertEquals(listOf(CookingModeAction.DismissCompleted), actions)
+    }
+
     @Test
     fun `kapat dugmesi geri cagrisini tetikler`() = runComposeUiTest {
         var closed = 0

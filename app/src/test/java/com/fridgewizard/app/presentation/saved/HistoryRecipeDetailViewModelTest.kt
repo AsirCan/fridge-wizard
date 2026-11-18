@@ -2,6 +2,7 @@ package com.fridgewizard.app.presentation.saved
 
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.model.RecipeHistoryEntry
+import com.fridgewizard.app.core.model.RecipePersonalization
 import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
 import com.fridgewizard.app.testing.FakeSavedRecipeRepository
 import com.fridgewizard.app.testing.sampleRecipe
@@ -17,6 +18,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -118,5 +120,58 @@ class HistoryRecipeDetailViewModelTest {
 
         assertEquals(1, savedRecipes.recipes.size)
         assertTrue(viewModel.state.value.isSaved)
+    }
+
+    @Test
+    fun `OpenSaveSheet alt sayfayi acar DismissSaveSheet kapatir`() = runTest(testDispatcher) {
+        history.seed(listOf(RecipeHistoryEntry(sampleRecipe("rcp-1"), 1L)))
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.onAction(HistoryRecipeDetailAction.OpenSaveSheet)
+        assertTrue(viewModel.state.value.showSaveSheet)
+
+        viewModel.onAction(HistoryRecipeDetailAction.DismissSaveSheet)
+        assertFalse(viewModel.state.value.showSaveSheet)
+    }
+
+    @Test
+    fun `gecmisten kisisellestirmeyle kaydetme ad ve notu repoya iletir`() = runTest(testDispatcher) {
+        history.seed(listOf(RecipeHistoryEntry(sampleRecipe("rcp-1"), 1L)))
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        viewModel.onAction(HistoryRecipeDetailAction.OpenSaveSheet)
+
+        val personalization = RecipePersonalization(
+            userTitle = "Kışlık güveç",
+            userNote = "Sarımsağı bol koy",
+        )
+        viewModel.onAction(HistoryRecipeDetailAction.SaveRecipe("rcp-1", personalization))
+        advanceUntilIdle()
+
+        val saved = savedRecipes.saved.single()
+        assertFalse(viewModel.state.value.showSaveSheet)
+        assertTrue(viewModel.state.value.isSaved)
+        assertEquals("Kışlık güveç", saved.userTitle)
+        assertEquals("Sarımsağı bol koy", saved.userNote)
+        assertEquals("Kışlık güveç", saved.displayTitle)
+    }
+
+    @Test
+    fun `gecmisten adi degistirmeden kaydetme personalization null iletir`() = runTest(testDispatcher) {
+        history.seed(listOf(RecipeHistoryEntry(sampleRecipe("rcp-1"), 1L)))
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        viewModel.onAction(HistoryRecipeDetailAction.OpenSaveSheet)
+
+        viewModel.onAction(HistoryRecipeDetailAction.SaveRecipe("rcp-1", personalization = null))
+        advanceUntilIdle()
+
+        val saved = savedRecipes.saved.single()
+        assertFalse(viewModel.state.value.showSaveSheet)
+        assertTrue(viewModel.state.value.isSaved)
+        assertNull(saved.userTitle)
+        assertNull(saved.userNote)
+        assertFalse(saved.isPersonalized)
     }
 }

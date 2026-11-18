@@ -458,6 +458,92 @@ class FridgeWizardMigrationTest {
     }
 
     /**
+     * v10: sahiplenme sütunları ve pişirme sayacı (issue #202).
+     *
+     * **Backfill yok ve bu testin asıl konusu o.** `userTitle` mevcut
+     * satırlarda `NULL` kalıyor; `searchableText` yalnız AI başlığını
+     * katladığı için değeri değişmiyor ve satır aramada bulunmaya devam
+     * ediyor. Mevcut satırlara ad uydurulsaydı arama, kullanıcının hiç
+     * yazmadığı bir metinle eşleşirdi. `cookCount` `0` ve son pişirme
+     * zamanı `NULL` çünkü eski kayıtların pişirildiğine dair kanıt yok.
+     */
+    @Test
+    fun migrate9To10_addsPersonalizationColumnsWithNoBackfill() {
+        helper.createDatabase(TEST_DB, 9).apply {
+            execSQL(
+                """
+                INSERT INTO saved_recipes (
+                    id, title, description, languageCode, servings,
+                    prepTimeMinutes, cookTimeMinutes, difficulty, cuisine,
+                    usedIngredientsJson, missingIngredientsJson, stepsJson,
+                    dietTagsJson, allergenWarningsJson, safetyNotesJson,
+                    savedAtEpochMillis, isFavorite, searchableText, sourceUrl
+                ) VALUES (
+                    'rcp-v9', 'Sütlaç', 'Açıklama', 'tr', 2,
+                    10, 15, 'easy', 'Türk mutfağı',
+                    '[]', '[]', '[]',
+                    '[]', '[]', '[]', 1000, 1, 'sutlac', 'https://ornek.com/sutlac'
+                )
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB,
+            10,
+            true,
+            FridgeWizardDatabase.MIGRATION_9_10,
+        )
+
+        db.query(
+            """
+            SELECT title, isFavorite, searchableText, sourceUrl,
+                   userTitle, userNote, cookCount, lastCookedAtEpochMillis
+            FROM saved_recipes WHERE id = 'rcp-v9'
+            """.trimIndent(),
+        ).use { cursor ->
+            assertTrue("v9 satırı migration sonrası durmalı", cursor.moveToFirst())
+            assertEquals("Sütlaç", cursor.getString(0))
+            assertEquals("favori işareti korunmalı", 1, cursor.getInt(1))
+            assertEquals("searchableText değişmemeli", "sutlac", cursor.getString(2))
+            assertEquals("https://ornek.com/sutlac", cursor.getString(3))
+            assertTrue("kullanıcı adı yok, boş dize değil", cursor.isNull(4))
+            assertTrue("kullanıcı notu yok", cursor.isNull(5))
+            assertEquals("sayaç sıfırdan başlar", 0, cursor.getInt(6))
+            assertTrue("geçmişe dönük pişirme zamanı uydurulmamalı", cursor.isNull(7))
+        }
+
+        // Backfill yapılmadığı halde eski satır aramada bulunuyor.
+        db.query(
+            "SELECT id FROM saved_recipes WHERE searchableText LIKE '%' || ? || '%' ESCAPE '\\'",
+            arrayOf(SearchText.fold("sutlac")),
+        ).use { cursor ->
+            assertTrue("backfill'siz de arama eşleşmeli", cursor.moveToFirst())
+            assertEquals("rcp-v9", cursor.getString(0))
+        }
+
+        // Dört sütun da yazılabilir olmalı; yalnız şemada görünmesi yetmez.
+        db.execSQL(
+            """
+            UPDATE saved_recipes
+            SET userTitle = 'Anne Sütlacı', userNote = 'Annemin ölçüsü',
+                cookCount = 3, lastCookedAtEpochMillis = 4242
+            WHERE id = 'rcp-v9'
+            """.trimIndent(),
+        )
+        db.query(
+            "SELECT userTitle, userNote, cookCount, lastCookedAtEpochMillis FROM saved_recipes WHERE id = 'rcp-v9'",
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("Anne Sütlacı", cursor.getString(0))
+            assertEquals("Annemin ölçüsü", cursor.getString(1))
+            assertEquals(3, cursor.getInt(2))
+            assertEquals(4242L, cursor.getLong(3))
+        }
+    }
+
+    /**
      * **Tam zincir**: v1'de kurulmuş bir veritabanı, aradaki her adım sırayla
      * uygulanarak bugünkü sürüme çıkar (issue #28).
      *
@@ -469,7 +555,7 @@ class FridgeWizardMigrationTest {
      * kullanıcı yolu da budur: v1'den kurup bugüne gelen cihaz.
      */
     @Test
-    fun migrate1To9_appliesEveryStepInOrder() {
+    fun migrate1To10_appliesEveryStepInOrder() {
         helper.createDatabase(TEST_DB, 1).apply {
             execSQL(
                 """
@@ -491,15 +577,19 @@ class FridgeWizardMigrationTest {
 
         val db = helper.runMigrationsAndValidate(
             TEST_DB,
-            9,
+            10,
             true,
             *FridgeWizardDatabase.ALL_MIGRATIONS,
         )
 
-        // v1'deki satır altı sürüm sonra hâlâ yerinde.
-        db.query("SELECT title FROM saved_recipes WHERE id = 'rcp-zincir'").use { cursor ->
+        // v1'deki satır dokuz sürüm sonra hâlâ yerinde.
+        db.query(
+            "SELECT title, userTitle, cookCount FROM saved_recipes WHERE id = 'rcp-zincir'",
+        ).use { cursor ->
             assertTrue("v1'de yazılan satır zincir sonunda kaybolmamalı", cursor.moveToFirst())
             assertEquals("Sütlaç", cursor.getString(0))
+            assertTrue("zincir kullanıcı adı uydurmamalı", cursor.isNull(1))
+            assertEquals("zincir pişirme geçmişi uydurmamalı", 0, cursor.getInt(2))
         }
 
         // v6'nın denormalize sütunu zincir boyunca da dolduruluyor.

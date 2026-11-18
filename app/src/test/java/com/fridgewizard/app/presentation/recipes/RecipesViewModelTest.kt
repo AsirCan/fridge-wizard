@@ -12,6 +12,7 @@ import com.fridgewizard.app.core.model.Ingredient
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.core.model.PendingRecipeInput
 import com.fridgewizard.app.core.model.RecipeLanguage
+import com.fridgewizard.app.core.model.RecipePersonalization
 import com.fridgewizard.app.domain.repository.AccountRepository
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.domain.usecase.GenerateRecipeUseCase
@@ -269,7 +270,7 @@ class RecipesViewModelTest {
         val viewModel = createViewModel()
         advanceUntilIdle()
 
-        viewModel.onAction(RecipesAction.SaveRecipe)
+        viewModel.onAction(RecipesAction.SaveRecipe())
         advanceUntilIdle()
 
         val state = viewModel.state.value
@@ -287,7 +288,7 @@ class RecipesViewModelTest {
         val viewModel = createViewModel()
         advanceUntilIdle()
 
-        viewModel.onAction(RecipesAction.SaveRecipe)
+        viewModel.onAction(RecipesAction.SaveRecipe())
         advanceUntilIdle()
 
         val state = viewModel.state.value
@@ -303,9 +304,9 @@ class RecipesViewModelTest {
         val viewModel = createViewModel()
         advanceUntilIdle()
 
-        viewModel.onAction(RecipesAction.SaveRecipe)
+        viewModel.onAction(RecipesAction.SaveRecipe())
         advanceUntilIdle()
-        viewModel.onAction(RecipesAction.SaveRecipe)
+        viewModel.onAction(RecipesAction.SaveRecipe())
         advanceUntilIdle()
 
         assertEquals(1, savedRecipes.recipes.size)
@@ -316,7 +317,7 @@ class RecipesViewModelTest {
         val viewModel = createViewModel()
         advanceUntilIdle()
 
-        viewModel.onAction(RecipesAction.SaveRecipe)
+        viewModel.onAction(RecipesAction.SaveRecipe())
         advanceUntilIdle()
 
         assertTrue(savedRecipes.recipes.isEmpty())
@@ -428,7 +429,7 @@ class RecipesViewModelTest {
         val savedState = SavedStateHandle()
         val viewModel = createViewModel(savedState = savedState)
         advanceUntilIdle()
-        viewModel.onAction(RecipesAction.SaveRecipe)
+        viewModel.onAction(RecipesAction.SaveRecipe())
         advanceUntilIdle()
         assertTrue(viewModel.state.value.isSaved)
 
@@ -692,7 +693,7 @@ class RecipesViewModelTest {
         val viewModel = createViewModel(signInAvailable = true)
         advanceUntilIdle()
 
-        viewModel.onAction(RecipesAction.SaveRecipe)
+        viewModel.onAction(RecipesAction.SaveRecipe())
         advanceUntilIdle()
 
         assertTrue(viewModel.state.value.isSaved)
@@ -707,7 +708,7 @@ class RecipesViewModelTest {
         val viewModel = createViewModel(signInAvailable = true)
         advanceUntilIdle()
 
-        viewModel.onAction(RecipesAction.SaveRecipe)
+        viewModel.onAction(RecipesAction.SaveRecipe())
         advanceUntilIdle()
 
         assertTrue(viewModel.state.value.isSaved)
@@ -720,7 +721,7 @@ class RecipesViewModelTest {
         val viewModel = createViewModel(signInAvailable = false)
         advanceUntilIdle()
 
-        viewModel.onAction(RecipesAction.SaveRecipe)
+        viewModel.onAction(RecipesAction.SaveRecipe())
         advanceUntilIdle()
 
         assertTrue(viewModel.state.value.isSaved)
@@ -735,7 +736,7 @@ class RecipesViewModelTest {
         val viewModel = createViewModel(accountRepository = signedInAccount, signInAvailable = true)
         advanceUntilIdle()
 
-        viewModel.onAction(RecipesAction.SaveRecipe)
+        viewModel.onAction(RecipesAction.SaveRecipe())
         advanceUntilIdle()
 
         assertTrue(viewModel.state.value.isSaved)
@@ -750,7 +751,7 @@ class RecipesViewModelTest {
         val viewModel = createViewModel(signInAvailable = true)
         advanceUntilIdle()
 
-        viewModel.onAction(RecipesAction.SaveRecipe)
+        viewModel.onAction(RecipesAction.SaveRecipe())
         advanceUntilIdle()
 
         assertFalse(viewModel.state.value.isSaved)
@@ -767,7 +768,7 @@ class RecipesViewModelTest {
         val collector = launch { viewModel.effects.toList(effects) }
         advanceUntilIdle()
 
-        viewModel.onAction(RecipesAction.SaveRecipe)
+        viewModel.onAction(RecipesAction.SaveRecipe())
         advanceUntilIdle()
         assertTrue(viewModel.state.value.showSignInOffer)
 
@@ -785,7 +786,7 @@ class RecipesViewModelTest {
         val firstViewModel = createViewModel(signInAvailable = true)
         advanceUntilIdle()
 
-        firstViewModel.onAction(RecipesAction.SaveRecipe)
+        firstViewModel.onAction(RecipesAction.SaveRecipe())
         advanceUntilIdle()
         assertTrue(firstViewModel.state.value.showSignInOffer)
 
@@ -796,7 +797,7 @@ class RecipesViewModelTest {
         // Yeni bir tarif üretilip kaydedilse bile bayrak kalıcıdır.
         val secondViewModel = createViewModel(signInAvailable = true)
         advanceUntilIdle()
-        secondViewModel.onAction(RecipesAction.SaveRecipe)
+        secondViewModel.onAction(RecipesAction.SaveRecipe())
         advanceUntilIdle()
 
         assertTrue(secondViewModel.state.value.isSaved)
@@ -811,7 +812,7 @@ class RecipesViewModelTest {
         advanceUntilIdle()
 
         writeFailPrefs.failOnWrite = true
-        viewModel1.onAction(RecipesAction.SaveRecipe)
+        viewModel1.onAction(RecipesAction.SaveRecipe())
         advanceUntilIdle()
 
         assertTrue(viewModel1.state.value.isSaved)
@@ -824,7 +825,7 @@ class RecipesViewModelTest {
         val viewModel2 = createViewModel(userPreferences = readFailPrefs, signInAvailable = true)
         advanceUntilIdle()
 
-        viewModel2.onAction(RecipesAction.SaveRecipe)
+        viewModel2.onAction(RecipesAction.SaveRecipe())
         advanceUntilIdle()
 
         assertTrue(viewModel2.state.value.isSaved)
@@ -845,7 +846,7 @@ class RecipesViewModelTest {
         val collector = launch { viewModel.effects.toList(effects) }
         advanceUntilIdle()
 
-        viewModel.onAction(RecipesAction.SaveRecipe)
+        viewModel.onAction(RecipesAction.SaveRecipe())
         advanceUntilIdle()
 
         assertFalse(viewModel.state.value.showSignInOffer)
@@ -860,7 +861,7 @@ class RecipesViewModelTest {
         val viewModel = createViewModel(savedState = savedState, signInAvailable = true)
         advanceUntilIdle()
 
-        viewModel.onAction(RecipesAction.SaveRecipe)
+        viewModel.onAction(RecipesAction.SaveRecipe())
         advanceUntilIdle()
         assertTrue(viewModel.state.value.showSignInOffer)
 
@@ -877,5 +878,61 @@ class RecipesViewModelTest {
         )
         advanceUntilIdle()
         assertFalse(restoredAfterDismiss.state.value.showSignInOffer)
+    }
+
+    // ── Tarif sahiplenme alt sayfası ve kişiselleştirme (issue #202) ────────
+
+    @Test
+    fun `OpenSaveSheet alt sayfayi acar DismissSaveSheet kapatir`() = runTest(testDispatcher) {
+        seedSession()
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.onAction(RecipesAction.OpenSaveSheet)
+        assertTrue(viewModel.state.value.showSaveSheet)
+
+        viewModel.onAction(RecipesAction.DismissSaveSheet)
+        assertFalse(viewModel.state.value.showSaveSheet)
+    }
+
+    @Test
+    fun `kisisellestirmeyle kaydetme ad ve notu depoya iletir ve sayfayi kapatir`() = runTest(testDispatcher) {
+        seedSession()
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        viewModel.onAction(RecipesAction.OpenSaveSheet)
+
+        val personalization = RecipePersonalization(
+            userTitle = "Annemin usulü menemen",
+            userNote = "Tuzu az, biberi unutma",
+        )
+        viewModel.onAction(RecipesAction.SaveRecipe(personalization))
+        advanceUntilIdle()
+
+        val saved = savedRecipes.saved.single()
+        assertFalse(viewModel.state.value.showSaveSheet)
+        assertTrue(viewModel.state.value.isSaved)
+        assertEquals("Annemin usulü menemen", saved.userTitle)
+        assertEquals("Tuzu az, biberi unutma", saved.userNote)
+        assertEquals("Annemin usulü menemen", saved.displayTitle)
+        assertTrue(saved.isPersonalized)
+    }
+
+    @Test
+    fun `adi degistirmeden kaydetme personalization null iletir`() = runTest(testDispatcher) {
+        seedSession()
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        viewModel.onAction(RecipesAction.OpenSaveSheet)
+
+        viewModel.onAction(RecipesAction.SaveRecipe(personalization = null))
+        advanceUntilIdle()
+
+        val saved = savedRecipes.saved.single()
+        assertFalse(viewModel.state.value.showSaveSheet)
+        assertTrue(viewModel.state.value.isSaved)
+        assertNull(saved.userTitle)
+        assertNull(saved.userNote)
+        assertFalse(saved.isPersonalized)
     }
 }
