@@ -176,15 +176,6 @@ private fun FridgeWizardNavHostContent(
         ) {
             composable<OnboardingRoute> {
                 OnboardingScreen(
-                    // Giriş seçildiyse tanıtım kapanır ve hesap ekranı açılır.
-                    // Ana ekran yığına önce konur ki geri tuşu tanıtıma değil
-                    // uygulamaya dönsün (issue #103).
-                    onFinishedToAccount = {
-                        navController.navigate(IngredientsRoute) {
-                            popUpTo(OnboardingRoute) { inclusive = true }
-                        }
-                        navController.navigate(AccountRoute)
-                    },
                     onFinished = {
                         // Ayarlardan açıldıysa geri dönülür; ilk açılış akışında
                         // tanıtım yığından düşürülür ki geri tuşu oraya dönmesin.
@@ -248,6 +239,11 @@ private fun FridgeWizardNavHostContent(
                     onNavigateBack = { navController.popBackStack() },
                     onStartCooking = { recipeId, servings ->
                         navController.navigate(CookingModeRoute(recipeId, servings))
+                    },
+                    onNavigateToAccount = {
+                        navController.navigate(AccountRoute) {
+                            launchSingleTop = true
+                        }
                     },
                 )
             }

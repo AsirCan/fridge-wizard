@@ -14,6 +14,8 @@ import com.fridgewizard.app.presentation.ingredients.IngredientsUiState
 import com.fridgewizard.app.presentation.onboarding.OnboardingPages
 import com.fridgewizard.app.presentation.pantry.PantryContent
 import com.fridgewizard.app.presentation.pantry.PantryUiState
+import com.fridgewizard.app.presentation.recipes.LoadingInputSummary
+import com.fridgewizard.app.presentation.recipes.LoadingPhase
 import com.fridgewizard.app.presentation.recipes.RecipesContent
 import com.fridgewizard.app.presentation.recipes.RecipesUiState
 import com.fridgewizard.app.presentation.recognition.RecognitionContent
@@ -136,6 +138,44 @@ class ScreenScreenshotTest {
             onAction = {},
             onNavigateBack = {},
             onStartCooking = { _, _ -> },
+        )
+    }
+
+    @Test
+    fun recipeLoadingStages() = captureScreenshotMatrix("recipe_loading_stages") {
+        // Ekranın kendisi çizilir: Scaffold, tema arka planı ve iç boşluklar
+        // gerçek ekranla aynı yerden gelir (issue #201). İskelet eşiği
+        // atlanır, yoksa yükleme gövdesi ilk karede çizilmezdi.
+        RecipesContent(
+            state = RecipesUiState(
+                isLoading = true,
+                loadingInput = LoadingInputSummary(
+                    ingredientCount = 7,
+                    allergens = listOf("fındık"),
+                    cuisine = "turkish",
+                ),
+                loadingPhase = LoadingPhase.RequestSent,
+            ),
+            onAction = {},
+            onNavigateBack = {},
+            onStartCooking = { _, _ -> },
+            skipSkeletonDelay = true,
+        )
+    }
+
+    @Test
+    fun recipeLoadingTakingLong() = captureScreenshotMatrix("recipe_loading_taking_long") {
+        RecipesContent(
+            state = RecipesUiState(
+                isLoading = true,
+                loadingInput = LoadingInputSummary(ingredientCount = 7),
+                loadingPhase = LoadingPhase.RequestSent,
+                isTakingLong = true,
+            ),
+            onAction = {},
+            onNavigateBack = {},
+            onStartCooking = { _, _ -> },
+            skipSkeletonDelay = true,
         )
     }
 

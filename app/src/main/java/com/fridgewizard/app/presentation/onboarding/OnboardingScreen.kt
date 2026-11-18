@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
-import com.fridgewizard.app.presentation.account.GoogleSignInButton
 import com.fridgewizard.app.presentation.adaptive.AdaptiveLayout
 import com.fridgewizard.app.presentation.common.KitchenDefaultsOptions
 import com.fridgewizard.app.presentation.common.kitchenDefaultMaxTimeLabel
@@ -70,11 +69,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun OnboardingScreen(
     onFinished: () -> Unit,
-    /**
-     * Kullanıcı son sayfadan giriş yapmayı seçti: tanıtım kapanır ve hesap
-     * ekranı açılır (issue #103). Tanıtım giriş akışını kendisi yürütmez.
-     */
-    onFinishedToAccount: () -> Unit,
     viewModel: OnboardingViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -83,7 +77,6 @@ fun OnboardingScreen(
         viewModel.effects.collect { effect ->
             when (effect) {
                 OnboardingEffect.Completed -> onFinished()
-                OnboardingEffect.CompletedWithSignIn -> onFinishedToAccount()
             }
         }
     }
@@ -175,36 +168,6 @@ fun OnboardingPages(
                     currentPage = pagerState.currentPage,
                     pageCount = TOTAL_PAGES,
                 )
-
-                // Giriş teklifi yalnız son sayfada ve birincil devam düğmesinin
-                // üstünde: ADR-0021 Karar 1 gereği giriş isteğe bağlıdır.
-                if (isLastPage && state.isSignInAvailable) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        GoogleSignInButton(
-                            onClick = {
-                                onAction(OnboardingAction.FinishWithSignIn(selectedStapleNames))
-                            },
-                            enabled = !state.isCompleting,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("onboarding_sign_in_button"),
-                        )
-                        Text(
-                            text = stringResource(R.string.onboarding_sign_in_note),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .padding(top = 4.dp)
-                                .testTag("onboarding_sign_in_note"),
-                        )
-                    }
-                }
 
                 if (isLastPage) {
                     Column(

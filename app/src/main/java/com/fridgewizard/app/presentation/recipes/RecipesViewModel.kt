@@ -13,18 +13,23 @@ import com.fridgewizard.app.core.model.PendingRecipeInput
 import com.fridgewizard.app.core.model.Recipe
 import com.fridgewizard.app.core.model.RecipeRequest
 import com.fridgewizard.app.core.model.ShoppingListItem
+import com.fridgewizard.app.domain.repository.AccountRepository
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.RecipeSessionRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
 import com.fridgewizard.app.domain.repository.ShoppingListRepository
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.domain.usecase.GenerateRecipeUseCase
+import com.fridgewizard.app.presentation.account.GoogleSignInAvailability
 import com.fridgewizard.app.presentation.common.RecipeLanguageProvider
 import com.fridgewizard.app.presentation.common.SavedStateCodec
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -46,6 +51,8 @@ class RecipesViewModel @Inject constructor(
     private val shoppingListRepository: ShoppingListRepository,
     private val userPreferences: UserPreferencesRepository,
     private val historyRepository: RecipeHistoryRepository,
+    private val accountRepository: AccountRepository,
+    private val signInAvailability: GoogleSignInAvailability,
     private val dispatchers: DispatcherProvider,
     private val languageProvider: RecipeLanguageProvider,
     private val idGenerator: IdGenerator,
@@ -63,6 +70,13 @@ class RecipesViewModel @Inject constructor(
      */
     private val restoredIsSaved: Boolean = savedState[KEY_IS_SAVED] ?: false
     private val restoredIsAddedToShoppingList: Boolean = savedState[KEY_IS_ADDED_TO_SHOPPING_LIST] ?: false
+    private val restoredShowSignInOffer: Boolean = savedState[KEY_SHOW_SIGN_IN_OFFER] ?: false
+
+    /** Süren üretim/geri yükleme işi; "Vazgeç" bunu iptal eder. */
+    private var generationJob: Job? = null
+
+    /** Uzama notu zamanlayıcısı; yanıt, hata ve iptalde durdurulur. */
+    private var takingLongJob: Job? = null
 
     init {
         val restoredRecipeId = savedState.get<String>(KEY_RECIPE_ID)
@@ -77,13 +91,22 @@ class RecipesViewModel @Inject constructor(
         savedState[KEY_RECIPE_ID] = state.recipe?.id
         savedState[KEY_IS_SAVED] = state.isSaved
         savedState[KEY_IS_ADDED_TO_SHOPPING_LIST] = state.isAddedToShoppingList
+        savedState[KEY_SHOW_SIGN_IN_OFFER] = state.showSignInOffer
     }
 
     override fun onAction(action: RecipesAction) {
         when (action) {
             RecipesAction.Retry -> generate()
+            RecipesAction.CancelGeneration -> cancelGeneration()
             RecipesAction.SaveRecipe -> save()
             RecipesAction.AddMissingToShoppingList -> addMissingToShoppingList()
+            RecipesAction.SignInOfferAccepted -> {
+                setState { copy(showSignInOffer = false) }
+                sendEffect(RecipesEffect.OpenAccount)
+            }
+            RecipesAction.SignInOfferDismissed -> {
+                setState { copy(showSignInOffer = false) }
+            }
         }
     }
 
@@ -96,7 +119,7 @@ class RecipesViewModel @Inject constructor(
      */
     private fun restoreFromHistory(recipeId: String) {
         setState { copy(isLoading = true) }
-        viewModelScope.launch(dispatchers.io) {
+        generationJob = viewModelScope.launch(dispatchers.io) {
             val restored = runCatching { historyRepository.observeHistory().first() }
                 .getOrNull()
                 ?.firstOrNull { it.recipe.id == recipeId }
@@ -114,6 +137,7 @@ class RecipesViewModel @Inject constructor(
                     error = null,
                     isSaved = restoredIsSaved,
                     isAddedToShoppingList = restoredIsAddedToShoppingList,
+                    showSignInOffer = restoredShowSignInOffer,
                 )
             }
         }
@@ -142,8 +166,21 @@ class RecipesViewModel @Inject constructor(
             setState { copy(error = AppError.Validation(ValidationCode.EMPTY_INGREDIENTS)) }
             return
         }
-        setState { copy(isLoading = true, error = null, isSaved = false, isAddedToShoppingList = false) }
-        viewModelScope.launch(dispatchers.io) {
+        setState {
+            copy(
+                isLoading = true,
+                error = null,
+                isSaved = false,
+                isAddedToShoppingList = false,
+                showSignInOffer = false,
+                // İstek henüz kurulmadı: yalnız malzeme sayısı gerçekten biliniyor.
+                loadingInput = LoadingInputSummary(ingredientCount = input.ingredients.size),
+                loadingPhase = LoadingPhase.Preparing,
+                isTakingLong = false,
+            )
+        }
+        startTakingLongTimer()
+        generationJob = viewModelScope.launch(dispatchers.io) {
             val language = userPreferences.preferredRecipeLanguage.first() ?: languageProvider.current()
             val request = RecipeRequest(
                 ingredients = input.ingredients,
@@ -154,15 +191,64 @@ class RecipesViewModel @Inject constructor(
                 allergens = userPreferences.allergens.first(),
                 cuisine = userPreferences.preferredCuisine.first(),
             )
-            generateRecipe(request)
+            // Girdi gerçekten okundu ve isteğe eklendi: ekranda geri yansıtılan
+            // özet, isteğe giren değerlerin kendisidir (uydurma satır yok).
+            setState {
+                copy(
+                    loadingInput = LoadingInputSummary(
+                        ingredientCount = request.ingredients.size,
+                        allergens = request.allergens,
+                        cuisine = request.cuisine,
+                    ),
+                    loadingPhase = LoadingPhase.RequestSent,
+                )
+            }
+            val result = generateRecipe(request)
+            // İptal edilmişse sonuç (ya da iptali sarmalayan hata) durumu bozmasın.
+            ensureActive()
+            takingLongJob?.cancel()
+            result
                 .onSuccess { recipe ->
                     recordHistory(recipe)
-                    setState { copy(isLoading = false, recipe = recipe, error = null) }
+                    setState { copy(isLoading = false, recipe = recipe, error = null, isTakingLong = false) }
                 }
                 .onFailure { error ->
-                    setState { copy(isLoading = false, error = error) }
+                    setState { copy(isLoading = false, error = error, isTakingLong = false) }
                 }
         }
+    }
+
+    /** Eşik dolunca uzama notunu açar; sanal zamanda test edilebilsin diye `delay` kullanır. */
+    private fun startTakingLongTimer() {
+        takingLongJob?.cancel()
+        takingLongJob = viewModelScope.launch(dispatchers.default) {
+            delay(TAKING_LONG_THRESHOLD_MILLIS)
+            setState { if (isLoading) copy(isTakingLong = true) else this }
+        }
+    }
+
+    /**
+     * "Vazgeç": üretim coroutine'ini **gerçekten** iptal eder ve kısmi durum
+     * bırakmaz (tarif yok, hata yok, geçmişe kayıt yok). İptal bir hata değil,
+     * kullanıcı kararıdır; bu yüzden hata durumu da üretilmez.
+     */
+    private fun cancelGeneration() {
+        if (!state.value.isLoading) return
+        generationJob?.cancel()
+        generationJob = null
+        takingLongJob?.cancel()
+        takingLongJob = null
+        setState {
+            copy(
+                isLoading = false,
+                recipe = null,
+                error = null,
+                isTakingLong = false,
+                loadingInput = LoadingInputSummary(),
+                loadingPhase = LoadingPhase.Preparing,
+            )
+        }
+        sendEffect(RecipesEffect.Cancelled)
     }
 
     /** Geçmiş bir kolaylıktır: kalıcılık hatası tarif akışını asla bozmaz. */
@@ -187,8 +273,29 @@ class RecipesViewModel @Inject constructor(
             },
         ) {
             savedRecipeRepository.save(recipe)
-            setState { copy(isSaving = false, isSaved = true) }
+            val showOffer = shouldOfferSignInAfterSave()
+            setState { copy(isSaving = false, isSaved = true, showSignInOffer = showOffer) }
             sendEffect(RecipesEffect.RecipeSaved)
+        }
+    }
+
+    /**
+     * İlk başarılı kayıtta ömür boyu bir kez Google ile giriş teklifi sunar
+     * (issue #201). Bayrak gösterim **anında** kalıcı işaretlenir — "Şimdi
+     * değil" veya süreç ölümü tekrar sormaz. DataStore hatası kayıt akışını
+     * bozmaz; iptal (`CancellationException`) yutulmaz.
+     */
+    private suspend fun shouldOfferSignInAfterSave(): Boolean {
+        if (!signInAvailability()) return false
+        return try {
+            if (accountRepository.session.first() != null) return false
+            if (userPreferences.signInOfferShown.first()) return false
+            userPreferences.markSignInOfferShown()
+            true
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -229,3 +336,4 @@ private const val KEY_RECIPE_ID = "recipe_id"
 private const val KEY_PENDING_INPUT = "pending_input"
 private const val KEY_IS_SAVED = "is_saved"
 private const val KEY_IS_ADDED_TO_SHOPPING_LIST = "is_added_to_shopping_list"
+private const val KEY_SHOW_SIGN_IN_OFFER = "show_sign_in_offer"

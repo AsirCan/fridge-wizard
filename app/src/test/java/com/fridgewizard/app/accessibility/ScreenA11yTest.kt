@@ -26,6 +26,8 @@ import com.fridgewizard.app.presentation.onboarding.OnboardingPages
 import com.fridgewizard.app.presentation.onboarding.PantryStaple
 import com.fridgewizard.app.presentation.pantry.PantryContent
 import com.fridgewizard.app.presentation.pantry.PantryUiState
+import com.fridgewizard.app.presentation.recipes.LoadingInputSummary
+import com.fridgewizard.app.presentation.recipes.LoadingPhase
 import com.fridgewizard.app.presentation.recipes.RecipesContent
 import com.fridgewizard.app.presentation.recipes.RecipesUiState
 import com.fridgewizard.app.presentation.recognition.RecognitionContent
@@ -165,6 +167,43 @@ class ScreenA11yTest {
             onStartCooking = { _, _ -> },
         )
     }.assertNoViolations("Tarif — kaydedilmiş")
+
+    @Test
+    fun recipeLoadingStages() = auditScreen {
+        // Gerçek ekranla aynı kapsayıcı (Scaffold + boşluklar); iskelet eşiği
+        // atlanır ki bekleme gövdesi ilk karede çizilsin.
+        RecipesContent(
+            state = RecipesUiState(
+                isLoading = true,
+                loadingInput = LoadingInputSummary(
+                    ingredientCount = 7,
+                    allergens = listOf("fındık"),
+                    cuisine = "turkish",
+                ),
+                loadingPhase = LoadingPhase.RequestSent,
+            ),
+            onAction = {},
+            onNavigateBack = {},
+            onStartCooking = { _, _ -> },
+            skipSkeletonDelay = true,
+        )
+    }.assertNoViolations("Tarif — aşamalı bekleme")
+
+    @Test
+    fun recipeLoadingTakingLong() = auditScreen {
+        RecipesContent(
+            state = RecipesUiState(
+                isLoading = true,
+                loadingInput = LoadingInputSummary(ingredientCount = 7),
+                loadingPhase = LoadingPhase.RequestSent,
+                isTakingLong = true,
+            ),
+            onAction = {},
+            onNavigateBack = {},
+            onStartCooking = { _, _ -> },
+            skipSkeletonDelay = true,
+        )
+    }.assertNoViolations("Tarif — uzayan bekleme")
 
     @Test
     fun recipeError() = auditScreen {

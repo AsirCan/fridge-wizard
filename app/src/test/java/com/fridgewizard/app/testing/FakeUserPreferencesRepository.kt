@@ -23,6 +23,7 @@ class FakeUserPreferencesRepository(
     initialHasChosenDefaultServings: Boolean = false,
     initialKitchenReadinessLatchedSteps: Set<String> = emptySet(),
     initialKitchenReadinessCardDismissed: Boolean = false,
+    initialSignInOfferShown: Boolean = false,
 ) : UserPreferencesRepository {
 
     /** Yazma hatası yolunu sürmek için; okuma akışları etkilenmez. */
@@ -43,6 +44,7 @@ class FakeUserPreferencesRepository(
         MutableStateFlow(initialKitchenReadinessLatchedSteps)
     private val _kitchenReadinessCardDismissed =
         MutableStateFlow(initialKitchenReadinessCardDismissed)
+    private val _signInOfferShown = MutableStateFlow(initialSignInOfferShown)
 
     override val preferredRecipeLanguage: Flow<RecipeLanguage?> = _language
     override val dietTags: Flow<Set<String>> = _dietTags
@@ -58,6 +60,7 @@ class FakeUserPreferencesRepository(
     override val hasChosenDefaultServings: Flow<Boolean> = _hasChosenDefaultServings
     override val kitchenReadinessLatchedSteps: Flow<Set<String>> = _kitchenReadinessLatchedSteps
     override val isKitchenReadinessCardDismissed: Flow<Boolean> = _kitchenReadinessCardDismissed
+    override val signInOfferShown: Flow<Boolean> = _signInOfferShown
 
     override suspend fun setPreferredRecipeLanguage(language: RecipeLanguage?) {
         _language.value = language
@@ -120,6 +123,11 @@ class FakeUserPreferencesRepository(
         _kitchenReadinessCardDismissed.value = dismissed
     }
 
+    override suspend fun markSignInOfferShown() {
+        if (failOnWrite) throw IOException("simulated persistence failure")
+        _signInOfferShown.value = true
+    }
+
     override suspend fun clear() {
         _language.value = null
         _dietTags.value = emptySet()
@@ -139,5 +147,6 @@ class FakeUserPreferencesRepository(
         _hasChosenDefaultServings.value = false
         _kitchenReadinessLatchedSteps.value = emptySet()
         _kitchenReadinessCardDismissed.value = false
+        _signInOfferShown.value = false
     }
 }

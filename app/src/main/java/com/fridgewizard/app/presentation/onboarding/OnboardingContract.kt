@@ -46,15 +46,6 @@ enum class PantryStaple(@StringRes val labelRes: Int) {
 data class OnboardingUiState(
     /** Bayrak yazılırken düğmeler tekrar tetiklenmesin diye. */
     val isCompleting: Boolean = false,
-    /**
-     * Son sayfada Google ile giriş teklifi gösterilsin mi (issue #103).
-     *
-     * Teklif bir **kapı değildir**: ADR-0021 Karar 1 gereği giriş isteğe
-     * bağlıdır ve devam düğmesi her zaman görünür. Buradaki tek amaç
-     * keşfedilebilirlik — giriş yalnız Ayarlar'a gömülüyken kullanıcı
-     * varlığından haberdar olmuyordu.
-     */
-    val isSignInAvailable: Boolean = false,
     /** Varsayılan porsiyon sayısı (1, 2, 4, 6; başlangıç 2). */
     val servings: Int = UserPreferencesRepository.DEFAULT_SERVINGS,
     /** Kilere tohumlanacak seçili temel malzemeler (başlangıçta ilk 6'sı). */
@@ -81,9 +72,6 @@ sealed interface OnboardingAction : UiAction {
      */
     data class Finish(val stapleNames: List<String> = emptyList()) : OnboardingAction
 
-    /** Son sayfadaki "Google ile Giriş Yap": seçimler ve [stapleNames] yazılır, hesap ekranı açılır. */
-    data class FinishWithSignIn(val stapleNames: List<String> = emptyList()) : OnboardingAction
-
     /** 4. sayfada porsiyon seçimi. */
     data class SelectServings(val servings: Int) : OnboardingAction
 
@@ -100,14 +88,4 @@ sealed interface OnboardingAction : UiAction {
 sealed interface OnboardingEffect : UiEffect {
     /** Bayrak yazıldı (ya da yazılamadı); ekran kapatılabilir. */
     data object Completed : OnboardingEffect
-
-    /**
-     * Bayrak yazıldı **ve** kullanıcı giriş istedi; hesap ekranı açılır.
-     *
-     * Ayrı effect: tanıtım kendi başına giriş akışını yürütmüyor. Nonce alma,
-     * Credential Manager ve belirteç takası zaten `AccountViewModel`'de ve
-     * testleriyle birlikte duruyor; burada tekrarlamak güvenlik açısından
-     * hassas bir akışı iki yerde bakmak olurdu.
-     */
-    data object CompletedWithSignIn : OnboardingEffect
 }

@@ -107,7 +107,6 @@ class OnboardingContentTest {
         val actions = mutableListOf<OnboardingAction>()
         setContent(
             content(
-                state = OnboardingUiState(isSignInAvailable = true),
                 onAction = actions::add,
             ),
         )
@@ -120,6 +119,9 @@ class OnboardingContentTest {
         onNodeWithTag("onboarding_staple_garlic").assertIsNotSelected()
         onNodeWithTag("onboarding_time_30").assertIsSelected()
         onNodeWithTag("onboarding_time_unlimited").assertIsNotSelected()
+        // Giriş teklifi tanıtımdan kaldırıldı (issue #201).
+        onNodeWithTag("onboarding_sign_in_button").assertDoesNotExist()
+        onNodeWithTag("onboarding_sign_in_note").assertDoesNotExist()
 
         // Bölüm başlıkları TalkBack için heading semantiği taşır.
         listOf(
@@ -139,7 +141,6 @@ class OnboardingContentTest {
         onNodeWithTag("onboarding_time_unlimited").performScrollTo().performClick()
         onNodeWithTag("onboarding_continue_defaults_button").performClick()
         onNodeWithTag("onboarding_choose_myself_button").performClick()
-        onNodeWithTag("onboarding_sign_in_button").performClick()
 
         val expectedStaples = listOf("Tuz", "Yağ", "Un", "Yumurta", "Soğan", "Salça")
         assertEquals(
@@ -149,7 +150,6 @@ class OnboardingContentTest {
                 OnboardingAction.SelectMaxTime(null),
                 OnboardingAction.Finish(expectedStaples),
                 OnboardingAction.ChooseMyself,
-                OnboardingAction.FinishWithSignIn(expectedStaples),
             ),
             actions,
         )
@@ -159,7 +159,7 @@ class OnboardingContentTest {
     fun `tamamlanirken cikis dugmeleri devre disi kalir`() = runComposeUiTest {
         setContent(
             content(
-                state = OnboardingUiState(isCompleting = true, isSignInAvailable = true),
+                state = OnboardingUiState(isCompleting = true),
             ),
         )
         navigateToDefaultsPage()
@@ -167,7 +167,6 @@ class OnboardingContentTest {
         onNodeWithTag("onboarding_skip_button").assertIsNotEnabled()
         onNodeWithTag("onboarding_continue_defaults_button").assertIsNotEnabled()
         onNodeWithTag("onboarding_choose_myself_button").assertIsNotEnabled()
-        onNodeWithTag("onboarding_sign_in_button").assertIsNotEnabled()
     }
 
     @Test
@@ -198,7 +197,7 @@ class OnboardingContentTest {
             Locale.setDefault(Locale.forLanguageTag("tr-TR"))
             auditScreen {
                 OnboardingPages(
-                    state = OnboardingUiState(isSignInAvailable = true),
+                    state = OnboardingUiState(),
                     onAction = {},
                     initialPage = 3,
                 )
@@ -228,12 +227,11 @@ class OnboardingContentTest {
                     "onboarding_continue_defaults_button",
                     "onboarding_choose_myself_button",
                     "onboarding_back_button",
-                    "onboarding_sign_in_button",
                 ),
                 topLevel = false,
             ) {
                 OnboardingPages(
-                    state = OnboardingUiState(isSignInAvailable = true),
+                    state = OnboardingUiState(),
                     onAction = {},
                     initialPage = 3,
                 )

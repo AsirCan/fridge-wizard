@@ -1,26 +1,46 @@
 package com.fridgewizard.app.presentation.recipes
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import com.fridgewizard.app.presentation.common.cuisineLabel
+import com.fridgewizard.app.ui.theme.LocalReduceMotion
+import com.fridgewizard.app.ui.theme.shimmerPlaceholder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -28,6 +48,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,6 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.model.Recipe
+import com.fridgewizard.app.presentation.account.GoogleSignInButton
 import com.fridgewizard.app.presentation.common.AnimatedButtonLabel
 import com.fridgewizard.app.presentation.common.RecipeContent
 import com.fridgewizard.app.presentation.common.RecipeShareBottomSheet
@@ -65,6 +89,7 @@ import com.fridgewizard.app.ui.theme.motionTween
 fun RecipesScreen(
     onNavigateBack: () -> Unit,
     onStartCooking: (recipeId: String, servings: Int) -> Unit,
+    onNavigateToAccount: () -> Unit,
     viewModel: RecipesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -81,6 +106,9 @@ fun RecipesScreen(
                 RecipesEffect.SaveFailed -> snackbarHostState.showSnackbar(saveFailedMessage)
                 RecipesEffect.AddedToShoppingList -> snackbarHostState.showSnackbar(addedToListMessage)
                 RecipesEffect.AddToShoppingListFailed -> snackbarHostState.showSnackbar(addToListFailedMessage)
+                // İptal sonrası Malzemeler'e dön (NavHost'taki mevcut geri çağrısı).
+                RecipesEffect.Cancelled -> onNavigateBack()
+                RecipesEffect.OpenAccount -> onNavigateToAccount()
             }
         }
     }
@@ -108,10 +136,23 @@ internal fun RecipesContent(
     onNavigateBack: () -> Unit,
     onStartCooking: (recipeId: String, servings: Int) -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    /**
+     * İskelet eşiğini (bkz. `SkeletonTiming`) atlar: yükleme durumu ilk
+     * kareden itibaren çizilir. **Yalnız test ve önizleme içindir** —
+     * gerçek ekranda kısa yüklemelerde iskeletin hiç görünmemesi bilinçli
+     * bir davranıştır (issue #36).
+     */
+    skipSkeletonDelay: Boolean = false,
 ) {
     val context = LocalContext.current
     val shareText = state.recipe?.let { rememberRecipeShareText(it) }
-    val showSkeleton = rememberSkeletonVisible(state.isLoading)
+    // Koşul kare boyunca sabittir (parametre), bu yüzden `remember`/`LaunchedEffect`
+    // içeren yardımcının koşullu çağrılması kompozisyon gruplarını bozmaz.
+    val showSkeleton = if (skipSkeletonDelay) {
+        state.isLoading
+    } else {
+        rememberSkeletonVisible(state.isLoading)
+    }
     var showShareSheet by remember { mutableStateOf(false) }
 
     val error = state.error
@@ -137,6 +178,13 @@ internal fun RecipesContent(
                 state.recipe?.let { shareRecipeText(context, it.title, shareText) }
             },
             onDismiss = { showShareSheet = false },
+        )
+    }
+
+    if (state.showSignInOffer) {
+        SignInOfferBottomSheet(
+            onAccept = { onAction(RecipesAction.SignInOfferAccepted) },
+            onDismiss = { onAction(RecipesAction.SignInOfferDismissed) },
         )
     }
 
@@ -204,7 +252,10 @@ internal fun RecipesContent(
                 ) {
                     when (currentStage) {
                         RecipeStage.Idle -> Unit
-                        RecipeStage.Loading -> LoadingStage()
+                        RecipeStage.Loading -> LoadingStage(
+                            state = state,
+                            onCancel = { onAction(RecipesAction.CancelGeneration) },
+                        )
                         is RecipeStage.Failed -> FailedStage(
                             error = currentStage.error,
                             onRetry = { onAction(RecipesAction.Retry) },
@@ -242,7 +293,23 @@ private sealed interface RecipeStage {
  * hiç görünmez (bkz. SkeletonTiming).
  */
 @Composable
-private fun LoadingStage() {
+private fun LoadingStage(state: RecipesUiState, onCancel: () -> Unit) {
+    RecipeLoadingContent(state = state, onCancel = onCancel)
+}
+
+/**
+ * Aşamalı, dürüst ve iptal edilebilir bekleme gövdesi (issue #201).
+ *
+ * Yüzde veya geri sayım yoktur; aşama durumları [buildLoadingStages] ile gerçek
+ * olaylardan türetilir. Görsel regresyon testleri doğrudan bunu çizer
+ * (iskelet eşiği beklenmeden).
+ */
+@Composable
+internal fun RecipeLoadingContent(state: RecipesUiState, onCancel: () -> Unit) {
+    val reduceMotion = LocalReduceMotion.current
+    val stages = remember(state.loadingInput, state.loadingPhase) {
+        buildLoadingStages(state.loadingInput, state.loadingPhase)
+    }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -253,12 +320,113 @@ private fun LoadingStage() {
     ) {
         Text(text = stringResource(R.string.cooking_emoji), fontSize = 44.sp)
         Text(
-            text = stringResource(R.string.recipe_loading),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = stringResource(R.string.recipe_loading_title),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.semantics { heading() },
         )
+        // Yalnız aşama değişince içerik değişir (her saniye değişen bir şey yok);
+        // bu yüzden TalkBack'e aşama değişimi bir kez duyurulur.
+        Column(
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+                .testTag("recipe_loading_stages"),
+        ) {
+            stages.forEach { stage -> LoadingStageRow(stage) }
+        }
         RecipeSkeleton(modifier = Modifier.padding(top = 8.dp))
+        AnimatedVisibility(
+            visible = state.isTakingLong,
+            enter = if (reduceMotion) EnterTransition.None else fadeIn(),
+            exit = if (reduceMotion) ExitTransition.None else fadeOut(),
+        ) {
+            Text(
+                text = stringResource(R.string.recipe_loading_long_note),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("recipe_loading_long_note"),
+            )
+        }
+        TextButton(
+            onClick = onCancel,
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("recipe_loading_cancel"),
+        ) {
+            Text(text = stringResource(R.string.recipe_loading_cancel))
+        }
     }
+}
+
+@Composable
+private fun LoadingStageRow(stage: LoadingStage) {
+    val label = loadingStageLabel(stage.kind)
+    val stateText = stringResource(
+        when (stage.status) {
+            LoadingStageStatus.Done -> R.string.recipe_loading_state_done
+            LoadingStageStatus.Active -> R.string.recipe_loading_state_active
+            LoadingStageStatus.Pending -> R.string.recipe_loading_state_pending
+        },
+    )
+    val dimmed = stage.status == LoadingStageStatus.Pending
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 36.dp)
+            .semantics(mergeDescendants = true) { stateDescription = stateText },
+    ) {
+        // Durum ikonu süs: durum bilgisi stateDescription ile okunur.
+        when (stage.status) {
+            LoadingStageStatus.Done -> Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+            LoadingStageStatus.Active -> Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .shimmerPlaceholder(shape = CircleShape),
+            )
+            LoadingStageStatus.Pending -> Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .border(
+                        width = 2.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        shape = CircleShape,
+                    ),
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (dimmed) {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+        )
+    }
+}
+
+/** Aşama türünü yerelleştirilmiş kullanıcı metnine çözer. */
+@Composable
+private fun loadingStageLabel(kind: LoadingStageKind): String = when (kind) {
+    is LoadingStageKind.IngredientsRead -> pluralStringResource(
+        R.plurals.recipe_loading_stage_ingredients,
+        kind.count,
+        kind.count,
+    )
+    is LoadingStageKind.AllergenFilter ->
+        stringResource(R.string.recipe_loading_stage_allergens, kind.allergens.joinToString(", "))
+    is LoadingStageKind.Cuisine ->
+        stringResource(R.string.recipe_loading_stage_cuisine, cuisineLabel(kind.cuisine))
+    LoadingStageKind.WritingRecipe -> stringResource(R.string.recipe_loading_stage_writing)
+    LoadingStageKind.FinalCheck -> stringResource(R.string.recipe_loading_stage_final_check)
 }
 
 @Composable
@@ -354,6 +522,87 @@ private fun ReadyStage(
                     ),
                 )
             }
+        }
+    }
+}
+
+/**
+ * İlk tarif kaydedildikten sonra ömür boyu bir kez gösterilen isteğe bağlı
+ * Google ile giriş teklifi (issue #201, ADR-0021).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SignInOfferBottomSheet(
+    onAccept: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        modifier = Modifier.testTag("sign_in_offer_sheet"),
+    ) {
+        SignInOfferSheetBody(
+            onAccept = onAccept,
+            onDismiss = onDismiss,
+        )
+    }
+}
+
+/**
+ * Giriş teklifi sayfasının durumsuz gövdesi.
+ *
+ * Erişilebilirlik denetimlerinin pencere ayrımı olmadan gövdeyi doğrudan
+ * ölçebilmesi için ayrı tutulur.
+ */
+@Composable
+internal fun SignInOfferSheetBody(
+    onAccept: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.sign_in_offer_title),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { heading() }
+                .testTag("sign_in_offer_title"),
+        )
+        Text(
+            text = stringResource(R.string.sign_in_offer_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("sign_in_offer_body"),
+        )
+        GoogleSignInButton(
+            onClick = onAccept,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp)
+                .testTag("sign_in_offer_accept"),
+        )
+        TextButton(
+            onClick = onDismiss,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 48.dp)
+                .testTag("sign_in_offer_dismiss"),
+        ) {
+            Text(text = stringResource(R.string.sign_in_offer_dismiss))
         }
     }
 }

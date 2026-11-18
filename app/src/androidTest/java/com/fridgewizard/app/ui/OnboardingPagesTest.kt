@@ -94,6 +94,9 @@ class OnboardingPagesTest {
 
         composeRule.onNodeWithTag("onboarding_skip_button").assertIsDisplayed()
         composeRule.onNodeWithTag("onboarding_servings_2").assertIsSelected()
+        // Giriş teklifi tanıtımdan kaldırıldı (issue #201).
+        assertEquals(0, tagCount("onboarding_sign_in_button"))
+        assertEquals(0, tagCount("onboarding_sign_in_note"))
         composeRule.onNodeWithTag("onboarding_continue_defaults_button").performClick()
 
         assertTrue(actions.single() is OnboardingAction.Finish)

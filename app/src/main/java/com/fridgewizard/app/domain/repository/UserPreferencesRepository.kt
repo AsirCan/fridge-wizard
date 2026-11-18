@@ -101,6 +101,15 @@ interface UserPreferencesRepository {
     /** "Mutfağın hazırlığı" kartı kullanıcı tarafından gizlendi mi (issue #200). */
     val isKitchenReadinessCardDismissed: Flow<Boolean>
 
+    /**
+     * İlk tarif kaydedildikten sonra Google ile giriş teklifi gösterildi mi (issue #201).
+     *
+     * Teklif gösterildiği anda kalıcı olarak `true` yapılır ("Şimdi değil"
+     * kalıcıdır, süreç ölümünde veya sonraki tariflerde tekrar sorulmaz).
+     * "Tüm verilerimi sil" ([clear]) ile sıfırlanır.
+     */
+    val signInOfferShown: Flow<Boolean>
+
     suspend fun setPreferredRecipeLanguage(language: RecipeLanguage?)
     suspend fun setDietTags(tags: Set<String>)
     suspend fun setAllergens(allergens: List<String>)
@@ -136,9 +145,13 @@ interface UserPreferencesRepository {
     /** Kartın gizlenme tercihini kaydeder (issue #200). */
     suspend fun setKitchenReadinessCardDismissed(dismissed: Boolean)
 
+    /** Giriş teklifinin gösterildiğini kalıcı olarak işaretler (issue #201). */
+    suspend fun markSignInOfferShown()
+
     /**
      * Tüm tercihleri varsayılana döndürür ("tüm verilerimi sil" akışı — issue #18).
-     * Hazırlık mandalı ve kartın gizlenme durumu da bu kapsamdadır (issue #200).
+     * Hazırlık mandalı, kartın gizlenme durumu ve giriş teklifi bayrağı da
+     * bu kapsamdadır (issue #200, #201).
      */
     suspend fun clear()
 

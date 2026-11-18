@@ -317,4 +317,17 @@ class DataStoreUserPreferencesRepositoryTest {
         assertEquals(emptySet<String>(), repository.kitchenReadinessLatchedSteps.first())
         assertEquals(false, repository.isKitchenReadinessCardDismissed.first())
     }
+
+    // ── İlk kayıt sonrası giriş teklifi (issue #201) ────────────────────────
+
+    @Test
+    fun `giris teklifi bayragi baslangicta false, isaretlenince true, clear ile sifirlanir`() = runTest {
+        assertEquals(false, repository.signInOfferShown.first())
+
+        repository.markSignInOfferShown()
+        assertEquals(true, repository.signInOfferShown.first())
+
+        repository.clear()
+        assertEquals(false, repository.signInOfferShown.first())
+    }
 }

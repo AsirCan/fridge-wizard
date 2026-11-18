@@ -12,14 +12,20 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.fridgewizard.app.accessibility.assertNoViolations
+import com.fridgewizard.app.accessibility.auditScreen
+import com.fridgewizard.app.adaptive.assertNoViolations
+import com.fridgewizard.app.adaptive.auditAdaptive
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.screenshot.ScreenshotFixtures
 import com.fridgewizard.app.ui.theme.FridgeWizardTheme
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Tarif ekranının **etkileşim** testleri (issue #28).
@@ -38,6 +44,7 @@ import org.robolectric.annotation.Config
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "tr-rTR-w411dp-h891dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RecipesContentTest {
 
     private fun content(
@@ -61,12 +68,14 @@ class RecipesContentTest {
         isSaved: Boolean = false,
         isAddingToShoppingList: Boolean = false,
         isAddedToShoppingList: Boolean = false,
+        showSignInOffer: Boolean = false,
     ) = RecipesUiState(
         recipe = ScreenshotFixtures.recipe,
         isSaving = isSaving,
         isSaved = isSaved,
         isAddingToShoppingList = isAddingToShoppingList,
         isAddedToShoppingList = isAddedToShoppingList,
+        showSignInOffer = showSignInOffer,
     )
 
     // ── Yükleme aşaması ─────────────────────────────────────────────────────
@@ -100,6 +109,46 @@ class RecipesContentTest {
         }
 
         onNodeWithTag("loading_indicator").assertIsDisplayed()
+    }
+
+    /** Aşama listesi ve "Vazgeç" görünür; uzama notu eşikten önce yoktur (issue #201). */
+    @Test
+    fun `yukleme asamalari ve vazgec gorunur uzama notu yoktur`() = runComposeUiTest {
+        setContent(content(RecipesUiState(isLoading = true)))
+
+        waitUntil(timeoutMillis = SKELETON_WAIT_MILLIS) {
+            onAllNodesWithTag("recipe_loading_stages").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        onNodeWithTag("recipe_loading_stages").assertIsDisplayed()
+        onNodeWithTag("recipe_loading_cancel").assertIsDisplayed()
+        onNodeWithTag("recipe_loading_long_note").assertDoesNotExist()
+    }
+
+    /** Bayrak açılınca uzama notu görünür. */
+    @Test
+    fun `uzama bayragi aciksa not gorunur`() = runComposeUiTest {
+        setContent(content(RecipesUiState(isLoading = true, isTakingLong = true)))
+
+        waitUntil(timeoutMillis = SKELETON_WAIT_MILLIS) {
+            onAllNodesWithTag("recipe_loading_long_note").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        onNodeWithTag("recipe_loading_long_note").assertIsDisplayed()
+    }
+
+    /** "Vazgeç" düğmesi iptal eylemini gönderir. */
+    @Test
+    fun `vazgec iptal eylemini gonderir`() = runComposeUiTest {
+        val actions = mutableListOf<RecipesAction>()
+        setContent(content(RecipesUiState(isLoading = true), onAction = { actions += it }))
+
+        waitUntil(timeoutMillis = SKELETON_WAIT_MILLIS) {
+            onAllNodesWithTag("recipe_loading_cancel").fetchSemanticsNodes().isNotEmpty()
+        }
+        onNodeWithTag("recipe_loading_cancel").performClick()
+
+        assertEquals(listOf<RecipesAction>(RecipesAction.CancelGeneration), actions)
     }
 
     // ── Hata aşaması ────────────────────────────────────────────────────────
@@ -203,6 +252,57 @@ class RecipesContentTest {
 
         onNodeWithTag("save_button").performScrollTo().assertIsDisplayed()
         onNodeWithTag("add_to_shopping_button").assertDoesNotExist()
+    }
+
+    // ── İlk kayıt sonrası Google ile giriş teklifi (issue #201) ─────────────
+
+    @Test
+    fun `giris teklifi kapaliyken sheet cizilmez`() = runComposeUiTest {
+        setContent(content(ready(isSaved = true, showSignInOffer = false)))
+
+        onNodeWithTag("sign_in_offer_sheet").assertDoesNotExist()
+    }
+
+    @Test
+    fun `giris teklifi acikken sheet icerigi gorunur ve aksiyonlar tetiklenir`() = runComposeUiTest {
+        val actions = mutableListOf<RecipesAction>()
+        setContent(content(ready(isSaved = true, showSignInOffer = true), actions::add))
+
+        onNodeWithTag("sign_in_offer_sheet").assertIsDisplayed()
+        onNodeWithTag("sign_in_offer_title").assertIsDisplayed()
+        onNodeWithTag("sign_in_offer_body").assertIsDisplayed()
+        onNodeWithTag("sign_in_offer_accept").assertIsDisplayed().performClick()
+        onNodeWithTag("sign_in_offer_dismiss").assertIsDisplayed().performClick()
+
+        assertEquals(
+            listOf(RecipesAction.SignInOfferAccepted, RecipesAction.SignInOfferDismissed),
+            actions,
+        )
+    }
+
+    @Test
+    fun `giris teklifi govdesi 200 yazi olceginde erisilebilirlik ve adaptif kapilardan gecer`() {
+        val originalLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"))
+            auditScreen {
+                SignInOfferSheetBody(onAccept = {}, onDismiss = {})
+            }.assertNoViolations("İlk kayıt sonrası giriş teklifi")
+
+            auditAdaptive(
+                requiredTags = listOf(
+                    "sign_in_offer_title",
+                    "sign_in_offer_body",
+                    "sign_in_offer_accept",
+                    "sign_in_offer_dismiss",
+                ),
+                topLevel = false,
+            ) {
+                SignInOfferSheetBody(onAccept = {}, onDismiss = {})
+            }.assertNoViolations("İlk kayıt sonrası giriş teklifi")
+        } finally {
+            Locale.setDefault(originalLocale)
+        }
     }
 
     private companion object {
