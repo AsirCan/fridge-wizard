@@ -16,7 +16,6 @@ import com.fridgewizard.app.presentation.pantry.PantryContent
 import com.fridgewizard.app.presentation.pantry.PantryUiState
 import com.fridgewizard.app.presentation.recipes.LoadingInputSummary
 import com.fridgewizard.app.presentation.recipes.LoadingPhase
-import com.fridgewizard.app.presentation.recipes.RecipeLoadingContent
 import com.fridgewizard.app.presentation.recipes.RecipesContent
 import com.fridgewizard.app.presentation.recipes.RecipesUiState
 import com.fridgewizard.app.presentation.recognition.RecognitionContent
@@ -144,7 +143,10 @@ class ScreenScreenshotTest {
 
     @Test
     fun recipeLoadingStages() = captureScreenshotMatrix("recipe_loading_stages") {
-        RecipeLoadingContent(
+        // Ekranın kendisi çizilir: Scaffold, tema arka planı ve iç boşluklar
+        // gerçek ekranla aynı yerden gelir (issue #201). İskelet eşiği
+        // atlanır, yoksa yükleme gövdesi ilk karede çizilmezdi.
+        RecipesContent(
             state = RecipesUiState(
                 isLoading = true,
                 loadingInput = LoadingInputSummary(
@@ -154,20 +156,26 @@ class ScreenScreenshotTest {
                 ),
                 loadingPhase = LoadingPhase.RequestSent,
             ),
-            onCancel = {},
+            onAction = {},
+            onNavigateBack = {},
+            onStartCooking = { _, _ -> },
+            skipSkeletonDelay = true,
         )
     }
 
     @Test
     fun recipeLoadingTakingLong() = captureScreenshotMatrix("recipe_loading_taking_long") {
-        RecipeLoadingContent(
+        RecipesContent(
             state = RecipesUiState(
                 isLoading = true,
                 loadingInput = LoadingInputSummary(ingredientCount = 7),
                 loadingPhase = LoadingPhase.RequestSent,
                 isTakingLong = true,
             ),
-            onCancel = {},
+            onAction = {},
+            onNavigateBack = {},
+            onStartCooking = { _, _ -> },
+            skipSkeletonDelay = true,
         )
     }
 

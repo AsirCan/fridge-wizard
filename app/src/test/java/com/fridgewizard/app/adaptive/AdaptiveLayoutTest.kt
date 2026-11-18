@@ -21,7 +21,6 @@ import com.fridgewizard.app.presentation.pantry.PantryContent
 import com.fridgewizard.app.presentation.pantry.PantryUiState
 import com.fridgewizard.app.presentation.recipes.LoadingInputSummary
 import com.fridgewizard.app.presentation.recipes.LoadingPhase
-import com.fridgewizard.app.presentation.recipes.RecipeLoadingContent
 import com.fridgewizard.app.presentation.recipes.RecipesContent
 import com.fridgewizard.app.presentation.recipes.RecipesUiState
 import com.fridgewizard.app.presentation.recognition.RecognitionContent
@@ -186,7 +185,9 @@ class AdaptiveLayoutTest {
         requiredTags = listOf("recipe_loading_stages", "recipe_loading_cancel"),
         topLevel = false,
     ) {
-        RecipeLoadingContent(
+        // Gerçek ekranla aynı kapsayıcı (Scaffold + boşluklar); iskelet eşiği
+        // atlanır ki bekleme gövdesi ilk karede çizilsin.
+        RecipesContent(
             state = RecipesUiState(
                 isLoading = true,
                 loadingInput = LoadingInputSummary(
@@ -196,7 +197,10 @@ class AdaptiveLayoutTest {
                 ),
                 loadingPhase = LoadingPhase.RequestSent,
             ),
-            onCancel = {},
+            onAction = {},
+            onNavigateBack = {},
+            onStartCooking = { _, _ -> },
+            skipSkeletonDelay = true,
         )
     }.assertNoViolations("Tarif — aşamalı bekleme")
 
@@ -205,14 +209,17 @@ class AdaptiveLayoutTest {
         requiredTags = listOf("recipe_loading_stages", "recipe_loading_long_note", "recipe_loading_cancel"),
         topLevel = false,
     ) {
-        RecipeLoadingContent(
+        RecipesContent(
             state = RecipesUiState(
                 isLoading = true,
                 loadingInput = LoadingInputSummary(ingredientCount = 7),
                 loadingPhase = LoadingPhase.RequestSent,
                 isTakingLong = true,
             ),
-            onCancel = {},
+            onAction = {},
+            onNavigateBack = {},
+            onStartCooking = { _, _ -> },
+            skipSkeletonDelay = true,
         )
     }.assertNoViolations("Tarif — uzayan bekleme")
 

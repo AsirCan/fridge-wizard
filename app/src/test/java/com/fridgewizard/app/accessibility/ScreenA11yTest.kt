@@ -28,7 +28,6 @@ import com.fridgewizard.app.presentation.pantry.PantryContent
 import com.fridgewizard.app.presentation.pantry.PantryUiState
 import com.fridgewizard.app.presentation.recipes.LoadingInputSummary
 import com.fridgewizard.app.presentation.recipes.LoadingPhase
-import com.fridgewizard.app.presentation.recipes.RecipeLoadingContent
 import com.fridgewizard.app.presentation.recipes.RecipesContent
 import com.fridgewizard.app.presentation.recipes.RecipesUiState
 import com.fridgewizard.app.presentation.recognition.RecognitionContent
@@ -171,7 +170,9 @@ class ScreenA11yTest {
 
     @Test
     fun recipeLoadingStages() = auditScreen {
-        RecipeLoadingContent(
+        // Gerçek ekranla aynı kapsayıcı (Scaffold + boşluklar); iskelet eşiği
+        // atlanır ki bekleme gövdesi ilk karede çizilsin.
+        RecipesContent(
             state = RecipesUiState(
                 isLoading = true,
                 loadingInput = LoadingInputSummary(
@@ -181,20 +182,26 @@ class ScreenA11yTest {
                 ),
                 loadingPhase = LoadingPhase.RequestSent,
             ),
-            onCancel = {},
+            onAction = {},
+            onNavigateBack = {},
+            onStartCooking = { _, _ -> },
+            skipSkeletonDelay = true,
         )
     }.assertNoViolations("Tarif — aşamalı bekleme")
 
     @Test
     fun recipeLoadingTakingLong() = auditScreen {
-        RecipeLoadingContent(
+        RecipesContent(
             state = RecipesUiState(
                 isLoading = true,
                 loadingInput = LoadingInputSummary(ingredientCount = 7),
                 loadingPhase = LoadingPhase.RequestSent,
                 isTakingLong = true,
             ),
-            onCancel = {},
+            onAction = {},
+            onNavigateBack = {},
+            onStartCooking = { _, _ -> },
+            skipSkeletonDelay = true,
         )
     }.assertNoViolations("Tarif — uzayan bekleme")
 

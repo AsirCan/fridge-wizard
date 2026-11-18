@@ -136,10 +136,23 @@ internal fun RecipesContent(
     onNavigateBack: () -> Unit,
     onStartCooking: (recipeId: String, servings: Int) -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    /**
+     * İskelet eşiğini (bkz. `SkeletonTiming`) atlar: yükleme durumu ilk
+     * kareden itibaren çizilir. **Yalnız test ve önizleme içindir** —
+     * gerçek ekranda kısa yüklemelerde iskeletin hiç görünmemesi bilinçli
+     * bir davranıştır (issue #36).
+     */
+    skipSkeletonDelay: Boolean = false,
 ) {
     val context = LocalContext.current
     val shareText = state.recipe?.let { rememberRecipeShareText(it) }
-    val showSkeleton = rememberSkeletonVisible(state.isLoading)
+    // Koşul kare boyunca sabittir (parametre), bu yüzden `remember`/`LaunchedEffect`
+    // içeren yardımcının koşullu çağrılması kompozisyon gruplarını bozmaz.
+    val showSkeleton = if (skipSkeletonDelay) {
+        state.isLoading
+    } else {
+        rememberSkeletonVisible(state.isLoading)
+    }
     var showShareSheet by remember { mutableStateOf(false) }
 
     val error = state.error
