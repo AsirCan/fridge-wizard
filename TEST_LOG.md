@@ -33,6 +33,26 @@
 
 ## Son Durum
 
+### 18 Kasım 2026 (ikinci giriş) — Issue #200: Hedef gradyanı — "Mutfağın hazırlığı" kartı
+
+| Kapsam | Değişiklik |
+|---|---|
+| Model (`:core:model`) | `KitchenReadiness` — 8 adım (tanıtım, kiler, porsiyon, ilk tarif, ilk kaydetme, diyet/alerjen, alışveriş listesi, Pişirme Modu). Yüzde aşağı yuvarlanır (3/8 → %37, 6/8 → %75); taban bir adımlık değer (%12), 0 adımda bile %0 gösterilmez. %75 ve üstü "son düzlük". Not: issue metnindeki "%35" yaklaşık değerdi; dürüst hesap 3/8 = %37,5 → %37 (yukarı yuvarlamak tamamlanmamış işi saymak olurdu). |
+| Durum kaynağı | `ObserveKitchenReadinessUseCase` adımları gerçek verilerden türetir (kiler/geçmiş/kayıtlı/alışveriş sayıları, diyet-alerjen varlığı, porsiyon anahtarının DataStore'da **var olup olmadığı** — #199 öncesi kullanıcıda yok). "Asla azalmaz" ölçütü için bir kez gözlenen adım DataStore'daki mandala (`kitchen_readiness_latched_steps`) yazılır; sahte ilerleme alanı değil, yalnız gözlenmiş adımları tutar. Pişirme Modu adımı ekran açılınca `MarkKitchenReadinessStepUseCase` ile işaretlenir. |
+| Bileşen | `presentation/common/NeverZeroProgress(progress, startFloor)` — #201 de kullanacak; `MotionTokens` + `LocalReduceMotion` (azaltılmış harekette anında hedef, ADR-0011); son düzlükte 4dp → 8dp çubuk ve vurgulu hareket. |
+| Malzemeler | Kapatılabilir kart; sıradaki adıma göre açıklama + ilgili ekrana giden buton ("İlk tarifi üret" liste doluysa üretimi başlatır, boşsa giriş alanına odaklanır); TalkBack tek cümle; yükleniyor/hata → kart yok; %100'de kalıcı kaybolur. Kapatma DataStore'da kalıcı, `clear()` sıfırlar. |
+| Ayarlar | Tanıtım bölümünde "Hazırlık kartını geri getir" (kart gizliyken ve hazırlık %100 değilken görünür). |
+| Ekran kapıları | `ScreenScreenshotTest`'e `ingredients_readiness_midway` ve `ingredients_readiness_final_stretch` (8'er varyant, 16 yeni altın); `ScreenA11yTest`, `AdaptiveLayoutTest`'e kartlı Malzemeler durumu; `NeverZeroProgressTest`, `KitchenReadinessTest` (`:core:model`), `ObserveKitchenReadinessUseCaseTest`, `MarkKitchenReadinessStepUseCaseTest`, ViewModel/Content testleri. |
+
+**Son durum (`feature/200-hedef-gradyani`)**
+
+| Kapsam | Sonuç |
+|---|---|
+| `./gradlew testDebugUnitTest :core:model:test lintDebug assembleDebug assembleRelease` (yerel) | ✅ BUILD SUCCESSFUL in 2m 30s — `:app` 866 test, 0 hata, 6 atlanan (`StoreFeatureGraphicGenerator`, `StoreIconGenerator`, `StoreScreenshotGenerator` — mevcut, bu dalla ilgisiz `@Ignore`'lu üreteçler); `:core:model` 136 test, 0 hata; lintDebug temiz; `assembleRelease` `minifyReleaseWithR8` + `lintVitalRelease` geçti |
+| Screenshot Record (Linux, run 44278250438) | ✅ success — 16 yeni altın (commit `bb43690`), mevcut altınların hiçbiri değişmedi |
+| Device Tests (`workflow_dispatch`, run 44278255691) | ✅ success — `gmd-android-test` 71 test, 0 hata, 0 atlanan (taban 71 → değişmedi; kart cihaz akışlarını bozmadı); `release-build` ✅ |
+| `verifyRoborazziDebug` (yerel Windows) | ⏸️ Koşulmadı — altınlar Linux'ta üretilir (ADR-0012 Karar 8); doğrulama PR'daki CI'ya kalır |
+
 ### 18 Kasım 2026 — Issue #199: Akıllı varsayılanlar (tanıtımın 4. sayfası, kiler tohumu, tercihten okunan porsiyon/süre)
 
 | Kapsam | Değişiklik |
