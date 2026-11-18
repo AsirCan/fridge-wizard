@@ -33,6 +33,38 @@
 
 ## Son Durum
 
+### 18 Kasım 2026 (dördüncü giriş) — Issue #202: Sahiplenme — kaydetmeden önce ad/not ve pişirme sayacı
+
+**Ne değişti**
+
+| Kapsam | Değişiklik |
+|---|---|
+| Kaydetme akışı | "Kaydet" artık önce kişiselleştirme alt sayfasını açar: ad + not, ikisi de isteğe bağlı. "Adı değiştirmeden kaydet" tek dokunuşla akışı tamamlar. |
+| Sahiplenme rozeti | Kayıtlı kart ve detayda "Senin sürümün · N kez pişirdin" rozeti; TalkBack tek cümle okur. |
+| Pişirme sayacı | Pişirme Modu "Tamamla", kayıtlı tarifte sayacı **bir kez** artırır (`SavedStateHandle` bayrağı; çift sayma yok). Kayıtsız tarifte sayaç yok, eskisi gibi geri döner. |
+| Paylaşım | Kullanıcı notu varsayılan olarak paylaşıma **dahil edilmez**; "Notumu da paylaş" onayı gerekir. |
+| Room `v9 → v10` | Issue metni "v6 → v7" diyor; issue yazıldığından beri şema v9'a ilerlemişti. Yeni sütunlar: `userTitle`, `userNote`, `cookCount` (`DEFAULT 0`), `lastCookedAtEpochMillis`. Şema `app/schemas/.../10.json`. |
+| Backfill | Yok: `userTitle` null olduğundan `searchableText` değişmez. `searchableText = SearchText.fold(userTitle + title)` tek kaynak (`searchableTextOf`). Yeniden kayıt favori, sayaç ve ad/notu korur. |
+| #106 (deleteAll) | `deleteAll` satır düzeyinde siler; yeni kişisel alanların silindiği cihazda kanıtlandı (`DeleteAllDaoTest.deleteAll_removesPersonalFields`). |
+| Kapının yakaladığı | `ScreenGateCoverageTest` — tamamlandı paneli önce yalnız a11y kapısına eklenmişti; üç kapıya (görsel/a11y/adaptif) eşitlendi. |
+| Cihazın yakaladığı | İlk Device Tests koşusu (run 44311038886) 74 testte 1 kırmızı — `MainActivityTest.ingredientToRecipeSaveShareAndHistoryEndToEnd`, çünkü "Kaydet" artık önce alt sayfayı açıyor (birim testleri bunu göremezdi). E2E test sahiplenme akışından geçecek ve kayıtlı listede kullanıcı adını (`displayTitle`) bekleyecek şekilde güncellendi. |
+
+**Nasıl doğrulandı (`issue-202-sahiplenme`)**
+
+| Kapsam | Sonuç |
+|---|---|
+| `gradlew.bat testDebugUnitTest` (Windows, tüm modüller) | ✅ `:app` 931 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut, bu işle ilgisiz) |
+| `gradlew.bat :app:lintDebug` | ✅ 0 hata |
+| `gradlew.bat :app:assembleDebug` / `:app:assembleRelease` (R8 dahil) | ✅ BUILD SUCCESSFUL |
+| Screenshot Record (Linux, run 44311031193) | ✅ success — 24 yeni altın (`save_recipe_sheet_*`, `saved_list_personalized_*`, `cooking_completed_*`); mevcut altınlar değişmedi |
+| Device Tests (run 44313725554, `ciPixel8` GMD) | ✅ 74/74, 0 atlanan; `FridgeWizardMigrationTest` 11/11 (`migrate9To10_addsPersonalizationColumnsWithNoBackfill` dahil), `SavedRecipePagingDaoTest` 12/12, `DeleteAllDaoTest` 3/3, `MainActivityTest` 5/5; `release-build` işi ✅ |
+
+**Koşulmayanlar**
+
+| Koşulmayan | Neden |
+|---|---|
+| `verifyRoborazziDebug` (yerel Windows) | Koşulmadı — Windows'ta ortam farkından toptan kırmızı; altınlar Linux'ta üretilir |
+
 ### 18 Kasım 2026 (üçüncü giriş) — Issue #201: Karşılıklılık — aşamalı bekleme, gerçek iptal, giriş teklifi ilk kayıttan sonra
 
 **Ne değişti**
