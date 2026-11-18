@@ -1,6 +1,7 @@
 package com.fridgewizard.app.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -127,9 +128,46 @@ class MainActivityTest {
         composeRule.onNodeWithText(expectedAppName).assertIsDisplayed()
     }
 
+    /**
+     * Devam düğmesi liste ya da kiler doluyken etkindir; her ikisi de boşken
+     * devre dışı kalır (issue #21, #199).
+     *
+     * Tanıtım "Atla" sonrası artık kiler başlangıç kalemleriyle tohumlandığı
+     * için kiler temizlenmeden malzeme listesi boş olsa bile devam etkindir.
+     */
     @Test
     fun continueIsDisabledWithoutIngredients() {
-        composeRule.onNodeWithTag("continue_button").assertIsNotEnabled()
+        // Kiler ekranına geçip yüklemenin bitmesini bekleyerek veritabanının
+        // dolu olup olmadığını deterministik olarak saptarız.
+        composeRule.onNodeWithTag("pantry_entry_card").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            isDisplayed("pantry_empty") || isDisplayed("pantry_delete_button")
+        }
+
+        if (!isDisplayed("pantry_empty")) {
+            composeRule.onNodeWithTag("back_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 10_000) { isDisplayed("pantry_suggestions_row") }
+            composeRule.onNodeWithTag("continue_button").performScrollTo().assertIsEnabled()
+
+            composeRule.onNodeWithTag("pantry_entry_card").performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 10_000) { isDisplayed("pantry_delete_button") }
+
+            var guard = 0
+            while (!isDisplayed("pantry_empty") && guard < 20) {
+                composeRule.waitUntil(timeoutMillis = 5_000) {
+                    isDisplayed("pantry_empty") || isDisplayed("pantry_delete_button")
+                }
+                if (isDisplayed("pantry_empty")) break
+                composeRule.onAllNodesWithTag("pantry_delete_button").onFirst().performClick()
+                composeRule.waitForIdle()
+                guard++
+            }
+            composeRule.waitUntil(timeoutMillis = 10_000) { isDisplayed("pantry_empty") }
+        }
+
+        composeRule.onNodeWithTag("back_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) { isDisplayed("continue_button") }
+        composeRule.onNodeWithTag("continue_button").performScrollTo().assertIsNotEnabled()
     }
 
     @Test

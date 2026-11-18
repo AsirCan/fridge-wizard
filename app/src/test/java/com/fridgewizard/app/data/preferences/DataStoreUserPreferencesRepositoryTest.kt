@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.ThemeMode
+import com.fridgewizard.shared.contract.RecipeRequestLimits
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -202,5 +203,67 @@ class DataStoreUserPreferencesRepositoryTest {
             mutable
         }
         assertNull(repo.preferredRecipeLanguage.first())
+    }
+
+    // ── Akıllı varsayılanlar (issue #199) ───────────────────────────────────
+
+    @Test
+    fun `akıllı varsayılanlar 2 porsiyon, 30 dakika ve kapalı bilgi satırıdır`() = runTest {
+        assertEquals(2, repository.defaultServings.first())
+        assertEquals(30, repository.defaultMaxTimeMinutes.first())
+        assertEquals(false, repository.isPantrySeedNoticePending.first())
+    }
+
+    @Test
+    fun `akıllı varsayılanlar yazılıp okunur`() = runTest {
+        repository.setDefaultServings(5)
+        repository.setDefaultMaxTimeMinutes(45)
+        repository.setPantrySeedNoticePending(true)
+
+        assertEquals(5, repository.defaultServings.first())
+        assertEquals(45, repository.defaultMaxTimeMinutes.first())
+        assertEquals(true, repository.isPantrySeedNoticePending.first())
+    }
+
+    /**
+     * "60dk+" seçimi `null` yazar ve dakika anahtarını **siler**; okuma yine
+     * `null` dönmelidir, varsayılan 30'a değil. Ayrı işaret anahtarı bu iki
+     * durumu ayırır.
+     */
+    @Test
+    fun `süre sınırı yok seçimi null olarak saklanır ve anahtar silinir`() = runTest {
+        val dataStore = InMemoryDataStore()
+        val repo = DataStoreUserPreferencesRepository(dataStore)
+        repo.setDefaultMaxTimeMinutes(60)
+
+        repo.setDefaultMaxTimeMinutes(null)
+
+        assertNull(repo.defaultMaxTimeMinutes.first())
+        assertNull(
+            "Süre sınırı yok seçiminde dakika anahtarı saklanmamalı",
+            dataStore.data.first()[DataStoreUserPreferencesRepository.KEY_DEFAULT_MAX_TIME_MINUTES],
+        )
+    }
+
+    @Test
+    fun `porsiyon aralık dışı değeri sınırlar`() = runTest {
+        repository.setDefaultServings(0)
+        assertEquals(RecipeRequestLimits.SERVINGS_RANGE.first, repository.defaultServings.first())
+
+        repository.setDefaultServings(99)
+        assertEquals(RecipeRequestLimits.SERVINGS_RANGE.last, repository.defaultServings.first())
+    }
+
+    @Test
+    fun `clear akıllı varsayılanları da sıfırlar`() = runTest {
+        repository.setDefaultServings(8)
+        repository.setDefaultMaxTimeMinutes(null)
+        repository.setPantrySeedNoticePending(true)
+
+        repository.clear()
+
+        assertEquals(2, repository.defaultServings.first())
+        assertEquals(30, repository.defaultMaxTimeMinutes.first())
+        assertEquals(false, repository.isPantrySeedNoticePending.first())
     }
 }

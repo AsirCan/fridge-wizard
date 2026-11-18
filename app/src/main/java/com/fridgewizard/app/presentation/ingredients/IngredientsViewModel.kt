@@ -9,13 +9,16 @@ import com.fridgewizard.shared.measurement.MeasurementUnit
 import com.fridgewizard.app.core.model.PantryMerger
 import com.fridgewizard.app.core.model.PendingRecipeInput
 import com.fridgewizard.app.core.model.RecipeRequest
+import com.fridgewizard.app.core.model.ingredientNameKey
 import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.domain.repository.RecipeSessionRepository
 import com.fridgewizard.app.domain.repository.RecognitionSessionRepository
+import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.presentation.common.SavedStateCodec
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -35,6 +38,7 @@ class IngredientsViewModel @Inject constructor(
     private val recognitionSession: RecognitionSessionRepository,
     private val idGenerator: IdGenerator,
     private val pantryRepository: PantryRepository,
+    private val userPreferences: UserPreferencesRepository,
     private val savedState: SavedStateHandle,
 ) : MviViewModel<IngredientsUiState, IngredientsAction, IngredientsEffect>(
     savedState.restoredIngredientsState(),
@@ -47,10 +51,48 @@ class IngredientsViewModel @Inject constructor(
      */
     private var persistedIngredients: List<Ingredient> = state.value.ingredients
 
+    /** Tercih okuması tamamlanmadan kullanıcı değerleri değiştirirse ezilmesini önler. */
+    private var isServingsEdited: Boolean = false
+    private var isMaxTimeEdited: Boolean = false
+
     init {
+        // Süreç ölümünde SavedStateHandle zaten dolu gelir; bu kontrol ilk
+        // setState çağrısından önce yapılmalı ki paralel akışlar onStateChanged
+        // ile yer tutucuları handle'a yazıp "ilk açılış" sinyalini silmesin.
+        val hasSavedServings = savedState.contains(KEY_SERVINGS)
+        val hasSavedMaxTime = savedState.contains(KEY_MAX_TIME)
+        if (!hasSavedServings || !hasSavedMaxTime) {
+            // Okuma hatasında kullanıcı engellenmez; yer tutucu varsayılanlarla devam edilir.
+            launchCatching {
+                val preferredServings = if (!hasSavedServings) {
+                    userPreferences.defaultServings.first().coerceIn(RecipeRequestLimits.SERVINGS_RANGE)
+                } else {
+                    null
+                }
+                val preferredMaxTimeText = if (!hasSavedMaxTime) {
+                    userPreferences.defaultMaxTimeMinutes.first()?.toString().orEmpty()
+                } else {
+                    null
+                }
+                setState {
+                    copy(
+                        servings = if (preferredServings != null && !isServingsEdited) {
+                            preferredServings
+                        } else {
+                            servings
+                        },
+                        maxTimeText = if (preferredMaxTimeText != null && !isMaxTimeEdited) {
+                            preferredMaxTimeText
+                        } else {
+                            maxTimeText
+                        },
+                    )
+                }
+            }
+        }
         viewModelScope.launch {
-            // Kiler yalnız gösterim ve istek kurulumu için izlenir; kullanıcının
-            // düzenlediği listeye karıştırılmaz (issue #21).
+            // Kiler yalnız gösterim, hızlı ekleme çipleri ve istek kurulumu için
+            // izlenir; kullanıcının düzenlediği listeye otomatik karıştırılmaz (issue #21, #199).
             pantryRepository.observeItems().collect { items ->
                 setState { copy(pantryItems = items) }
             }
@@ -85,7 +127,8 @@ class IngredientsViewModel @Inject constructor(
      * - [IngredientsUiState.inputError]: anlık geri bildirimdir. Kullanıcı
      *   uygulamaya döndüğünde "bu malzeme zaten ekli" uyarısını yeniden görmek,
      *   yapmadığı bir hatanın kalıntısını görmek olurdu.
-     * - [IngredientsUiState.pantryItems]: Room'dan gelir, açılışta yeniden
+     * - [IngredientsUiState.pantryItems] ve ondan türeyen
+     *   [IngredientsUiState.pantrySuggestions]: Room'dan gelir, açılışta yeniden
      *   akar. Bundle'da ikinci bir kopyasını taşımak boşuna yer kaplardı.
      */
     override fun onStateChanged(state: IngredientsUiState) {
@@ -109,14 +152,21 @@ class IngredientsViewModel @Inject constructor(
             is IngredientsAction.UpdateDraftUnit ->
                 setState { copy(draftUnit = action.value, inputError = null) }
             IngredientsAction.SubmitDraft -> submitDraft()
+            is IngredientsAction.AddFromPantry -> addFromPantry(action.name)
             is IngredientsAction.RemoveIngredient ->
                 setState { copy(ingredients = ingredients.filterNot { it.id == action.id }) }
-            IngredientsAction.IncreaseServings ->
+            IngredientsAction.IncreaseServings -> {
+                isServingsEdited = true
                 setState { copy(servings = (servings + 1).coerceAtMost(RecipeRequestLimits.SERVINGS_RANGE.last)) }
-            IngredientsAction.DecreaseServings ->
+            }
+            IngredientsAction.DecreaseServings -> {
+                isServingsEdited = true
                 setState { copy(servings = (servings - 1).coerceAtLeast(RecipeRequestLimits.SERVINGS_RANGE.first)) }
-            is IngredientsAction.UpdateMaxTime ->
+            }
+            is IngredientsAction.UpdateMaxTime -> {
+                isMaxTimeEdited = true
                 setState { copy(maxTimeText = action.value, inputError = null) }
+            }
             IngredientsAction.ContinueToRecipes -> continueToRecipes()
         }
     }
@@ -131,18 +181,43 @@ class IngredientsViewModel @Inject constructor(
             return
         }
 
-        val ingredient = Ingredient(
-            id = idGenerator.newId(),
-            name = name,
-            quantity = parseQuantity(current.draftQuantity),
-            unit = MeasurementUnit.fromRaw(current.draftUnit),
+        appendIngredient(
+            ingredient = Ingredient(
+                id = idGenerator.newId(),
+                name = name,
+                quantity = parseQuantity(current.draftQuantity),
+                unit = MeasurementUnit.fromRaw(current.draftUnit),
+            ),
+            clearDraft = true,
         )
+    }
+
+    private fun addFromPantry(rawName: String) {
+        val current = state.value
+        val name = rawName.trim()
+        val error = validateNameAndCapacity(current, name)
+            ?: duplicateError(current, name)
+        if (error != null) {
+            setState { copy(inputError = error) }
+            return
+        }
+
+        appendIngredient(
+            ingredient = Ingredient(
+                id = idGenerator.newId(),
+                name = name,
+            ),
+            clearDraft = false,
+        )
+    }
+
+    private fun appendIngredient(ingredient: Ingredient, clearDraft: Boolean) {
         setState {
             copy(
                 ingredients = ingredients + ingredient,
-                draftName = "",
-                draftQuantity = "",
-                draftUnit = "",
+                draftName = if (clearDraft) "" else draftName,
+                draftQuantity = if (clearDraft) "" else draftQuantity,
+                draftUnit = if (clearDraft) "" else draftUnit,
                 inputError = null,
             )
         }
@@ -150,18 +225,29 @@ class IngredientsViewModel @Inject constructor(
 
     private fun validateDraft(current: IngredientsUiState, name: String): IngredientInputError? {
         val quantity = parseQuantity(current.draftQuantity)
-        return when {
-            current.ingredients.size >= RecipeRequestLimits.MAX_INGREDIENTS ->
-                IngredientInputError.TOO_MANY_INGREDIENTS
-            name.isEmpty() -> IngredientInputError.NAME_REQUIRED
-            name.length > RecipeRequestLimits.MAX_INGREDIENT_NAME_LENGTH -> IngredientInputError.NAME_TOO_LONG
+        return validateNameAndCapacity(current, name) ?: when {
             current.draftQuantity.isNotBlank() && (quantity == null || !quantity.isFinite() || quantity <= 0.0) ->
                 IngredientInputError.QUANTITY_INVALID
             current.draftUnit.isNotBlank() && MeasurementUnit.fromRaw(current.draftUnit) == null ->
                 IngredientInputError.UNIT_UNKNOWN
-            current.ingredients.any { it.name.lowercase() == name.lowercase() } ->
-                IngredientInputError.DUPLICATE_INGREDIENT
-            else -> null
+            else -> duplicateError(current, name)
+        }
+    }
+
+    private fun validateNameAndCapacity(current: IngredientsUiState, name: String): IngredientInputError? = when {
+        current.ingredients.size >= RecipeRequestLimits.MAX_INGREDIENTS ->
+            IngredientInputError.TOO_MANY_INGREDIENTS
+        name.isEmpty() -> IngredientInputError.NAME_REQUIRED
+        name.length > RecipeRequestLimits.MAX_INGREDIENT_NAME_LENGTH -> IngredientInputError.NAME_TOO_LONG
+        else -> null
+    }
+
+    private fun duplicateError(current: IngredientsUiState, name: String): IngredientInputError? {
+        val key = ingredientNameKey(name)
+        return if (current.ingredients.any { ingredientNameKey(it.name) == key }) {
+            IngredientInputError.DUPLICATE_INGREDIENT
+        } else {
+            null
         }
     }
 
@@ -222,5 +308,5 @@ private fun SavedStateHandle.restoredIngredientsState(): IngredientsUiState = In
     draftQuantity = get<String>(KEY_DRAFT_QUANTITY).orEmpty(),
     draftUnit = get<String>(KEY_DRAFT_UNIT).orEmpty(),
     maxTimeText = get<String>(KEY_MAX_TIME).orEmpty(),
-    servings = get<Int>(KEY_SERVINGS) ?: IngredientsUiState.DEFAULT_SERVINGS,
+    servings = get<Int>(KEY_SERVINGS) ?: UserPreferencesRepository.DEFAULT_SERVINGS,
 )

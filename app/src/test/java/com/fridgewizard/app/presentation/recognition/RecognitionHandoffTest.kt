@@ -110,6 +110,7 @@ class RecognitionHandoffTest {
         recognitionSession = recognitionSession,
         idGenerator = SequentialIdGenerator(),
         pantryRepository = EmptyPantryRepository(),
+        userPreferences = FakeUserPreferencesRepository(),
         savedState = SavedStateHandle(),
     )
 

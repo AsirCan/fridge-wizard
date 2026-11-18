@@ -2,6 +2,7 @@ package com.fridgewizard.app.presentation.settings
 
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.ThemeMode
+import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.presentation.mvi.UiAction
 import com.fridgewizard.app.presentation.mvi.UiEffect
 import com.fridgewizard.app.presentation.mvi.UiState
@@ -31,6 +32,26 @@ data class SettingsUiState(
     val accountEmail: String? = null,
 
     /**
+     * Yeni tarif isteklerinin başlangıç porsiyonu (issue #199). Tanıtımda
+     * sorulan değer; Ayarlar'dan değiştirilebilir.
+     *
+     * Seçenekler [com.fridgewizard.app.presentation.common.KitchenDefaultsOptions.SERVINGS]
+     * listesindedir. Kayıtlı değer bu listede yoksa (ör. içe aktarılmış 3)
+     * segmentlerin hiçbiri seçili görünmez: değeri gizlice 2'ye yuvarlamak
+     * kullanıcıya yanlış bir seçim göstermek olurdu.
+     */
+    val defaultServings: Int = UserPreferencesRepository.DEFAULT_SERVINGS,
+
+    /**
+     * Yeni tarif isteklerinin başlangıç azami süresi (dakika, issue #199);
+     * `null` = süre sınırı yok.
+     *
+     * Porsiyondaki kural burada da geçerli: listede olmayan bir değer
+     * geldiğinde hiçbir çip seçili görünmez.
+     */
+    val defaultMaxTimeMinutes: Int? = UserPreferencesRepository.DEFAULT_MAX_TIME_MINUTES,
+
+    /**
      * Gizlilik politikasının herkese açık adresi (issue #9); `null` = adres
      * henüz yapılandırılmadı ve bağlantı satırı çizilmez. Kullanıcıya
      * çalışmayan bir bağlantı göstermek, hiç göstermemekten kötüdür.
@@ -53,6 +74,15 @@ sealed interface SettingsAction : UiAction {
 
     /** Alışveriş sırası öğrenmesini aç/kapa (issue #155). */
     data class SetAisleOrderLearning(val enabled: Boolean) : SettingsAction
+
+    /** Yeni tarif isteklerinin başlangıç porsiyonu (issue #199). */
+    data class SetDefaultServings(val servings: Int) : SettingsAction
+
+    /**
+     * Yeni tarif isteklerinin başlangıç azami süresi (issue #199);
+     * `null` = süre sınırı yok.
+     */
+    data class SetDefaultMaxTime(val minutes: Int?) : SettingsAction
 
     /** Öğrenileni sil; sıra kullanıcının elle düzenine döner. */
     data object ResetAisleOrderLearning : SettingsAction

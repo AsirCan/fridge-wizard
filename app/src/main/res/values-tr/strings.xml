@@ -72,6 +72,11 @@
     <string name="amount_unit_optional_note">Miktar ve birim isteğe bağlıdır.</string>
     <string name="ingredient_add_button">Ekle</string>
     <string name="ingredients_empty">Henüz malzeme eklenmedi.</string>
+    <plurals name="ingredients_empty_with_pantry">
+        <item quantity="one">Kilerinde %1$d malzeme var. Birine dokun, listene eklensin.</item>
+        <item quantity="other">Kilerinde %1$d malzeme var. Birine dokun, listene eklensin.</item>
+    </plurals>
+    <string name="pantry_suggestion_add_content_desc">%1$s, listene ekle</string>
     <string name="ingredient_delete_content_desc">%1$s malzemesini sil</string>
     <string name="servings_label">Porsiyon: %1$d</string>
     <string name="servings_decrease_content_desc">Porsiyonu azalt</string>
@@ -361,6 +366,10 @@
     <string name="settings_cuisine_show_all">Tüm mutfakları gör</string>
     <string name="settings_cuisine_sheet_title">Mutfaklar</string>
 
+    <!-- Mutfak varsayılanları (issue #199) — etiketler tanıtımın string'lerinden gelir -->
+    <string name="settings_defaults_header">Mutfak varsayılanları</string>
+    <string name="settings_defaults_note">Yeni tarif isteği bu değerlerle başlar.</string>
+
     <!-- Veri yönetimi (tümünü sil) -->
     <string name="settings_data_header">Verileri yönet</string>
     <string name="settings_data_summary">Bu cihazda saklananlar: kayıtlı tarifler, tarif geçmişi, alışveriş listesi, kiler ve tercihleriniz (dil, diyet, alerjenler).</string>
@@ -426,12 +435,16 @@
     <string name="pantry_error_unit_unknown">Bu birimi tanımadık. g, kg, ml, l, adet, bardak… deneyin.</string>
     <string name="pantry_error_duplicate">Bu malzeme kilerde zaten var.</string>
     <string name="ingredients_from_pantry_label">Kilerden</string>
+    <!-- Sayı bilinçli olarak yazılmadı: kullanıcı kileri düzenledikçe sayı yanlışlaşır (issue #199). -->
+    <string name="pantry_seed_notice">Bu malzemeleri başlarken biz ekledik. Sende yoksa sil.</string>
+    <string name="pantry_seed_notice_dismiss_desc">Bilgi notunu kapat</string>
 
-    <!-- Tanıtım (issue #22) -->
+    <!-- Tanıtım (issue #22, #199) -->
     <string name="onboarding_skip">Atla</string>
     <string name="onboarding_back">Geri</string>
     <string name="onboarding_next">İleri</string>
-    <string name="onboarding_start">Başlayalım</string>
+    <string name="onboarding_continue_defaults">Bunlarla devam et</string>
+    <string name="onboarding_choose_myself">Kendim seçerim</string>
     <string name="onboarding_page_indicator_desc">Sayfa %1$d / %2$d</string>
     <string name="onboarding_page1_title">Buzdolabınızdakiyle pişirin</string>
     <string name="onboarding_page1_body">Malzemelerinizi yazın ya da fotoğraftan tanıtın; onlarla yapabileceğiniz tarifi bulalım.</string>
@@ -440,6 +453,28 @@
     <string name="onboarding_page2_body">Sonuçlar bir öneridir: pişirmeden önce miktarları ve süreleri kontrol edin. Alerjen filtresi güvenlik garantisi değildir; ürün etiketlerini okuyun.</string>
     <string name="onboarding_page3_title">Verileriniz cihazınızda kalır</string>
     <string name="onboarding_page3_body">Fotoğraflar yalnız o analiz için kullanılır, saklanmaz. Tarifleriniz, listeniz ve tercihleriniz cihazınızda tutulur; Ayarlar\'dan hepsini silebilirsiniz.</string>
+    <string name="onboarding_page4_title">Mutfağını tanıyalım</string>
+    <string name="onboarding_page4_body">Üçünü de şimdi biz seçtik — değiştirmek istediğine dokun. Hepsi sonradan Ayarlar\'dan düzenlenir.</string>
+    <string name="onboarding_defaults_servings_header">Kaç kişilik pişiriyorsun?</string>
+    <string name="onboarding_defaults_pantry_header">Evinde hep bulunanlar</string>
+    <string name="onboarding_staple_salt">Tuz</string>
+    <string name="onboarding_staple_oil">Yağ</string>
+    <string name="onboarding_staple_flour">Un</string>
+    <string name="onboarding_staple_eggs">Yumurta</string>
+    <string name="onboarding_staple_onion">Soğan</string>
+    <string name="onboarding_staple_tomato_paste">Salça</string>
+    <string name="onboarding_staple_garlic">Sarımsak</string>
+    <string name="onboarding_staple_rice">Pirinç</string>
+    <string name="onboarding_staple_pasta">Makarna</string>
+    <string name="onboarding_staple_milk">Süt</string>
+    <string name="onboarding_staple_sugar">Şeker</string>
+    <string name="onboarding_staple_black_pepper">Karabiber</string>
+    <string name="onboarding_defaults_time_header">Ne kadar vaktin var?</string>
+    <plurals name="onboarding_time_minutes">
+        <item quantity="one">%1$d dk</item>
+        <item quantity="other">%1$d dk</item>
+    </plurals>
+    <string name="onboarding_time_unlimited">%1$d dk+</string>
     <string name="settings_onboarding_header">Tanıtım</string>
     <string name="settings_onboarding_note">Tanıtım sayfalarını ve gizlilik özetini istediğiniz zaman yeniden okuyabilirsiniz.</string>
     <string name="settings_onboarding_button">Tanıtımı yeniden göster</string>

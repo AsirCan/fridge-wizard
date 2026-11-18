@@ -4,11 +4,13 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.ThemeMode
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
+import com.fridgewizard.shared.contract.RecipeRequestLimits
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.builtins.ListSerializer
@@ -128,9 +130,56 @@ class DataStoreUserPreferencesRepository(
         dataStore.edit { preferences -> preferences[KEY_AISLE_ORDER_LEARNING] = enabled }
     }
 
+    // ── Akıllı varsayılanlar (issue #199) ───────────────────────────────────
+
+    // Anahtar yoksa tanıtımın sorusu hiç sorulmamış demektir; 2 porsiyon
+    // makul bir başlangıçtır ve kullanıcıyı boş bir alanla baş başa bırakmaz.
+    override val defaultServings: Flow<Int> =
+        dataStore.data.map { preferences -> preferences[KEY_DEFAULT_SERVINGS] ?: UserPreferencesRepository.DEFAULT_SERVINGS }
+
+    // "Süre sınırı yok" ile "henüz seçilmedi" aynı görünmemeli: ikisi de
+    // dakika anahtarının yokluğuyla temsil edilseydi, 60dk+ seçimi okunduğunda
+    // varsayılan 30'a dönerdi. Bu yüzden sınırsız seçimi ayrı bir işaretle
+    // saklanır; dakika anahtarı yine silinir.
+    override val defaultMaxTimeMinutes: Flow<Int?> =
+        dataStore.data.map { preferences ->
+            if (preferences[KEY_DEFAULT_MAX_TIME_UNLIMITED] == true) {
+                null
+            } else {
+                preferences[KEY_DEFAULT_MAX_TIME_MINUTES] ?: UserPreferencesRepository.DEFAULT_MAX_TIME_MINUTES
+            }
+        }
+
+    // Tanıtım kiler tohumunu yazmadıysa gösterilecek bir bilgi satırı yoktur;
+    // bu yüzden varsayılan `false`.
+    override val isPantrySeedNoticePending: Flow<Boolean> =
+        dataStore.data.map { preferences -> preferences[KEY_PANTRY_SEED_NOTICE_PENDING] ?: false }
+
+    override suspend fun setDefaultServings(servings: Int) {
+        dataStore.edit { preferences ->
+            preferences[KEY_DEFAULT_SERVINGS] = servings.coerceIn(RecipeRequestLimits.SERVINGS_RANGE)
+        }
+    }
+
+    override suspend fun setDefaultMaxTimeMinutes(minutes: Int?) {
+        dataStore.edit { preferences ->
+            if (minutes == null) {
+                preferences.remove(KEY_DEFAULT_MAX_TIME_MINUTES)
+                preferences[KEY_DEFAULT_MAX_TIME_UNLIMITED] = true
+            } else {
+                preferences[KEY_DEFAULT_MAX_TIME_MINUTES] = minutes
+                preferences.remove(KEY_DEFAULT_MAX_TIME_UNLIMITED)
+            }
+        }
+    }
+
+    override suspend fun setPantrySeedNoticePending(pending: Boolean) {
+        dataStore.edit { preferences -> preferences[KEY_PANTRY_SEED_NOTICE_PENDING] = pending }
+    }
+
     // "Tüm verilerimi sil" akışı (issue #18): tüm anahtarları kaldırır; okuma
     // akışları böylece varsayılana (dil null, diyet/alerjen boş, mutfak null, tema SYSTEM,
-    // gruplama açık) döner.
+    // gruplama açık, porsiyon 2, süre 30, bilgi satırı kapalı) döner.
     override suspend fun clear() {
         dataStore.edit { preferences -> preferences.clear() }
     }
@@ -143,5 +192,9 @@ class DataStoreUserPreferencesRepository(
         val KEY_SHOPPING_GROUPED_BY_AISLE = booleanPreferencesKey("shopping_grouped_by_aisle")
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_AISLE_ORDER_LEARNING = booleanPreferencesKey("aisle_order_learning_enabled")
+        val KEY_DEFAULT_SERVINGS = intPreferencesKey("default_servings")
+        val KEY_DEFAULT_MAX_TIME_MINUTES = intPreferencesKey("default_max_time_minutes")
+        val KEY_DEFAULT_MAX_TIME_UNLIMITED = booleanPreferencesKey("default_max_time_unlimited")
+        val KEY_PANTRY_SEED_NOTICE_PENDING = booleanPreferencesKey("pantry_seed_notice_pending")
     }
 }

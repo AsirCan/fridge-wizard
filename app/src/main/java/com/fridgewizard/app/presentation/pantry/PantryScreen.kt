@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Button
@@ -29,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -147,6 +149,14 @@ internal fun PantryContent(
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (state.isSeedNoticeVisible) {
+                        item(key = "pantry_seed_notice") {
+                            PantrySeedNoticeCard(
+                                onDismiss = { onAction(PantryAction.DismissSeedNotice) },
+                                modifier = listItemMotion(),
+                            )
+                        }
+                    }
                     items(state.items, key = { it.id }) { item ->
                         PantryItemCard(
                             item = item,
@@ -308,7 +318,10 @@ private fun PantryItemCard(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = onDelete) {
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.testTag("pantry_delete_button"),
+            ) {
                 Icon(
                     imageVector = Icons.Filled.Delete,
                     contentDescription = stringResource(
@@ -316,6 +329,52 @@ private fun PantryItemCard(
                         item.name,
                     ),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Tanıtımda kilere başlangıç malzemeleri eklendiğinde listenin üstünde bir kez
+ * gösterilen bilgi kartı (issue #199).
+ *
+ * Issue metninde "Bu 6 malzemeyi" geçse de sayı bilinçli olarak metne konmadı:
+ * kullanıcı tanıtımda farklı sayıda malzeme seçebilir ya da kileri düzenledikçe
+ * sayı değişip metinle çelişirdi.
+ */
+@Composable
+private fun PantrySeedNoticeCard(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("pantry_seed_notice"),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.pantry_seed_notice),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("pantry_seed_notice_dismiss"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.pantry_seed_notice_dismiss_desc),
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
             }
         }

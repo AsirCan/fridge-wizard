@@ -2,6 +2,8 @@ package com.fridgewizard.app.presentation.ingredients
 
 import com.fridgewizard.app.core.model.Ingredient
 import com.fridgewizard.app.core.model.PantryItem
+import com.fridgewizard.app.core.model.ingredientNameKey
+import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.presentation.mvi.UiAction
 import com.fridgewizard.app.presentation.mvi.UiEffect
 import com.fridgewizard.app.presentation.mvi.UiState
@@ -28,13 +30,16 @@ data class IngredientsUiState(
     val draftName: String = "",
     val draftQuantity: String = "",
     val draftUnit: String = "",
-    val servings: Int = DEFAULT_SERVINGS,
+    /** İlk değer yalnızca tercih akışı okunana kadar yer tutucudur (issue #199). */
+    val servings: Int = UserPreferencesRepository.DEFAULT_SERVINGS,
     val maxTimeText: String = "",
     val inputError: IngredientInputError? = null,
     /**
      * Kilerdeki kalemler (issue #21). Listeye karıştırılmaz — kullanıcının
      * düzenlediği liste kendi kontrolünde kalır; kiler tarif isteği kurulurken
      * [com.fridgewizard.app.core.model.PantryMerger] ile katılır.
+     *
+     * Room'dan akar ve süreç ölümünde `SavedStateHandle`'da saklanmaz (ADR-0014).
      */
     val pantryItems: List<PantryItem> = emptyList(),
 ) : UiState {
@@ -45,9 +50,22 @@ data class IngredientsUiState(
     val pantryItemCount: Int
         get() = pantryItems.size
 
-    companion object {
-        const val DEFAULT_SERVINGS = 2
-    }
+    /**
+     * Malzeme listesi boşken hızlı ekleme çipi olarak sunulacak kiler adları (issue #199).
+     *
+     * Kaynak [pantryItems] Room'dan yeniden geldiği için süreç ölümünde saklanmaz.
+     * Listede zaten bulunan adlar ([ingredientNameKey]) ve boş/mükerrer adlar elenir.
+     */
+    val pantrySuggestions: List<String>
+        get() {
+            if (pantryItems.isEmpty()) return emptyList()
+            val existingKeys = ingredients.mapTo(HashSet(ingredients.size)) { ingredientNameKey(it.name) }
+            return pantryItems.asSequence()
+                .map { it.name.trim() }
+                .filter { it.isNotEmpty() && ingredientNameKey(it) !in existingKeys }
+                .distinctBy { ingredientNameKey(it) }
+                .toList()
+        }
 }
 
 sealed interface IngredientsAction : UiAction {
@@ -55,6 +73,7 @@ sealed interface IngredientsAction : UiAction {
     data class UpdateDraftQuantity(val value: String) : IngredientsAction
     data class UpdateDraftUnit(val value: String) : IngredientsAction
     data object SubmitDraft : IngredientsAction
+    data class AddFromPantry(val name: String) : IngredientsAction
     data class RemoveIngredient(val id: String) : IngredientsAction
     data object IncreaseServings : IngredientsAction
     data object DecreaseServings : IngredientsAction

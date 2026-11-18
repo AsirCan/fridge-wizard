@@ -2,6 +2,7 @@ package com.fridgewizard.app.domain.repository
 
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.ThemeMode
+import com.fridgewizard.shared.contract.RecipeRequestLimits
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -42,6 +43,34 @@ interface UserPreferencesRepository {
      */
     val isAisleOrderLearningEnabled: Flow<Boolean>
 
+    /**
+     * Varsayılan porsiyon sayısı (issue #199 — akıllı varsayılanlar).
+     *
+     * Varsayılan [DEFAULT_SERVINGS]: 2. Tanıtımın "Kaç kişilik pişiriyorsun?"
+     * sorusu burada saklanır; tarif formu her açılışta kullanıcıya aynı soruyu
+     * sormak yerine onun son kararını başlangıç değeri olarak kullanır.
+     */
+    val defaultServings: Flow<Int>
+
+    /**
+     * Varsayılan en uzun hazırlık süresi (dakika, issue #199).
+     *
+     * Varsayılan [DEFAULT_MAX_TIME_MINUTES]: 30. `null`, "süre sınırı yok"
+     * anlamına gelir — tanıtımdaki "60dk+" seçeneği bu değeri yazar. `null`ı
+     * sıfırdan ayırmak gerekir: sıfır "hemen hazır" gibi okunurdu, oysa
+     * kullanıcı yalnızca üst sınır koymamayı seçmiştir.
+     */
+    val defaultMaxTimeMinutes: Flow<Int?>
+
+    /**
+     * Kiler tohumu bilgi satırı gösterilsin mi (issue #199).
+     *
+     * Tanıtım kilere başlangıç ürünlerini yazınca `true` olur; Kiler
+     * ekranındaki bilgi satırı kapatılınca `false`a döner. Varsayılan
+     * `false`: tohum yazılmadıysa ortada açıklanacak bir işlem de yoktur.
+     */
+    val isPantrySeedNoticePending: Flow<Boolean>
+
     suspend fun setPreferredRecipeLanguage(language: RecipeLanguage?)
     suspend fun setDietTags(tags: Set<String>)
     suspend fun setAllergens(allergens: List<String>)
@@ -50,6 +79,30 @@ interface UserPreferencesRepository {
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setAisleOrderLearningEnabled(enabled: Boolean)
 
+    /**
+     * Porsiyonu kaydeder; değer [RecipeRequestLimits.SERVINGS_RANGE] içine
+     * sıkıştırılır (issue #199).
+     *
+     * Sınırlama burada, yazma anında yapılır: arayüz zaten aralık dışına
+     * çıkmıyor, ama tercih başka bir yoldan (ör. gelecekteki içe aktarma)
+     * yazılırsa tarif isteği doğrulamada reddedilmemeli.
+     */
+    suspend fun setDefaultServings(servings: Int)
+
+    /** Süre sınırını kaydeder; `null` = süre sınırı yok (issue #199). */
+    suspend fun setDefaultMaxTimeMinutes(minutes: Int?)
+
+    /** Kiler tohumu bilgi satırının bekleyip beklemediğini kaydeder (issue #199). */
+    suspend fun setPantrySeedNoticePending(pending: Boolean)
+
     /** Tüm tercihleri varsayılana döndürür ("tüm verilerimi sil" akışı — issue #18). */
     suspend fun clear()
+
+    companion object {
+        /** Tanıtımda sorulmadıysa tarif isteğinin başlangıç porsiyonu (issue #199). */
+        const val DEFAULT_SERVINGS = 2
+
+        /** Tanıtımda sorulmadıysa başlangıç süre sınırı (issue #199). */
+        const val DEFAULT_MAX_TIME_MINUTES = 30
+    }
 }

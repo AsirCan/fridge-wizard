@@ -11,6 +11,7 @@ import com.fridgewizard.app.presentation.importrecipe.ImportPreviewUiState
 import com.fridgewizard.app.presentation.ingredients.IngredientInputError
 import com.fridgewizard.app.presentation.ingredients.IngredientsContent
 import com.fridgewizard.app.presentation.ingredients.IngredientsUiState
+import com.fridgewizard.app.presentation.onboarding.OnboardingPages
 import com.fridgewizard.app.presentation.pantry.PantryContent
 import com.fridgewizard.app.presentation.pantry.PantryUiState
 import com.fridgewizard.app.presentation.recipes.RecipesContent
@@ -52,6 +53,16 @@ class ScreenScreenshotTest {
     fun ingredientsEmpty() = captureScreenshotMatrix("ingredients_empty") {
         IngredientsContent(
             state = IngredientsUiState(),
+            onAction = {},
+            onNavigateToRecognition = {},
+            onNavigateToPantry = {},
+        )
+    }
+
+    @Test
+    fun ingredientsPantrySuggestions() = captureScreenshotMatrix("ingredients_pantry_suggestions") {
+        IngredientsContent(
+            state = ScreenshotFixtures.ingredientsPantrySuggestions,
             onAction = {},
             onNavigateToRecognition = {},
             onNavigateToPantry = {},
@@ -180,6 +191,15 @@ class ScreenScreenshotTest {
     fun pantryList() = captureScreenshotMatrix("pantry_list") {
         PantryContent(
             state = PantryUiState(isLoading = false, items = ScreenshotFixtures.pantryItems),
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }
+
+    @Test
+    fun pantrySeedNotice() = captureScreenshotMatrix("pantry_seed_notice") {
+        PantryContent(
+            state = ScreenshotFixtures.pantrySeedNotice,
             onAction = {},
             onNavigateBack = {},
         )
@@ -362,6 +382,17 @@ class ScreenScreenshotTest {
             ),
             onAction = {},
             onNavigateBack = {},
+        )
+    }
+
+    // -- Tanıtım (issue #199) ----------------------------------------------
+
+    @Test
+    fun onboardingKitchen() = captureScreenshotMatrix("onboarding_kitchen") {
+        OnboardingPages(
+            state = ScreenshotFixtures.onboardingKitchen,
+            onAction = {},
+            initialPage = 3,
         )
     }
 }

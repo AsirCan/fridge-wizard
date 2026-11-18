@@ -29,6 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -39,6 +41,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -167,7 +171,12 @@ internal fun IngredientsContent(
                     label = "ingredientsListHeader",
                 ) { isEmpty ->
                     if (isEmpty) {
-                        EmptyIngredients()
+                        EmptyIngredients(
+                            pantrySuggestions = state.pantrySuggestions,
+                            onAddFromPantry = { name ->
+                                onAction(IngredientsAction.AddFromPantry(name))
+                            },
+                        )
                     } else {
                         Text(
                             text = stringResource(R.string.ingredients_list_header, state.ingredients.size),
@@ -360,9 +369,16 @@ private fun DraftCard(
     }
 }
 
-/** Boş durum: sıcak bir davet, çıplak metin değil. */
+/**
+ * Boş durum: kiler boşsa sıcak bir davet, kilerde malzeme varsa tek dokunuşla
+ * listeye eklenebilen öneri çipleri sunulur (issue #199).
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EmptyIngredients() {
+private fun EmptyIngredients(
+    pantrySuggestions: List<String>,
+    onAddFromPantry: (String) -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -372,12 +388,56 @@ private fun EmptyIngredients() {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(text = stringResource(R.string.empty_basket_emoji), fontSize = 44.sp)
-        Text(
-            text = stringResource(R.string.ingredients_empty),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
+        if (pantrySuggestions.isEmpty()) {
+            Text(
+                text = stringResource(R.string.ingredients_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        } else {
+            Text(
+                text = pluralStringResource(
+                    R.plurals.ingredients_empty_with_pantry,
+                    pantrySuggestions.size,
+                    pantrySuggestions.size,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag("ingredients_empty_pantry_prompt"),
+            )
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp)
+                    .testTag("pantry_suggestions_row"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                pantrySuggestions.forEachIndexed { index, name ->
+                    val addContentDesc = stringResource(
+                        R.string.pantry_suggestion_add_content_desc,
+                        name,
+                    )
+                    AssistChip(
+                        onClick = { onAddFromPantry(name) },
+                        label = { Text(text = name) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(AssistChipDefaults.IconSize),
+                            )
+                        },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .semantics { contentDescription = addContentDesc }
+                            .testTag("pantry_suggestion_chip_$index"),
+                    )
+                }
+            }
+        }
     }
 }
 

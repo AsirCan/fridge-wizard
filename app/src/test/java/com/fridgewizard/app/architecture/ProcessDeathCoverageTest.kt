@@ -162,9 +162,6 @@ class ProcessDeathCoverageTest {
             "HistoryRecipeDetailViewModel" to
                 "Tarif kimliğe göre Room'dan okunur; kimlik gezinme argümanıdır " +
                     "ve platform tarafından zaten korunur.",
-            "OnboardingViewModel" to
-                "Tek alanı isCompleting; bayrak yazılırken düğmeyi kilitler ve " +
-                    "süreçle birlikte ölmesi doğru davranıştır.",
             "SavedRecipeDetailViewModel" to
                 "Tarif kimliğe göre Room'dan okunur; kullanıcı bu ekranda metin " +
                     "girmez.",
