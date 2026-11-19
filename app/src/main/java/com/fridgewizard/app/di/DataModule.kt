@@ -30,15 +30,19 @@ import com.fridgewizard.app.data.repository.RoomRecipeHistoryRepository
 import com.fridgewizard.app.data.repository.RoomSavedRecipeRepository
 import com.fridgewizard.app.data.repository.RoomShoppingAisleRepository
 import com.fridgewizard.app.data.repository.RoomShoppingListRepository
+import com.fridgewizard.app.data.repository.UnavailableRecipeQuotaRepository
+import com.fridgewizard.app.data.repository.UnavailableSubscriptionCatalogRepository
 import com.fridgewizard.app.domain.repository.AccountRepository
 import com.fridgewizard.app.domain.repository.FeatureFlagRepository
 import com.fridgewizard.app.domain.repository.OnboardingRepository
 import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
+import com.fridgewizard.app.domain.repository.RecipeQuotaRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
 import com.fridgewizard.app.domain.repository.AisleOrderLearningRepository
 import com.fridgewizard.app.domain.repository.ShoppingAisleRepository
 import com.fridgewizard.app.domain.repository.ShoppingListRepository
+import com.fridgewizard.app.domain.repository.SubscriptionCatalogRepository
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import dagger.Module
 import dagger.Provides
@@ -145,6 +149,22 @@ object DataModule {
     @Singleton
     fun provideFeatureFlagRepository(dataStore: DataStore<Preferences>): FeatureFlagRepository =
         DataStoreFeatureFlagRepository(dataStore)
+
+    /**
+     * Kota ve abonelik kataloğu #107 / #105 gelene kadar yer tutucudur
+     * (issue #204). Yükseltme yüzeyi bayrak kapalı olduğu için bu sahte
+     * değerler hiçbir kullanıcıya görünmez; gerçek sağlayıcılar geldiğinde
+     * yalnız bu bağlar değişir.
+     */
+    @Provides
+    @Singleton
+    fun provideRecipeQuotaRepository(): RecipeQuotaRepository =
+        UnavailableRecipeQuotaRepository()
+
+    @Provides
+    @Singleton
+    fun provideSubscriptionCatalogRepository(): SubscriptionCatalogRepository =
+        UnavailableSubscriptionCatalogRepository()
 
     // Tanıtım bayrağı (issue #22) tercihlerle aynı dosyada tutulur; toplu
     // silme bayrağı da temizler ve uygulama fabrika ayarına döner.

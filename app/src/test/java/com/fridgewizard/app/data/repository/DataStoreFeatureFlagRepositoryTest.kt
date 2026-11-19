@@ -38,4 +38,18 @@ class DataStoreFeatureFlagRepositoryTest {
         repository.setCloudBackupEnabled(false)
         assertFalse(repository.isCloudBackupEnabled.first())
     }
+
+    @Test
+    fun `default quota upgrade feature flag is false`() = runTest {
+        assertFalse(repository.isQuotaUpgradeEnabled.first())
+    }
+
+    @Test
+    fun `setQuotaUpgradeEnabled updates feature flag value`() = runTest {
+        repository.setQuotaUpgradeEnabled(true)
+        assertTrue(repository.isQuotaUpgradeEnabled.first())
+
+        repository.setQuotaUpgradeEnabled(false)
+        assertFalse(repository.isQuotaUpgradeEnabled.first())
+    }
 }

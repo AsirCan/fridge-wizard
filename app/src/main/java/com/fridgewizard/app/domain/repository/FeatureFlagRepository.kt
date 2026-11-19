@@ -19,4 +19,12 @@ interface FeatureFlagRepository {
     val isCloudBackupEnabled: Flow<Boolean>
 
     suspend fun setCloudBackupEnabled(enabled: Boolean)
+
+    /**
+     * Kota göstergesi ve yükseltme yüzeyi (issue #204). #105 ve #107 gelmeden
+     * açılmaz. Varsayılan `false`.
+     */
+    val isQuotaUpgradeEnabled: Flow<Boolean>
+
+    suspend fun setQuotaUpgradeEnabled(enabled: Boolean)
 }
