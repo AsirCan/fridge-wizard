@@ -6,12 +6,14 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.model.SavedRecipe
+import com.fridgewizard.app.domain.repository.AccountRepository
 import com.fridgewizard.app.domain.repository.FeatureFlagRepository
 import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
 import com.fridgewizard.app.domain.repository.ShoppingListRepository
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
+import com.fridgewizard.app.presentation.account.GoogleSignInAvailability
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -25,6 +27,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -49,6 +52,8 @@ class SavedRecipesViewModel @Inject constructor(
     private val shoppingListRepository: ShoppingListRepository,
     private val featureFlags: FeatureFlagRepository,
     private val userPreferences: UserPreferencesRepository,
+    private val accountRepository: AccountRepository,
+    private val signInAvailability: GoogleSignInAvailability,
     private val dispatchers: DispatcherProvider,
     private val savedState: SavedStateHandle,
 ) : MviViewModel<SavedRecipesUiState, SavedRecipesAction, SavedRecipesEffect>(
@@ -80,6 +85,37 @@ class SavedRecipesViewModel @Inject constructor(
             savedRecipeRepository.pagedSavedRecipes(query = query, favoritesOnly = onlyFavorites)
         }.cachedIn(viewModelScope)
 
+    /**
+     * Geçmişteki hangi tariflerin kalıcı kayıtlarda da bulunduğu (issue #203).
+     *
+     * Geçmiş en fazla [RecipeHistoryRepository.MAX_ENTRIES] kayıt tutar; her
+     * kimlik için tek satırlık akış birleştirilir. Silme rozeti yalnız
+     * kaydedilmemiş tariflerde anlamlıdır: kayıtlı bir tarif geçmişten düşse
+     * bile kullanıcının kütüphanesinde kalır. Okuma hatasında rozet gösterilir
+     * (boş küme), ekran çökmez.
+     */
+    val savedRecipeIds: Flow<Set<String>> =
+        historyRepository.observeHistory()
+            .flatMapLatest { history ->
+                if (history.isEmpty()) {
+                    flowOf(emptySet())
+                } else {
+                    combine(
+                        history.map { entry ->
+                            savedRecipeRepository.observeSavedRecipe(entry.recipe.id)
+                                .map { saved -> saved != null }
+                                .catch { emit(false) }
+                        },
+                    ) { savedFlags ->
+                        history.filterIndexed { index, _ -> savedFlags[index] }
+                            .map { it.recipe.id }
+                            .toSet()
+                    }
+                }
+            }
+            .distinctUntilChanged()
+            .catch { emit(emptySet()) }
+
     init {
         viewModelScope.launch(dispatchers.io) {
             combine(
@@ -94,6 +130,9 @@ class SavedRecipesViewModel @Inject constructor(
 
         // #104 bulut senkronu bayrağı kapalıyken yerel kiler/alışveriş sayımları
         // hiç sorgulanmaz ve yedekleme yüzeyi hiç açılmaz (issue #203).
+        // Çerçeve yalnız giriş yapılmamışken ve giriş bu sürümde
+        // kullanılabiliyorken açılır: girişli kullanıcının yedeği zaten var,
+        // girişi olmayan sürümde ise öneri tıklanınca çıkmaza götürürdü.
         viewModelScope.launch(dispatchers.io) {
             featureFlags.isCloudBackupEnabled
                 .catch { emit(false) }
@@ -101,22 +140,30 @@ class SavedRecipesViewModel @Inject constructor(
                     if (!enabled) {
                         flowOf(BackupUiProjection(enabled = false))
                     } else {
-                        combine(
-                            savedRecipeRepository.observeSavedCount(),
-                            pantryRepository.observeItems(),
-                            shoppingListRepository.observeItems(),
-                            userPreferences.isBackupPromptDismissed,
-                        ) { savedCount, pantryItems, shoppingItems, dismissed ->
-                            BackupUiProjection(
-                                enabled = true,
-                                showSheet = savedCount > 0 && !dismissed,
-                                summary = CloudBackupSummary(
-                                    savedRecipeCount = savedCount,
-                                    pantryItemCount = pantryItems.size,
-                                    shoppingItemCount = shoppingItems.size,
-                                ),
-                            )
-                        }.catch { emit(BackupUiProjection(enabled = true)) }
+                        accountRepository.session
+                            .catch { emit(null) }
+                            .flatMapLatest { session ->
+                                if (session != null || !signInAvailability()) {
+                                    flowOf(BackupUiProjection(enabled = true))
+                                } else {
+                                    combine(
+                                        savedRecipeRepository.observeSavedCount(),
+                                        pantryRepository.observeItems(),
+                                        shoppingListRepository.observeItems(),
+                                        userPreferences.isBackupPromptDismissed,
+                                    ) { savedCount, pantryItems, shoppingItems, dismissed ->
+                                        BackupUiProjection(
+                                            enabled = true,
+                                            showSheet = savedCount > 0 && !dismissed,
+                                            summary = CloudBackupSummary(
+                                                savedRecipeCount = savedCount,
+                                                pantryItemCount = pantryItems.size,
+                                                shoppingItemCount = shoppingItems.size,
+                                            ),
+                                        )
+                                    }.catch { emit(BackupUiProjection(enabled = true)) }
+                                }
+                            }
                     }
                 }
                 .collect { projection ->

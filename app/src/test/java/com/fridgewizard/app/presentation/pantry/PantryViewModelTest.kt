@@ -8,13 +8,16 @@ import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.model.PantryExpiryStatus
 import com.fridgewizard.app.core.model.PantryItem
 import com.fridgewizard.app.domain.repository.PantryRepository
+import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.shared.measurement.MeasurementUnit
+import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -56,7 +59,7 @@ class PantryViewModelTest {
 
     private fun viewModel(
         savedState: SavedStateHandle = SavedStateHandle(),
-        preferences: FakeUserPreferencesRepository = userPreferences,
+        preferences: UserPreferencesRepository = userPreferences,
     ) = PantryViewModel(
         pantryRepository = repository,
         userPreferences = preferences,
@@ -365,4 +368,18 @@ class PantryViewModelTest {
         assertTrue(viewModel.state.value.isSeedNoticePending)
         assertFalse(viewModel.state.value.isSeedNoticeVisible)
     }
+
+    @Test
+    fun `tohum bildirim akisi hata verse de cokme olmaz ve bildirim gosterilmez`() =
+        runTest(dispatcher) {
+            val failingPrefs = object : UserPreferencesRepository by userPreferences {
+                override val isPantrySeedNoticePending: Flow<Boolean> =
+                    flow { throw IOException("simulated read failure") }
+            }
+            val viewModel = viewModel(preferences = failingPrefs)
+            advanceUntilIdle()
+
+            assertFalse(viewModel.state.value.isSeedNoticePending)
+            assertFalse(viewModel.state.value.isSeedNoticeVisible)
+        }
 }
