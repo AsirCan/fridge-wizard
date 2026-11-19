@@ -53,13 +53,12 @@
 | Kapsam | Sonuç |
 |---|---|
 | `gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease` (Windows) | ✅ `:app` 1037 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut, bu işle ilgisiz; #204 girişindeki 6 ile değişmedi); `lintDebug` ✅; `assembleDebug` ✅; `assembleRelease` ✅ (R8 ve `lintVitalRelease` dahil). #204 girişindeki 1008'den +29 test. İlk koşu: 1037 testten 5 kırmızı (4 kota içerik testi + 1 onboarding yarış testi), düzeltildi. |
+| Screenshot Record (Linux, run 44495785910) | ✅ 9 altın yenilendi, hepsi `quota_limit_ready_*` (tarif başı 0,84 ₺); tarif yükleme ekranı altınları değişmedi — #201 değişikliği yalnız semantik. |
+| Device Tests (`workflow_dispatch`, run 44495790320) | ✅ `release-build` + `gmd-android-test` yeşil, düşen test yok. |
 
 **Koşulmayanlar**
 
-| Koşulmayan | Neden |
-|---|---|
-| `verifyRoborazziDebug` (yerel Windows) | Koşulmadı — Windows'ta yerel doğrulama anlamsız, altınlar Linux'ta üretilir. Kota ekranı altınları bilinçli değişiyor (0,84 ₺, genişlik sınırı); altınlar Screenshot Record workflow'u ile Linux'ta yenilenecek, PR CI'ında doğrulanacak. |
-| Device Tests (`ciPixel8DebugAndroidTest`) | Bu girişte koşulmadı — onboarding/a11y davranışına dokunduğu için PR açıldıktan sonra `workflow_dispatch` ile tetiklenecek. |
+Yok.
 
 ### 19 Kasım 2026 (ikinci giriş) — Issue #204: Çıpalama — kota göstergesi ve yükseltme ekranı (bayrak arkasında)
 
