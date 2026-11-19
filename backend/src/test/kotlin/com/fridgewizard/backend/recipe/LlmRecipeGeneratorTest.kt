@@ -2,6 +2,8 @@ package com.fridgewizard.backend.recipe
 
 import com.fridgewizard.backend.contract.ApiErrorCode
 import com.fridgewizard.backend.contract.ApiException
+import com.fridgewizard.backend.llm.LlmJson
+import com.fridgewizard.backend.llm.LlmThinkingConfig
 import com.fridgewizard.backend.validation.ValidatedIngredient
 import com.fridgewizard.backend.validation.ValidatedRecipeRequest
 import com.fridgewizard.shared.measurement.MeasurementUnit
@@ -9,13 +11,15 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.content.TextContent
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
@@ -57,7 +61,7 @@ class LlmRecipeGeneratorTest {
 
         val client = HttpClient(mockEngine) {
             install(ContentNegotiation) {
-                json(Json { ignoreUnknownKeys = true })
+                json(LlmJson)
             }
         }
 
@@ -106,7 +110,7 @@ class LlmRecipeGeneratorTest {
 
         val client = HttpClient(mockEngine) {
             install(ContentNegotiation) {
-                json(Json { ignoreUnknownKeys = true })
+                json(LlmJson)
             }
         }
 
@@ -129,7 +133,7 @@ class LlmRecipeGeneratorTest {
 
         val client = HttpClient(mockEngine) {
             install(ContentNegotiation) {
-                json(Json { ignoreUnknownKeys = true })
+                json(LlmJson)
             }
         }
 
@@ -140,5 +144,44 @@ class LlmRecipeGeneratorTest {
         } catch (e: ApiException) {
             assertEquals(ApiErrorCode.AI_GENERATION_FAILED.name, e.code)
         }
+    }
+
+    @Test
+    fun `thinkingConfig verildiginde istek govdesine yazilir verilmediginde hic bulunmaz`() = runTest {
+        val capturedBodies = mutableListOf<String>()
+        val mockEngine = MockEngine { requestData ->
+            capturedBodies += (requestData.body as? TextContent)?.text.orEmpty()
+            respond(
+                content = """{"candidates":[{"content":{"parts":[{"text":"{\"title\":\"Omlet\",\"description\":\"Pratik\",\"servings\":2,\"prepTimeMinutes\":5,\"cookTimeMinutes\":10,\"usedIngredients\":[{\"id\":\"ing-1\",\"name\":\"yumurta\",\"quantity\":2.0,\"unit\":\"piece\"}],\"steps\":[{\"order\":1,\"text\":\"Çırpın ve pişirin.\"}]}"}]}}]}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) {
+                json(LlmJson)
+            }
+        }
+
+        LlmRecipeGenerator(
+            apiKey = "test-api-key",
+            client = client,
+            thinkingConfig = LlmThinkingConfig(0),
+        ).generate(sampleRequest)
+
+        LlmRecipeGenerator(
+            apiKey = "test-api-key",
+            client = client,
+            thinkingConfig = null,
+        ).generate(sampleRequest)
+
+        assertTrue(
+            "thinkingConfig verildiğinde gövdede bulunmalı: ${capturedBodies[0]}",
+            capturedBodies[0].contains("\"thinkingConfig\":{\"thinkingBudget\":0}"),
+        )
+        assertFalse(
+            "thinkingConfig verilmediğinde anahtar hiç bulunmamalı: ${capturedBodies[1]}",
+            capturedBodies[1].contains("thinkingConfig"),
+        )
     }
 }

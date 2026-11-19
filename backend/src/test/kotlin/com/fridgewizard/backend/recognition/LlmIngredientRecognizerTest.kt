@@ -2,6 +2,8 @@ package com.fridgewizard.backend.recognition
 
 import com.fridgewizard.backend.contract.ApiErrorCode
 import com.fridgewizard.backend.contract.ApiException
+import com.fridgewizard.backend.llm.LlmJson
+import com.fridgewizard.backend.llm.LlmThinkingConfig
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -16,7 +18,6 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,14 +51,7 @@ class LlmIngredientRecognizerTest {
         }
         return HttpClient(engine) {
             install(ContentNegotiation) {
-                json(
-                    Json {
-                        ignoreUnknownKeys = true
-                        // Üretimdeki istemciyle aynı: null alanlar tel üzerine
-                        // yazılmaz, yoksa her metin parçası "inlineData": null taşır.
-                        explicitNulls = false
-                    },
-                )
+                json(LlmJson)
             }
         }
     }
@@ -307,5 +301,39 @@ class LlmIngredientRecognizerTest {
         assertTrue(response.candidates.isEmpty())
         assertEquals("no-food", response.outcome)
         assertNotNull(response.generatedAt)
+    }
+
+    @Test
+    fun `thinkingConfig verildiginde istek govdesine yazilir verilmediginde hic bulunmaz`() = runBlocking {
+        val client = client {
+            respond(
+                modelResponse("""{"outcome":"ok","candidates":[{"name":"domates","confidence":0.9}]}"""),
+                HttpStatusCode.OK,
+                headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+
+        LlmIngredientRecognizer(
+            apiKey = "test-key",
+            client = client,
+            clock = { now },
+            thinkingConfig = LlmThinkingConfig(0),
+        ).recognize(request)
+
+        LlmIngredientRecognizer(
+            apiKey = "test-key",
+            client = client,
+            clock = { now },
+            thinkingConfig = null,
+        ).recognize(request)
+
+        assertTrue(
+            "thinkingConfig verildiğinde gövdede bulunmalı: ${capturedBodies[0]}",
+            capturedBodies[0].contains("\"thinkingConfig\":{\"thinkingBudget\":0}"),
+        )
+        assertFalse(
+            "thinkingConfig verilmediğinde anahtar hiç bulunmamalı: ${capturedBodies[1]}",
+            capturedBodies[1].contains("thinkingConfig"),
+        )
     }
 }

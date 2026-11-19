@@ -30,6 +30,7 @@ class LlmCostReporter(
 
     private val totalPromptTokens = AtomicLong()
     private val totalOutputTokens = AtomicLong()
+    private val totalThoughtsTokens = AtomicLong()
     private val callCount = AtomicLong()
 
     /**
@@ -38,21 +39,28 @@ class LlmCostReporter(
      * [attempt] repair denemesini ayırt eder: `1` ilk çağrı, `2` onarım.
      * Onarım oranının yükselmesi maliyeti iki katına çıkarır ve tek başına
      * izlenmeye değer bir sinyaldir (issue #2'nin repair/retry akışı).
+     *
+     * Düşünme tokenları ([LlmUsageMetadata.thoughtsTokenCount]) ayrı izlenir ve
+     * Gemini fiyatlandırmasına uygun olarak **çıktı** token fiyatından maliyete
+     * eklenir (issue #11).
      */
     fun report(usage: LlmUsageMetadata?, attempt: Int, succeeded: Boolean) {
-        val promptTokens = usage?.promptTokenCount ?: 0
-        val outputTokens = usage?.candidatesTokenCount ?: 0
-        val totalTokens = usage?.totalTokenCount ?: (promptTokens + outputTokens)
+        val promptTokens = (usage?.promptTokenCount ?: 0).toLong()
+        val outputTokens = (usage?.candidatesTokenCount ?: 0).toLong()
+        val thoughtsTokens = (usage?.thoughtsTokenCount ?: 0).toLong()
+        val totalTokens = usage?.totalTokenCount?.toLong() ?: (promptTokens + outputTokens + thoughtsTokens)
 
-        totalPromptTokens.addAndGet(promptTokens.toLong())
-        totalOutputTokens.addAndGet(outputTokens.toLong())
+        totalPromptTokens.addAndGet(promptTokens)
+        totalOutputTokens.addAndGet(outputTokens)
+        totalThoughtsTokens.addAndGet(thoughtsTokens)
         val calls = callCount.incrementAndGet()
 
-        val cost = estimateCostUsd(promptTokens, outputTokens)
+        val cost = estimateCostUsd(promptTokens, outputTokens, thoughtsTokens)
 
         MDC.put("llmModel", modelName)
         MDC.put("llmPromptTokens", promptTokens.toString())
         MDC.put("llmOutputTokens", outputTokens.toString())
+        MDC.put("llmThoughtsTokens", thoughtsTokens.toString())
         MDC.put("llmTotalTokens", totalTokens.toString())
         MDC.put("llmEstimatedCostUsd", cost.toPlainString())
         MDC.put("llmAttempt", attempt.toString())
@@ -60,7 +68,7 @@ class LlmCostReporter(
         MDC.put("llmCumulativeCalls", calls.toString())
         try {
             logger.info(
-                "LLM çağrısı: model=$modelName tokens=$totalTokens " +
+                "LLM çağrısı: model=$modelName tokens=$totalTokens thoughtsTokens=$thoughtsTokens " +
                     "tahminiMaliyetUSD=${cost.toPlainString()} deneme=$attempt basarili=$succeeded",
             )
         } finally {
@@ -69,22 +77,35 @@ class LlmCostReporter(
     }
 
     /** Test ve sağlık uç noktası için kümülatif özet. */
-    fun snapshot(): CostSnapshot = CostSnapshot(
-        calls = callCount.get(),
-        promptTokens = totalPromptTokens.get(),
-        outputTokens = totalOutputTokens.get(),
-        estimatedCostUsd = estimateCostUsd(
-            totalPromptTokens.get().toInt(),
-            totalOutputTokens.get().toInt(),
-        ),
-    )
+    fun snapshot(): CostSnapshot {
+        val prompt = totalPromptTokens.get()
+        val output = totalOutputTokens.get()
+        val thoughts = totalThoughtsTokens.get()
+        return CostSnapshot(
+            calls = callCount.get(),
+            promptTokens = prompt,
+            outputTokens = output,
+            thoughtsTokens = thoughts,
+            estimatedCostUsd = estimateCostUsd(
+                promptTokens = prompt,
+                outputTokens = output,
+                thoughtsTokens = thoughts,
+            ),
+        )
+    }
 
-    private fun estimateCostUsd(promptTokens: Int, outputTokens: Int): BigDecimal {
+    private fun estimateCostUsd(
+        promptTokens: Long,
+        outputTokens: Long,
+        thoughtsTokens: Long = 0L,
+    ): BigDecimal {
         val input = inputPricePerMillionTokens
-            .multiply(BigDecimal(promptTokens))
+            .multiply(BigDecimal.valueOf(promptTokens))
             .divide(MILLION, SCALE, RoundingMode.HALF_UP)
+        // Düşünme tokenları sağlayıcı tarafından çıktı fiyatıyla faturalanır (issue #11).
+        val billableOutputTokens = outputTokens + thoughtsTokens
         val output = outputPricePerMillionTokens
-            .multiply(BigDecimal(outputTokens))
+            .multiply(BigDecimal.valueOf(billableOutputTokens))
             .divide(MILLION, SCALE, RoundingMode.HALF_UP)
         return input.add(output).setScale(SCALE, RoundingMode.HALF_UP)
     }
@@ -93,6 +114,7 @@ class LlmCostReporter(
         val calls: Long,
         val promptTokens: Long,
         val outputTokens: Long,
+        val thoughtsTokens: Long = 0L,
         val estimatedCostUsd: BigDecimal,
     )
 
@@ -110,7 +132,7 @@ class LlmCostReporter(
         val DEFAULT_OUTPUT_PRICE: BigDecimal = BigDecimal("0.40")
 
         private val COST_MDC_KEYS = listOf(
-            "llmModel", "llmPromptTokens", "llmOutputTokens", "llmTotalTokens",
+            "llmModel", "llmPromptTokens", "llmOutputTokens", "llmThoughtsTokens", "llmTotalTokens",
             "llmEstimatedCostUsd", "llmAttempt", "llmSucceeded", "llmCumulativeCalls",
         )
 
