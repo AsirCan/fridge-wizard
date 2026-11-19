@@ -4,6 +4,7 @@ import com.fridgewizard.app.core.model.Ingredient
 import com.fridgewizard.app.core.model.KitchenReadiness
 import com.fridgewizard.app.core.model.PantryItem
 import com.fridgewizard.app.core.model.ingredientNameKey
+import com.fridgewizard.app.domain.model.RecipeQuota
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.presentation.mvi.UiAction
 import com.fridgewizard.app.presentation.mvi.UiEffect
@@ -53,6 +54,11 @@ data class IngredientsUiState(
     val kitchenReadiness: KitchenReadiness? = null,
     /** Kullanıcı hazırlık kartını gizlediyse `true` (issue #200). */
     val isKitchenReadinessCardDismissed: Boolean = false,
+    /**
+     * Aylık tarif üretim kotası (#107 / #204 bayrağı arkasında).
+     * Bayrak kapalıyken veya kota bilgisi yokken `null` olur ve gösterge çizilmez.
+     */
+    val quota: RecipeQuota? = null,
 ) : UiState {
     /**
      * Hazırlık kartı yalnız veri yüklendiğinde, gizlenmediğinde ve tüm

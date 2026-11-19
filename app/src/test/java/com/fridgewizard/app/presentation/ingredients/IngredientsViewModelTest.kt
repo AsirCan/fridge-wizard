@@ -15,8 +15,10 @@ import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.domain.usecase.ObserveKitchenReadinessUseCase
+import com.fridgewizard.app.testing.FakeFeatureFlagRepository
 import com.fridgewizard.app.testing.FakeOnboardingRepository
 import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
+import com.fridgewizard.app.testing.FakeRecipeQuotaRepository
 import com.fridgewizard.app.testing.FakeSavedRecipeRepository
 import com.fridgewizard.app.testing.FakeShoppingListRepository
 import com.fridgewizard.app.testing.FakeUserPreferencesRepository
@@ -71,6 +73,8 @@ class IngredientsViewModelTest {
     private val recipeHistoryRepository = FakeRecipeHistoryRepository()
     private val savedRecipeRepository = FakeSavedRecipeRepository()
     private val shoppingListRepository = FakeShoppingListRepository()
+    private val featureFlags = FakeFeatureFlagRepository()
+    private val quotaRepository = FakeRecipeQuotaRepository()
     private var userPreferences: UserPreferencesRepository = FakeUserPreferencesRepository()
 
     private fun createViewModel(
@@ -91,6 +95,8 @@ class IngredientsViewModelTest {
         pantryRepository = pantryRepository,
         userPreferences = preferences,
         observeKitchenReadiness = observeKitchenReadiness,
+        featureFlags = featureFlags,
+        quotaRepository = quotaRepository,
         savedState = savedState,
     )
 

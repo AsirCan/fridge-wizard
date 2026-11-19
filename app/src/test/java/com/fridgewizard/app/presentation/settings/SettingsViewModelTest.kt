@@ -12,8 +12,10 @@ import com.fridgewizard.app.domain.usecase.ObserveKitchenReadinessUseCase
 import com.fridgewizard.app.presentation.common.AppLocaleApplier
 import com.fridgewizard.app.testing.FakeAccountRepository
 import com.fridgewizard.app.testing.FakeAisleOrderLearningRepository
+import com.fridgewizard.app.testing.FakeFeatureFlagRepository
 import com.fridgewizard.app.testing.FakeOnboardingRepository
 import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
+import com.fridgewizard.app.testing.FakeRecipeQuotaRepository
 import com.fridgewizard.app.testing.FakeSavedRecipeRepository
 import com.fridgewizard.app.testing.FakePantryRepository
 import com.fridgewizard.app.testing.FakeShoppingListRepository
@@ -64,6 +66,8 @@ class SettingsViewModelTest {
     private val accountRepo = FakeAccountRepository()
     private val learningRepo = FakeAisleOrderLearningRepository()
     private val onboardingRepo = FakeOnboardingRepository()
+    private val featureFlags = FakeFeatureFlagRepository()
+    private val quotaRepository = FakeRecipeQuotaRepository()
 
     /**
      * Adres derleme zamanından geliyor; testte değiştirilebilir olması
@@ -97,6 +101,8 @@ class SettingsViewModelTest {
             shoppingListRepository = shoppingRepo,
         ),
         privacyPolicyUrlProvider = { privacyPolicyUrl },
+        featureFlags = featureFlags,
+        quotaRepository = quotaRepository,
     )
 
     @Before

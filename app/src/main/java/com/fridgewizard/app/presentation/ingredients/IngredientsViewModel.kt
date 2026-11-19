@@ -11,7 +11,9 @@ import com.fridgewizard.app.core.model.PantryMerger
 import com.fridgewizard.app.core.model.PendingRecipeInput
 import com.fridgewizard.app.core.model.RecipeRequest
 import com.fridgewizard.app.core.model.ingredientNameKey
+import com.fridgewizard.app.domain.repository.FeatureFlagRepository
 import com.fridgewizard.app.domain.repository.PantryRepository
+import com.fridgewizard.app.domain.repository.RecipeQuotaRepository
 import com.fridgewizard.app.domain.repository.RecipeSessionRepository
 import com.fridgewizard.app.domain.repository.RecognitionSessionRepository
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
@@ -20,9 +22,12 @@ import com.fridgewizard.app.presentation.common.SavedStateCodec
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 /**
@@ -36,6 +41,7 @@ import kotlinx.coroutines.launch
  * yazdığı malzeme listesi bu uygulamadaki en pahalı el emeğidir ve arka planda
  * öldürülen bir süreçte sessizce yok oluyordu.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class IngredientsViewModel @Inject constructor(
     private val session: RecipeSessionRepository,
@@ -44,6 +50,8 @@ class IngredientsViewModel @Inject constructor(
     private val pantryRepository: PantryRepository,
     private val userPreferences: UserPreferencesRepository,
     private val observeKitchenReadiness: ObserveKitchenReadinessUseCase,
+    private val featureFlags: FeatureFlagRepository,
+    private val quotaRepository: RecipeQuotaRepository,
     private val savedState: SavedStateHandle,
 ) : MviViewModel<IngredientsUiState, IngredientsAction, IngredientsEffect>(
     savedState.restoredIngredientsState(),
@@ -128,6 +136,22 @@ class IngredientsViewModel @Inject constructor(
                 }
             }
         }
+        viewModelScope.launch {
+            // Kota bayrağı kapalıyken kota akışına hiç abone olunmaz; gösterge
+            // yalnız bayrak açık ve kota verisi mevcutken görünür (issue #204).
+            featureFlags.isQuotaUpgradeEnabled
+                .catch { emit(false) }
+                .flatMapLatest { enabled ->
+                    if (enabled) {
+                        quotaRepository.quota.catch { emit(null) }
+                    } else {
+                        flowOf(null)
+                    }
+                }
+                .collect { quota ->
+                    setState { copy(quota = quota) }
+                }
+        }
     }
 
     /** Tanınan malzemeleri ada göre mükerrersiz ve kontrat sınırını aşmadan ekler. */
@@ -157,6 +181,8 @@ class IngredientsViewModel @Inject constructor(
      * - [IngredientsUiState.kitchenReadiness] ve
      *   [IngredientsUiState.isKitchenReadinessCardDismissed]: yerel Room ve
      *   DataStore akışlarından yeniden türetilir (issue #200).
+     * - [IngredientsUiState.quota]: özellik bayrağı ve kota deposundan akar,
+     *   Bundle'da saklanmaz (issue #204).
      */
     override fun onStateChanged(state: IngredientsUiState) {
         savedState[KEY_DRAFT_NAME] = state.draftName

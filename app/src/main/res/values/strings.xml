@@ -664,4 +664,26 @@
     <string name="account_sign_out_dialog_message">Your recipes, pantry and shopping list stay on this device. You can sign in again at any time.</string>
     <string name="account_sign_out_dialog_confirm">Sign out</string>
     <string name="account_sign_out_dialog_cancel">Cancel</string>
+
+    <!-- Quota indicator & upgrade anchoring screen (issue #204) -->
+    <string name="quota_indicator_label" tools:ignore="PluralsCandidate">%1$d/%2$d recipes this month</string>
+    <string name="quota_indicator_see_options">See options</string>
+    <string name="quota_limit_close_content_desc">Close</string>
+    <string name="quota_limit_title" tools:ignore="PluralsCandidate">You\'ve used all %1$d recipes this month</string>
+    <string name="quota_limit_anchor_description" tools:ignore="PluralsCandidate">We wrote %1$d recipes for you this month. On %2$s, your %3$d recipes return — if you don\'t want to wait:</string>
+    <string name="quota_limit_yearly_title">Yearly</string>
+    <string name="quota_limit_savings_badge">Save %1$d%%</string>
+    <string name="quota_limit_selected_badge">Selected</string>
+    <string name="quota_limit_yearly_per_month">%1$s/month</string>
+    <string name="quota_limit_yearly_total">%1$s/year</string>
+    <string name="quota_limit_yearly_unit_value">unlimited recipes · ~%1$s per recipe</string>
+    <string name="quota_limit_monthly_label">Monthly · %1$s</string>
+    <string name="quota_limit_subscribe_yearly">Switch to yearly</string>
+    <string name="quota_limit_subscribe_monthly">Switch to monthly</string>
+    <string name="quota_limit_wait_until">I\'ll wait until %1$s</string>
+    <string name="quota_limit_play_policy_note">Subscription renews automatically. You can cancel anytime on Google Play.</string>
+    <string name="quota_limit_signed_out_note">If you sign in, your quota is linked to your account instead of this device.</string>
+    <string name="quota_limit_unavailable_offline">No internet connection; we can\'t show plans right now.</string>
+    <string name="quota_limit_unavailable_error">Plans can\'t be loaded right now.</string>
+    <string name="quota_limit_retry">Try again</string>
 </resources>
