@@ -11,8 +11,9 @@ import java.util.Locale
  * Tarayıcılar ve tarif uygulamaları paylaşım menüsünde çoğu zaman yalnız adresi
  * değil, sayfa başlığını ve tanıtım metnini de aynı dizgede gönderir
  * (`"Şu tarife bak https://ornek.com/tarif/1 — Uygulama ile paylaşıldı"`). Bu
- * yardımcı, metni boşluklara göre parçalayıp cümle noktalama işaretlerinden
- * arındırarak adres alanına ön-doldurulacak adayı bulur.
+ * yardımcı, metni boşluklara göre parçalayıp her parçadaki ilk `http://` veya
+ * `https://` şemasından itibaren cümle noktalama işaretlerinden arındırarak
+ * adres alanına ön-doldurulacak adayı bulur.
  *
  * ## Güvenlik sınırı ve kapsam
  *
@@ -27,7 +28,9 @@ import java.util.Locale
  * - **Taranan metin ilk [MAX_SCAN_LENGTH] (8192) karakterle sınırlıdır.**
  *   `ACTION_SEND` ile başka bir uygulamadan gelen metnin boyutu denetimimiz
  *   dışındadır; kullanıcı arayüzü iş parçacığında uzun bir belgenin tamamını
- *   taramamak için makul bir tavan uygulanır.
+ *   taramamak için makul bir tavan uygulanır. Metin bu sınırda kesildiyse ve
+ *   son parça kesme sınırına kadar uzanıyorsa (sınırda bölünmüş olabileceği
+ *   için) o parça aday sayılmaz ve atılır.
  * - **Kendi geri izlemeli (backtracking) düzenli ifadesi yoktur.** Karmaşık URL
  *   regex'leri patolojik girdilerde üstel geri izlemeye (ReDoS) yol açabildiği
  *   için ayıklama doğrusal karakter taraması ve [URI] ayrıştırmasıyla yapılır.
@@ -52,8 +55,7 @@ object SharedUrlExtractor {
      */
     internal const val MAX_URL_LENGTH = 2048
 
-    private const val LEADING_PUNCTUATION = "([<\"'«"
-    private const val TRAILING_PUNCTUATION = ".,;:!?'\"»>"
+    private const val TRAILING_PUNCTUATION = ".,;:!?'\"»>“”‘’…。、，！？；：（"
 
     /**
      * [sharedText] içindeki ilk geçerli `http://` veya `https://` adresini
@@ -62,14 +64,19 @@ object SharedUrlExtractor {
     fun extract(sharedText: CharSequence?): String? {
         if (sharedText == null || sharedText.isEmpty()) return null
 
-        val limit = minOf(sharedText.length, MAX_SCAN_LENGTH)
-        val bounded = sharedText.subSequence(0, limit)
+        val wasTruncated = sharedText.length > MAX_SCAN_LENGTH
+        val bounded = if (wasTruncated) {
+            sharedText.subSequence(0, MAX_SCAN_LENGTH)
+        } else {
+            sharedText
+        }
 
-        for (rawToken in tokenizeByWhitespace(bounded)) {
-            val startTrimmed = rawToken.trimStart { it in LEADING_PUNCTUATION }
-            if (!startTrimmed.hasHttpSchemePrefix()) continue
+        for (rawToken in tokenizeByWhitespace(bounded, wasTruncated)) {
+            val schemeIndex = findFirstHttpSchemeIndex(rawToken)
+            if (schemeIndex == -1) continue
 
-            val candidate = trimTrailingPunctuation(startTrimmed)
+            val fromScheme = rawToken.substring(schemeIndex)
+            val candidate = trimTrailingPunctuation(fromScheme)
             if (candidate.length > MAX_URL_LENGTH) continue
 
             if (isValidHttpUri(candidate)) {
@@ -79,7 +86,10 @@ object SharedUrlExtractor {
         return null
     }
 
-    private fun tokenizeByWhitespace(text: CharSequence): Sequence<String> = sequence {
+    private fun tokenizeByWhitespace(
+        text: CharSequence,
+        wasTruncated: Boolean,
+    ): Sequence<String> = sequence {
         var start = -1
         for (i in 0 until text.length) {
             if (text[i].isWhitespace()) {
@@ -91,21 +101,29 @@ object SharedUrlExtractor {
                 start = i
             }
         }
-        if (start != -1) {
+        if (start != -1 && !wasTruncated) {
             yield(text.substring(start, text.length))
         }
     }
 
-    private fun String.hasHttpSchemePrefix(): Boolean =
-        startsWith("https://", ignoreCase = true) ||
-            startsWith("http://", ignoreCase = true)
+    private fun findFirstHttpSchemeIndex(token: String): Int {
+        val httpsIndex = token.indexOf("https://", ignoreCase = true)
+        val httpIndex = token.indexOf("http://", ignoreCase = true)
+        return when {
+            httpsIndex == -1 -> httpIndex
+            httpIndex == -1 -> httpsIndex
+            else -> minOf(httpsIndex, httpIndex)
+        }
+    }
 
     /**
-     * Cümle sonu noktalama işaretlerini ve **eşleşmeyen** kapanış
-     * parantezlerini (`)`, `]`, `}`) sondan kırpar.
+     * Cümle sonu noktalama işaretlerini (ASCII ve Unicode tırnak/noktalama
+     * karakterleri) ve **eşleşmeyen** kapanış parantezlerini (`)`, `]`, `}`,
+     * `）`) sondan kırpar.
      *
-     * Baştaki açılış parantezi daha önce kırpıldığı için `(https://x.com/a)`
-     * adayında sondaki `)` eşleşmeyen durumuna düşer ve temizlenir; buna karşın
+     * Şema öncesindeki önek (açılış parantezi dahil) daha önce atıldığı için
+     * `(https://x.com/a)` veya `[tarif](https://x.com/a)` adayında sondaki `)`
+     * eşleşmeyen durumuna düşer ve temizlenir; buna karşın
      * `https://en.wikipedia.org/wiki/Foo_(bar)` içindeki `(` korunduğundan
      * sondaki `)` eşleşir ve adresin parçası olarak kalır.
      */
@@ -118,6 +136,7 @@ object SharedUrlExtractor {
                 last == ')' -> countChar(input, '(', end) < countChar(input, ')', end)
                 last == ']' -> countChar(input, '[', end) < countChar(input, ']', end)
                 last == '}' -> countChar(input, '{', end) < countChar(input, '}', end)
+                last == '）' -> countChar(input, '（', end) < countChar(input, '）', end)
                 else -> false
             }
             if (shouldTrim) {

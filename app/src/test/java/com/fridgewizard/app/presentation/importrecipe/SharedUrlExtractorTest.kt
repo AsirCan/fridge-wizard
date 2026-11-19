@@ -180,4 +180,95 @@ class SharedUrlExtractorTest {
             SharedUrlExtractor.extract(multiline),
         )
     }
+
+    @Test
+    fun `8192 sinirinda bolunen son parca aday sayilmaz sinirdan once biten kabul edilir`() {
+        val prefix8100 = "x".repeat(8099) + " "
+        assertEquals(8100, prefix8100.length)
+
+        val truncatedUrl = prefix8100 + "https://ornek.com/" + "a".repeat(120)
+        assertNull(SharedUrlExtractor.extract(truncatedUrl))
+
+        val earlyUrl = "https://ornek.com/onceki "
+        val paddingBefore8100 = "x".repeat(8099 - earlyUrl.length) + " "
+        val withPreviousValid = earlyUrl + paddingBefore8100 + "https://ornek.com/" + "a".repeat(120)
+        assertEquals(
+            "https://ornek.com/onceki",
+            SharedUrlExtractor.extract(withPreviousValid),
+        )
+
+        val endedBeforeLimit = prefix8100 + "https://ornek.com/tamam " + "y".repeat(200)
+        assertEquals(
+            "https://ornek.com/tamam",
+            SharedUrlExtractor.extract(endedBeforeLimit),
+        )
+    }
+
+    @Test
+    fun `parca icindeki sema oncesi onek atilarak adres ayiklanir`() {
+        assertEquals(
+            "https://x.com/a",
+            SharedUrlExtractor.extract("bak:https://x.com/a"),
+        )
+        assertEquals(
+            "https://x.com/a",
+            SharedUrlExtractor.extract("bak—https://x.com/a"),
+        )
+        assertEquals(
+            "https://x.com/a",
+            SharedUrlExtractor.extract("“https://x.com/a”"),
+        )
+        assertEquals(
+            "https://x.com/a",
+            SharedUrlExtractor.extract("[tarif](https://x.com/a)"),
+        )
+        assertEquals(
+            "HTTPS://x.com/a",
+            SharedUrlExtractor.extract("bak:HTTPS://x.com/a"),
+        )
+        assertEquals(
+            "http://x.com/a",
+            SharedUrlExtractor.extract("not:http://x.com/a"),
+        )
+        assertEquals(
+            "https://tr.wikipedia.org/wiki/Foo_(bar)",
+            SharedUrlExtractor.extract("[tarif](https://tr.wikipedia.org/wiki/Foo_(bar))"),
+        )
+    }
+
+    @Test
+    fun `unicode tirnak noktalama ve eslesmeyen tam genislik parantezler sondan kirpilir`() {
+        assertEquals(
+            "https://x.com/a",
+            SharedUrlExtractor.extract("“https://x.com/a”"),
+        )
+        assertEquals(
+            "https://x.com/a",
+            SharedUrlExtractor.extract("‘https://x.com/a’"),
+        )
+        assertEquals(
+            "https://x.com/a",
+            SharedUrlExtractor.extract("https://x.com/a“‘"),
+        )
+        assertEquals(
+            "https://x.com/a",
+            SharedUrlExtractor.extract("https://x.com/a…"),
+        )
+        assertEquals(
+            "https://x.com/a",
+            SharedUrlExtractor.extract("https://x.com/a。、，！？；："),
+        )
+        assertEquals(
+            "https://x.com/a",
+            SharedUrlExtractor.extract("（https://x.com/a）"),
+        )
+        assertEquals(
+            "https://x.com/a",
+            SharedUrlExtractor.extract("https://x.com/a）（"),
+        )
+        assertEquals(
+            "https://tr.wikipedia.org/wiki/Foo_(bar)",
+            SharedUrlExtractor.extract("（https://tr.wikipedia.org/wiki/Foo_(bar)）。"),
+        )
+    }
 }
