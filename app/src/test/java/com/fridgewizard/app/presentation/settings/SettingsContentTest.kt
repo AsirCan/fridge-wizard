@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -324,7 +325,7 @@ class SettingsContentTest {
         )
 
         onNodeWithTag("quota_indicator").performScrollTo().assertIsDisplayed()
-        onNodeWithText("Bu ay 23/30 tarif").performScrollTo().assertIsDisplayed()
+        onNodeWithContentDescription("Bu ay 23/30 tarif").performScrollTo().assertIsDisplayed()
         onNodeWithTag("quota_indicator_see_options").assertDoesNotExist()
         onNodeWithText("Seçenekleri gör").assertDoesNotExist()
     }
@@ -340,7 +341,7 @@ class SettingsContentTest {
         )
 
         onNodeWithTag("quota_indicator").performScrollTo().assertIsDisplayed()
-        onNodeWithText("Bu ay 30/30 tarif").performScrollTo().assertIsDisplayed()
+        onNodeWithContentDescription("Bu ay 30/30 tarif").performScrollTo().assertIsDisplayed()
         onNodeWithText("Seçenekleri gör").performScrollTo().assertIsDisplayed()
         onNodeWithTag("quota_indicator_see_options").performScrollTo().performClick()
 

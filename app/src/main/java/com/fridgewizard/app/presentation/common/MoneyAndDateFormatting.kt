@@ -1,6 +1,8 @@
 package com.fridgewizard.app.presentation.common
 
 import android.text.format.DateFormat
+import com.fridgewizard.app.domain.usecase.MICROS_SCALE
+import com.fridgewizard.app.domain.usecase.currencyFractionDigits
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.NumberFormat
@@ -10,7 +12,6 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-private val MICROS_PER_UNIT = BigDecimal.valueOf(1_000_000L)
 private const val FALLBACK_DAY_MONTH_PATTERN = "d MMMM"
 
 /**
@@ -19,23 +20,27 @@ private const val FALLBACK_DAY_MONTH_PATTERN = "d MMMM"
  *
  * Para birimi simgesi ve ondalık ayracı elle birleştirilmez; doğrudan
  * [NumberFormat.getCurrencyInstance] ve [Currency.getInstance] kullanılır.
+ * Yuvarlama ölçeği ([currencyFractionDigits]) ve yönü ([RoundingMode.CEILING])
+ * `CalculateUpgradeOfferUseCase` ile aynıdır; hesap katmanından gelen tutarlar
+ * zaten alt birime hizalı olduğundan burada çelişkili yuvarlama oluşmaz.
  */
 fun formatMoneyMicros(
     micros: Long,
     currencyCode: String,
     locale: Locale = Locale.getDefault(),
 ): String {
+    val fractionDigits = currencyFractionDigits(currencyCode)
     val formatter = NumberFormat.getCurrencyInstance(locale).apply {
-        roundingMode = RoundingMode.HALF_UP
+        roundingMode = RoundingMode.CEILING
+        val currency = runCatching { Currency.getInstance(currencyCode) }.getOrNull()
+        if (currency != null) {
+            this.currency = currency
+        }
+        minimumFractionDigits = fractionDigits
+        maximumFractionDigits = fractionDigits
     }
-    val currency = runCatching { Currency.getInstance(currencyCode) }.getOrNull()
-    if (currency != null) {
-        formatter.currency = currency
-        val fractionDigits = currency.defaultFractionDigits.coerceAtLeast(0)
-        formatter.minimumFractionDigits = fractionDigits
-        formatter.maximumFractionDigits = fractionDigits
-    }
-    val amount = BigDecimal.valueOf(micros).divide(MICROS_PER_UNIT)
+    val amount = BigDecimal.valueOf(micros, MICROS_SCALE)
+        .setScale(fractionDigits, RoundingMode.CEILING)
     return formatter.format(amount)
 }
 

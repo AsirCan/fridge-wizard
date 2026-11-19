@@ -435,7 +435,6 @@ internal object ScreenshotFixtures {
     val quotaLimitUnavailable = QuotaLimitUiState.Unavailable(
         quota = exhaustedQuota,
         reason = CatalogUnavailableReason.Offline,
-        isSignedIn = false,
     )
 
     val ingredientsQuotaIndicator = IngredientsUiState(

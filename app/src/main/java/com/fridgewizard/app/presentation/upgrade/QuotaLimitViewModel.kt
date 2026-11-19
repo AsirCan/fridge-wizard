@@ -28,8 +28,9 @@ import kotlinx.coroutines.launch
  * Kota sınır ve yükseltme ekranının durum yönetimi (issue #204).
  *
  * Bayrak kapalıyken kota akışına hiç abone olunmaz ve abonelik kataloğu
- * sorgulanmaz; bayrak kapalıysa ya da kota `null` ise durum [QuotaLimitUiState.Hidden]
- * olur ve ekran kendini kapatır.
+ * sorgulanmaz; bayrak kapalıysa, kota `null` ise ya da kota dolu değilse
+ * (`!quota.isExhausted`) durum [QuotaLimitUiState.Hidden] olur ve ekran
+ * kendini kapatır.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -96,7 +97,7 @@ class QuotaLimitViewModel @Inject constructor(
                 }
             }
             QuotaLimitAction.Retry -> {
-                val quota = latestQuota ?: return
+                val quota = latestQuota?.takeIf { it.isExhausted } ?: return
                 if (catalogJob?.isActive == true) return
                 loadCatalog(quota)
             }
@@ -114,7 +115,7 @@ class QuotaLimitViewModel @Inject constructor(
         latestQuota = quota
         latestIsSignedIn = signedIn
 
-        if (quota == null) {
+        if (quota == null || !quota.isExhausted) {
             catalogJob?.cancel()
             catalogJob = null
             setState { QuotaLimitUiState.Hidden }
@@ -136,7 +137,7 @@ class QuotaLimitViewModel @Inject constructor(
             currentState is QuotaLimitUiState.Unavailable && limitUnchanged -> {
                 setState {
                     if (this is QuotaLimitUiState.Unavailable) {
-                        copy(quota = quota, isSignedIn = signedIn)
+                        copy(quota = quota)
                     } else {
                         this
                     }
@@ -162,7 +163,7 @@ class QuotaLimitViewModel @Inject constructor(
             } catch (_: Exception) {
                 SubscriptionCatalogResult.Error
             }
-            val currentQuota = latestQuota ?: return@launch
+            val currentQuota = latestQuota?.takeIf { it.isExhausted } ?: return@launch
             val nextState = when (result) {
                 is SubscriptionCatalogResult.Success -> {
                     val offer = calculateUpgradeOffer(
@@ -180,24 +181,20 @@ class QuotaLimitViewModel @Inject constructor(
                         QuotaLimitUiState.Unavailable(
                             quota = currentQuota,
                             reason = CatalogUnavailableReason.Error,
-                            isSignedIn = latestIsSignedIn,
                         )
                     }
                 }
                 SubscriptionCatalogResult.Offline -> QuotaLimitUiState.Unavailable(
                     quota = currentQuota,
                     reason = CatalogUnavailableReason.Offline,
-                    isSignedIn = latestIsSignedIn,
                 )
                 SubscriptionCatalogResult.BillingUnavailable -> QuotaLimitUiState.Unavailable(
                     quota = currentQuota,
                     reason = CatalogUnavailableReason.BillingUnavailable,
-                    isSignedIn = latestIsSignedIn,
                 )
                 SubscriptionCatalogResult.Error -> QuotaLimitUiState.Unavailable(
                     quota = currentQuota,
                     reason = CatalogUnavailableReason.Error,
-                    isSignedIn = latestIsSignedIn,
                 )
             }
             setState { nextState }

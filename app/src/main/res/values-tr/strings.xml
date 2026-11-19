@@ -669,6 +669,7 @@
     <string name="quota_limit_play_policy_note">Abonelik otomatik yenilenir. Google Play\'den istediğin zaman iptal edebilirsin.</string>
     <string name="quota_limit_signed_out_note">Giriş yaparsan kotan cihaza değil hesabına bağlanır.</string>
     <string name="quota_limit_unavailable_offline">İnternet yok; planları gösteremiyoruz.</string>
+    <string name="quota_limit_unavailable_billing">Bu cihazda Google Play faturalandırması kullanılamıyor.</string>
     <string name="quota_limit_unavailable_error">Planlar şu an yüklenemiyor.</string>
     <string name="quota_limit_retry">Tekrar dene</string>
 </resources>
