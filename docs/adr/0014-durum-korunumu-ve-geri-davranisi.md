@@ -113,6 +113,75 @@ Uygulamada launcher dışında `<intent-filter>` bulunmaz.
   bağlı olmayan tarif kaynağı) geldiğinde yeniden ele alınır. O gün geri yığını
   sentezleme davranışı da test edilmelidir. Manifest'e izinsiz bir
   `<intent-filter>` girmesi teste bağlandı ki bu karar sessizce aşılamasın.
+- **Ek (19 Kas 2026, #195):** Karar 6'nın kapsamı *"gelen deep link — bizim
+  içeriğimize gelen `ACTION_VIEW` / `BROWSABLE` bağlantı"* olarak daraltılmıştır
+  ve hâlâ **ertelenmiştir**; ön koşulu (herkese açık tarif kaynağı / sunucu
+  tarafı paylaşım) değişmedi. Kuralın (*"launcher dışında `intent-filter` yok"*)
+  gerekçesinden geniş olduğu ve dış bir tarif adresinin uygulamamıza
+  gönderilmesini (`ACTION_SEND`) kapsamadığı görüldü; bu akış aşağıdaki Karar 7
+  ile ayrılmıştır.
+
+## Karar 7 — Gelen paylaşım (ACTION_SEND, text/plain): kabul
+
+Tarayıcı veya başka bir uygulamanın Paylaş menüsünden gönderilen tarif
+bağlantısı `MainActivity` üzerinden kabul edilir ve bağlantıdan tarif içe
+aktarma önizleme ekranına yönlendirilir (Issue #195).
+
+- **Kapsam:** Başka bir uygulamadan bize gelen dış tarif adresi; `MainActivity`
+  üzerinde yalnız tek bir `android.intent.action.SEND` +
+  `android.intent.category.DEFAULT` + `mimeType="text/plain"` filtresi bulunur.
+  `ACTION_VIEW`, `CATEGORY_BROWSABLE` ve `data` (`scheme`/`host`) tanımları hâlâ
+  yasaktır (Karar 6).
+- **`launchMode`:** `singleTask` + `onNewIntent` içinde `setIntent(intent)`.
+  - Gerekçe: `standard` veya `singleTop` modunda, paylaşan uygulama
+    `FLAG_ACTIVITY_NEW_TASK` koymadığında `MainActivity` paylaşan uygulamanın
+    görevine (task) gömülür ve iki canlı `NavHost` örneği oluşabilir.
+  - Reddedilen seçenek — `documentLaunchMode`: Son Uygulamalar (Recents)
+    ekranında yetim kartlar bırakır. `taskAffinity` varsayılan değerinde kalır.
+- **Geri yığını sentezleme (Karar 6'nın şart koştuğu madde):** Paylaşım niyeti
+  geldiğinde geri yığını `Ingredients` (başlangıç hedefi, Malzemeler) →
+  `SavedRecipesRoute` (Kayıtlı) → `ImportPreviewRoute(url)` (Önizleme) olarak
+  kurulur.
+  - Önizlemede Geri → Kayıtlı; tarifi kaydettikten sonra → Kayıtlı (mevcut
+    `Saved` → `popBackStack` sözleşmesi korunur); Kayıtlı'dan Geri →
+    Malzemeler → görev arkaya düşer ve kullanıcı paylaşan uygulamaya döner.
+  - Uygulama açıkken gelen ikinci paylaşım yeni önizlemeyi yığının üstüne iter;
+    yarım kalan önizleme ezilmez, Geri ile ona dönülür.
+  - Reddedilen seçenek — tek ekranlı yığın + `finish()`: Kaydedilen tarif hemen
+    görünmez ve uygulama içi içe aktarmayla paylaşım menüsünden içe aktarma
+    arasında iki ayrı kayıt yolu doğar.
+- **Bekleyen paylaşım:** Uygulama `LOADING` veya tanıtım (`ONBOARDING`)
+  durumundayken gelen paylaşım kaybolmaz; bekleyen paylaşım olarak tutulur ve
+  `NavHost` ana akışta hazır olduğunda tüketilir.
+- **Süreç ölümü ve yeniden işleme:** Niyet yalnız `onCreate`'te
+  (`savedInstanceState == null` ve `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY` yokken)
+  ya da `onNewIntent`'te işlenir; ekran döndürme veya süreç ölümünden dönüşte
+  geri yığınını `NavController` kendisi geri kurar. Önizleme ekranındaki adres
+  alanı için `SavedStateHandle` (kullanıcının yaptığı düzenleme, #184) rota
+  argümanına baskındır.
+- **Otomatik getirme yok:** Önizleme ekranı adres alanı dolu olarak açılır; ağ
+  isteği ancak kullanıcı **"Getir"** düğmesine bastığında başlar.
+  - Gerekçe: Dışa açık (`exported="true"`) bir activity'ye cihazdaki herhangi
+    bir uygulama niyet yollayabilir. Adres sunucuya ancak kullanıcı ekranda
+    görüp onayladığında gider ([ADR-0023](0023-baglantidan-tarif-ayristirma-yeri.md)
+    Karar 4 gizlilik ilkesi) ve olası yeniden işleme hataları sessiz kota
+    harcamasına dönüşmez ([ADR-0018](0018-paylasilan-kota-sayaci.md)). Sunucu
+    tarafı SSRF koruması değişmez: `ImportUrlGuard` (ADR-0023 Karar 2).
+- **Adres ayıklama:** Yalnız `Intent.EXTRA_TEXT` okunur (`EXTRA_SUBJECT` sayfa
+  başlığıdır, taranmaz); metin içindeki ilk geçerli `http`/`https` adresi
+  alınır. Tarama penceresi 8 KB, adres uzunluğu 2048 karakter ile sınırlıdır;
+  `userinfo` içeren adresler reddedilir. İstemci süzgeci yalnız UX içindir.
+  Metinde geçerli adres bulunamazsa önizleme ekranı boş alanla ve ekranda
+  kalıcı, yerelleştirilmiş bir uyarıyla açılır (`Snackbar` değil).
+- **Kapı:** `NavigationManifestTest` izin verilen filtreleri adıyla tam küme
+  olarak sayar (`LAUNCHER`, `SHARE_TEXT`) ve `launchMode="singleTask"`
+  özelliğini sabitler; izinsiz eklenecek bir sonraki filtre yine testi kırmızıya
+  düşürür. Cihaz testi (`ShareIntentImportTest`, `androidTest`) gerçek
+  `ACTION_SEND` niyetini, otomatik ağ isteği yapılmadığını ve Geri davranışını
+  doğrular.
+- **Bilinen sınır:** `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY` bayrağı cihaz
+  testinde güvenilir biçimde üretilemez; bu koşul saf fonksiyon birim testiyle
+  ve elle doğrulanır.
 
 ## Sonuçlar
 
