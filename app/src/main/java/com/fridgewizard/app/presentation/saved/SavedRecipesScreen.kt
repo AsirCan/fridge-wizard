@@ -1,6 +1,7 @@
 package com.fridgewizard.app.presentation.saved
 
 import android.text.format.DateUtils
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,23 +11,31 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -37,6 +46,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,7 +57,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -76,6 +93,7 @@ fun SavedRecipesScreen(
     onOpenRecipe: (String) -> Unit,
     onOpenHistoryRecipe: (String) -> Unit,
     onImportFromLink: () -> Unit,
+    onNavigateToAccount: () -> Unit,
     viewModel: SavedRecipesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -91,6 +109,7 @@ fun SavedRecipesScreen(
                 SavedRecipesEffect.DeleteFailed -> snackbarHostState.showSnackbar(deleteFailedMessage)
                 SavedRecipesEffect.ClearHistoryFailed -> snackbarHostState.showSnackbar(clearHistoryFailedMessage)
                 SavedRecipesEffect.FavoriteFailed -> snackbarHostState.showSnackbar(favoriteFailedMessage)
+                SavedRecipesEffect.OpenAccount -> onNavigateToAccount()
             }
         }
     }
@@ -127,6 +146,15 @@ internal fun SavedRecipesContent(
     onImportFromLink: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
+    // #104 kapısı kapalıyken yedekleme yüzeyi hiç oluşturulmaz (yalnız gizlenmez).
+    if (state.isCloudBackupEnabled && state.showBackupFramingSheet) {
+        CloudBackupFramingBottomSheet(
+            summary = state.backupSummary,
+            onBackup = { onAction(SavedRecipesAction.AcceptBackupFraming) },
+            onDismiss = { onAction(SavedRecipesAction.DismissBackupFraming) },
+        )
+    }
+
     Scaffold(
         contentWindowInsets = WindowInsets.statusBars,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -389,13 +417,19 @@ private fun HistoryContent(
             }
         }
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("history_list"),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(history, key = { it.recipe.id }) { entry ->
+            itemsIndexed(history, key = { _, entry -> entry.recipe.id }) { index, entry ->
+                val remainingGenerations = RecipeHistoryRepository.remainingGenerationsBeforePruning(
+                    oneBasedPosition = index + 1,
+                )
                 HistoryCard(
                     entry = entry,
+                    remainingGenerations = remainingGenerations,
                     onClick = { onOpenHistoryRecipe(entry.recipe.id) },
                     modifier = listItemMotion(),
                 )
@@ -512,8 +546,9 @@ private fun SavedRecipeCard(
 }
 
 @Composable
-private fun HistoryCard(
+internal fun HistoryCard(
     entry: RecipeHistoryEntry,
+    remainingGenerations: Int?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -529,7 +564,8 @@ private fun HistoryCard(
             .clickable(
                 onClickLabel = stringResource(R.string.history_open_content_desc, entry.recipe.title),
                 onClick = onClick,
-            ),
+            )
+            .testTag("history_card_${entry.recipe.id}"),
     ) {
         Column(
             modifier = Modifier
@@ -537,7 +573,7 @@ private fun HistoryCard(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             Text(text = entry.recipe.title, style = MaterialTheme.typography.titleMedium)
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(top = 4.dp),
             ) {
@@ -552,6 +588,181 @@ private fun HistoryCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (remainingGenerations != null) {
+                HistoryExpiryBadge(
+                    remainingGenerations = remainingGenerations,
+                    modifier = Modifier
+                        .padding(top = 6.dp)
+                        .testTag("history_expiry_badge_${entry.recipe.id}"),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Geçmişten silinmesine [RecipeHistoryRepository.EXPIRY_WARNING_THRESHOLD]
+ * veya daha az üretim kalan kalemler için kenarlıklı uyarı rozeti (issue #203).
+ *
+ * Karanlık kalıp sınırını korur: kırmızı/hata rengi kullanılmaz; renk dışında
+ * kenarlık, ikon ve metin birlikte sunulur ve TalkBack rozeti tam cümle okur.
+ */
+@Composable
+internal fun HistoryExpiryBadge(
+    remainingGenerations: Int,
+    modifier: Modifier = Modifier,
+) {
+    val badgeText = pluralStringResource(
+        R.plurals.history_expiry_badge,
+        remainingGenerations,
+        remainingGenerations,
+    )
+    val badgeDescription = pluralStringResource(
+        R.plurals.history_expiry_badge_desc,
+        remainingGenerations,
+        remainingGenerations,
+    )
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = modifier.clearAndSetSemantics { contentDescription = badgeDescription },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Warning,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = badgeText,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
+    }
+}
+
+/**
+ * Bulut senkronizasyonu (#104) açıldığında yerel veri kaybı riskini
+ * somut sayılarla açıklayan yedekleme çerçevesi alt sayfası (issue #203).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CloudBackupFramingBottomSheet(
+    summary: CloudBackupSummary,
+    onBackup: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        modifier = Modifier.testTag("cloud_backup_sheet"),
+    ) {
+        CloudBackupFramingSheetBody(
+            summary = summary,
+            onBackup = onBackup,
+            onDismiss = onDismiss,
+        )
+    }
+}
+
+/**
+ * Yedekleme çerçevesi alt sayfasının durumsuz gövdesi.
+ *
+ * Erişilebilirlik ve adaptif düzen denetimlerinin pencere ayrımı olmadan
+ * doğrudan ölçebilmesi için ayrı tutulur.
+ */
+@Composable
+internal fun CloudBackupFramingSheetBody(
+    summary: CloudBackupSummary,
+    onBackup: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val savedCountText = pluralStringResource(
+        R.plurals.cloud_backup_saved_recipes_count,
+        summary.savedRecipeCount,
+        summary.savedRecipeCount,
+    )
+    val pantryCountText = pluralStringResource(
+        R.plurals.cloud_backup_pantry_items_count,
+        summary.pantryItemCount,
+        summary.pantryItemCount,
+    )
+    val shoppingCountText = pluralStringResource(
+        R.plurals.cloud_backup_shopping_items_count,
+        summary.shoppingItemCount,
+        summary.shoppingItemCount,
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp)
+            .testTag("cloud_backup_sheet_body"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Info,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(28.dp),
+        )
+        Text(
+            text = pluralStringResource(
+                R.plurals.cloud_backup_sheet_title,
+                summary.savedRecipeCount,
+                summary.savedRecipeCount,
+            ),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { heading() }
+                .testTag("cloud_backup_title"),
+        )
+        Text(
+            text = stringResource(
+                R.string.cloud_backup_sheet_body,
+                savedCountText,
+                pantryCountText,
+                shoppingCountText,
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("cloud_backup_body"),
+        )
+        Button(
+            onClick = onBackup,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp)
+                .heightIn(min = 48.dp)
+                .testTag("cloud_backup_confirm"),
+        ) {
+            Text(text = stringResource(R.string.cloud_backup_sheet_primary))
+        }
+        TextButton(
+            onClick = onDismiss,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 48.dp)
+                .testTag("cloud_backup_dismiss"),
+        ) {
+            Text(text = stringResource(R.string.cloud_backup_sheet_dismiss))
         }
     }
 }

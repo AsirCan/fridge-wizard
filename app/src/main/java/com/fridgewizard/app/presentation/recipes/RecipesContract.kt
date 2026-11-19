@@ -30,7 +30,13 @@ data class RecipesUiState(
     val showSignInOffer: Boolean = false,
     /** Kaydetme öncesi isteğe bağlı ad/not alt sayfası açık mı (issue #202). */
     val showSaveSheet: Boolean = false,
-) : UiState
+    /** Bu tarif için kayıtsız uyarı şeridi "Gerek yok" ile kapatıldı mı (issue #203). */
+    val isUnsavedNoticeDismissed: Boolean = false,
+) : UiState {
+    /** Şerit yalnız kaydedilmemiş ve kullanıcı tarafından kapatılmamış tarifte gösterilir. */
+    val showUnsavedNotice: Boolean
+        get() = recipe != null && !isSaved && !isUnsavedNoticeDismissed
+}
 
 sealed interface RecipesAction : UiAction {
     /** Hata sonrası veya kullanıcı isteğiyle üretimi yeniden dener. */
@@ -56,6 +62,9 @@ sealed interface RecipesAction : UiAction {
 
     /** Giriş teklifi reddedildi veya kapatıldı (issue #201). */
     data object SignInOfferDismissed : RecipesAction
+
+    /** Kayıtsız tarif bilgi şeridini bu tarif için kalıcı olarak kapatır (issue #203). */
+    data object DismissUnsavedNotice : RecipesAction
 }
 
 sealed interface RecipesEffect : UiEffect {

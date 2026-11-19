@@ -221,6 +221,40 @@
     <string name="history_clear_failed_snackbar">Geçmiş temizlenemedi. Lütfen yeniden deneyin.</string>
     <string name="history_open_content_desc">Geçmişteki %1$s tarifini aç</string>
 
+    <!-- Kayıptan kaçınma: teslim şeridi, geçmiş rozeti ve #104 kapılı yedekleme çerçevesi (issue #203) -->
+    <string name="recipe_unsaved_notice_title">Bu tarif kaydedilmedi</string>
+    <!-- MAX_ENTRIES sabiti (20) hiçbir zaman 1 olmadığından plurals gerekmez (ADR-0004). -->
+    <string name="recipe_unsaved_notice_body" tools:ignore="PluralsCandidate">Geçmiş son %1$d üretimi tutar. Kaydetmezsen bu tarif sırası gelince kendiliğinden silinir.</string>
+    <string name="recipe_unsaved_notice_save">Kalıcı kaydet</string>
+    <string name="recipe_unsaved_notice_dismiss">Gerek yok</string>
+    <plurals name="history_expiry_badge">
+        <item quantity="one">%1$d üretim sonra silinecek</item>
+        <item quantity="other">%1$d üretim sonra silinecek</item>
+    </plurals>
+    <plurals name="history_expiry_badge_desc">
+        <item quantity="one">Bu tarif geçmişten %1$d üretim sonra silinecek.</item>
+        <item quantity="other">Bu tarif geçmişten %1$d üretim sonra silinecek.</item>
+    </plurals>
+    <plurals name="cloud_backup_sheet_title">
+        <item quantity="one">%1$d tarifin yalnız bu telefonda</item>
+        <item quantity="other">%1$d tarifin yalnız bu telefonda</item>
+    </plurals>
+    <plurals name="cloud_backup_saved_recipes_count">
+        <item quantity="one">%1$d kayıtlı tarif</item>
+        <item quantity="other">%1$d kayıtlı tarif</item>
+    </plurals>
+    <plurals name="cloud_backup_pantry_items_count">
+        <item quantity="one">%1$d kiler kalemi</item>
+        <item quantity="other">%1$d kiler kalemi</item>
+    </plurals>
+    <plurals name="cloud_backup_shopping_items_count">
+        <item quantity="one">%1$d alışveriş kalemi</item>
+        <item quantity="other">%1$d alışveriş kalemi</item>
+    </plurals>
+    <string name="cloud_backup_sheet_body">%1$s, %2$s ve %3$s bu cihazda. Telefon kaybolursa bunlar da gider.</string>
+    <string name="cloud_backup_sheet_primary">Google ile yedekle</string>
+    <string name="cloud_backup_sheet_dismiss">Şimdi değil</string>
+
     <!-- Alışveriş listesi -->
     <string name="title_shopping_list">Alışveriş Listesi</string>
     <string name="nav_shopping_content_desc">Alışveriş listesini aç</string>

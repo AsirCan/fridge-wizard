@@ -24,6 +24,8 @@ class FakeUserPreferencesRepository(
     initialKitchenReadinessLatchedSteps: Set<String> = emptySet(),
     initialKitchenReadinessCardDismissed: Boolean = false,
     initialSignInOfferShown: Boolean = false,
+    initialDismissedUnsavedRecipeIds: Set<String> = emptySet(),
+    initialBackupPromptDismissed: Boolean = false,
 ) : UserPreferencesRepository {
 
     /** Yazma hatası yolunu sürmek için; okuma akışları etkilenmez. */
@@ -45,6 +47,8 @@ class FakeUserPreferencesRepository(
     private val _kitchenReadinessCardDismissed =
         MutableStateFlow(initialKitchenReadinessCardDismissed)
     private val _signInOfferShown = MutableStateFlow(initialSignInOfferShown)
+    private val _dismissedUnsavedRecipeIds = MutableStateFlow(initialDismissedUnsavedRecipeIds)
+    private val _isBackupPromptDismissed = MutableStateFlow(initialBackupPromptDismissed)
 
     override val preferredRecipeLanguage: Flow<RecipeLanguage?> = _language
     override val dietTags: Flow<Set<String>> = _dietTags
@@ -61,6 +65,8 @@ class FakeUserPreferencesRepository(
     override val kitchenReadinessLatchedSteps: Flow<Set<String>> = _kitchenReadinessLatchedSteps
     override val isKitchenReadinessCardDismissed: Flow<Boolean> = _kitchenReadinessCardDismissed
     override val signInOfferShown: Flow<Boolean> = _signInOfferShown
+    override val dismissedUnsavedRecipeIds: Flow<Set<String>> = _dismissedUnsavedRecipeIds
+    override val isBackupPromptDismissed: Flow<Boolean> = _isBackupPromptDismissed
 
     override suspend fun setPreferredRecipeLanguage(language: RecipeLanguage?) {
         _language.value = language
@@ -128,6 +134,17 @@ class FakeUserPreferencesRepository(
         _signInOfferShown.value = true
     }
 
+    override suspend fun dismissUnsavedRecipeNotice(recipeId: String) {
+        if (failOnWrite) throw IOException("simulated persistence failure")
+        if (recipeId.isBlank()) return
+        _dismissedUnsavedRecipeIds.value = _dismissedUnsavedRecipeIds.value + recipeId
+    }
+
+    override suspend fun markBackupPromptDismissed() {
+        if (failOnWrite) throw IOException("simulated persistence failure")
+        _isBackupPromptDismissed.value = true
+    }
+
     override suspend fun clear() {
         _language.value = null
         _dietTags.value = emptySet()
@@ -148,5 +165,7 @@ class FakeUserPreferencesRepository(
         _kitchenReadinessLatchedSteps.value = emptySet()
         _kitchenReadinessCardDismissed.value = false
         _signInOfferShown.value = false
+        _dismissedUnsavedRecipeIds.value = emptySet()
+        _isBackupPromptDismissed.value = false
     }
 }

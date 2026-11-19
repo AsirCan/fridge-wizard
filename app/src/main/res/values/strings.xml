@@ -230,6 +230,40 @@
     <string name="history_clear_failed_snackbar">The history could not be cleared. Please try again.</string>
     <string name="history_open_content_desc">Open recipe %1$s from history</string>
 
+    <!-- Loss aversion: unsaved notice, history expiry badge, gated #104 backup framing (issue #203) -->
+    <string name="recipe_unsaved_notice_title">This recipe isn\'t saved yet</string>
+    <!-- MAX_ENTRIES sabiti (20) hiçbir zaman 1 olmadığından plurals gerekmez (ADR-0004). -->
+    <string name="recipe_unsaved_notice_body" tools:ignore="PluralsCandidate">History keeps your last %1$d generated recipes. If you don\'t save this one, it will be removed automatically as newer ones are created.</string>
+    <string name="recipe_unsaved_notice_save">Save permanently</string>
+    <string name="recipe_unsaved_notice_dismiss">No thanks</string>
+    <plurals name="history_expiry_badge">
+        <item quantity="one">Removed in %1$d generation</item>
+        <item quantity="other">Removed in %1$d generations</item>
+    </plurals>
+    <plurals name="history_expiry_badge_desc">
+        <item quantity="one">This recipe will be removed from history in %1$d generation.</item>
+        <item quantity="other">This recipe will be removed from history in %1$d generations.</item>
+    </plurals>
+    <plurals name="cloud_backup_sheet_title">
+        <item quantity="one">%1$d recipe is only on this phone</item>
+        <item quantity="other">%1$d recipes are only on this phone</item>
+    </plurals>
+    <plurals name="cloud_backup_saved_recipes_count">
+        <item quantity="one">%1$d saved recipe</item>
+        <item quantity="other">%1$d saved recipes</item>
+    </plurals>
+    <plurals name="cloud_backup_pantry_items_count">
+        <item quantity="one">%1$d pantry item</item>
+        <item quantity="other">%1$d pantry items</item>
+    </plurals>
+    <plurals name="cloud_backup_shopping_items_count">
+        <item quantity="one">%1$d shopping item</item>
+        <item quantity="other">%1$d shopping items</item>
+    </plurals>
+    <string name="cloud_backup_sheet_body">%1$s, %2$s, and %3$s are kept on this device. If your phone is lost, they cannot be recovered.</string>
+    <string name="cloud_backup_sheet_primary">Back up with Google</string>
+    <string name="cloud_backup_sheet_dismiss">Not now</string>
+
     <!-- Shopping list -->
     <string name="title_shopping_list">Shopping List</string>
     <string name="nav_shopping_content_desc">Open shopping list</string>

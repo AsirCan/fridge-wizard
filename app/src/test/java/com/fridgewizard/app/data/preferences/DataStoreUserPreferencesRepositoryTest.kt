@@ -330,4 +330,38 @@ class DataStoreUserPreferencesRepositoryTest {
         repository.clear()
         assertEquals(false, repository.signInOfferShown.first())
     }
+
+    // ── Kayıptan kaçınma bildirim tercihleri (issue #203) ────────────────────
+
+    @Test
+    fun `kayıtsız tarif reddi tarife ozeldir, yeniden olusturulan depoda kalicidir ve clear ile sifirlanir`() = runTest {
+        val dataStore = InMemoryDataStore()
+        val firstRepo = DataStoreUserPreferencesRepository(dataStore)
+        assertEquals(emptySet<String>(), firstRepo.dismissedUnsavedRecipeIds.first())
+
+        firstRepo.dismissUnsavedRecipeNotice("rcp-1")
+        firstRepo.dismissUnsavedRecipeNotice("   ")
+
+        // Uygulama yeniden açıldığında aynı DataStore üzerinden yeni örnek okur.
+        val recreatedRepo = DataStoreUserPreferencesRepository(dataStore)
+        assertEquals(setOf("rcp-1"), recreatedRepo.dismissedUnsavedRecipeIds.first())
+
+        recreatedRepo.clear()
+        assertEquals(emptySet<String>(), recreatedRepo.dismissedUnsavedRecipeIds.first())
+    }
+
+    @Test
+    fun `yedekleme teklifi reddi yeniden olusturulan depoda kalicidir ve clear ile sifirlanir`() = runTest {
+        val dataStore = InMemoryDataStore()
+        val firstRepo = DataStoreUserPreferencesRepository(dataStore)
+        assertEquals(false, firstRepo.isBackupPromptDismissed.first())
+
+        firstRepo.markBackupPromptDismissed()
+
+        val recreatedRepo = DataStoreUserPreferencesRepository(dataStore)
+        assertEquals(true, recreatedRepo.isBackupPromptDismissed.first())
+
+        recreatedRepo.clear()
+        assertEquals(false, recreatedRepo.isBackupPromptDismissed.first())
+    }
 }

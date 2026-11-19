@@ -183,4 +183,16 @@ class ClearAllUserDataUseCaseTest {
 
         assertNull("silme sonrası oturum kalmamalı", account.currentSession)
     }
+
+    /** Kayıptan kaçınma reddetme tercihleri de "tüm verilerimi sil" ile sıfırlanır (issue #203). */
+    @Test
+    fun `kayiptan kacinma bildirim tercihleri de sifirlanir`() = runTest {
+        prefs.dismissUnsavedRecipeNotice("rcp-1")
+        prefs.markBackupPromptDismissed()
+
+        useCase()
+
+        assertTrue(prefs.dismissedUnsavedRecipeIds.first().isEmpty())
+        assertFalse(prefs.isBackupPromptDismissed.first())
+    }
 }

@@ -20,6 +20,26 @@ interface RecipeHistoryRepository {
     suspend fun clear()
 
     companion object {
+        /** Geçmişte saklanan azami üretilmiş tarif sayısı. */
         const val MAX_ENTRIES = 20
+
+        /**
+         * Silinmeye en fazla bu kadar üretim kala geçmiş kartında uyarı rozeti
+         * gösterilir; [MAX_ENTRIES] değerine bağlı tek kaynak sabittir.
+         */
+        val EXPIRY_WARNING_THRESHOLD: Int = minOf(3, MAX_ENTRIES)
+
+        /**
+         * En yeni üretim 1. sırada olacak şekilde 1-tabanlı [oneBasedPosition]
+         * konumundan silinmeye kalan üretim sayısını hesaplar.
+         *
+         * Yalnız `1..EXPIRY_WARNING_THRESHOLD` aralığındaysa sayıyı, eşik
+         * dışındaysa `null` döndürür.
+         */
+        fun remainingGenerationsBeforePruning(oneBasedPosition: Int): Int? {
+            if (oneBasedPosition < 1) return null
+            val remaining = MAX_ENTRIES - oneBasedPosition + 1
+            return remaining.takeIf { it in 1..EXPIRY_WARNING_THRESHOLD }
+        }
     }
 }

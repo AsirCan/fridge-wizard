@@ -24,4 +24,18 @@ class DataStoreFeatureFlagRepositoryTest {
         repository.setPriceComparisonEnabled(false)
         assertFalse(repository.isPriceComparisonEnabled.first())
     }
+
+    @Test
+    fun `default cloud backup feature flag is false`() = runTest {
+        assertFalse(repository.isCloudBackupEnabled.first())
+    }
+
+    @Test
+    fun `setCloudBackupEnabled updates feature flag value`() = runTest {
+        repository.setCloudBackupEnabled(true)
+        assertTrue(repository.isCloudBackupEnabled.first())
+
+        repository.setCloudBackupEnabled(false)
+        assertFalse(repository.isCloudBackupEnabled.first())
+    }
 }

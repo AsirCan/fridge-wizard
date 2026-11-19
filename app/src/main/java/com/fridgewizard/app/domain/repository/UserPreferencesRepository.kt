@@ -110,6 +110,24 @@ interface UserPreferencesRepository {
      */
     val signInOfferShown: Flow<Boolean>
 
+    /**
+     * Tarif teslim ekranındaki kayıtsız tarif bilgi şeridinin "Gerek yok" ile
+     * kalıcı olarak kapatıldığı tarif kimlikleri kümesi (issue #203).
+     *
+     * Karar tarife özel ve kalıcıdır: uygulama yeniden açılsa da aynı tarifte
+     * şerit bir daha gösterilmez. "Tüm verilerimi sil" ([clear]) ile sıfırlanır.
+     */
+    val dismissedUnsavedRecipeIds: Flow<Set<String>>
+
+    /**
+     * Bulut senkronizasyonu açıkken (#104) gösterilen yedekleme çerçevesi
+     * sayfasının kullanıcı tarafından kapatılıp kapatılmadığı (issue #203).
+     *
+     * Tekrarlayan hatırlatma yapılmaması için bir kez kapatıldığında kalıcıdır;
+     * "Tüm verilerimi sil" ([clear]) ile sıfırlanır.
+     */
+    val isBackupPromptDismissed: Flow<Boolean>
+
     suspend fun setPreferredRecipeLanguage(language: RecipeLanguage?)
     suspend fun setDietTags(tags: Set<String>)
     suspend fun setAllergens(allergens: List<String>)
@@ -148,10 +166,16 @@ interface UserPreferencesRepository {
     /** Giriş teklifinin gösterildiğini kalıcı olarak işaretler (issue #201). */
     suspend fun markSignInOfferShown()
 
+    /** Belirtilen [recipeId] için kayıtsız tarif bilgi şeridini kalıcı olarak kapatır (issue #203). */
+    suspend fun dismissUnsavedRecipeNotice(recipeId: String)
+
+    /** Yedekleme çerçevesi teklifinin kapatıldığını kalıcı olarak işaretler (issue #203). */
+    suspend fun markBackupPromptDismissed()
+
     /**
      * Tüm tercihleri varsayılana döndürür ("tüm verilerimi sil" akışı — issue #18).
-     * Hazırlık mandalı, kartın gizlenme durumu ve giriş teklifi bayrağı da
-     * bu kapsamdadır (issue #200, #201).
+     * Hazırlık mandalı, kartın gizlenme durumu, giriş teklifi ve kayıptan
+     * kaçınma bildirim tercihleri de bu kapsamdadır (issue #200, #201, #203).
      */
     suspend fun clear()
 
