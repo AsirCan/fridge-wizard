@@ -33,6 +33,37 @@
 
 ## Son Durum
 
+### 19 Kasım 2026 (ikinci giriş) — Issue #204: Çıpalama — kota göstergesi ve yükseltme ekranı (bayrak arkasında)
+
+**Ne değişti**
+
+| Kapsam | Değişiklik |
+|---|---|
+| Bayrak | `isQuotaUpgradeEnabled` (varsayılan `false`, anahtar `feature_quota_upgrade_enabled`). #105 (Play Billing) ve #107 (kota) açık olduğu için yüzey hiçbir derlemede görünmez; ayrıca kota verisi `null` iken (yer tutucu `UnavailableRecipeQuotaRepository`) bayrak açılsa bile görünmez — çift kapı. Bayrak kapalıyken kota akışına ve plan kataloğuna hiç abone olunmaz. |
+| Domain sözleşmeleri | `RecipeQuota` (kullanılan/limit/yenilenme anı sunucudan, #107), `SubscriptionPlan` (Play Billing micros + ISO 4217, #105), `UpgradeOffer`; `RecipeQuotaRepository`, `SubscriptionCatalogRepository` (Success/Offline/BillingUnavailable/Error) ve yer tutucu uygulamaları. |
+| Hesap | `CalculateUpgradeOfferUseCase` — tasarruf oranı FLOOR (abartılmaz), aylık eşdeğer HALF_UP (düşük gösterilmez), tarif başına = aylık eşdeğer / aylık limit; yıllık daha pahalıysa rozet gizlenir. Kaynak kodda fiyat/oran/para birimi sabiti yok. Örnek: yıllık 299,99 / aylık 41,99 TRY, limit 30 → %40, ayda 25,00, tarif başına ~0,83. |
+| Kota göstergesi | Malzemeler (hazırlık kartının altında) ve Ayarlar (Hesap bölümü yanında) — "Bu ay 23/30 tarif" + `LinearProgressIndicator`; tükenince "Seçenekleri gör" sınır ekranını açar. |
+| Sınır ekranı (`QuotaLimitRoute`) | Üç çıpa (yapılan iş, yenilenme tarihinde ücretsiz bekleme yolu, aylığa çevrilmiş baskın yıllık plan karşısında sönük aylık); seçim kenarlık + "Seçili" metni ile (yalnız renk değil); ikincil buton "<tarih> tarihini bekleyeceğim" ekranı kapatır; Play politikası notu (otomatik yenileme + iptal yolu); girişsiz kullanıcı notu. Planlar yüklenemezken (Offline/BillingUnavailable/Error) hiç fiyat gösterilmez, "Tekrar dene" + bekleme yolu. Sahte geri sayım yok, `BackHandler` yok — sistem geri tuşu kapatır. Para `NumberFormat.getCurrencyInstance` + `Currency`, tarih `getBestDateTimePattern("dMMMM")` (minSdk 24, java.time yok). Satın alma (#105) yer tutucu lambda. |
+| Metin notu | Issue'daki "%1$d tarifin %1$d'ini" kalıbı Türkçe ek sayıya göre değiştiği için "Bu ayki %1$d tarifin hepsini kullandın" kullanıldı. |
+
+**Nasıl doğrulandı (`feature/204-cipalama-kota-yukseltme`)**
+
+| Kapsam | Sonuç |
+|---|---|
+| `gradlew.bat :app:testDebugUnitTest --rerun :app:lintDebug :app:assembleDebug :app:assembleRelease` (Windows) | ✅ `:app` 1008 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut, bu işle ilgisiz; #203 girişindeki 6 ile değişmedi); `lintDebug` ✅; `assembleDebug` ✅; `assembleRelease` ✅ (R8 dahil). #203 girişindeki 954'ten +54 test. |
+| Yeni/genişleyen testler | `CalculateUpgradeOfferUseCaseTest` 6/6, `DataStoreFeatureFlagRepositoryTest` 7/7, `QuotaLimitViewModelTest` 14/14, `QuotaLimitContentTest` 8/8, `IngredientsViewModelTest` 44/44, `SettingsViewModelTest` 30/30, `IngredientsContentTest` 15/15, `SettingsContentTest` 21/21, `ScreenA11yTest` 37/37, `AdaptiveLayoutTest` 37/37 (`ScreenGateCoverageTest` eşitliği için), `ColorIsNotTheOnlySignalTest` 3/3. |
+| `gradlew.bat :app:compileDebugAndroidTestKotlin` | ✅ BUILD SUCCESSFUL |
+| Screenshot Record (Linux, run 44484278991) | ✅ success — 25 yeni altın: `quota_limit_ready_*` (8 + `quota_limit_ready_full`), `quota_limit_unavailable_*` (8), `ingredients_quota_indicator_*` (8); mevcut altınların hiçbiri değişmedi. Commit `f388b0a`. |
+| Device Tests (`workflow_dispatch`, run 44484313483, `ciPixel8` GMD) | ✅ 74/74, 0 atlanan; `release-build` işi ✅. İlk denemede `gmd-android-test` testler başlarken "runner has received a shutdown signal" ile iptal oldu (altyapı, hiçbir test koşmadı); yalnız başarısız iş yeniden koşuldu ve geçti. Develop nightly'nin son 3 koşusu yeşildi. |
+
+**Koşulmayanlar**
+
+| Koşulmayan | Neden |
+|---|---|
+| `verifyRoborazziDebug` (yerel Windows) | Koşulmadı — altınlar Linux/CI'da üretilir (ADR-0012 Karar 8); görsel kapı PR'ın `build-test-lint` koşusunda |
+| Bayrak açık hâlde cihazda uçtan uca akış | Koşulmadı — #105/#107 yokken gerçek kota ve plan verisi yok; yüzey yalnız fake'lerle Robolectric/Roborazzi'de doğrulandı. Bayrak açılmadan önce iki bağımlılıkla birlikte cihazda doğrulanmalı |
+| Gerçek Play Billing fiyatlarıyla hesap | Koşulmadı — #105 |
+
 ### 19 Kasım 2026 — Issue #203: Kayıptan kaçınma — silinmeden önce söyle
 
 **Ne değişti**
