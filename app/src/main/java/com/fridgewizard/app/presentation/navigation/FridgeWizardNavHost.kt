@@ -261,6 +261,11 @@ private fun FridgeWizardNavHostContent(
                         navController.navigate(HistoryRecipeDetailRoute(recipeId))
                     },
                     onImportFromLink = { navController.navigate(ImportPreviewRoute) },
+                    onNavigateToAccount = {
+                        navController.navigate(AccountRoute) {
+                            launchSingleTop = true
+                        }
+                    },
                 )
             }
             composable<ImportPreviewRoute> {

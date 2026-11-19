@@ -11,4 +11,12 @@ interface FeatureFlagRepository {
     val isPriceComparisonEnabled: Flow<Boolean>
 
     suspend fun setPriceComparisonEnabled(enabled: Boolean)
+
+    /**
+     * Bulut senkronizasyonu ve yedekleme çerçevesi yüzeyinin etkinlik durumu
+     * (#104 kapısı, issue #203). Varsayılan `false`.
+     */
+    val isCloudBackupEnabled: Flow<Boolean>
+
+    suspend fun setCloudBackupEnabled(enabled: Boolean)
 }

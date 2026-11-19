@@ -6,8 +6,12 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.model.SavedRecipe
+import com.fridgewizard.app.domain.repository.FeatureFlagRepository
+import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
+import com.fridgewizard.app.domain.repository.ShoppingListRepository
+import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -15,10 +19,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 /**
@@ -31,18 +37,29 @@ import kotlinx.coroutines.launch
  * değişikliklerine dayanacak şekilde önbelleklenir.
  *
  * Arama metni, favori filtresi ve açık bölüm süreç ölümünden sağ çıkar
- * (issue #16, ADR-0014); liste ile sayaçlar zaten Room'dan yeniden akar.
+ * (issue #16, ADR-0014); liste, sayaçlar ve özellik bayrağına bağlı yedekleme
+ * çerçevesi zaten Room/DataStore akışlarından yeniden türetilir.
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
 class SavedRecipesViewModel @Inject constructor(
     private val savedRecipeRepository: SavedRecipeRepository,
     private val historyRepository: RecipeHistoryRepository,
+    private val pantryRepository: PantryRepository,
+    private val shoppingListRepository: ShoppingListRepository,
+    private val featureFlags: FeatureFlagRepository,
+    private val userPreferences: UserPreferencesRepository,
     private val dispatchers: DispatcherProvider,
     private val savedState: SavedStateHandle,
 ) : MviViewModel<SavedRecipesUiState, SavedRecipesAction, SavedRecipesEffect>(
     savedState.restoredSavedRecipesState(),
 ) {
+
+    private data class BackupUiProjection(
+        val enabled: Boolean = false,
+        val showSheet: Boolean = false,
+        val summary: CloudBackupSummary = CloudBackupSummary(),
+    )
 
     // Pager'ı besleyen akışlar kayıtlı durumdan tohumlanır; aksi halde ekran
     // filtreyi işaretli gösterirken liste filtresiz gelirdi.
@@ -74,6 +91,44 @@ class SavedRecipesViewModel @Inject constructor(
                 setState { copy(isLoading = false, savedCount = savedCount, history = history) }
             }
         }
+
+        // #104 bulut senkronu bayrağı kapalıyken yerel kiler/alışveriş sayımları
+        // hiç sorgulanmaz ve yedekleme yüzeyi hiç açılmaz (issue #203).
+        viewModelScope.launch(dispatchers.io) {
+            featureFlags.isCloudBackupEnabled
+                .catch { emit(false) }
+                .flatMapLatest { enabled ->
+                    if (!enabled) {
+                        flowOf(BackupUiProjection(enabled = false))
+                    } else {
+                        combine(
+                            savedRecipeRepository.observeSavedCount(),
+                            pantryRepository.observeItems(),
+                            shoppingListRepository.observeItems(),
+                            userPreferences.isBackupPromptDismissed,
+                        ) { savedCount, pantryItems, shoppingItems, dismissed ->
+                            BackupUiProjection(
+                                enabled = true,
+                                showSheet = savedCount > 0 && !dismissed,
+                                summary = CloudBackupSummary(
+                                    savedRecipeCount = savedCount,
+                                    pantryItemCount = pantryItems.size,
+                                    shoppingItemCount = shoppingItems.size,
+                                ),
+                            )
+                        }.catch { emit(BackupUiProjection(enabled = true)) }
+                    }
+                }
+                .collect { projection ->
+                    setState {
+                        copy(
+                            isCloudBackupEnabled = projection.enabled,
+                            showBackupFramingSheet = projection.showSheet,
+                            backupSummary = projection.summary,
+                        )
+                    }
+                }
+        }
     }
 
     override fun onStateChanged(state: SavedRecipesUiState) {
@@ -97,6 +152,21 @@ class SavedRecipesViewModel @Inject constructor(
                 setState { copy(favoritesOnly = next) }
             }
             is SavedRecipesAction.ToggleFavorite -> toggleFavorite(action.recipeId, action.isFavorite)
+            SavedRecipesAction.AcceptBackupFraming -> {
+                dismissBackupFraming()
+                sendEffect(SavedRecipesEffect.OpenAccount)
+            }
+            SavedRecipesAction.DismissBackupFraming -> dismissBackupFraming()
+        }
+    }
+
+    private fun dismissBackupFraming() {
+        setState { copy(showBackupFramingSheet = false) }
+        launchCatching(
+            dispatchers.io,
+            onError = { /* Kalıcılaştırma hatası kayıtlı ekranını bozmaz. */ },
+        ) {
+            userPreferences.markBackupPromptDismissed()
         }
     }
 

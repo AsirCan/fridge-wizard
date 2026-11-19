@@ -31,6 +31,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -73,6 +74,8 @@ class RecipesViewModel @Inject constructor(
     private val restoredIsAddedToShoppingList: Boolean = savedState[KEY_IS_ADDED_TO_SHOPPING_LIST] ?: false
     private val restoredShowSignInOffer: Boolean = savedState[KEY_SHOW_SIGN_IN_OFFER] ?: false
     private val restoredShowSaveSheet: Boolean = savedState[KEY_SHOW_SAVE_SHEET] ?: false
+    private val restoredIsUnsavedNoticeDismissed: Boolean =
+        savedState[KEY_IS_UNSAVED_NOTICE_DISMISSED] ?: false
 
     /** Süren üretim/geri yükleme işi; "Vazgeç" bunu iptal eder. */
     private var generationJob: Job? = null
@@ -80,7 +83,25 @@ class RecipesViewModel @Inject constructor(
     /** Uzama notu zamanlayıcısı; yanıt, hata ve iptalde durdurulur. */
     private var takingLongJob: Job? = null
 
+    /** Tercih deposundan en son okunan reddedilmiş tarif kimlikleri. */
+    private var lastObservedDismissedIds: Set<String>? = null
+
     init {
+        viewModelScope.launch(dispatchers.io) {
+            userPreferences.dismissedUnsavedRecipeIds
+                .catch { /* DataStore okuma hatası tarif akışını bozmaz. */ }
+                .collect { dismissedIds ->
+                    val currentRecipeId = state.value.recipe?.id
+                    if (currentRecipeId != null) {
+                        if (currentRecipeId in dismissedIds) {
+                            setState { copy(isUnsavedNoticeDismissed = true) }
+                        } else if (lastObservedDismissedIds?.contains(currentRecipeId) == true) {
+                            setState { copy(isUnsavedNoticeDismissed = false) }
+                        }
+                    }
+                    lastObservedDismissedIds = dismissedIds
+                }
+        }
         val restoredRecipeId = savedState.get<String>(KEY_RECIPE_ID)
         if (restoredRecipeId == null) {
             generate()
@@ -95,6 +116,7 @@ class RecipesViewModel @Inject constructor(
         savedState[KEY_IS_ADDED_TO_SHOPPING_LIST] = state.isAddedToShoppingList
         savedState[KEY_SHOW_SIGN_IN_OFFER] = state.showSignInOffer
         savedState[KEY_SHOW_SAVE_SHEET] = state.showSaveSheet
+        savedState[KEY_IS_UNSAVED_NOTICE_DISMISSED] = state.isUnsavedNoticeDismissed
     }
 
     override fun onAction(action: RecipesAction) {
@@ -112,6 +134,7 @@ class RecipesViewModel @Inject constructor(
             RecipesAction.SignInOfferDismissed -> {
                 setState { copy(showSignInOffer = false) }
             }
+            RecipesAction.DismissUnsavedNotice -> dismissUnsavedNotice()
         }
     }
 
@@ -135,6 +158,7 @@ class RecipesViewModel @Inject constructor(
                 generate()
                 return@launch
             }
+            val noticeDismissed = restoredIsUnsavedNoticeDismissed || isUnsavedNoticeDismissed(restored.id)
             setState {
                 copy(
                     isLoading = false,
@@ -144,6 +168,7 @@ class RecipesViewModel @Inject constructor(
                     isAddedToShoppingList = restoredIsAddedToShoppingList,
                     showSignInOffer = restoredShowSignInOffer,
                     showSaveSheet = restoredShowSaveSheet && !restoredIsSaved,
+                    isUnsavedNoticeDismissed = noticeDismissed,
                 )
             }
         }
@@ -180,6 +205,7 @@ class RecipesViewModel @Inject constructor(
                 isAddedToShoppingList = false,
                 showSignInOffer = false,
                 showSaveSheet = false,
+                isUnsavedNoticeDismissed = false,
                 // İstek henüz kurulmadı: yalnız malzeme sayısı gerçekten biliniyor.
                 loadingInput = LoadingInputSummary(ingredientCount = input.ingredients.size),
                 loadingPhase = LoadingPhase.Preparing,
@@ -217,7 +243,16 @@ class RecipesViewModel @Inject constructor(
             result
                 .onSuccess { recipe ->
                     recordHistory(recipe)
-                    setState { copy(isLoading = false, recipe = recipe, error = null, isTakingLong = false) }
+                    val noticeDismissed = isUnsavedNoticeDismissed(recipe.id)
+                    setState {
+                        copy(
+                            isLoading = false,
+                            recipe = recipe,
+                            error = null,
+                            isTakingLong = false,
+                            isUnsavedNoticeDismissed = noticeDismissed,
+                        )
+                    }
                 }
                 .onFailure { error ->
                     setState { copy(isLoading = false, error = error, isTakingLong = false) }
@@ -266,6 +301,26 @@ class RecipesViewModel @Inject constructor(
             throw cancellation
         } catch (_: Exception) {
         }
+    }
+
+    private fun dismissUnsavedNotice() {
+        val recipeId = state.value.recipe?.id ?: return
+        if (state.value.isUnsavedNoticeDismissed) return
+        setState { copy(isUnsavedNoticeDismissed = true) }
+        launchCatching(
+            dispatchers.io,
+            onError = { /* Kalıcılaştırma hatası tarif akışını bozmaz. */ },
+        ) {
+            userPreferences.dismissUnsavedRecipeNotice(recipeId)
+        }
+    }
+
+    private suspend fun isUnsavedNoticeDismissed(recipeId: String): Boolean = try {
+        recipeId in userPreferences.dismissedUnsavedRecipeIds.first()
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (_: Exception) {
+        false
     }
 
     private fun openSaveSheet() {
@@ -351,3 +406,4 @@ private const val KEY_IS_SAVED = "is_saved"
 private const val KEY_IS_ADDED_TO_SHOPPING_LIST = "is_added_to_shopping_list"
 private const val KEY_SHOW_SIGN_IN_OFFER = "show_sign_in_offer"
 private const val KEY_SHOW_SAVE_SHEET = "show_save_sheet"
+private const val KEY_IS_UNSAVED_NOTICE_DISMISSED = "is_unsaved_notice_dismissed"

@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.map
 
 /**
  * DataStore tabanlı özellik bayrakları uygulaması (ROADMAP §12.6.1, ADR-0005).
- * Fiyat karşılaştırma bayrağı varsayılan olarak `false` döner.
+ * Bayraklar varsayılan olarak `false` döner.
  */
 class DataStoreFeatureFlagRepository(
     private val dataStore: DataStore<Preferences>,
@@ -27,8 +27,21 @@ class DataStoreFeatureFlagRepository(
         }
     }
 
+    override val isCloudBackupEnabled: Flow<Boolean> =
+        dataStore.data.map { preferences ->
+            preferences[KEY_CLOUD_BACKUP_ENABLED] ?: DEFAULT_CLOUD_BACKUP_ENABLED
+        }
+
+    override suspend fun setCloudBackupEnabled(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[KEY_CLOUD_BACKUP_ENABLED] = enabled
+        }
+    }
+
     companion object {
         const val DEFAULT_PRICE_COMPARISON_ENABLED = false
         val KEY_PRICE_COMPARISON_ENABLED = booleanPreferencesKey("feature_price_comparison_enabled")
+        const val DEFAULT_CLOUD_BACKUP_ENABLED = false
+        val KEY_CLOUD_BACKUP_ENABLED = booleanPreferencesKey("feature_cloud_backup_enabled")
     }
 }

@@ -177,6 +177,18 @@ class DataStoreUserPreferencesRepository(
     override val signInOfferShown: Flow<Boolean> =
         dataStore.data.map { preferences -> preferences[KEY_SIGN_IN_OFFER_SHOWN] ?: false }
 
+    // ── Kayıptan kaçınma bildirim tercihleri (issue #203) ────────────────────
+
+    override val dismissedUnsavedRecipeIds: Flow<Set<String>> =
+        dataStore.data.map { preferences ->
+            preferences[KEY_DISMISSED_UNSAVED_RECIPE_IDS] ?: emptySet()
+        }
+
+    override val isBackupPromptDismissed: Flow<Boolean> =
+        dataStore.data.map { preferences ->
+            preferences[KEY_BACKUP_PROMPT_DISMISSED] ?: false
+        }
+
     override suspend fun setDefaultServings(servings: Int) {
         dataStore.edit { preferences ->
             preferences[KEY_DEFAULT_SERVINGS] = servings.coerceIn(RecipeRequestLimits.SERVINGS_RANGE)
@@ -223,6 +235,18 @@ class DataStoreUserPreferencesRepository(
         dataStore.edit { preferences -> preferences[KEY_SIGN_IN_OFFER_SHOWN] = true }
     }
 
+    override suspend fun dismissUnsavedRecipeNotice(recipeId: String) {
+        if (recipeId.isBlank()) return
+        dataStore.edit { preferences ->
+            val existing = preferences[KEY_DISMISSED_UNSAVED_RECIPE_IDS] ?: emptySet()
+            preferences[KEY_DISMISSED_UNSAVED_RECIPE_IDS] = existing + recipeId
+        }
+    }
+
+    override suspend fun markBackupPromptDismissed() {
+        dataStore.edit { preferences -> preferences[KEY_BACKUP_PROMPT_DISMISSED] = true }
+    }
+
     // "Tüm verilerimi sil" akışı (issue #18): tüm anahtarları kaldırır; okuma
     // akışları böylece varsayılana (dil null, diyet/alerjen boş, mutfak null, tema SYSTEM,
     // gruplama açık, porsiyon 2, süre 30, bilgi satırı kapalı) döner.
@@ -249,5 +273,8 @@ class DataStoreUserPreferencesRepository(
         val KEY_KITCHEN_READINESS_CARD_DISMISSED =
             booleanPreferencesKey("kitchen_readiness_card_dismissed")
         val KEY_SIGN_IN_OFFER_SHOWN = booleanPreferencesKey("sign_in_offer_shown")
+        val KEY_DISMISSED_UNSAVED_RECIPE_IDS =
+            stringSetPreferencesKey("dismissed_unsaved_recipe_ids")
+        val KEY_BACKUP_PROMPT_DISMISSED = booleanPreferencesKey("backup_prompt_dismissed")
     }
 }

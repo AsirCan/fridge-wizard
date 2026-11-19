@@ -8,10 +8,12 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,8 +26,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.TextButton
+import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -274,6 +279,7 @@ internal fun RecipesContent(
                             recipe = currentStage.recipe,
                             state = state,
                             onSave = { onAction(RecipesAction.OpenSaveSheet) },
+                            onDismissUnsavedNotice = { onAction(RecipesAction.DismissUnsavedNotice) },
                             onAddMissing = { onAction(RecipesAction.AddMissingToShoppingList) },
                             onStartCooking = onStartCooking,
                         )
@@ -484,6 +490,7 @@ private fun ReadyStage(
     recipe: Recipe,
     state: RecipesUiState,
     onSave: () -> Unit,
+    onDismissUnsavedNotice: () -> Unit,
     onAddMissing: () -> Unit,
     onStartCooking: (recipeId: String, servings: Int) -> Unit,
 ) {
@@ -530,6 +537,99 @@ private fun ReadyStage(
                         if (isAdded) R.string.shopping_added_label else R.string.shopping_add_missing_button,
                     ),
                 )
+            }
+        }
+    }
+    if (state.showUnsavedNotice) {
+        UnsavedRecipeNoticeBanner(
+            isSaving = state.isSaving,
+            onSave = onSave,
+            onDismiss = onDismissUnsavedNotice,
+        )
+    }
+}
+
+/**
+ * Kaydedilmemiş tarif teslim edildiğinde geçmişin [RecipeHistoryRepository.MAX_ENTRIES]
+ * sınırı nedeniyle tarifin kalıcı olmadığını sakin bir dille bildiren bilgi
+ * şeridi (issue #203).
+ *
+ * Karanlık kalıp sınırını korur: kırmızı/hata rengi, geri sayım veya titreşim
+ * kullanılmaz; ikona ek olarak açıklama metni sunulur ve "Gerek yok" kararı bu
+ * tarif için kalıcı olarak saklanır.
+ */
+@Composable
+internal fun UnsavedRecipeNoticeBanner(
+    isSaving: Boolean,
+    onSave: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("unsaved_recipe_notice"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    text = stringResource(R.string.recipe_unsaved_notice_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Text(
+                text = stringResource(
+                    R.string.recipe_unsaved_notice_body,
+                    RecipeHistoryRepository.MAX_ENTRIES,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            // %200 yazı ölçeğinde ve dar ekranlarda düğmelerin ezilmemesi için
+            // `Row` yerine `FlowRow` kullanılır.
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilledTonalButton(
+                    onClick = onSave,
+                    enabled = !isSaving,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("unsaved_notice_save_button"),
+                ) {
+                    Text(text = stringResource(R.string.recipe_unsaved_notice_save))
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("unsaved_notice_dismiss_button"),
+                ) {
+                    Text(text = stringResource(R.string.recipe_unsaved_notice_dismiss))
+                }
             }
         }
     }
