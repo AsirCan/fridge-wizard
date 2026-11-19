@@ -9,15 +9,21 @@ import com.fridgewizard.app.presentation.mvi.UiState
 
 /**
  * Bağlantıdan tarif içe aktarma önizlemesinin MVI sözleşmesi
- * (issue #150, ADR-0023).
+ * (issue #150, #195, ADR-0023).
  *
  * Ekranın varlık sebebi ADR-0023'ün kararı: sunucu malzemeleri **ham dize**
  * döndürüyor ve kanonik birime çevirme burada, **kullanıcının
  * düzeltebileceği** yerde yapılıyor. Sunucunun tahminini kesinmiş gibi
  * kaydetmek, düzeltilemeyen bir yanlış üretirdi.
+ *
+ * [showSharedWithoutUrlNotice], sistem Paylaş menüsünden (`ACTION_SEND`)
+ * gelen metinde geçerli bir HTTP/HTTPS bağlantısı bulunamadığında (`true`)
+ * adres alanının yakınında bilgilendirme metni gösterir; bir [AppError]
+ * değildir ve kullanıcı adres alanını ilk kez değiştirdiğinde kapanır.
  */
 data class ImportPreviewUiState(
     val url: String = "",
+    val showSharedWithoutUrlNotice: Boolean = false,
     val isImporting: Boolean = false,
     val isSaving: Boolean = false,
     val recipe: ImportedRecipe? = null,
