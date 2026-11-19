@@ -1,6 +1,7 @@
 package com.fridgewizard.app.presentation.onboarding
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.common.EpochClock
 import com.fridgewizard.app.core.model.PantryItem
@@ -14,6 +15,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Tanıtım akışı ve akıllı varsayılan seçimi (issue #22, #199).
@@ -23,6 +30,11 @@ import javax.inject.Inject
  * kullanıcıyı boşlukla bırakmamak için porsiyon ve süreyi yazar; "Kendim
  * seçerim" dışında kalan yollar seçili kiler kalemlerini idempotent biçimde
  * kilere tohumlar.
+ *
+ * Ayarlar'dan yeniden açıldığında ([OnboardingRepository.hasCompletedOnboarding]
+ * `true`) akış farklı davranır: "Atla" hiçbir tercihi ezmez ve kiler yeniden
+ * tohumlanmaz; 4. sayfa sabit varsayılanlar yerine kullanıcının kayıtlı
+ * porsiyon/süre tercihleriyle açılır (issue #199).
  */
 @HiltViewModel
 class OnboardingViewModel @Inject constructor(
@@ -35,6 +47,79 @@ class OnboardingViewModel @Inject constructor(
 ) : MviViewModel<OnboardingUiState, OnboardingAction, OnboardingEffect>(
     savedState.restoredOnboardingState(),
 ) {
+
+    @Volatile
+    private var userModifiedServings = false
+
+    @Volatile
+    private var userModifiedMaxTime = false
+
+    /**
+     * Süreç ölümünden geri yüklenen seçim var mı?
+     *
+     * Yalnız oluşturma anında okunur; aksi halde yükleme tamamlanmadan önce
+     * kullanıcının yaptığı bir seçim [onStateChanged] üzerinden
+     * [SavedStateHandle]'a yazıldığında süreç ölümü sanılıp kayıtlı tercih
+     * okuması tamamen atlanır.
+     */
+    private val hasRestoredSelections: Boolean = savedState.hasRestoredSelections()
+
+    /**
+     * Tanıtım daha önce tamamlandı mı (Ayarlar'dan yeniden açma)?
+     *
+     * Tek okuma hem 4. sayfanın başlangıç değerlerini hem de tamamlama
+     * davranışını besler. `async` bilinçli: yükleme bitmeden "Atla"ya
+     * basılsa bile [complete] bu değeri bekler ve kayıtlı tercihleri
+     * yanlışlıkla ezmez.
+     */
+    private val hasCompletedBefore: Deferred<Boolean> =
+        viewModelScope.async(dispatchers.io) {
+            try {
+                onboardingRepository.hasCompletedOnboarding.first()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                // Bayrak okunamazsa yıkıcı olmayan yeniden açılış davranışına
+                // (`true`) düşülür: "Atla" mevcut tercihleri ezmez ve kiler
+                // tohumlanmaz; ilk açılışta zaten depo varsayılanları geçerlidir.
+                true
+            }
+        }
+
+    init {
+        // Ayarlar'dan yeniden açılışta 4. sayfa sabit varsayılanlarla değil,
+        // kullanıcının kayıtlı tercihleriyle açılır. Süreç ölümünden geri
+        // gelen veya yükleme sırasında kullanıcının dokunduğu seçim korunur.
+        viewModelScope.launch {
+            if (!hasCompletedBefore.await() || hasRestoredSelections) {
+                return@launch
+            }
+            val (storedServings, storedMaxTime) = try {
+                withContext(dispatchers.io) {
+                    userPreferencesRepository.defaultServings.first() to
+                        userPreferencesRepository.defaultMaxTimeMinutes.first()
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                return@launch
+            }
+            setState {
+                copy(
+                    servings = if (userModifiedServings) {
+                        servings
+                    } else {
+                        storedServings.coerceIn(RecipeRequestLimits.SERVINGS_RANGE)
+                    },
+                    maxTimeMinutes = if (userModifiedMaxTime) {
+                        maxTimeMinutes
+                    } else {
+                        storedMaxTime
+                    },
+                )
+            }
+        }
+    }
 
     /**
      * Süreç ölümünde yalnız kullanıcının seçtiği üç varsayılan korunur
@@ -61,8 +146,11 @@ class OnboardingViewModel @Inject constructor(
 
     override fun onAction(action: OnboardingAction) {
         when (action) {
-            is OnboardingAction.SelectServings -> setState {
-                copy(servings = action.servings.coerceIn(RecipeRequestLimits.SERVINGS_RANGE))
+            is OnboardingAction.SelectServings -> {
+                userModifiedServings = true
+                setState {
+                    copy(servings = action.servings.coerceIn(RecipeRequestLimits.SERVINGS_RANGE))
+                }
             }
 
             is OnboardingAction.ToggleStaple -> setState {
@@ -74,23 +162,29 @@ class OnboardingViewModel @Inject constructor(
                 copy(selectedStaples = updated)
             }
 
-            is OnboardingAction.SelectMaxTime -> setState {
-                copy(maxTimeMinutes = action.minutes)
+            is OnboardingAction.SelectMaxTime -> {
+                userModifiedMaxTime = true
+                setState {
+                    copy(maxTimeMinutes = action.minutes)
+                }
             }
 
             is OnboardingAction.Skip -> complete(
                 stapleNames = action.stapleNames,
                 seedPantry = true,
+                writeSelectionsOnReentry = false,
             )
 
             is OnboardingAction.Finish -> complete(
                 stapleNames = action.stapleNames,
                 seedPantry = true,
+                writeSelectionsOnReentry = true,
             )
 
             OnboardingAction.ChooseMyself -> complete(
                 stapleNames = emptyList(),
                 seedPantry = false,
+                writeSelectionsOnReentry = true,
             )
         }
     }
@@ -98,6 +192,7 @@ class OnboardingViewModel @Inject constructor(
     private fun complete(
         stapleNames: List<String>,
         seedPantry: Boolean,
+        writeSelectionsOnReentry: Boolean,
     ) {
         val current = state.value
         if (current.isCompleting) return
@@ -109,14 +204,27 @@ class OnboardingViewModel @Inject constructor(
             dispatchers.io,
             onError = { sendEffect(OnboardingEffect.Completed) },
         ) {
-            userPreferencesRepository.setDefaultServings(current.servings)
-            userPreferencesRepository.setDefaultMaxTimeMinutes(current.maxTimeMinutes)
-            if (seedPantry) {
-                seedPantry(stapleNames)
+            if (hasCompletedBefore.await()) {
+                // Ayarlar'dan yeniden açılış: "Atla" hiçbir tercihi ezmez,
+                // diğer yollar yalnız bu turda seçilenleri yazar; kiler
+                // tohumlanmaz (issue #199).
+                if (writeSelectionsOnReentry) {
+                    writeSelections(current)
+                }
+            } else {
+                writeSelections(current)
+                if (seedPantry) {
+                    seedPantry(stapleNames)
+                }
             }
             onboardingRepository.setCompleted(true)
             sendEffect(OnboardingEffect.Completed)
         }
+    }
+
+    private suspend fun writeSelections(current: OnboardingUiState) {
+        userPreferencesRepository.setDefaultServings(current.servings)
+        userPreferencesRepository.setDefaultMaxTimeMinutes(current.maxTimeMinutes)
     }
 
     private suspend fun seedPantry(stapleNames: List<String>) {
@@ -158,6 +266,17 @@ private const val KEY_SERVINGS = "onboarding_servings"
 private const val KEY_SELECTED_STAPLES = "onboarding_selected_staples"
 private const val KEY_MAX_TIME_MINUTES = "onboarding_max_time_minutes"
 private const val KEY_MAX_TIME_UNLIMITED = "onboarding_max_time_unlimited"
+
+/**
+ * Süreç ölümünden geri gelen bir kullanıcı seçimi var mı?
+ *
+ * Varsa kayıtlı tercihlerin üzerine yazılmaz: geri yüklenen değer, aynı
+ * oturumda kullanıcının dokunduğu en son değerdir.
+ */
+private fun SavedStateHandle.hasRestoredSelections(): Boolean =
+    get<Int>(KEY_SERVINGS) != null ||
+        get<Boolean>(KEY_MAX_TIME_UNLIMITED) != null ||
+        get<Int>(KEY_MAX_TIME_MINUTES) != null
 
 /**
  * Kayıtlı durumdan başlangıç durumunu kurar; kayıt yoksa varsayılanlara düşer.
