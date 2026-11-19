@@ -17,6 +17,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fridgewizard.app.core.model.DietTags
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.ThemeMode
+import com.fridgewizard.app.domain.model.RecipeQuota
+import com.fridgewizard.app.screenshot.ScreenshotFixtures
 import com.fridgewizard.app.ui.theme.FridgeWizardTheme
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
 import org.junit.Assert.assertEquals
@@ -42,6 +44,7 @@ class SettingsContentTest {
         state: SettingsUiState,
         onAction: (SettingsAction) -> Unit = {},
         onOpenPrivacyPolicy: (String) -> Unit = {},
+        onOpenQuotaLimit: () -> Unit = {},
     ): @Composable () -> Unit = {
         FridgeWizardTheme {
             CompositionLocalProvider(LocalReduceMotion provides true) {
@@ -53,6 +56,7 @@ class SettingsContentTest {
                     onOpenPrivacyPolicy = onOpenPrivacyPolicy,
                     onNavigateToAisleSettings = {},
                     onNavigateToAccount = {},
+                    onOpenQuotaLimit = onOpenQuotaLimit,
                 )
             }
         }
@@ -294,6 +298,53 @@ class SettingsContentTest {
             )
             onNodeWithText("Bring back the readiness card").performScrollTo().assertIsDisplayed()
         }
+    }
+
+    // ── Kota göstergesi (issue #204) ────────────────────────────────────────
+
+    @Test
+    fun `kota null iken kota gostergesi cizilmez`() = runComposeUiTest {
+        setContent(content(loaded().copy(quota = null)))
+
+        onNodeWithTag("quota_indicator").assertDoesNotExist()
+    }
+
+    @Test
+    fun `kota tukenmemisken kullanim etiketi gorunur secenekler butonu yoktur`() = runComposeUiTest {
+        setContent(
+            content(
+                loaded().copy(
+                    quota = RecipeQuota(
+                        used = 23,
+                        limit = 30,
+                        resetsAtEpochMillis = ScreenshotFixtures.QUOTA_RESETS_AT_MILLIS,
+                    ),
+                ),
+            ),
+        )
+
+        onNodeWithTag("quota_indicator").performScrollTo().assertIsDisplayed()
+        onNodeWithText("Bu ay 23/30 tarif").performScrollTo().assertIsDisplayed()
+        onNodeWithTag("quota_indicator_see_options").assertDoesNotExist()
+        onNodeWithText("Seçenekleri gör").assertDoesNotExist()
+    }
+
+    @Test
+    fun `kota tukenmisken secenekleri gor gorunur ve onOpenQuotaLimit cagirir`() = runComposeUiTest {
+        var openCount = 0
+        setContent(
+            content(
+                state = loaded().copy(quota = ScreenshotFixtures.exhaustedQuota),
+                onOpenQuotaLimit = { openCount++ },
+            ),
+        )
+
+        onNodeWithTag("quota_indicator").performScrollTo().assertIsDisplayed()
+        onNodeWithText("Bu ay 30/30 tarif").performScrollTo().assertIsDisplayed()
+        onNodeWithText("Seçenekleri gör").performScrollTo().assertIsDisplayed()
+        onNodeWithTag("quota_indicator_see_options").performScrollTo().performClick()
+
+        assertEquals(1, openCount)
     }
 
     private companion object {

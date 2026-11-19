@@ -31,6 +31,7 @@ import com.fridgewizard.app.presentation.settings.SettingsContent
 import com.fridgewizard.app.presentation.settings.SettingsUiState
 import com.fridgewizard.app.presentation.shopping.ShoppingListContent
 import com.fridgewizard.app.presentation.shopping.ShoppingListUiState
+import com.fridgewizard.app.presentation.upgrade.QuotaLimitContent
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -121,6 +122,16 @@ class ScreenScreenshotTest {
                 onNavigateToPantry = {},
             )
         }
+
+    @Test
+    fun ingredientsQuotaIndicator() = captureScreenshotMatrix("ingredients_quota_indicator") {
+        IngredientsContent(
+            state = ScreenshotFixtures.ingredientsQuotaIndicator,
+            onAction = {},
+            onNavigateToRecognition = {},
+            onNavigateToPantry = {},
+        )
+    }
 
     // ── Tarif ───────────────────────────────────────────────────────────────
 
@@ -500,6 +511,39 @@ class ScreenScreenshotTest {
             onAction = {},
             onOpenRecipe = {},
             onOpenHistoryRecipe = {},
+        )
+    }
+
+    // -- Kota sınırı ve yükseltme (issue #204) -----------------------------
+
+    @Test
+    fun quotaLimitReady() = captureScreenshotMatrix("quota_limit_ready") {
+        QuotaLimitContent(
+            state = ScreenshotFixtures.quotaLimitReady,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }
+
+    /**
+     * Hazır hâlin tüm gövdesi (politika ve giriş notu dahil) tek karede:
+     * `%200` yazı ölçeğinde katlama altında kalan metinleri kapıya alır.
+     */
+    @Test
+    fun quotaLimitReadyFull() = captureFullHeightScreenshot("quota_limit_ready") {
+        QuotaLimitContent(
+            state = ScreenshotFixtures.quotaLimitReady,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }
+
+    @Test
+    fun quotaLimitUnavailable() = captureScreenshotMatrix("quota_limit_unavailable") {
+        QuotaLimitContent(
+            state = ScreenshotFixtures.quotaLimitUnavailable,
+            onAction = {},
+            onNavigateBack = {},
         )
     }
 }

@@ -2,19 +2,26 @@ package com.fridgewizard.app.accessibility
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.fridgewizard.app.domain.model.BillingPeriod
 import com.fridgewizard.app.presentation.common.RecipeContent
 import com.fridgewizard.app.presentation.recipes.UnsavedRecipeNoticeBanner
 import com.fridgewizard.app.presentation.saved.CloudBackupFramingSheetBody
 import com.fridgewizard.app.presentation.saved.CloudBackupSummary
 import com.fridgewizard.app.presentation.saved.HistoryCard
+import com.fridgewizard.app.presentation.upgrade.QuotaLimitAction
+import com.fridgewizard.app.presentation.upgrade.QuotaLimitContent
 import com.fridgewizard.app.screenshot.ScreenshotFixtures
 import com.fridgewizard.app.ui.theme.FridgeWizardTheme
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
@@ -170,6 +177,63 @@ class ColorIsNotTheOnlySignalTest {
             backupBody.contains("14") &&
                 backupBody.contains("23") &&
                 backupBody.contains("9"),
+        )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun quotaPlanSelectionConveysStateWithTextNotOnlyColor() =
+        androidx.compose.ui.test.v2.runComposeUiTest {
+        var selectedPeriod by mutableStateOf(BillingPeriod.YEARLY)
+        setContent {
+            FridgeWizardTheme {
+                CompositionLocalProvider(LocalReduceMotion provides true) {
+                    QuotaLimitContent(
+                        state = ScreenshotFixtures.quotaLimitReady.copy(selectedPeriod = selectedPeriod),
+                        onAction = { action ->
+                            if (action is QuotaLimitAction.SelectPlan) {
+                                selectedPeriod = action.period
+                            }
+                        },
+                        onNavigateBack = {},
+                    )
+                }
+            }
+        }
+
+        // Baskın yıllık kart rengin yanında metinle de ayrışmalı ("Seçili" + tasarruf rozeti).
+        val yearlyInitial = onNodeWithTag("quota_limit_yearly_card")
+            .fetchSemanticsNode()
+            .collectAccessibleText()
+        val monthlyInitial = onNodeWithTag("quota_limit_monthly_card")
+            .fetchSemanticsNode()
+            .collectAccessibleText()
+        assertTrue(
+            "Yıllık kart seçiliyken Seçili ve tasarruf rozeti metinlerini taşımalı: $yearlyInitial",
+            yearlyInitial.contains("Seçili") && yearlyInitial.contains("%40 tasarruf"),
+        )
+        assertTrue(
+            "Aylık kart seçili değilken Seçili metni taşımamalı: $monthlyInitial",
+            !monthlyInitial.contains("Seçili"),
+        )
+
+        // Seçim aylığa geçince "Seçili" metni aylık karta taşınır.
+        onNodeWithTag("quota_limit_monthly_card").performClick()
+        waitForIdle()
+
+        val yearlyAfter = onNodeWithTag("quota_limit_yearly_card")
+            .fetchSemanticsNode()
+            .collectAccessibleText()
+        val monthlyAfter = onNodeWithTag("quota_limit_monthly_card")
+            .fetchSemanticsNode()
+            .collectAccessibleText()
+        assertTrue(
+            "Seçim aylığa geçince Seçili metni aylık karta taşınmalı: $monthlyAfter",
+            monthlyAfter.contains("Seçili"),
+        )
+        assertTrue(
+            "Seçim aylığa geçince yıllık kart Seçili metnini bırakmalı: $yearlyAfter",
+            !yearlyAfter.contains("Seçili") && yearlyAfter.contains("%40 tasarruf"),
         )
     }
 

@@ -7,6 +7,7 @@ import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.RecipeRequest
 import com.fridgewizard.app.core.model.ThemeMode
 import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
+import com.fridgewizard.app.domain.model.RecipeQuota
 import com.fridgewizard.app.domain.usecase.ClearAllUserDataUseCase
 import com.fridgewizard.app.domain.usecase.ObserveKitchenReadinessUseCase
 import com.fridgewizard.app.presentation.common.AppLocaleApplier
@@ -513,5 +514,60 @@ class SettingsViewModelTest {
 
         assertFalse(preferences.isKitchenReadinessCardDismissed.first())
         assertFalse(viewModel.state.value.isRestoreKitchenReadinessVisible)
+    }
+
+    // ── Kota göstergesi (issue #204) ────────────────────────────────────────
+
+    private fun sampleQuota(used: Int = 29, limit: Int = 30) = RecipeQuota(
+        used = used,
+        limit = limit,
+        resetsAtEpochMillis = 0L,
+    )
+
+    /**
+     * Bayrak kapalıyken kota deposuna hiç abone olunmamalı: abone olmak
+     * gereksiz veri erişimi demek ve gizli yüzeyin arkasında trafik doğurur.
+     */
+    @Test
+    fun `kota bayragi kapaliyken kota gosterilmez ve akisa abone olunmaz`() =
+        runTest(testDispatcher) {
+            quotaRepository.setQuota(sampleQuota())
+
+            val viewModel = createViewModel(FakeUserPreferencesRepository())
+            advanceUntilIdle()
+
+            assertNull(viewModel.state.value.quota)
+            assertEquals(0, quotaRepository.subscriptionCount)
+        }
+
+    @Test
+    fun `bayrak acikken kota akistan gelir ve guncellenir`() = runTest(testDispatcher) {
+        val initial = sampleQuota()
+        quotaRepository.setQuota(initial)
+        featureFlags.setQuotaUpgradeEnabled(true)
+
+        val viewModel = createViewModel(FakeUserPreferencesRepository())
+        advanceUntilIdle()
+        assertEquals(initial, viewModel.state.value.quota)
+
+        val updated = initial.copy(used = 30)
+        quotaRepository.setQuota(updated)
+        advanceUntilIdle()
+        assertEquals(updated, viewModel.state.value.quota)
+    }
+
+    @Test
+    fun `bayrak acikken kapatilirsa kota gizlenir`() = runTest(testDispatcher) {
+        quotaRepository.setQuota(sampleQuota())
+        featureFlags.setQuotaUpgradeEnabled(true)
+
+        val viewModel = createViewModel(FakeUserPreferencesRepository())
+        advanceUntilIdle()
+        assertEquals(sampleQuota(), viewModel.state.value.quota)
+
+        featureFlags.setQuotaUpgradeEnabled(false)
+        advanceUntilIdle()
+
+        assertNull(viewModel.state.value.quota)
     }
 }

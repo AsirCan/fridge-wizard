@@ -18,7 +18,12 @@ import com.fridgewizard.app.core.model.RecipeStep
 import com.fridgewizard.app.core.model.SavedRecipe
 import com.fridgewizard.app.core.model.ShoppingAisle
 import com.fridgewizard.app.core.model.ShoppingListItem
+import com.fridgewizard.app.domain.model.BillingPeriod
+import com.fridgewizard.app.domain.model.RecipeQuota
+import com.fridgewizard.app.domain.model.SubscriptionPlan
+import com.fridgewizard.app.domain.model.UpgradeOffer
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
+import com.fridgewizard.app.domain.usecase.CalculateUpgradeOfferUseCase
 import com.fridgewizard.app.presentation.cooking.CookingModeUiState
 import com.fridgewizard.app.presentation.cooking.CookingTimerState
 import com.fridgewizard.app.presentation.importrecipe.EditableIngredientLine
@@ -28,6 +33,8 @@ import com.fridgewizard.app.presentation.onboarding.OnboardingUiState
 import com.fridgewizard.app.presentation.onboarding.PantryStaple
 import com.fridgewizard.app.presentation.pantry.PantryUiState
 import com.fridgewizard.app.presentation.recognition.RecognitionUiState
+import com.fridgewizard.app.presentation.upgrade.CatalogUnavailableReason
+import com.fridgewizard.app.presentation.upgrade.QuotaLimitUiState
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import kotlinx.coroutines.flow.flowOf
 
@@ -383,6 +390,59 @@ internal object ScreenshotFixtures {
             cookCount = 2,
             lastCookedAtEpochMillis = FIXED_NOW_MILLIS - 86_400_000L,
         ),
+    )
+
+    /**
+     * Kota yenilenme anı (issue #204): [FIXED_NOW_MILLIS] (1 Mart 2026 12:00 UTC)
+     * değerinden 31 gün sonrası — 1 Nisan 2026 12:00 UTC ("1 Nisan" / "April 1").
+     * Öğle UTC saati saat dilimi farklarında gün kaymasını engeller.
+     */
+    const val QUOTA_RESETS_AT_MILLIS = FIXED_NOW_MILLIS + 31L * 86_400_000L
+
+    val exhaustedQuota = RecipeQuota(
+        used = 30,
+        limit = 30,
+        resetsAtEpochMillis = QUOTA_RESETS_AT_MILLIS,
+    )
+
+    val upgradeOffer: UpgradeOffer = requireNotNull(
+        CalculateUpgradeOfferUseCase()(
+            plans = listOf(
+                SubscriptionPlan(
+                    productId = "quota_yearly",
+                    period = BillingPeriod.YEARLY,
+                    priceAmountMicros = 299_990_000L,
+                    currencyCode = "TRY",
+                ),
+                SubscriptionPlan(
+                    productId = "quota_monthly",
+                    period = BillingPeriod.MONTHLY,
+                    priceAmountMicros = 41_990_000L,
+                    currencyCode = "TRY",
+                ),
+            ),
+            monthlyRecipeLimit = exhaustedQuota.limit,
+        ),
+    )
+
+    val quotaLimitReady = QuotaLimitUiState.Ready(
+        quota = exhaustedQuota,
+        offer = upgradeOffer,
+        selectedPeriod = BillingPeriod.YEARLY,
+        isSignedIn = false,
+    )
+
+    val quotaLimitUnavailable = QuotaLimitUiState.Unavailable(
+        quota = exhaustedQuota,
+        reason = CatalogUnavailableReason.Offline,
+        isSignedIn = false,
+    )
+
+    val ingredientsQuotaIndicator = IngredientsUiState(
+        ingredients = ingredients,
+        servings = 4,
+        maxTimeText = "45",
+        quota = exhaustedQuota,
     )
 }
 
