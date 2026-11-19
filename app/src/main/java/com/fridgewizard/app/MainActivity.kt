@@ -1,5 +1,6 @@
 package com.fridgewizard.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -10,6 +11,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.core.model.ThemeMode
 import com.fridgewizard.app.presentation.main.MainViewModel
 import com.fridgewizard.app.presentation.navigation.FridgeWizardNavHost
+import com.fridgewizard.app.presentation.share.IncomingShareParser
+import com.fridgewizard.app.presentation.share.IncomingShareViewModel
 import com.fridgewizard.app.ui.theme.FridgeWizardTheme
 import com.fridgewizard.app.ui.theme.resolvesToDarkTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -20,10 +23,14 @@ import dagger.hilt.android.AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
 
     private val viewModel: MainViewModel by viewModels()
+    private val incomingShareViewModel: IncomingShareViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Gelen ACTION_SEND paylaşımının ayrıştırılması ve süreç ölümü/geçmiş
+        // elemesi saf `IncomingShareParser` içinde yapılır (ADR-0014 Karar 7, #195).
+        dispatchIncomingShare(intent, isRestoredInstance = savedInstanceState != null)
         setContent {
             // Başlangıç değeri `SYSTEM`: DataStore'dan ilk değer gelene kadar
             // sistem temasına uyulur. Sabit bir açık/koyu ile başlansaydı koyu
@@ -31,12 +38,37 @@ class MainActivity : AppCompatActivity() {
             val themeMode by viewModel.themeMode.collectAsStateWithLifecycle(
                 initialValue = ThemeMode.SYSTEM,
             )
+            val pendingShare by incomingShareViewModel.pendingShare.collectAsStateWithLifecycle()
             // Eşleme burada değil `resolvesToDarkTheme` içinde (issue #160):
             // aktivite kabuğu hiçbir JVM kapısında koşmadığı için buradaki
             // mantık denetimsiz kalıyordu. Kabukta mantık bırakmamak kural.
             FridgeWizardTheme(darkTheme = themeMode.resolvesToDarkTheme()) {
-                FridgeWizardNavHost()
+                FridgeWizardNavHost(
+                    pendingShare = pendingShare,
+                    onConsumePendingShare = incomingShareViewModel::consume,
+                )
             }
         }
+    }
+
+    /**
+     * `singleTask` örneği açıkken gelen yeni paylaşım niyetlerini yakalar
+     * (ADR-0014 Karar 7, #195). `setIntent(intent)` ile aktivitenin güncel
+     * niyeti yenilenir.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        dispatchIncomingShare(intent, isRestoredInstance = false)
+    }
+
+    private fun dispatchIncomingShare(intent: Intent?, isRestoredInstance: Boolean) {
+        IncomingShareParser.parse(
+            action = intent?.action,
+            mimeType = intent?.type,
+            sharedText = intent?.getCharSequenceExtra(Intent.EXTRA_TEXT),
+            flags = intent?.flags ?: 0,
+            isRestoredInstance = isRestoredInstance,
+        )?.let(incomingShareViewModel::submit)
     }
 }
