@@ -33,6 +33,34 @@
 
 ## Son Durum
 
+### 19 Kasım 2026 (üçüncü giriş) — #199–#204 kod incelemesi takip düzeltmeleri (dal fix/ux-series-followups)
+
+**Ne değişti**
+
+| Kapsam | Değişiklik |
+|---|---|
+| #199 onboarding | Ayarlar'dan yeniden açılışta "Atla" artık tercihleri yazmıyor ve hiçbir yol kileri yeniden tohumlamıyor; 4. sayfa kayıtlı tercihlerle açılıyor. |
+| #199 onboarding — bayrak okuma | Bayrak okuma hatası ilk açılış sayılıp tercihleri eziyordu; artık yıkıcı olmayan taraf seçiliyor. |
+| #199 onboarding — `SavedStateHandle` | Kullanıcının erken seçimi `SavedStateHandle`'a yazılınca "süreç ölümünden geri yüklendi" sanılıp tercih okuması hiç yapılmıyordu; yeni test bunu kırmızıyla yakaladı, ardından düzeltildi. |
+| #199 ingredients | `defaultServings`/`defaultMaxTimeMinutes` artık collect ediliyor; elle düzenlenmemiş alan canlı güncelleniyor. |
+| #200 | `FIRST_RECIPE` `canContinue` kullanıyor. |
+| #201 | Yükleme aşamalarında dış birleştirme kaldırıldı; her satır kendi birleşik düğümü + `liveRegion` Polite; tüm aşama durumları TalkBack'te ayrı okunuyor. Yeni test: `RecipeLoadingAccessibilityTest`. |
+| #203 | #104 yedekleme çerçevesi yalnız `session == null` ve `signInAvailability()` true iken; kayıtlı tarifte geçmişteki silinme rozeti gizli; `isPantrySeedNoticePending` akışına `.catch`. |
+| #204 | Aylık eşdeğer ve tarif başı tutar para birimi alt birimi ölçeğinde `RoundingMode.CEILING` (ör. tarif başı 0,83 ₺ → 0,84 ₺); `BillingUnavailable` için ayrı TR/EN metin ve Tekrar dene gizli; kullanılmayan `Unavailable.isSignedIn` kaldırıldı; kota dolu değilse ekran Hidden; `QuotaLimitContent` `MAX_CONTENT_WIDTH` ile sınırlı; `QuotaIndicator` TalkBack'te tek düğüm (`clearAndSetSemantics`). `IngredientsContentTest` ve `SettingsContentTest`'teki 4 kota testi `onNodeWithContentDescription`'a geçirildi (ilk koşuda bu 4 test kırmızıydı, beklenen kırılma). |
+
+**Nasıl doğrulandı (`fix/ux-series-followups`)**
+
+| Kapsam | Sonuç |
+|---|---|
+| `gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease` (Windows) | ✅ `:app` 1037 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut, bu işle ilgisiz; #204 girişindeki 6 ile değişmedi); `lintDebug` ✅; `assembleDebug` ✅; `assembleRelease` ✅ (R8 ve `lintVitalRelease` dahil). #204 girişindeki 1008'den +29 test. İlk koşu: 1037 testten 5 kırmızı (4 kota içerik testi + 1 onboarding yarış testi), düzeltildi. |
+
+**Koşulmayanlar**
+
+| Koşulmayan | Neden |
+|---|---|
+| `verifyRoborazziDebug` (yerel Windows) | Koşulmadı — Windows'ta yerel doğrulama anlamsız, altınlar Linux'ta üretilir. Kota ekranı altınları bilinçli değişiyor (0,84 ₺, genişlik sınırı); altınlar Screenshot Record workflow'u ile Linux'ta yenilenecek, PR CI'ında doğrulanacak. |
+| Device Tests (`ciPixel8DebugAndroidTest`) | Bu girişte koşulmadı — onboarding/a11y davranışına dokunduğu için PR açıldıktan sonra `workflow_dispatch` ile tetiklenecek. |
+
 ### 19 Kasım 2026 (ikinci giriş) — Issue #204: Çıpalama — kota göstergesi ve yükseltme ekranı (bayrak arkasında)
 
 **Ne değişti**
