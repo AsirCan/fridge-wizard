@@ -7,10 +7,12 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -120,13 +122,13 @@ class ShareIntentImportTest {
 
     private fun awaitSavedRecipesScreen() {
         composeRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) {
-            isDisplayed("import_from_link_button")
+            isDisplayed("import_from_link_button") && !isDisplayed("import_url_field")
         }
     }
 
     private fun awaitIngredientsScreen() {
         composeRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) {
-            isDisplayed("continue_button")
+            isDisplayed("continue_button") && !isDisplayed("import_from_link_button")
         }
     }
 
@@ -202,11 +204,15 @@ class ShareIntentImportTest {
 
             awaitSavedRecipesScreen()
             composeRule.onNodeWithTag("import_from_link_button").assertIsDisplayed()
+            composeRule.onNodeWithTag("nav_saved_button").assertIsSelected()
 
             Espresso.pressBack()
 
             awaitIngredientsScreen()
-            composeRule.onNodeWithTag("continue_button").assertIsDisplayed()
+            composeRule.onAllNodesWithTag("import_from_link_button").assertCountEquals(0)
+            composeRule.onNodeWithTag("nav_home_button").assertIsSelected()
+            composeRule.onNodeWithTag("ingredient_name_input").assertIsDisplayed()
+            composeRule.onNodeWithTag("continue_button").performScrollTo().assertIsDisplayed()
             assertNotEquals(
                 "Malzemeler kök ekranına dönüldüğünde Activity sonlanmış olmamalı",
                 Lifecycle.State.DESTROYED,
