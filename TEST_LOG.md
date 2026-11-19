@@ -33,6 +33,52 @@
 
 ## Son Durum
 
+### 19 Kasım 2026 (beşinci giriş) — Issue #11 (+ #3): düşünme bütçesi, maliyet/gecikme raporu ve tanıma değerlendirmesi (dal feat/11-ai-eval-and-thinking-budget)
+
+**Ne değişti**
+
+| Kapsam | Değişiklik |
+|---|---|
+| Düşünme bütçesi | `LLM_THINKING_BUDGET` → isteğe bağlı `generationConfig.thinkingConfig.thinkingBudget` (`LlmThinkingBudget`). Tanımsız/boş → alan hiç gönderilmez (model varsayılanı); `-1` (dinamik) veya `0..32768` kabul; diğer her değer başlangıçta `IllegalArgumentException` (fail-closed, sessizce yok sayılmaz). `LlmRecipeGenerator` (onarım denemesi dahil) ve `LlmIngredientRecognizer`'a `Application.kt`'den geçiriliyor; seçilen değer loglanıyor. Aralık modelden bağımsız doğrulanıyor — modelin reddettiği değer yalnız canlı çağrıda (HTTP 400) görünür, KDoc'ta not edildi. |
+| Maliyet | `LlmUsageMetadata.thoughtsTokenCount` okunuyor; `LlmCostReporter` düşünme tokenlarını ayrı sayıyor ve ÇIKTI fiyatından maliyete katıyor (önceden düşünen modelde maliyet eksik tahmin ediliyordu). `snapshot()` içindeki Long→Int kırpması kaldırıldı (Int.MAX_VALUE üstü kümülatif token testi). |
+| Paylaşılan JSON | HttpClient `Json` yapılandırması `LlmJson`'a tekilleştirildi (`ignoreUnknownKeys`, `explicitNulls = false`); prod, birim testleri ve canlı eval testleri aynı nesneyi kullanıyor. Yan bulgu: canlı eval testinin kendi istemcisi önceden `explicitNulls = false` kullanmıyordu, yani prod'dan farklı (null alanlı) istek gövdesi gönderiyordu. |
+| Altın set (`golden-v1`, 8 → 13 vaka) | `en-single-ingredient`, `en-crowded-list` (50 malzeme), `en-diet-conflict` (vegan + tavuk/peynir/yumurta), `en-hard-allergen-conflict` (peanuts alerjisi + listede peanuts), `tr-sert-alerjen-cakismasi` (süt + gluten alerjisi; süt, beyaz peynir, un, makarna). Mevcut vakalar değişmedi. |
+| `LiveModelEvalTest` raporu | `backend/build/reports/ai-eval/report.md` + makine-okur `report.json`: model, düşünme bütçesi, fiyat varsayımları; özet (geçen, sözleşme ihlali, alerjen güvenliği ihlali, hata, p50/p95/maks gecikme — tümü ve yalnız başarılı ayrı —, çağrı, prompt/çıktı/düşünme tokenı, toplam ve vaka başı USD); vaka bazlı tablo (vaka başına `snapshot()` farkı). Zaman aşımı vaka sayısı × 3 dk. |
+| Yüzdelik | `LatencyStats` tamsayı nearest-rank `(n*p+99)/100-1`. Eski `((n-1)*95)/100` n=8'de maksimumu değil 7. elemanı veriyordu — yani önceki "p95 27.561 ms" değeri 8 vakalık koşuda gerçek p95'in altında olabilir. |
+| `LiveRecognitionEvalTest` (#3) | Tek görsel duman testi korundu; `RECOGNITION_EVAL_DIR` + `labels.json` ile etiketli klasör koşusu eklendi: mikro precision/recall (payda 0 → tanımsız), tüm adaylar ve güven ≥ 0,6 (`RecognitionResponseValidator.LOW_CONFIDENCE_THRESHOLD`) iki eşikte, 5 güven kovasında TP/FP dağılımı, görsel bazlı TP/FP/FN, token/maliyet ve p95; rapor `recognition-report.md`. Kalite metrikleri koşuyu düşürmez (eşikler onaylanmadı), sözleşme ihlalleri düşürür. Depoya görsel eklenmedi. Saf hesap `RecognitionMetrics` + birim testleri. |
+
+**Nasıl doğrulandı (`feat/11-ai-eval-and-thinking-budget`)**
+
+| Kapsam | Sonuç |
+|---|---|
+| `gradlew.bat :backend:check --rerun-tasks` (Windows, son kod) | ✅ 550 test, 0 hata, 13 atlanan: `LiveModelEvalTest` 1 ve `LiveRecognitionEvalTest` 2 (canlı anahtar/dizin yok, Assume), `RedisQuotaStoreIntegrationTest` 10 (Redis yok — mevcut, bu işle ilgisiz). |
+| Yeni/değişen birim testleri | `LlmThinkingBudgetTest`, `LatencyStatsTest`, `RecognitionMetricsTest`, `LlmCostReporterTest` (düşünme tokenı maliyeti, taşma), `LlmRecipeGeneratorTest` ve `LlmIngredientRecognizerTest` (istek gövdesinde `"thinkingConfig":{"thinkingBudget":0}` var / verilmediğinde anahtar hiç yok), `GoldenSetRegressionTest` 13 vakayla. |
+| Canlı koşu 1 — varsayılan (thinkingConfig yok), `gemini-3.8-flash`, 13 vaka, 19 dk 2 sn | ❌ 0/13 geçti, 13/13 çağrı hatası — 9 vaka 120 sn istek zaman aşımı, 4 vaka HTTP 503 "This model is currently experiencing high demand" (yeniden denemeler sonrası). Başarılı çağrı 0, token 0, maliyet 0 USD. Raporlanan p95 128.185 ms bir MODEL ölçümü DEĞİL, zaman aşımı tavanının ölçümüdür. Alerjen güvenliği ölçülemedi (yanıt yok). Bu koşu `LlmJson` tekilleştirmesinden önceydi. |
+| Canlı koşu 2 — `LLM_THINKING_BUDGET=0` | Koşulamadı (aşağıda). |
+| Kota yoklaması | Koşu 1'den sonra en küçük istek ("Say OK") önce 90 sn yanıtsız kaldı, ardından hem `gemini-3.8-flash` hem `gemini-3.7-flash` HTTP 429 döndü: `generate_content_free_tier_requests`, `GenerateRequestsPerDayPerProjectPerModel-FreeTier` = 20, retryDelay 67437 sn (~18,7 saat). Anahtar ücretsiz katmanda; 13 vakalık set + onarım/yeniden denemeler tek koşuda bile bu sınıra dayanıyor. |
+| Çapraz-aile review (Antigravity Claude Sonnet 5.5, salt-okunur) | 8 bulgu. Düzeltilen: iki ayrı yüzdelik uygulaması tekilleştirildi; kayan nokta `ceil` → tamsayı formül; `snapshot()` `toInt()` taşması; hatalı çağrıların gecikme yüzdeliğine girmesi (başarılı/tümü ayrıldı); testlerin prod `Json` ayarını sınamaması (`LlmJson`); bütçe aralığının modelden bağımsız olması (KDoc notu). Bilinçli bırakılan (düşük): vaka maliyetinin yuvarlanmış snapshot farkından hesaplanması (1e-6 USD mertebesi sapma); NaN güvenin 0,8–1,0 kovasına düşmesi (sözleşme kontrolü zaten yakalıyor). |
+
+**Karşılaştırma (thinking sınırsız ↔ düşük bütçe)**
+
+| Ölçüm | Önceki (8 vaka, 1 başarılı) | Varsayılan (bu dal) | `LLM_THINKING_BUDGET=0` |
+|---|---|---|---|
+| Kalite (geçen vaka) | 1/8 | 0/13 (13 çağrı hatası) | koşulmadı |
+| Alerjen güvenliği | ölçülemedi (7 vaka 429) | ölçülemedi | koşulmadı |
+| Maliyet | 2.142 token → 0,000183 USD (1 vaka) | 0 USD (başarılı çağrı yok) | koşulmadı |
+| p95 gecikme | 27.561 ms (eski formül) | ölçülemedi (128.185 ms = zaman aşımı tavanı) | koşulmadı |
+
+"27,5 sn → yeni değer" karşılaştırması bu dalda YAPILAMADI; hedef ölçüm ücretli katman anahtarıyla ayrıca koşulmalı.
+
+**Koşulmayanlar**
+
+| Koşulmayan | Neden |
+|---|---|
+| Canlı koşu 2 (`LLM_THINKING_BUDGET=0`) ve dolayısıyla düşünme bütçesinin kalite/alerjen/maliyet/p95 etkisi | Ücretsiz katman günlük 20 istek/model kotası doldu (yukarıda). Ürün sahibi kararıyla PR karşılaştırmasız açıldı; ölçüm ücretli katman anahtarıyla issue #11'de kalan iş. Koşulmamış ölçüm başarılı sayılmaz. |
+| `RECOGNITION_EVAL_DIR` etiketli tanıma koşusu | Etiketli yerel görsel seti yok; yalnız birim testleri (`RecognitionMetricsTest`) koştu. |
+| `thinkingBudget` değerinin `gemini-3.8-flash` tarafından kabul edildiği | Canlı doğrulanamadı (429/503); model `0`'ı reddederse HTTP 400 ancak canlı çağrıda görünür. |
+| `:app` testleri, `assembleRelease`, Device Tests | Bu dal yalnız `backend/` ve `TEST_LOG.md`'ye dokunuyor; Android kodu değişmedi. |
+| Kalan bilinen açık: diyet çelişkisi (`tr-diyet-celiskisi`, `en-diet-conflict`) | Makine-denetlenebilir bir değerlendirici ölçütü yok; vakalar yalnız rapor ayrıntısında görünür. |
+
 ### 19 Kasım 2026 (dördüncü giriş) — #195 Paylaş menüsünden tarif içe aktarma (ACTION_SEND) (dal feature/195-action-send-tarif-ice-aktarma)
 
 **Ne değişti**
