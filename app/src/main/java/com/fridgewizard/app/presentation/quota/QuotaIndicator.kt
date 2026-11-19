@@ -16,10 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.fridgewizard.app.R
 import com.fridgewizard.app.domain.model.RecipeQuota
@@ -28,8 +26,10 @@ import com.fridgewizard.app.domain.model.RecipeQuota
  * Aylık tarif üretim kotasını gösteren kart (issue #204).
  *
  * Kullanıcı sınırına çarpmadan önce ilerlemeyi gösterir ("Bu ay 23/30 tarif").
- * Kota dolduğunda ve [onSeeOptions] verildiğinde yükseltme ekranına giden
- * ikincil eylemi sunar.
+ * Bilgi bloğu (etiket + ilerleme çubuğu) TalkBack'te çift okumayı önlemek için
+ * [clearAndSetSemantics] ile tek bir semantik düğümde birleştirilir; kota
+ * dolduğunda ve [onSeeOptions] verildiğinde yükseltme ekranına giden ikincil
+ * eylem ayrıca odaklanabilir kalır.
  */
 @Composable
 fun QuotaIndicator(
@@ -60,20 +60,24 @@ fun QuotaIndicator(
                 ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            LinearProgressIndicator(
-                progress = { quota.progress },
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics {
-                        progressBarRangeInfo = ProgressBarRangeInfo(quota.progress, 0f..1f)
+                    .clearAndSetSemantics {
                         contentDescription = label
                     },
-            )
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                LinearProgressIndicator(
+                    progress = { quota.progress },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             if (seeOptionsAction != null) {
                 TextButton(
                     onClick = seeOptionsAction,

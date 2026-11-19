@@ -16,7 +16,7 @@ enum class CatalogUnavailableReason {
 
 /** Kota sınır ve yükseltme ekranının MVI durum modeli (issue #204). */
 sealed interface QuotaLimitUiState : UiState {
-    /** Bayrak kapalı veya kota henüz yok — ekran geri kapatılır, yüzey hiç çizilmez. */
+    /** Bayrak kapalı, kota henüz yok veya kota dolu değil — ekran geri kapatılır, yüzey hiç çizilmez. */
     data object Hidden : QuotaLimitUiState
 
     /** Kota bilgisi veya abonelik kataloğu yükleniyor. */
@@ -41,7 +41,6 @@ sealed interface QuotaLimitUiState : UiState {
     data class Unavailable(
         val quota: RecipeQuota,
         val reason: CatalogUnavailableReason,
-        val isSignedIn: Boolean = false,
     ) : QuotaLimitUiState
 }
 

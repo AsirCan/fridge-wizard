@@ -5,7 +5,24 @@ import com.fridgewizard.app.domain.model.SubscriptionPlan
 import com.fridgewizard.app.domain.model.UpgradeOffer
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.util.Currency
 import javax.inject.Inject
+
+/** Play Billing mikro para ölçeği: 1 ana para birimi = 10^6 mikro birim. */
+internal const val MICROS_SCALE = 6
+
+/** Tanımsız veya özel ISO 4217 kodları için varsayılan alt birim basamağı. */
+private const val DEFAULT_FRACTION_DIGITS = 2
+
+/**
+ * Para biriminin alt birim basamak sayısını (`JPY` = 0, `TRY`/`USD` = 2)
+ * hesap ve biçimlendirme katmanlarında tek kaynak olarak çözer (issue #204).
+ */
+internal fun currencyFractionDigits(currencyCode: String): Int {
+    val digits = runCatching { Currency.getInstance(currencyCode).defaultFractionDigits }
+        .getOrDefault(DEFAULT_FRACTION_DIGITS)
+    return if (digits < 0) DEFAULT_FRACTION_DIGITS else digits.coerceAtMost(MICROS_SCALE)
+}
 
 /**
  * Mağaza kataloğundaki iki plandan yükseltme teklifini hesaplar (issue #204).
@@ -20,10 +37,12 @@ import javax.inject.Inject
  * Tüketici mevzuatı gösterilen referans fiyatın gerçekte ödenenden farklı
  * görünmemesini ister; bu yüzden iki yön bilinçli olarak farklıdır:
  *
- * - **Aylık eşdeğer ve tarif başına tutar `HALF_UP`**: yıllık fiyatın 12'ye
+ * - **Aylık eşdeğer ve tarif başına tutar `CEILING`**: yıllık fiyatın 12'ye
  *   bölümü aylık gösterilirken aşağı yuvarlanırsa ekrandaki aylık tutar
- *   gerçekte tahsil edilenden düşük görünür. Yukarı yuvarlamak, gösterilen
- *   tutarın asla ödenenin altında kalmamasını sağlar.
+ *   gerçekte tahsil edilenden düşük görünür. Para biriminin alt birimine
+ *   ([Currency.getDefaultFractionDigits]; ör. `JPY` = 0, `TRY`/`USD` = 2)
+ *   yukarı yuvarlamak, gösterilen tutarın asla ödenenin altında kalmamasını ve
+ *   biçimlendirme katmanında ikinci bir yuvarlama yapılmamasını sağlar.
  * - **Tasarruf yüzdesi `FLOOR`**: tasarruf asla abartılmaz. `HALF_UP` %40,6'yı
  *   %41 göstererek kullanıcıya gerçekte olmayan indirim vaat ederdi.
  */
@@ -39,13 +58,18 @@ class CalculateUpgradeOfferUseCase @Inject constructor() {
         if (yearly.priceAmountMicros <= 0 || monthly.priceAmountMicros <= 0) return null
         if (monthlyRecipeLimit <= 0) return null
 
+        val fractionDigits = currencyFractionDigits(yearly.currencyCode)
         val yearlyMicros = BigDecimal.valueOf(yearly.priceAmountMicros)
         val monthlyYearMicros = BigDecimal.valueOf(monthly.priceAmountMicros)
             .multiply(MONTHS_PER_YEAR)
 
-        // Aylık eşdeğer: kuruş aşağı gösterilmez (gerekçe sınıf KDoc'unda).
-        val yearlyPerMonthMicros = yearlyMicros
-            .divide(MONTHS_PER_YEAR, 0, RoundingMode.HALF_UP)
+        // Aylık eşdeğer: para biriminin alt birimine göre yukarı yuvarlanır;
+        // alt birimin bir kesri bile aşağı gösterilmez (gerekçe sınıf KDoc'unda).
+        val yearlyAmount = BigDecimal.valueOf(yearly.priceAmountMicros, MICROS_SCALE)
+        val yearlyPerMonthAmount = yearlyAmount
+            .divide(MONTHS_PER_YEAR, fractionDigits, RoundingMode.CEILING)
+        val yearlyPerMonthMicros = yearlyPerMonthAmount
+            .movePointRight(MICROS_SCALE)
             .longValueExact()
 
         // Tasarruf: (1 - yıllık / (aylık * 12)) * 100, tabana yuvarlanır.
@@ -60,8 +84,13 @@ class CalculateUpgradeOfferUseCase @Inject constructor() {
             .takeIf { it > BigDecimal.ZERO }
             ?.intValueExact()
 
-        val perRecipeMicros = BigDecimal.valueOf(yearlyPerMonthMicros)
-            .divide(BigDecimal.valueOf(monthlyRecipeLimit.toLong()), 0, RoundingMode.HALF_UP)
+        val perRecipeMicros = yearlyPerMonthAmount
+            .divide(
+                BigDecimal.valueOf(monthlyRecipeLimit.toLong()),
+                fractionDigits,
+                RoundingMode.CEILING,
+            )
+            .movePointRight(MICROS_SCALE)
             .longValueExact()
 
         return UpgradeOffer(

@@ -129,8 +129,10 @@ fun OnboardingPages(
                     .widthIn(max = AdaptiveLayout.MAX_CONTENT_WIDTH)
                     .fillMaxSize(),
             ) {
-                // Atla son sayfa dahil tüm sayfalarda görünür ve mevcut
-                // seçimleri (dokunulmadıysa varsayılanları) yazar.
+                // Atla son sayfa dahil tüm sayfalarda görünür. İlk açılışta
+                // mevcut seçimleri (dokunulmadıysa varsayılanları) yazar;
+                // Ayarlar'dan yeniden açıldığında kayıtlı tercihleri ezmez
+                // (issue #199).
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()

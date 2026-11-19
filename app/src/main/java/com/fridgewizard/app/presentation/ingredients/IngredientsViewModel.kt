@@ -25,7 +25,6 @@ import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -64,7 +63,10 @@ class IngredientsViewModel @Inject constructor(
      */
     private var persistedIngredients: List<Ingredient> = state.value.ingredients
 
-    /** Tercih okuması tamamlanmadan kullanıcı değerleri değiştirirse ezilmesini önler. */
+    /**
+     * Tercih akışı canlı izlenirken, kullanıcı alanı elle düzenlediyse akıştan
+     * gelen değerin formu ezmesini önler (issue #199).
+     */
     private var isServingsEdited: Boolean = false
     private var isMaxTimeEdited: Boolean = false
 
@@ -74,33 +76,33 @@ class IngredientsViewModel @Inject constructor(
         // ile yer tutucuları handle'a yazıp "ilk açılış" sinyalini silmesin.
         val hasSavedServings = savedState.contains(KEY_SERVINGS)
         val hasSavedMaxTime = savedState.contains(KEY_MAX_TIME)
-        if (!hasSavedServings || !hasSavedMaxTime) {
-            // Okuma hatasında kullanıcı engellenmez; yer tutucu varsayılanlarla devam edilir.
-            launchCatching {
-                val preferredServings = if (!hasSavedServings) {
-                    userPreferences.defaultServings.first().coerceIn(RecipeRequestLimits.SERVINGS_RANGE)
-                } else {
-                    null
-                }
-                val preferredMaxTimeText = if (!hasSavedMaxTime) {
-                    userPreferences.defaultMaxTimeMinutes.first()?.toString().orEmpty()
-                } else {
-                    null
-                }
-                setState {
-                    copy(
-                        servings = if (preferredServings != null && !isServingsEdited) {
-                            preferredServings
-                        } else {
-                            servings
-                        },
-                        maxTimeText = if (preferredMaxTimeText != null && !isMaxTimeEdited) {
-                            preferredMaxTimeText
-                        } else {
-                            maxTimeText
-                        },
-                    )
-                }
+        if (!hasSavedServings) {
+            viewModelScope.launch {
+                // Tercih tek sefer değil, canlı izlenir: kullanıcı formda porsiyonu
+                // elle düzenlemediyse Ayarlar'daki değişiklik buraya yansır (issue #199).
+                // Okuma hatasında kullanıcı engellenmez; form mevcut değeriyle devam eder.
+                userPreferences.defaultServings
+                    .catch { /* Tercih okunamasa da ekran çalışmaya devam eder. */ }
+                    .collect { preferred ->
+                        if (!isServingsEdited) {
+                            val bounded = preferred.coerceIn(RecipeRequestLimits.SERVINGS_RANGE)
+                            setState { copy(servings = bounded) }
+                        }
+                    }
+            }
+        }
+        if (!hasSavedMaxTime) {
+            viewModelScope.launch {
+                // Süre sınırı da canlı izlenir; elle düzenlenmişse kullanıcının
+                // değeri korunur (issue #199).
+                userPreferences.defaultMaxTimeMinutes
+                    .catch { /* Tercih okunamasa da ekran çalışmaya devam eder. */ }
+                    .collect { preferred ->
+                        if (!isMaxTimeEdited) {
+                            val text = preferred?.toString().orEmpty()
+                            setState { copy(maxTimeText = text) }
+                        }
+                    }
             }
         }
         viewModelScope.launch {
@@ -237,7 +239,10 @@ class IngredientsViewModel @Inject constructor(
             KitchenReadinessStep.PANTRY -> sendEffect(IngredientsEffect.NavigateToPantry)
 
             KitchenReadinessStep.FIRST_RECIPE -> {
-                if (state.value.ingredients.isNotEmpty()) {
+                // Devam edilebilirlik kilerli birleşik listeye göre hesaplanır
+                // (issue #200): kiler doluysa malzeme listesi boş olsa bile
+                // doğrudan tarif isteği kurulur.
+                if (state.value.canContinue) {
                     continueToRecipes()
                 } else {
                     sendEffect(IngredientsEffect.FocusIngredientInput)

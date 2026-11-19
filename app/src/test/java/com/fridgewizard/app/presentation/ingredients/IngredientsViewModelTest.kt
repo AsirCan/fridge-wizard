@@ -628,6 +628,83 @@ class IngredientsViewModelTest {
         assertEquals("", restored.state.value.maxTimeText)
     }
 
+    // --- Tercihlerin canlı izlenmesi (issue #199) ---
+
+    @Test
+    fun `tercih akisi degisince duzenlenmemis porsiyon canli guncellenir`() = runTest(testDispatcher) {
+        val prefs = FakeUserPreferencesRepository(initialDefaultServings = 2)
+        val viewModel = createViewModel(preferences = prefs)
+        advanceUntilIdle()
+        assertEquals(2, viewModel.state.value.servings)
+
+        prefs.setDefaultServings(6)
+        advanceUntilIdle()
+
+        assertEquals(
+            "Ayarlar'daki porsiyon değişikliği forma yansımalı",
+            6,
+            viewModel.state.value.servings,
+        )
+    }
+
+    @Test
+    fun `kullanicinin duzenledigi porsiyon tercih degisiminden sonra korunur`() =
+        runTest(testDispatcher) {
+            val prefs = FakeUserPreferencesRepository(initialDefaultServings = 2)
+            val viewModel = createViewModel(preferences = prefs)
+            advanceUntilIdle()
+
+            viewModel.onAction(IngredientsAction.IncreaseServings)
+            advanceUntilIdle()
+            assertEquals(3, viewModel.state.value.servings)
+
+            prefs.setDefaultServings(8)
+            advanceUntilIdle()
+
+            assertEquals(
+                "Elle düzenlenen porsiyon tercih değişimiyle ezilmemeli",
+                3,
+                viewModel.state.value.servings,
+            )
+        }
+
+    @Test
+    fun `tercih akisi degisince duzenlenmemis sure canli guncellenir`() = runTest(testDispatcher) {
+        val prefs = FakeUserPreferencesRepository(initialDefaultMaxTimeMinutes = 30)
+        val viewModel = createViewModel(preferences = prefs)
+        advanceUntilIdle()
+        assertEquals("30", viewModel.state.value.maxTimeText)
+
+        prefs.setDefaultMaxTimeMinutes(45)
+        advanceUntilIdle()
+
+        assertEquals(
+            "Ayarlar'daki süre değişikliği forma yansımalı",
+            "45",
+            viewModel.state.value.maxTimeText,
+        )
+    }
+
+    @Test
+    fun `kullanicinin duzenledigi sure tercih degisiminden sonra korunur`() = runTest(testDispatcher) {
+        val prefs = FakeUserPreferencesRepository(initialDefaultMaxTimeMinutes = 30)
+        val viewModel = createViewModel(preferences = prefs)
+        advanceUntilIdle()
+        assertEquals("30", viewModel.state.value.maxTimeText)
+
+        viewModel.onAction(IngredientsAction.UpdateMaxTime("90"))
+        advanceUntilIdle()
+
+        prefs.setDefaultMaxTimeMinutes(15)
+        advanceUntilIdle()
+
+        assertEquals(
+            "Elle düzenlenen süre tercih değişimiyle ezilmemeli",
+            "90",
+            viewModel.state.value.maxTimeText,
+        )
+    }
+
     @Test
     fun `kiler doluyken oneriler state te yer alir ve listedekiler dislanir`() = runTest(testDispatcher) {
         pantryRepository.pantryItems.value = listOf(
@@ -697,6 +774,39 @@ class IngredientsViewModelTest {
         assertEquals(37, state.kitchenReadiness?.percent)
         assertEquals(KitchenReadinessStep.FIRST_RECIPE, state.kitchenReadiness?.nextStep)
     }
+
+    @Test
+    fun `kiler doluyken ilk tarif adimi malzeme listesi bos olsa da tarife gecer`() =
+        runTest(testDispatcher) {
+            pantryRepository.pantryItems.value = listOf(
+                PantryItem(id = "p1", name = "Tuz", addedAtEpochMillis = 0L),
+            )
+            val prefs = FakeUserPreferencesRepository(
+                initialKitchenReadinessLatchedSteps = setOf(
+                    KitchenReadinessStep.ONBOARDING.name,
+                    KitchenReadinessStep.PANTRY.name,
+                    KitchenReadinessStep.SERVINGS.name,
+                ),
+                initialDefaultServings = 2,
+            )
+            val viewModel = createViewModel(preferences = prefs)
+            advanceUntilIdle()
+
+            val state = viewModel.state.value
+            assertEquals(KitchenReadinessStep.FIRST_RECIPE, state.kitchenReadiness?.nextStep)
+            assertTrue("malzeme listesi boş olmalı", state.ingredients.isEmpty())
+            assertTrue("kiler doluyken devam edilebilmeli", state.canContinue)
+
+            val effects = mutableListOf<IngredientsEffect>()
+            val job = launch { viewModel.effects.toList(effects) }
+            viewModel.onAction(IngredientsAction.KitchenReadinessPrimaryClick)
+            advanceUntilIdle()
+
+            assertEquals(listOf<IngredientsEffect>(IngredientsEffect.NavigateToRecipes), effects)
+            assertNotNull("kilerden kurulan istek oturuma yazılmalı", session.pendingInput.value)
+            assertEquals(listOf("Tuz"), session.pendingInput.value!!.ingredients.map { it.name })
+            job.cancel()
+        }
 
     @Test
     fun `kart kapatilmissa gorunmez`() = runTest(testDispatcher) {

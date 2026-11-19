@@ -10,11 +10,16 @@ class FakeOnboardingRepository(
     initialCompleted: Boolean = false,
     /** Disk hatası senaryosu: yazma her zaman patlar. */
     private val failOnWrite: Boolean = false,
+    /** Okuma hatası senaryosu: akış ilk toplamada patlar. */
+    private val failOnRead: Boolean = false,
 ) : OnboardingRepository {
 
     private val _completed = MutableStateFlow(initialCompleted)
 
-    override val hasCompletedOnboarding: Flow<Boolean> = _completed
+    override val hasCompletedOnboarding: Flow<Boolean> = kotlinx.coroutines.flow.flow {
+        if (failOnRead) throw IOException("tanıtım bayrağı okunamadı")
+        _completed.collect { emit(it) }
+    }
 
     val isCompleted: Boolean get() = _completed.value
 

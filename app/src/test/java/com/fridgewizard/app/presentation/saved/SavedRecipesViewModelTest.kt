@@ -3,6 +3,7 @@ package com.fridgewizard.app.presentation.saved
 import androidx.lifecycle.SavedStateHandle
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.shared.measurement.MeasurementUnit
+import com.fridgewizard.app.core.model.AccountSession
 import com.fridgewizard.app.core.model.PantryItem
 import com.fridgewizard.app.core.model.Recipe
 import com.fridgewizard.app.core.model.RecipeHistoryEntry
@@ -10,6 +11,7 @@ import com.fridgewizard.app.core.model.RecipeIngredient
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.RecipeStep
 import com.fridgewizard.app.core.model.ShoppingListItem
+import com.fridgewizard.app.testing.FakeAccountRepository
 import com.fridgewizard.app.testing.FakeFeatureFlagRepository
 import com.fridgewizard.app.testing.FakePantryRepository
 import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
@@ -51,13 +53,19 @@ class SavedRecipesViewModelTest {
     private val featureFlags = FakeFeatureFlagRepository()
     private val userPreferences = FakeUserPreferencesRepository()
 
-    private fun createViewModel(savedState: SavedStateHandle = SavedStateHandle()) = SavedRecipesViewModel(
+    private fun createViewModel(
+        savedState: SavedStateHandle = SavedStateHandle(),
+        account: FakeAccountRepository = FakeAccountRepository(),
+        signInAvailable: Boolean = true,
+    ) = SavedRecipesViewModel(
         savedRecipeRepository = repository,
         historyRepository = history,
         pantryRepository = pantry,
         shoppingListRepository = shoppingList,
         featureFlags = featureFlags,
         userPreferences = userPreferences,
+        accountRepository = account,
+        signInAvailability = { signInAvailable },
         dispatchers = TestDispatcherProvider(testDispatcher),
         savedState = savedState,
     )
@@ -458,4 +466,59 @@ class SavedRecipesViewModelTest {
         assertFalse(viewModel.state.value.showBackupFramingSheet)
         assertEquals(SavedRecipesEffect.OpenAccount, viewModel.effects.first())
     }
+
+    @Test
+    fun `giris yokken ve giris kullanilabiliyorken yedekleme cercevesi acilir`() =
+        runTest(testDispatcher) {
+            featureFlags.setCloudBackupEnabled(true)
+            repository.save(sampleRecipe("rcp-1"))
+            val viewModel = createViewModel(
+                account = FakeAccountRepository(initialSession = null),
+                signInAvailable = true,
+            )
+            advanceUntilIdle()
+
+            assertTrue(viewModel.state.value.showBackupFramingSheet)
+        }
+
+    @Test
+    fun `giris yapilmissa yedekleme cercevesi acilmaz`() = runTest(testDispatcher) {
+        featureFlags.setCloudBackupEnabled(true)
+        repository.save(sampleRecipe("rcp-1"))
+        val viewModel = createViewModel(
+            account = FakeAccountRepository(initialSession = AccountSession("kullanici@example.com")),
+        )
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.isCloudBackupEnabled)
+        assertFalse(viewModel.state.value.showBackupFramingSheet)
+    }
+
+    @Test
+    fun `giris bu surumde kullanilamiyorsa yedekleme cercevesi acilmaz`() =
+        runTest(testDispatcher) {
+            featureFlags.setCloudBackupEnabled(true)
+            repository.save(sampleRecipe("rcp-1"))
+            val viewModel = createViewModel(signInAvailable = false)
+            advanceUntilIdle()
+
+            assertTrue(viewModel.state.value.isCloudBackupEnabled)
+            assertFalse(viewModel.state.value.showBackupFramingSheet)
+        }
+
+    @Test
+    fun `gecmisteki kalici kayit kimlikleri kayitli tariflerden turetilir`() =
+        runTest(testDispatcher) {
+            history.seed(
+                listOf(
+                    RecipeHistoryEntry(sampleRecipe("rcp-kayitli"), generatedAtEpochMillis = 20L),
+                    RecipeHistoryEntry(sampleRecipe("rcp-kayitsiz"), generatedAtEpochMillis = 10L),
+                ),
+            )
+            repository.save(sampleRecipe("rcp-kayitli"))
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            assertEquals(setOf("rcp-kayitli"), viewModel.savedRecipeIds.first())
+        }
 }

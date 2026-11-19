@@ -22,9 +22,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.fridgewizard.app.accessibility.assertNoViolations
+import com.fridgewizard.app.accessibility.auditScreen
 import com.fridgewizard.app.domain.model.BillingPeriod
+import com.fridgewizard.app.domain.model.RecipeQuota
+import com.fridgewizard.app.presentation.adaptive.AdaptiveLayout
 import com.fridgewizard.app.presentation.common.formatDayMonth
 import com.fridgewizard.app.presentation.common.formatMoneyMicros
+import com.fridgewizard.app.presentation.quota.QuotaIndicator
 import com.fridgewizard.app.screenshot.ScreenshotFixtures
 import com.fridgewizard.app.ui.theme.FridgeWizardTheme
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
@@ -32,9 +37,11 @@ import java.util.Locale
 import java.util.TimeZone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -202,6 +209,160 @@ class QuotaLimitContentTest {
 
                 assertEquals(listOf(QuotaLimitAction.Retry), actions)
             }
+        }
+    }
+
+    @Test
+    fun `billingUnavailable durumunda ozel aciklama gosterilir ve tekrar dene gizlenir`() {
+        runComposeUiTest {
+            val billingUnavailableState = ScreenshotFixtures.quotaLimitUnavailable.copy(
+                reason = CatalogUnavailableReason.BillingUnavailable,
+            )
+            val expectedResetDate = resetDateText(billingUnavailableState.quota.resetsAtEpochMillis)
+
+            setContent(content(state = billingUnavailableState))
+
+            onNodeWithTag("quota_limit_yearly_card").assertDoesNotExist()
+            onNodeWithTag("quota_limit_monthly_card").assertDoesNotExist()
+            onNodeWithTag("quota_limit_subscribe").assertDoesNotExist()
+            onNodeWithTag("quota_limit_retry").assertDoesNotExist()
+
+            val allNodes = collectTreeNodes(onRoot().fetchSemanticsNode()) +
+                collectTreeNodes(onRoot(useUnmergedTree = true).fetchSemanticsNode())
+            val currencyHit = allNodes.firstOrNull { node ->
+                val text = node.joinedTextsAndDescriptions()
+                CURRENCY_MARKERS.any { marker -> text.contains(marker) } ||
+                    CURRENCY_TL_WORD.containsMatchIn(text)
+            }
+            assertNull(
+                "Faturalandırma kullanılamazken para birimi metni görünmemeli: ${currencyHit?.joinedTextsAndDescriptions()}",
+                currencyHit,
+            )
+
+            onNodeWithTag("quota_limit_unavailable_reason")
+                .assertIsDisplayed()
+                .assertTextEquals("Bu cihazda Google Play faturalandırması kullanılamıyor.")
+            onNodeWithTag("quota_limit_wait")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertTextEquals("$expectedResetDate tarihini bekleyeceğim")
+        }
+
+        RuntimeEnvironment.setQualifiers("en-rUS-w411dp-h891dp-xhdpi")
+        runComposeUiTest {
+            val billingUnavailableState = ScreenshotFixtures.quotaLimitUnavailable.copy(
+                reason = CatalogUnavailableReason.BillingUnavailable,
+            )
+            setContent(content(state = billingUnavailableState))
+
+            onNodeWithTag("quota_limit_unavailable_reason")
+                .assertIsDisplayed()
+                .assertTextEquals("Google Play billing is not available on this device.")
+            onNodeWithTag("quota_limit_retry").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `genis ekranda icerik okunabilir genislikle sinirlanir ve ortalanir`() = runComposeUiTest {
+        RuntimeEnvironment.setQualifiers("tr-rTR-w1280dp-h800dp-xhdpi")
+        setContent(content(state = ScreenshotFixtures.quotaLimitReady))
+
+        val cardNode = onNodeWithTag("quota_limit_yearly_card").fetchSemanticsNode()
+        val widthDp = cardNode.boundsInRoot.width / density.density
+        assertTrue(
+            "Geniş ekranda içerik ${AdaptiveLayout.MAX_CONTENT_WIDTH.value}dp sınırını aşmamalı (ölçülen: $widthDp)",
+            widthDp <= AdaptiveLayout.MAX_CONTENT_WIDTH.value + 0.5f,
+        )
+        assertTrue(
+            "Geniş ekranda içerik yatayda ortalanmalı (sol=${cardNode.boundsInRoot.left})",
+            cardNode.boundsInRoot.left > 0f,
+        )
+    }
+
+    @Test
+    fun `kota gostergesinde metin semantics agacinda yalnizca bir kez gecer`() {
+        val partialQuota = RecipeQuota(
+            used = 23,
+            limit = 30,
+            resetsAtEpochMillis = ScreenshotFixtures.QUOTA_RESETS_AT_MILLIS,
+        )
+
+        runComposeUiTest {
+            setContent {
+                FridgeWizardTheme {
+                    CompositionLocalProvider(LocalReduceMotion provides true) {
+                        QuotaIndicator(
+                            quota = partialQuota,
+                            onSeeOptions = {},
+                        )
+                    }
+                }
+            }
+
+            val mergedNodes = collectTreeNodes(onRoot().fetchSemanticsNode())
+            val matchingNodes = mergedNodes.filter { node ->
+                node.joinedTextsAndDescriptions().contains("Bu ay 23/30 tarif")
+            }
+            assertEquals(
+                "TalkBack çift okumasını önlemek için etiket birleştirilmiş ağaçta tek düğümde geçmeli",
+                1,
+                matchingNodes.size,
+            )
+            val indicatorNode = matchingNodes.single()
+            assertEquals(
+                listOf("Bu ay 23/30 tarif"),
+                indicatorNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+            assertNull(indicatorNode.config.getOrNull(SemanticsProperties.Text))
+            assertNull(indicatorNode.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo))
+        }
+
+        runComposeUiTest {
+            var seeOptionsClicks = 0
+            setContent {
+                FridgeWizardTheme {
+                    CompositionLocalProvider(LocalReduceMotion provides true) {
+                        QuotaIndicator(
+                            quota = ScreenshotFixtures.exhaustedQuota,
+                            onSeeOptions = { seeOptionsClicks++ },
+                        )
+                    }
+                }
+            }
+
+            val mergedNodes = collectTreeNodes(onRoot().fetchSemanticsNode())
+            val matchingNodes = mergedNodes.filter { node ->
+                node.joinedTextsAndDescriptions().contains("Bu ay 30/30 tarif")
+            }
+            assertEquals(
+                "Kota doluyken de gösterge metni birleştirilmiş ağaçta tek düğümde geçmeli",
+                1,
+                matchingNodes.size,
+            )
+            val indicatorNode = matchingNodes.single()
+            assertEquals(
+                listOf("Bu ay 30/30 tarif"),
+                indicatorNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+            assertNull(indicatorNode.config.getOrNull(SemanticsProperties.Text))
+
+            onNodeWithTag("quota_indicator_see_options")
+                .assertIsDisplayed()
+                .performClick()
+            assertEquals(1, seeOptionsClicks)
+        }
+
+        val originalLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(trLocale)
+            auditScreen {
+                QuotaIndicator(
+                    quota = ScreenshotFixtures.exhaustedQuota,
+                    onSeeOptions = {},
+                )
+            }.assertNoViolations("Kota göstergesi")
+        } finally {
+            Locale.setDefault(originalLocale)
         }
     }
 

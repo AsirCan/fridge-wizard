@@ -58,13 +58,17 @@ data class OnboardingUiState(
 
 sealed interface OnboardingAction : UiAction {
     /**
-     * "Atla" — tanıtım tamamlanmış sayılır, mevcut seçimler (dokunulmadıysa
-     * varsayılanlar) ve [stapleNames] kilere yazılır ("atlamak boşluk üretmez").
+     * "Atla" — tanıtım tamamlanmış sayılır. İlk açılışta mevcut seçimler
+     * (dokunulmadıysa varsayılanlar) ve [stapleNames] kilere yazılır ("atlamak
+     * boşluk üretmez"); Ayarlar'dan yeniden açılışta (`hasCompletedOnboarding == true`)
+     * veya bayrak okunamadığında kayıtlı tercihler ezilmez ve kiler tohumlanmaz (issue #199).
      */
     data class Skip(val stapleNames: List<String> = emptyList()) : OnboardingAction
 
     /**
-     * Son sayfadaki "Bunlarla devam et": seçimler ve [stapleNames] yazılır.
+     * Son sayfadaki "Bunlarla devam et": seçimler yazılır; ilk açılışta
+     * [stapleNames] de kilere tohumlanır, yeniden açılışta kiler yeniden
+     * tohumlanmaz (issue #199).
      *
      * Yerelleştirilmiş adlar ekran tarafından `stringResource` ile çözülüp
      * gönderilir; böylece ViewModel `Context`'e bağlanmaz ve uygulama içi dil

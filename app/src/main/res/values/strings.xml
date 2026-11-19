@@ -684,6 +684,7 @@
     <string name="quota_limit_play_policy_note">Subscription renews automatically. You can cancel anytime on Google Play.</string>
     <string name="quota_limit_signed_out_note">If you sign in, your quota is linked to your account instead of this device.</string>
     <string name="quota_limit_unavailable_offline">No internet connection; we can\'t show plans right now.</string>
+    <string name="quota_limit_unavailable_billing">Google Play billing is not available on this device.</string>
     <string name="quota_limit_unavailable_error">Plans can\'t be loaded right now.</string>
     <string name="quota_limit_retry">Try again</string>
 </resources>

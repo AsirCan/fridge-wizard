@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -54,6 +55,7 @@ import com.fridgewizard.app.R
 import com.fridgewizard.app.domain.model.BillingPeriod
 import com.fridgewizard.app.domain.model.RecipeQuota
 import com.fridgewizard.app.domain.model.UpgradeOffer
+import com.fridgewizard.app.presentation.adaptive.AdaptiveLayout
 import com.fridgewizard.app.presentation.common.formatDayMonth
 import com.fridgewizard.app.presentation.common.formatMoneyMicros
 import java.util.Locale
@@ -134,35 +136,44 @@ internal fun QuotaLimitContent(
             )
         },
     ) { padding ->
-        Column(
+        // Geniş ekranda (tablet/katlanabilir) tek sütunu okunabilir genişlikte
+        // tutup yatayda ortalar (OnboardingPages ve AdaptiveContentPane ile aynı eşik).
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(padding),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            when (state) {
-                QuotaLimitUiState.Hidden -> Unit
-                is QuotaLimitUiState.Loading -> QuotaLimitLoadingBody(
-                    quota = state.quota,
-                    locale = locale,
-                    timeZone = timeZone,
-                )
-                is QuotaLimitUiState.Ready -> QuotaLimitReadyBody(
-                    state = state,
-                    locale = locale,
-                    timeZone = timeZone,
-                    onAction = onAction,
-                    onNavigateBack = onNavigateBack,
-                )
-                is QuotaLimitUiState.Unavailable -> QuotaLimitUnavailableBody(
-                    state = state,
-                    locale = locale,
-                    timeZone = timeZone,
-                    onAction = onAction,
-                    onNavigateBack = onNavigateBack,
-                )
+            Column(
+                modifier = Modifier
+                    .widthIn(max = AdaptiveLayout.MAX_CONTENT_WIDTH)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                when (state) {
+                    QuotaLimitUiState.Hidden -> Unit
+                    is QuotaLimitUiState.Loading -> QuotaLimitLoadingBody(
+                        quota = state.quota,
+                        locale = locale,
+                        timeZone = timeZone,
+                    )
+                    is QuotaLimitUiState.Ready -> QuotaLimitReadyBody(
+                        state = state,
+                        locale = locale,
+                        timeZone = timeZone,
+                        onAction = onAction,
+                        onNavigateBack = onNavigateBack,
+                    )
+                    is QuotaLimitUiState.Unavailable -> QuotaLimitUnavailableBody(
+                        state = state,
+                        locale = locale,
+                        timeZone = timeZone,
+                        onAction = onAction,
+                        onNavigateBack = onNavigateBack,
+                    )
+                }
             }
         }
     }
@@ -285,9 +296,8 @@ private fun QuotaLimitUnavailableBody(
     val resetDateText = formatDayMonth(state.quota.resetsAtEpochMillis, locale, timeZone)
     val reasonRes = when (state.reason) {
         CatalogUnavailableReason.Offline -> R.string.quota_limit_unavailable_offline
-        CatalogUnavailableReason.BillingUnavailable,
-        CatalogUnavailableReason.Error,
-        -> R.string.quota_limit_unavailable_error
+        CatalogUnavailableReason.BillingUnavailable -> R.string.quota_limit_unavailable_billing
+        CatalogUnavailableReason.Error -> R.string.quota_limit_unavailable_error
     }
 
     Column(
@@ -311,15 +321,19 @@ private fun QuotaLimitUnavailableBody(
             )
         }
 
-        Button(
-            onClick = { onAction(QuotaLimitAction.Retry) },
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .testTag("quota_limit_retry"),
-        ) {
-            Text(text = stringResource(R.string.quota_limit_retry))
+        // Play faturalandırması cihazda kullanılamıyorsa yeniden denemek durumu
+        // değiştirmeyeceğinden düğme gizlenir; yalnızca bekleme yolu sunulur.
+        if (state.reason != CatalogUnavailableReason.BillingUnavailable) {
+            Button(
+                onClick = { onAction(QuotaLimitAction.Retry) },
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("quota_limit_retry"),
+            ) {
+                Text(text = stringResource(R.string.quota_limit_retry))
+            }
         }
 
         WaitUntilResetButton(

@@ -339,13 +339,15 @@ internal fun RecipeLoadingContent(state: RecipesUiState, onCancel: () -> Unit) {
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.semantics { heading() },
         )
-        // Yalnız aşama değişince içerik değişir (her saniye değişen bir şey yok);
-        // bu yüzden TalkBack'e aşama değişimi bir kez duyurulur.
+        // Dış sütun alt düğümleri birleştirmez ve liveRegion taşımaz: her
+        // LoadingStageRow kendi birleşik canlı bölgesidir. Birleştirme olsaydı
+        // tek değerli stateDescription çakışırdı; liveRegion yalnız dış sütunda
+        // kalsaydı aşama geçişinde yalnızca çocuk satırın stateDescription'ı
+        // değişeceği için dış düğümden canlı bölge olayı çıkmazdı (issue #201).
         Column(
             verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
                 .testTag("recipe_loading_stages"),
         ) {
             stages.forEach { stage -> LoadingStageRow(stage) }
@@ -391,7 +393,13 @@ private fun LoadingStageRow(stage: LoadingStage) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 36.dp)
-            .semantics(mergeDescendants = true) { stateDescription = stateText },
+            // Her aşama satırı birleşik ve nazik canlı bölgedir: yalnız aşama
+            // geçişinde stateDescription'ı değişen satırlar (ad + yeni durum)
+            // TalkBack'e duyurulur; durumu değişmeyen satırlar sessiz kalır.
+            .semantics(mergeDescendants = true) {
+                stateDescription = stateText
+                liveRegion = LiveRegionMode.Polite
+            },
     ) {
         // Durum ikonu süs: durum bilgisi stateDescription ile okunur.
         when (stage.status) {

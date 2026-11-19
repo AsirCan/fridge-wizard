@@ -120,6 +120,46 @@ class QuotaLimitViewModelTest {
         }
 
     @Test
+    fun `bayrak acikken kota dolu degilse gizli kalir ve katalog yuklenmez`() =
+        runTest(testDispatcher) {
+            val viewModel = createViewModel(
+                quotaSource = FakeRecipeQuotaRepository(initialQuota = quota(used = 23, limit = 30)),
+            )
+            advanceUntilIdle()
+
+            assertEquals(QuotaLimitUiState.Hidden, viewModel.state.value)
+            assertEquals(0, catalog.loadCount)
+        }
+
+    @Test
+    fun `kota sonradan doluluktan cikarsa yuzey gizlenir`() = runTest(testDispatcher) {
+        val quotaSource = FakeRecipeQuotaRepository(initialQuota = quota(used = 30, limit = 30))
+        val viewModel = createViewModel(quotaSource = quotaSource)
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value is QuotaLimitUiState.Ready)
+
+        quotaSource.setQuota(quota(used = 0, limit = 30))
+        advanceUntilIdle()
+
+        assertEquals(QuotaLimitUiState.Hidden, viewModel.state.value)
+    }
+
+    @Test
+    fun `kota sonradan dolarsa teklif yuklenir`() = runTest(testDispatcher) {
+        val quotaSource = FakeRecipeQuotaRepository(initialQuota = quota(used = 29, limit = 30))
+        val viewModel = createViewModel(quotaSource = quotaSource)
+        advanceUntilIdle()
+        assertEquals(QuotaLimitUiState.Hidden, viewModel.state.value)
+        assertEquals(0, catalog.loadCount)
+
+        quotaSource.setQuota(quota(used = 30, limit = 30))
+        advanceUntilIdle()
+
+        assertEquals(1, catalog.loadCount)
+        assertTrue(viewModel.state.value is QuotaLimitUiState.Ready)
+    }
+
+    @Test
     fun `bayrak acik ve kota doluyken yillik teklif hazir olur`() = runTest(testDispatcher) {
         val viewModel = createViewModel()
         advanceUntilIdle()

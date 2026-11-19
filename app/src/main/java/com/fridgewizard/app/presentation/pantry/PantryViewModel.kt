@@ -15,6 +15,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.TimeZone
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
 /**
@@ -51,9 +52,11 @@ class PantryViewModel @Inject constructor(
             }
         }
         viewModelScope.launch(dispatchers.io) {
-            userPreferences.isPantrySeedNoticePending.collect { pending ->
-                setState { copy(isSeedNoticePending = pending) }
-            }
+            userPreferences.isPantrySeedNoticePending
+                .catch { emit(false) }
+                .collect { pending ->
+                    setState { copy(isSeedNoticePending = pending) }
+                }
         }
     }
 

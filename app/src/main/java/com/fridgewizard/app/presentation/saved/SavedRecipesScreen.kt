@@ -98,6 +98,8 @@ fun SavedRecipesScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val recipes = viewModel.pagedRecipes.collectAsLazyPagingItems()
+    val savedRecipeIds by viewModel.savedRecipeIds
+        .collectAsStateWithLifecycle(initialValue = emptySet())
     val snackbarHostState = remember { SnackbarHostState() }
     val deleteFailedMessage = stringResource(R.string.saved_delete_failed_snackbar)
     val clearHistoryFailedMessage = stringResource(R.string.history_clear_failed_snackbar)
@@ -117,6 +119,7 @@ fun SavedRecipesScreen(
     SavedRecipesContent(
         state = state,
         recipes = recipes,
+        savedRecipeIds = savedRecipeIds,
         onAction = viewModel::onAction,
         onOpenRecipe = onOpenRecipe,
         onOpenHistoryRecipe = onOpenHistoryRecipe,
@@ -139,6 +142,9 @@ internal fun SavedRecipesContent(
     onAction: (SavedRecipesAction) -> Unit,
     onOpenRecipe: (String) -> Unit,
     onOpenHistoryRecipe: (String) -> Unit,
+    // Geçmişte kalıcı kaydı bulunan tariflerin silinme rozetini gizlemek için
+    // (issue #203). Varsayılan boş küme: eski çağıranlar davranış değiştirmez.
+    savedRecipeIds: Set<String> = emptySet(),
     // Varsayılanı **yalnız gövdede** var: çağıranları ekran görüntüsü,
     // erişilebilirlik ve yerleşim kapıları ve hiçbiri gezinmeyi denemiyor.
     // Durumlu `SavedRecipesScreen`'de varsayılan yok — orada unutulan bir
@@ -230,6 +236,7 @@ internal fun SavedRecipesContent(
                 )
                 else -> HistoryContent(
                     history = state.history,
+                    savedRecipeIds = savedRecipeIds,
                     onOpenHistoryRecipe = onOpenHistoryRecipe,
                     onClearHistory = { onAction(SavedRecipesAction.ClearHistory) },
                 )
@@ -367,6 +374,7 @@ private fun SavedContent(
 @Composable
 private fun HistoryContent(
     history: List<RecipeHistoryEntry>,
+    savedRecipeIds: Set<String>,
     onOpenHistoryRecipe: (String) -> Unit,
     onClearHistory: () -> Unit,
 ) {
@@ -424,9 +432,15 @@ private fun HistoryContent(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             itemsIndexed(history, key = { _, entry -> entry.recipe.id }) { index, entry ->
-                val remainingGenerations = RecipeHistoryRepository.remainingGenerationsBeforePruning(
-                    oneBasedPosition = index + 1,
-                )
+                // Kalıcı kaydı olan tarif geçmişten düşse bile kütüphanede
+                // kalır; "silinecek" rozeti yanıltıcı olurdu (issue #203).
+                val remainingGenerations = if (entry.recipe.id in savedRecipeIds) {
+                    null
+                } else {
+                    RecipeHistoryRepository.remainingGenerationsBeforePruning(
+                        oneBasedPosition = index + 1,
+                    )
+                }
                 HistoryCard(
                     entry = entry,
                     remainingGenerations = remainingGenerations,

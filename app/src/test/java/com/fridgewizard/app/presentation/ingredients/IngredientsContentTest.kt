@@ -369,7 +369,7 @@ class IngredientsContentTest {
         )
 
         onNodeWithTag("quota_indicator").performScrollTo().assertIsDisplayed()
-        onNodeWithText("Bu ay 23/30 tarif").performScrollTo().assertIsDisplayed()
+        onNodeWithContentDescription("Bu ay 23/30 tarif").performScrollTo().assertIsDisplayed()
         onNodeWithTag("quota_indicator_see_options").assertDoesNotExist()
         onNodeWithText("Seçenekleri gör").assertDoesNotExist()
     }
@@ -385,7 +385,7 @@ class IngredientsContentTest {
         )
 
         onNodeWithTag("quota_indicator").performScrollTo().assertIsDisplayed()
-        onNodeWithText("Bu ay 30/30 tarif").performScrollTo().assertIsDisplayed()
+        onNodeWithContentDescription("Bu ay 30/30 tarif").performScrollTo().assertIsDisplayed()
         onNodeWithText("Seçenekleri gör").performScrollTo().assertIsDisplayed()
         onNodeWithTag("quota_indicator_see_options").performScrollTo().performClick()
 

@@ -176,6 +176,189 @@ class OnboardingViewModelTest {
         collector.cancel()
     }
 
+    /**
+     * Ayarlar'dan yeniden açma: "Atla" kayıtlı tercihleri ezmez ve kullanıcının
+     * sildiği kiler ürünlerini geri getirmez (issue #199).
+     */
+    @Test
+    fun `yeniden acilista skip kayitli tercihleri degistirmez ve kileri tohumlamaz`() = runTest {
+        val onboardingRepository = FakeOnboardingRepository(initialCompleted = true)
+        val preferences = FakeUserPreferencesRepository(
+            initialDefaultServings = 6,
+            initialDefaultMaxTimeMinutes = 45,
+        )
+        val pantry = FakePantryRepository()
+        val viewModel = createViewModel(
+            onboardingRepository = onboardingRepository,
+            userPreferencesRepository = preferences,
+            pantryRepository = pantry,
+        )
+        val effects = mutableListOf<OnboardingEffect>()
+        val collector = launch { viewModel.effects.toList(effects) }
+
+        // Başlangıç yüklemesi bitmeden basılsa bile tercihler korunmalı.
+        viewModel.onAction(OnboardingAction.Skip(DEFAULT_STAPLE_NAMES_TR))
+        advanceUntilIdle()
+
+        assertEquals(6, preferences.defaultServings.first())
+        assertEquals(45, preferences.defaultMaxTimeMinutes.first())
+        assertTrue(pantry.items.value.isEmpty())
+        assertFalse(preferences.isPantrySeedNoticePending.first())
+        assertTrue(onboardingRepository.isCompleted)
+        assertEquals(listOf(OnboardingEffect.Completed), effects)
+        collector.cancel()
+    }
+
+    /**
+     * Yeniden açmada son sayfa: kullanıcının bu turda seçtikleri yazılır ama
+     * kiler yeniden tohumlanmaz (issue #199).
+     */
+    @Test
+    fun `yeniden acilista finish secilen degerleri yazar ama kileri tohumlamaz`() = runTest {
+        val preferences = FakeUserPreferencesRepository(
+            initialDefaultServings = 6,
+            initialDefaultMaxTimeMinutes = 45,
+        )
+        val pantry = FakePantryRepository()
+        val viewModel = createViewModel(
+            onboardingRepository = FakeOnboardingRepository(initialCompleted = true),
+            userPreferencesRepository = preferences,
+            pantryRepository = pantry,
+        )
+        val effects = mutableListOf<OnboardingEffect>()
+        val collector = launch { viewModel.effects.toList(effects) }
+
+        advanceUntilIdle()
+        viewModel.onAction(OnboardingAction.SelectServings(4))
+        viewModel.onAction(OnboardingAction.SelectMaxTime(null))
+        viewModel.onAction(OnboardingAction.Finish(DEFAULT_STAPLE_NAMES_TR))
+        advanceUntilIdle()
+
+        assertEquals(4, preferences.defaultServings.first())
+        assertNull(preferences.defaultMaxTimeMinutes.first())
+        assertTrue(pantry.items.value.isEmpty())
+        assertFalse(preferences.isPantrySeedNoticePending.first())
+        assertEquals(listOf(OnboardingEffect.Completed), effects)
+        collector.cancel()
+    }
+
+    /** Yeniden açmada 4. sayfa sabit varsayılanlarla değil, kayıtlı tercihlerle başlar. */
+    @Test
+    fun `yeniden acilista dorduncu sayfa kayitli tercihlerle baslar`() = runTest {
+        val preferences = FakeUserPreferencesRepository(
+            initialDefaultServings = 4,
+            initialDefaultMaxTimeMinutes = null,
+        )
+        val viewModel = createViewModel(
+            onboardingRepository = FakeOnboardingRepository(initialCompleted = true),
+            userPreferencesRepository = preferences,
+        )
+
+        advanceUntilIdle()
+
+        assertEquals(4, viewModel.state.value.servings)
+        assertNull(viewModel.state.value.maxTimeMinutes)
+    }
+
+    /**
+     * Yükleme tamamlanmadan önce kullanıcı 4. sayfada seçim değiştirirse,
+     * geç gelen başlangıç tercih okuması kullanıcının seçimini ezmez ve
+     * sonraki depo yayınları durumu tekrar değiştirmez.
+     */
+    @Test
+    fun `yeniden acilista gec gelen kayitli tercih kullanicinin secimini ezmez`() = runTest {
+        val preferences = FakeUserPreferencesRepository(
+            initialDefaultServings = 4,
+            initialDefaultMaxTimeMinutes = 45,
+        )
+        val viewModel = createViewModel(
+            onboardingRepository = FakeOnboardingRepository(initialCompleted = true),
+            userPreferencesRepository = preferences,
+        )
+
+        // Başlangıç coroutine'i çalışmadan önce kullanıcı porsiyonu değiştirir.
+        viewModel.onAction(OnboardingAction.SelectServings(6))
+        advanceUntilIdle()
+
+        // Kullanıcının dokunduğu porsiyon korunur, dokunmadığı süre depodan yüklenir.
+        assertEquals(6, viewModel.state.value.servings)
+        assertEquals(45, viewModel.state.value.maxTimeMinutes)
+
+        // Depodaki sonraki yayınlar tek seferlik okumayı yeniden tetiklemez.
+        preferences.setDefaultServings(1)
+        preferences.setDefaultMaxTimeMinutes(15)
+        advanceUntilIdle()
+
+        assertEquals(6, viewModel.state.value.servings)
+        assertEquals(45, viewModel.state.value.maxTimeMinutes)
+    }
+
+    /**
+     * Süreç ölümünden geri yüklenen seçim, yeniden açılışta depodaki eski
+     * kayıtlı tercihle ezilmez.
+     */
+    @Test
+    fun `yeniden acilista surec olumunden geri yuklenen secim kayitli tercihle ezilmez`() = runTest {
+        val preferences = FakeUserPreferencesRepository(
+            initialDefaultServings = 4,
+            initialDefaultMaxTimeMinutes = 45,
+        )
+        val initialHandle = SavedStateHandle()
+        val firstViewModel = createViewModel(
+            onboardingRepository = FakeOnboardingRepository(initialCompleted = true),
+            userPreferencesRepository = preferences,
+            savedState = initialHandle,
+        )
+        advanceUntilIdle()
+        firstViewModel.onAction(OnboardingAction.SelectServings(6))
+        firstViewModel.onAction(OnboardingAction.SelectMaxTime(15))
+
+        val restoredViewModel = createViewModel(
+            onboardingRepository = FakeOnboardingRepository(initialCompleted = true),
+            userPreferencesRepository = preferences,
+            savedState = initialHandle.afterProcessDeath(),
+        )
+        advanceUntilIdle()
+
+        assertEquals(6, restoredViewModel.state.value.servings)
+        assertEquals(15, restoredViewModel.state.value.maxTimeMinutes)
+    }
+
+    /**
+     * Bayrak okuması hata verdiğinde güvenli taraf yeniden açılış (`true`)
+     * varsayımıdır: "Atla" mevcut tercihleri ezmez ve kileri tohumlamaz.
+     */
+    @Test
+    fun `bayrak okuma hatasinda skip mevcut tercihleri ezmez ve kileri tohumlamaz`() = runTest {
+        val onboardingRepository = FakeOnboardingRepository(
+            initialCompleted = true,
+            failOnRead = true,
+        )
+        val preferences = FakeUserPreferencesRepository(
+            initialDefaultServings = 6,
+            initialDefaultMaxTimeMinutes = 45,
+        )
+        val pantry = FakePantryRepository()
+        val viewModel = createViewModel(
+            onboardingRepository = onboardingRepository,
+            userPreferencesRepository = preferences,
+            pantryRepository = pantry,
+        )
+        val effects = mutableListOf<OnboardingEffect>()
+        val collector = launch { viewModel.effects.toList(effects) }
+
+        viewModel.onAction(OnboardingAction.Skip(DEFAULT_STAPLE_NAMES_TR))
+        advanceUntilIdle()
+
+        assertEquals(6, preferences.defaultServings.first())
+        assertEquals(45, preferences.defaultMaxTimeMinutes.first())
+        assertTrue(pantry.items.value.isEmpty())
+        assertFalse(preferences.isPantrySeedNoticePending.first())
+        assertTrue(onboardingRepository.isCompleted)
+        assertEquals(listOf(OnboardingEffect.Completed), effects)
+        collector.cancel()
+    }
+
     @Test
     fun `kendim secerim kiler tohumu yazmaz ama porsiyon ve sureyi yazar`() = runTest {
         val onboardingRepository = FakeOnboardingRepository()

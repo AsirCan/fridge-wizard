@@ -53,6 +53,7 @@ class SavedRecipesContentTest {
     private fun content(
         state: SavedRecipesUiState,
         recipes: List<SavedRecipe> = ScreenshotFixtures.savedRecipes,
+        savedRecipeIds: Set<String> = emptySet(),
         onAction: (SavedRecipesAction) -> Unit = {},
     ): @Composable () -> Unit = {
         FridgeWizardTheme {
@@ -60,6 +61,7 @@ class SavedRecipesContentTest {
                 SavedRecipesContent(
                     state = state,
                     recipes = pagingItemsOf(recipes),
+                    savedRecipeIds = savedRecipeIds,
                     onAction = onAction,
                     onOpenRecipe = {},
                     onOpenHistoryRecipe = {},
@@ -367,6 +369,45 @@ class SavedRecipesContentTest {
         } finally {
             RuntimeEnvironment.setQualifiers("tr-rTR-w411dp-h891dp-xhdpi")
         }
+    }
+
+    @Test
+    fun `gecmiste kalici kaydi olan tarifte silinme rozeti gosterilmez`() = runComposeUiTest {
+        val maxEntries = RecipeHistoryRepository.MAX_ENTRIES
+        val threshold = RecipeHistoryRepository.EXPIRY_WARNING_THRESHOLD
+        val warningStart = maxEntries - threshold + 1
+        val entries = (1..maxEntries).map { position ->
+            RecipeHistoryEntry(
+                recipe = ScreenshotFixtures.recipe.copy(
+                    id = "hist-$position",
+                    title = "Geçmiş Tarif $position",
+                ),
+                generatedAtEpochMillis = ScreenshotFixtures.FIXED_NOW_MILLIS - position * 60_000L,
+            )
+        }
+        val historyState = SavedRecipesUiState(
+            isLoading = false,
+            section = SavedSection.HISTORY,
+            history = entries,
+        )
+        val savedId = "hist-$warningStart"
+
+        setContent(
+            content(
+                state = historyState,
+                recipes = emptyList(),
+                savedRecipeIds = setOf(savedId),
+            ),
+        )
+
+        // Kalıcı kaydı olan tarif geçmişten silinse bile kütüphanede kalır.
+        onNodeWithTag("history_list").performScrollToNode(hasTestTag("history_card_$savedId"))
+        onNodeWithTag("history_expiry_badge_$savedId", useUnmergedTree = true).assertDoesNotExist()
+
+        // Kaydedilmemiş son satırda rozet aynen gösterilir.
+        val unsavedId = "hist-$maxEntries"
+        onNodeWithTag("history_list").performScrollToNode(hasTestTag("history_card_$unsavedId"))
+        onNodeWithTag("history_expiry_badge_$unsavedId", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
