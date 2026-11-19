@@ -20,11 +20,15 @@ import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fridgewizard.app.BuildConfig
 import com.fridgewizard.app.MainActivity
+import java.util.concurrent.TimeUnit
+import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -44,13 +48,19 @@ import org.junit.runner.RunWith
  * Sunucu cihaz içinde `8090` portunda (`MockWebServer`) ayağa kaldırılır:
  * paylaşım niyetiyle önizleme ekranı açıldığında ve ekran yeniden
  * yaratıldığında sunucuya **hiçbir otomatik istek gitmediği**
- * (`backend.requestCount == 0`) doğrudan ölçülür (ADR-0014 Karar 7, ADR-0018,
+ * (`takeRequest` penceresi + `backend.requestCount == 0`), kullanıcı "Getir"e
+ * bastığında ise isteğin `/api/v1/recipes/import` uç noktasına gerçekten
+ * ulaştığı (olumlu kontrol) doğrudan ölçülür (ADR-0014 Karar 7, ADR-0018,
  * ADR-0023 Karar 4).
  *
- * Bilinen sınır: `Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY` (Son Uygulamalar /
- * Recents ekranından dönüş) cihaz testinde güvenilir biçimde üretilemez; bu
- * bayrak altında niyetin yeniden tüketilmemesi koşulu birim testiyle
- * (`IncomingShareParser`) ve cihaz üzerinde elle doğrulanır.
+ * Bilinen sınırlar:
+ * - Tanıtım yolu cihazda yalnız temiz kurulumdaki ilk testte koşar ("Atla"
+ *   bayrağı DataStore'da kalıcıdır); tanıtım sırasında gelen paylaşım
+ *   `IncomingShareNavigationTest` (JVM) ile sabitlenir.
+ * - `Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY` (Son Uygulamalar / Recents
+ *   ekranından dönüş) cihaz testinde güvenilir biçimde üretilemez; bu bayrak
+ *   altında niyetin yeniden tüketilmemesi koşulu birim testiyle
+ *   (`IncomingShareParser`) ve cihaz üzerinde elle doğrulanır.
  */
 @RunWith(AndroidJUnit4::class)
 class ShareIntentImportTest {
@@ -68,11 +78,49 @@ class ShareIntentImportTest {
         val port = BuildConfig.API_BASE_URL.toHttpUrl().port
         backend = MockWebServer()
         backend.start(port)
+        // Kuyrukta hazır yanıt bulunur: beklenmeyen bir otomatik istek gelirse
+        // QueueDispatcher boş kuyrukta bloklanmadan yanıt döner ve takeRequest
+        // isteği hemen yakalar; olumlu kontrol testi de aynı yanıtı tüketir.
+        enqueueImportResponse()
     }
 
     @After
     fun stopBackend() {
         backend.close()
+    }
+
+    private fun enqueueImportResponse() {
+        backend.enqueue(
+            MockResponse.Builder()
+                .code(200)
+                .addHeader("Content-Type", "application/json")
+                .body(
+                    """
+                    {
+                      "title": "Fırında Tavuk",
+                      "sourceUrl": "$FIRST_URL",
+                      "ingredients": ["2 adet tavuk but"],
+                      "steps": ["Fırını ısıtın."]
+                    }
+                    """.trimIndent(),
+                )
+                .build(),
+        )
+    }
+
+    /**
+     * Compose boşta kaldıktan sonra kısa bir pencere boyunca (`takeRequest`)
+     * sunucuya gecikmeli bir otomatik istek düşmediğini ve toplam istek
+     * sayısının sıfır kaldığını doğrular.
+     */
+    private fun assertNoAutomaticRequest(message: String) {
+        composeRule.waitForIdle()
+        val unexpected = backend.takeRequest(NO_REQUEST_WINDOW_MILLIS, TimeUnit.MILLISECONDS)
+        assertNull(
+            "$message (beklenmeyen istek: ${unexpected?.method} ${unexpected?.url?.encodedPath})",
+            unexpected,
+        )
+        assertEquals(message, 0, backend.requestCount)
     }
 
     private fun shareTextIntent(sharedText: String): Intent =
@@ -182,11 +230,44 @@ class ShareIntentImportTest {
             composeRule.onNodeWithTag("import_button").assertIsDisplayed()
             composeRule.onAllNodesWithTag("import_shared_without_url_notice").assertCountEquals(0)
             assertEquals(FIRST_URL, currentUrlFieldValue())
-            assertEquals(
-                "Paylaşım açılışında otomatik getirme isteği atılmamalı",
-                0,
-                backend.requestCount,
+            assertNoAutomaticRequest("Paylaşım açılışında otomatik getirme isteği atılmamalı")
+        }
+    }
+
+    /**
+     * Olumlu kontrol: paylaşımla açılan önizlemede başlangıçta sunucuya istek
+     * gitmez (`requestCount == 0`); kullanıcı "Getir" (`import_button`)
+     * düğmesine tıkladığında ise `MockWebServer` `/api/v1/recipes/import`
+     * uç noktasına gönderilen `POST` isteğini alır.
+     *
+     * Bu test olmadan `requestCount == 0` iddiaları yanlış-yeşil üretebilir:
+     * uygulama `MockWebServer`'a hiç ulaşamıyor olsaydı da sayaç sıfır kalırdı.
+     */
+    @Test
+    fun getirTiklandigindaSunucuyaIceAktarmaIstegiGider() {
+        ActivityScenario.launch<MainActivity>(shareTextIntent(SHARED_TEXT_WITH_FIRST_URL)).use {
+            skipOnboardingIfShown()
+
+            composeRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) {
+                currentUrlFieldValue() == FIRST_URL
+            }
+            assertNoAutomaticRequest("Kullanıcı Getir'e basmadan önce otomatik istek atılmamalı")
+
+            composeRule.onNodeWithTag("import_button").performClick()
+
+            val recordedRequest = backend.takeRequest(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+            assertNotNull(
+                "Getir düğmesine tıklandığında MockWebServer isteği almalı",
+                recordedRequest,
             )
+            assertEquals("POST", recordedRequest!!.method)
+            assertEquals(IMPORT_ENDPOINT_PATH, recordedRequest.url.encodedPath)
+            assertEquals(1, backend.requestCount)
+
+            composeRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) {
+                isDisplayed("import_title")
+            }
+            composeRule.onNodeWithTag("import_title").assertIsDisplayed()
         }
     }
 
@@ -240,17 +321,13 @@ class ShareIntentImportTest {
                 isDisplayed("import_url_field") && currentUrlFieldValue() == FIRST_URL
             }
             assertEquals(FIRST_URL, currentUrlFieldValue())
-            assertEquals(
-                "Yeniden yaratma sonrasında otomatik getirme isteği atılmamalı",
-                0,
-                backend.requestCount,
-            )
+            assertNoAutomaticRequest("Yeniden yaratma sonrasında otomatik getirme isteği atılmamalı")
 
             Espresso.pressBack()
 
             awaitSavedRecipesScreen()
             composeRule.onNodeWithTag("import_from_link_button").assertIsDisplayed()
-            assertEquals(0, backend.requestCount)
+            assertNoAutomaticRequest("Önizlemeden geri dönüldüğünde getirme isteği atılmamalı")
         }
     }
 
@@ -268,7 +345,7 @@ class ShareIntentImportTest {
             }
             composeRule.onNodeWithTag("import_shared_without_url_notice").assertIsDisplayed()
             assertEquals("", currentUrlFieldValue())
-            assertEquals(0, backend.requestCount)
+            assertNoAutomaticRequest("Adressiz paylaşımda sunucuya istek atılmamalı")
         }
     }
 
@@ -296,7 +373,7 @@ class ShareIntentImportTest {
                 currentUrlFieldValue() == SECOND_URL
             }
             assertEquals(SECOND_URL, currentUrlFieldValue())
-            assertEquals(0, backend.requestCount)
+            assertNoAutomaticRequest("İkinci paylaşım açılışında otomatik getirme isteği atılmamalı")
 
             Espresso.pressBack()
 
@@ -314,6 +391,8 @@ class ShareIntentImportTest {
 
     private companion object {
         const val TIMEOUT_MILLIS = 10_000L
+        const val NO_REQUEST_WINDOW_MILLIS = 1_500L
+        const val IMPORT_ENDPOINT_PATH = "/api/v1/recipes/import"
         const val FIRST_URL = "https://ornek.test/tarif/1"
         const val SECOND_URL = "https://ornek.test/tarif/2"
         const val SHARED_TEXT_WITH_FIRST_URL =
