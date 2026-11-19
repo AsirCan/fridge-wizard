@@ -1,14 +1,20 @@
 package com.fridgewizard.app.accessibility
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fridgewizard.app.presentation.common.RecipeContent
+import com.fridgewizard.app.presentation.recipes.UnsavedRecipeNoticeBanner
+import com.fridgewizard.app.presentation.saved.CloudBackupFramingSheetBody
+import com.fridgewizard.app.presentation.saved.CloudBackupSummary
+import com.fridgewizard.app.presentation.saved.HistoryCard
 import com.fridgewizard.app.screenshot.ScreenshotFixtures
 import com.fridgewizard.app.ui.theme.FridgeWizardTheme
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
@@ -105,6 +111,69 @@ class ColorIsNotTheOnlySignalTest {
     }
 
     @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun lossAversionWarningsConveyStateWithTextNotOnlyColor() = runComposeUiTest {
+        val sampleHistory = ScreenshotFixtures.history.first()
+        setContent {
+            FridgeWizardTheme {
+                CompositionLocalProvider(LocalReduceMotion provides true) {
+                    Column {
+                        UnsavedRecipeNoticeBanner(
+                            isSaving = false,
+                            onSave = {},
+                            onDismiss = {},
+                        )
+                        HistoryCard(
+                            entry = sampleHistory,
+                            remainingGenerations = 2,
+                            onClick = {},
+                        )
+                        CloudBackupFramingSheetBody(
+                            summary = CloudBackupSummary(
+                                savedRecipeCount = 14,
+                                pantryItemCount = 23,
+                                shoppingItemCount = 9,
+                            ),
+                            onBackup = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val noticeText = onNodeWithTag("unsaved_recipe_notice")
+            .fetchSemanticsNode()
+            .collectAccessibleText()
+        assertTrue(
+            "Kayıtsız tarif şeridi bilgiyi metinle taşımalı: $noticeText",
+            noticeText.contains("kaydedilmedi", ignoreCase = true) &&
+                noticeText.contains("silinir", ignoreCase = true),
+        )
+
+        val badgeDescription = onNodeWithTag(
+            "history_expiry_badge_${sampleHistory.recipe.id}",
+            useUnmergedTree = true,
+        ).fetchSemanticsNode().accessibleName()
+        assertTrue(
+            "Geçmiş rozeti kalan üretimi açık metinle duyurmalı: $badgeDescription",
+            badgeDescription.contains("2") &&
+                badgeDescription.contains("üretim", ignoreCase = true) &&
+                badgeDescription.contains("silinecek", ignoreCase = true),
+        )
+
+        val backupBody = onNodeWithTag("cloud_backup_body")
+            .fetchSemanticsNode()
+            .accessibleName()
+        assertTrue(
+            "Yedekleme çerçevesi sayıları metinle taşımalı: $backupBody",
+            backupBody.contains("14") &&
+                backupBody.contains("23") &&
+                backupBody.contains("9"),
+        )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
     private fun recipeTraversalOrder(): List<SemanticsNode> {
         var order: List<SemanticsNode> = emptyList()
         runComposeUiTest {
@@ -131,4 +200,10 @@ private fun SemanticsNode.accessibleName(): String {
     val descriptions = config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
     val texts = config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
     return (descriptions + texts).joinToString(" ").trim()
+}
+
+private fun SemanticsNode.collectAccessibleText(): String {
+    val self = accessibleName()
+    val descendants = children.map { it.collectAccessibleText() }
+    return (listOf(self) + descendants).filter { it.isNotBlank() }.joinToString(" ")
 }

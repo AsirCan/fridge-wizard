@@ -72,6 +72,7 @@ class RecipesContentTest {
         isAddedToShoppingList: Boolean = false,
         showSignInOffer: Boolean = false,
         showSaveSheet: Boolean = false,
+        isUnsavedNoticeDismissed: Boolean = false,
     ) = RecipesUiState(
         recipe = ScreenshotFixtures.recipe,
         isSaving = isSaving,
@@ -80,6 +81,7 @@ class RecipesContentTest {
         isAddedToShoppingList = isAddedToShoppingList,
         showSignInOffer = showSignInOffer,
         showSaveSheet = showSaveSheet,
+        isUnsavedNoticeDismissed = isUnsavedNoticeDismissed,
     )
 
     // ── Yükleme aşaması ─────────────────────────────────────────────────────
@@ -329,6 +331,67 @@ class RecipesContentTest {
             ) {
                 SignInOfferSheetBody(onAccept = {}, onDismiss = {})
             }.assertNoViolations("İlk kayıt sonrası giriş teklifi")
+        } finally {
+            Locale.setDefault(originalLocale)
+        }
+    }
+
+    // ── Kayıtsız tarif bilgi şeridi (issue #203) ────────────────────────────
+
+    @Test
+    fun `kayitsiz tarif bilgi seridi gorunur ve eylemler tetiklenir`() = runComposeUiTest {
+        val actions = mutableListOf<RecipesAction>()
+        setContent(content(ready(isSaved = false, isUnsavedNoticeDismissed = false), actions::add))
+
+        onNodeWithTag("unsaved_recipe_notice").performScrollTo().assertIsDisplayed()
+        onNodeWithTag("unsaved_notice_save_button").performScrollTo().assertIsEnabled().performClick()
+        onNodeWithTag("unsaved_notice_dismiss_button").performScrollTo().assertIsEnabled().performClick()
+
+        assertEquals(
+            listOf(RecipesAction.OpenSaveSheet, RecipesAction.DismissUnsavedNotice),
+            actions,
+        )
+    }
+
+    @Test
+    fun `kaydedilmis veya reddedilmis tarifte bilgi seridi cizilmez`() = runComposeUiTest {
+        setContent(content(ready(isSaved = true, isUnsavedNoticeDismissed = false)))
+        onNodeWithTag("unsaved_recipe_notice").assertDoesNotExist()
+    }
+
+    @Test
+    fun `gerek yok ile reddedilince bilgi seridi cizilmez`() = runComposeUiTest {
+        setContent(content(ready(isSaved = false, isUnsavedNoticeDismissed = true)))
+        onNodeWithTag("unsaved_recipe_notice").assertDoesNotExist()
+    }
+
+    @Test
+    fun `kayitsiz tarif bilgi seridi 200 yazi olceginde erisilebilirlik ve adaptif kapilardan gecer`() {
+        val originalLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"))
+            auditScreen {
+                UnsavedRecipeNoticeBanner(
+                    isSaving = false,
+                    onSave = {},
+                    onDismiss = {},
+                )
+            }.assertNoViolations("Kayıtsız tarif bilgi şeridi")
+
+            auditAdaptive(
+                requiredTags = listOf(
+                    "unsaved_recipe_notice",
+                    "unsaved_notice_save_button",
+                    "unsaved_notice_dismiss_button",
+                ),
+                topLevel = false,
+            ) {
+                UnsavedRecipeNoticeBanner(
+                    isSaving = false,
+                    onSave = {},
+                    onDismiss = {},
+                )
+            }.assertNoViolations("Kayıtsız tarif bilgi şeridi")
         } finally {
             Locale.setDefault(originalLocale)
         }

@@ -3,13 +3,19 @@ package com.fridgewizard.app.presentation.saved
 import androidx.lifecycle.SavedStateHandle
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.shared.measurement.MeasurementUnit
+import com.fridgewizard.app.core.model.PantryItem
 import com.fridgewizard.app.core.model.Recipe
 import com.fridgewizard.app.core.model.RecipeHistoryEntry
 import com.fridgewizard.app.core.model.RecipeIngredient
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.RecipeStep
+import com.fridgewizard.app.core.model.ShoppingListItem
+import com.fridgewizard.app.testing.FakeFeatureFlagRepository
+import com.fridgewizard.app.testing.FakePantryRepository
 import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
 import com.fridgewizard.app.testing.FakeSavedRecipeRepository
+import com.fridgewizard.app.testing.FakeShoppingListRepository
+import com.fridgewizard.app.testing.FakeUserPreferencesRepository
 import com.fridgewizard.app.testing.afterProcessDeath
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -40,10 +46,18 @@ class SavedRecipesViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
     private val repository = FakeSavedRecipeRepository()
     private val history = FakeRecipeHistoryRepository()
+    private val pantry = FakePantryRepository()
+    private val shoppingList = FakeShoppingListRepository()
+    private val featureFlags = FakeFeatureFlagRepository()
+    private val userPreferences = FakeUserPreferencesRepository()
 
     private fun createViewModel(savedState: SavedStateHandle = SavedStateHandle()) = SavedRecipesViewModel(
         savedRecipeRepository = repository,
         historyRepository = history,
+        pantryRepository = pantry,
+        shoppingListRepository = shoppingList,
+        featureFlags = featureFlags,
+        userPreferences = userPreferences,
         dispatchers = TestDispatcherProvider(testDispatcher),
         savedState = savedState,
     )
@@ -375,5 +389,73 @@ class SavedRecipesViewModelTest {
             FakeSavedRecipeRepository.PagingRequest(query = "mercimek", favoritesOnly = true),
             repository.lastPagingRequest,
         )
+    }
+
+    // ── #104 yedekleme çerçevesi özellik bayrağı kapısı (issue #203) ────────
+
+    @Test
+    fun `yedekleme bayragi varsayilan kapali iken yedekleme yuzeyi acilmaz`() = runTest(testDispatcher) {
+        repository.save(sampleRecipe("rcp-1"))
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.isCloudBackupEnabled)
+        assertFalse(viewModel.state.value.showBackupFramingSheet)
+    }
+
+    @Test
+    fun `yedekleme bayragi acikken gercek sayilarla acilir, reddedince kalici kapanir`() =
+        runTest(testDispatcher) {
+            featureFlags.setCloudBackupEnabled(true)
+            repository.save(sampleRecipe("rcp-1"))
+            repository.save(sampleRecipe("rcp-2"))
+            pantry.upsert(PantryItem(id = "pnt-1", name = "Süt", addedAtEpochMillis = 1L))
+            shoppingList.addItemsMerging(
+                listOf(
+                    ShoppingListItem(
+                        id = "shp-1",
+                        name = "Un",
+                        quantity = 1.0,
+                        unit = MeasurementUnit.KILOGRAM,
+                        addedAtEpochMillis = 1L,
+                    ),
+                ),
+            )
+
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            assertTrue(viewModel.state.value.isCloudBackupEnabled)
+            assertTrue(viewModel.state.value.showBackupFramingSheet)
+            assertEquals(
+                CloudBackupSummary(savedRecipeCount = 2, pantryItemCount = 1, shoppingItemCount = 1),
+                viewModel.state.value.backupSummary,
+            )
+
+            viewModel.onAction(SavedRecipesAction.DismissBackupFraming)
+            advanceUntilIdle()
+
+            assertFalse(viewModel.state.value.showBackupFramingSheet)
+            assertTrue(userPreferences.isBackupPromptDismissed.first())
+
+            // Yeni ViewModel örneğinde tekrar açılmaz.
+            val recreated = createViewModel()
+            advanceUntilIdle()
+            assertFalse(recreated.state.value.showBackupFramingSheet)
+        }
+
+    @Test
+    fun `yedekleme kabul edilince kapatilir ve OpenAccount effect gonderir`() = runTest(testDispatcher) {
+        featureFlags.setCloudBackupEnabled(true)
+        repository.save(sampleRecipe("rcp-1"))
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.showBackupFramingSheet)
+
+        viewModel.onAction(SavedRecipesAction.AcceptBackupFraming)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.showBackupFramingSheet)
+        assertEquals(SavedRecipesEffect.OpenAccount, viewModel.effects.first())
     }
 }

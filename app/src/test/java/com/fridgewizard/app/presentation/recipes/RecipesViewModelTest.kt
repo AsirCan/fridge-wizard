@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.common.IdGenerator
+import com.fridgewizard.app.data.preferences.DataStoreUserPreferencesRepository
 import com.fridgewizard.shared.contract.ValidationCode
 import com.fridgewizard.app.data.repository.FakeRecipeRepository
 import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
@@ -14,6 +15,7 @@ import com.fridgewizard.app.core.model.PendingRecipeInput
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.RecipePersonalization
 import com.fridgewizard.app.domain.repository.AccountRepository
+import com.fridgewizard.app.domain.repository.RecipeRepository
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.domain.usecase.GenerateRecipeUseCase
 import com.fridgewizard.app.testing.FakeAccountRepository
@@ -21,6 +23,7 @@ import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
 import com.fridgewizard.app.testing.FakeSavedRecipeRepository
 import com.fridgewizard.app.testing.FakeShoppingListRepository
 import com.fridgewizard.app.testing.FakeUserPreferencesRepository
+import com.fridgewizard.app.testing.InMemoryPreferencesDataStore
 import com.fridgewizard.app.testing.afterProcessDeath
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -74,8 +77,9 @@ class RecipesViewModelTest {
         userPreferences: UserPreferencesRepository = this.userPreferences,
         accountRepository: AccountRepository = this.accountRepository,
         signInAvailable: Boolean = true,
+        recipeRepository: RecipeRepository = this.repository,
     ) = RecipesViewModel(
-        generateRecipe = GenerateRecipeUseCase(repository),
+        generateRecipe = GenerateRecipeUseCase(recipeRepository),
         session = session,
         savedRecipeRepository = savedRecipes,
         shoppingListRepository = shoppingList,
@@ -935,4 +939,117 @@ class RecipesViewModelTest {
         assertNull(saved.userNote)
         assertFalse(saved.isPersonalized)
     }
+
+    // ── Kayıtsız tarif bilgi şeridi ve "Gerek yok" kalıcılığı (issue #203) ──
+
+    @Test
+    fun `yeni uretilen kaydedilmemis tarifte bilgi seridi gosterilir ve kaydedilince kaybolur`() =
+        runTest(testDispatcher) {
+            seedSession()
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            assertTrue(viewModel.state.value.showUnsavedNotice)
+            assertFalse(viewModel.state.value.isUnsavedNoticeDismissed)
+
+            viewModel.onAction(RecipesAction.SaveRecipe())
+            advanceUntilIdle()
+
+            assertTrue(viewModel.state.value.isSaved)
+            assertFalse(viewModel.state.value.showUnsavedNotice)
+        }
+
+    @Test
+    fun `gerek yok secimi o tarif icin kalicidir ve yeniden olusturulan ornekte korunur`() =
+        runTest(testDispatcher) {
+            val sharedDataStore = InMemoryPreferencesDataStore()
+            val fixedIdRepo = FakeRecipeRepository(
+                simulatedDelayMillis = 10L,
+                idGenerator = object : IdGenerator {
+                    override fun newId(): String = "sabit-1"
+                },
+            )
+            seedSession()
+
+            val firstViewModel = createViewModel(
+                userPreferences = DataStoreUserPreferencesRepository(sharedDataStore),
+                recipeRepository = fixedIdRepo,
+            )
+            advanceUntilIdle()
+            assertTrue(firstViewModel.state.value.showUnsavedNotice)
+
+            firstViewModel.onAction(RecipesAction.DismissUnsavedNotice)
+            advanceUntilIdle()
+            assertFalse(firstViewModel.state.value.showUnsavedNotice)
+
+            // Uygulama yeniden açılsa bile (yeni DataStore depo + yeni ViewModel örneği)
+            // aynı tarif kimliğinde şerit bir daha gösterilmez.
+            val recreatedSameIdViewModel = createViewModel(
+                savedState = SavedStateHandle(),
+                userPreferences = DataStoreUserPreferencesRepository(sharedDataStore),
+                recipeRepository = fixedIdRepo,
+            )
+            advanceUntilIdle()
+            assertTrue(recreatedSameIdViewModel.state.value.isUnsavedNoticeDismissed)
+            assertFalse(recreatedSameIdViewModel.state.value.showUnsavedNotice)
+
+            // Farklı kimlikli yeni bir tarifte şerit yeniden görünür.
+            val differentRecipeRepo = FakeRecipeRepository(
+                simulatedDelayMillis = 10L,
+                idGenerator = object : IdGenerator {
+                    override fun newId(): String = "yeni-2"
+                },
+            )
+            val differentRecipeViewModel = createViewModel(
+                savedState = SavedStateHandle(),
+                userPreferences = DataStoreUserPreferencesRepository(sharedDataStore),
+                recipeRepository = differentRecipeRepo,
+            )
+            advanceUntilIdle()
+            assertFalse(differentRecipeViewModel.state.value.isUnsavedNoticeDismissed)
+            assertTrue(differentRecipeViewModel.state.value.showUnsavedNotice)
+        }
+
+    @Test
+    fun `gerek yok kaliciligi surec olumu restorasyonunda da korunur`() = runTest(testDispatcher) {
+        seedSession()
+        val savedState = SavedStateHandle()
+        val firstViewModel = createViewModel(savedState = savedState)
+        advanceUntilIdle()
+
+        firstViewModel.onAction(RecipesAction.DismissUnsavedNotice)
+        advanceUntilIdle()
+
+        session.clear()
+        val restoredViewModel = createViewModel(savedState = savedState.afterProcessDeath())
+        advanceUntilIdle()
+
+        assertTrue(restoredViewModel.state.value.isUnsavedNoticeDismissed)
+        assertFalse(restoredViewModel.state.value.showUnsavedNotice)
+    }
+
+    @Test
+    fun `kayitsiz serit tercihi okuma veya yazma hatasinda tarif akisini bozmaz`() =
+        runTest(testDispatcher) {
+            seedSession()
+            val writeFailPrefs = FakeUserPreferencesRepository().apply { failOnWrite = true }
+            val viewModel1 = createViewModel(userPreferences = writeFailPrefs)
+            advanceUntilIdle()
+
+            viewModel1.onAction(RecipesAction.DismissUnsavedNotice)
+            advanceUntilIdle()
+            assertFalse(viewModel1.state.value.showUnsavedNotice)
+            assertNotNull(viewModel1.state.value.recipe)
+
+            val readFailPrefs = object : UserPreferencesRepository by FakeUserPreferencesRepository() {
+                override val dismissedUnsavedRecipeIds: Flow<Set<String>> = flow {
+                    throw IOException("simulated read failure")
+                }
+            }
+            val viewModel2 = createViewModel(userPreferences = readFailPrefs)
+            advanceUntilIdle()
+            assertNotNull(viewModel2.state.value.recipe)
+            assertNull(viewModel2.state.value.error)
+            assertTrue(viewModel2.state.value.showUnsavedNotice)
+        }
 }
