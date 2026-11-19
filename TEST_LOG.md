@@ -33,6 +33,34 @@
 
 ## Son Durum
 
+### 19 Kasım 2026 — Issue #203: Kayıptan kaçınma — silinmeden önce söyle
+
+**Ne değişti**
+
+| Kapsam | Değişiklik |
+|---|---|
+| Kayıtsız tarif şeridi | Tarif teslim ekranında (`RecipesScreen` `ReadyStage`) kaydedilmemiş tarif için sakin bilgi şeridi: "Kalıcı kaydet" kaydetme alt sayfasını açar, "Gerek yok" şeridi bu tarif için kapatır. Kırmızı/hata rengi, geri sayım ve titreşim yok (karanlık kalıp sınırı); ikon süs, anlamı metin taşır. Şerit "Gerek yok"tan sonra aynı tarifte bir daha görünmez. |
+| Reddin kalıcılığı | "Gerek yok" kararı DataStore'da tarife özel `dismissed_unsaved_recipe_ids` kümesinde saklanır; uygulama yeniden açılsa da geçerlidir ve "Tüm verilerimi sil" (`clear()`) sıfırlar. **Room şema değişikliği ve migration yok** — veri tercih katmanında kalır. |
+| Geçmiş silinme rozeti | Geçmiş listesinde silinmeye ≤3 üretim kalan kartlara "N üretim sonra silinecek" rozeti + TalkBack cümlesi. Eşik `RecipeHistoryRepository.MAX_ENTRIES`'ten türetilir (`EXPIRY_WARNING_THRESHOLD = minOf(3, MAX_ENTRIES)`): 20 kalemde 17. sıra rozetsiz, 18. sıra "3", 20. sıra "1". Sıra listeden gelir; ikinci bir sabit yok. |
+| Yedekleme çerçevesi (#104 kapısı) | `isCloudBackupEnabled` özellik bayrağının (varsayılan `false`) arkasında: bayrak kapalıyken yerel kiler/alışveriş sayımları hiç sorgulanmaz ve yedekleme yüzeyi oluşturulmaz. Bayrak açılırsa "Google ile yedekle" Hesap ekranına gider, "Şimdi değil" `backup_prompt_dismissed` ile kalıcıdır. Issue #104 açık olduğu için bu yüzey **hiçbir derlemede görünmez**; kod bulut senkronu vaat etmez. |
+
+**Nasıl doğrulandı (`feature/203-kayiptan-kacinma`)**
+
+| Kapsam | Sonuç |
+|---|---|
+| `gradlew.bat testDebugUnitTest` (Windows, tüm modüller) | ✅ `:app` 954 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut, bu işle ilgisiz; #202 girişindeki 6 ile **değişmedi**) |
+| `gradlew.bat :app:lintDebug` | ✅ 0 hata |
+| `gradlew.bat :app:assembleDebug` / `:app:assembleRelease` (R8 dahil) | ✅ BUILD SUCCESSFUL |
+| `gradlew.bat :app:compileDebugAndroidTestKotlin` | ✅ BUILD SUCCESSFUL |
+| Screenshot Record (Linux, run 44474007761) | ✅ success — yalnız `saved_history_*_xl` altınları yenilendi (4 PNG); `recipe_ready` altını değişmedi (kayıtsız şerit kaydırılan içeriğin altında, yakalanan görünüm alanına girmiyor) |
+
+**Koşulmayanlar**
+
+| Koşulmayan | Neden |
+|---|---|
+| `Device Tests` (cihaz/emülatör testleri) | Bu PR'da koşulmadı — nightly workflow'dur, merge'i bloklamaz; davranış cihazda ayrıca doğrulanmadı |
+| `verifyRoborazziDebug` (yerel Windows) | Koşulmadı — altınlar Linux/CI'da üretilir (ADR-0012 Karar 8). Kayıtsız şerit görsel kapıda **kapsanmıyor**: şerit `recipe_ready` görünümünün altında kaldığı için altın değişmedi; ayrı bir ekran durumu eklenmesi takip işi |
+
 ### 18 Kasım 2026 (dördüncü giriş) — Issue #202: Sahiplenme — kaydetmeden önce ad/not ve pişirme sayacı
 
 **Ne değişti**
