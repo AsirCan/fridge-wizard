@@ -649,4 +649,26 @@
     <string name="account_sign_out_dialog_message">Tarifleriniz, kileriniz ve alışveriş listeniz bu cihazda kalır. İstediğiniz zaman tekrar giriş yapabilirsiniz.</string>
     <string name="account_sign_out_dialog_confirm">Çıkış yap</string>
     <string name="account_sign_out_dialog_cancel">Vazgeç</string>
+
+    <!-- Kota göstergesi ve yükseltme çıpalama ekranı (issue #204) -->
+    <string name="quota_indicator_label" tools:ignore="PluralsCandidate">Bu ay %1$d/%2$d tarif</string>
+    <string name="quota_indicator_see_options">Seçenekleri gör</string>
+    <string name="quota_limit_close_content_desc">Kapat</string>
+    <string name="quota_limit_title" tools:ignore="PluralsCandidate">Bu ayki %1$d tarifin hepsini kullandın</string>
+    <string name="quota_limit_anchor_description" tools:ignore="PluralsCandidate">Bu ay senin için %1$d tarif yazdık. %2$s tarihinde %3$d tarifin geri gelir — beklemek istemezsen:</string>
+    <string name="quota_limit_yearly_title">Yıllık</string>
+    <string name="quota_limit_savings_badge">%%%1$d tasarruf</string>
+    <string name="quota_limit_selected_badge">Seçili</string>
+    <string name="quota_limit_yearly_per_month">ayda %1$s</string>
+    <string name="quota_limit_yearly_total">yılda %1$s</string>
+    <string name="quota_limit_yearly_unit_value">sınırsız tarif · tarif başına ~%1$s</string>
+    <string name="quota_limit_monthly_label">Aylık · %1$s</string>
+    <string name="quota_limit_subscribe_yearly">Yıllığa geç</string>
+    <string name="quota_limit_subscribe_monthly">Aylığa geç</string>
+    <string name="quota_limit_wait_until">%1$s tarihini bekleyeceğim</string>
+    <string name="quota_limit_play_policy_note">Abonelik otomatik yenilenir. Google Play\'den istediğin zaman iptal edebilirsin.</string>
+    <string name="quota_limit_signed_out_note">Giriş yaparsan kotan cihaza değil hesabına bağlanır.</string>
+    <string name="quota_limit_unavailable_offline">İnternet yok; planları gösteremiyoruz.</string>
+    <string name="quota_limit_unavailable_error">Planlar şu an yüklenemiyor.</string>
+    <string name="quota_limit_retry">Tekrar dene</string>
 </resources>

@@ -2,6 +2,7 @@ package com.fridgewizard.app.presentation.settings
 
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.ThemeMode
+import com.fridgewizard.app.domain.model.RecipeQuota
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.presentation.mvi.UiAction
 import com.fridgewizard.app.presentation.mvi.UiEffect
@@ -63,6 +64,12 @@ data class SettingsUiState(
      * Ayarlar → Tanıtım bölümünde geri getirme düğmesi görünür (issue #200).
      */
     val isRestoreKitchenReadinessVisible: Boolean = false,
+
+    /**
+     * Aylık tarif üretim kotası (#107 / #204 bayrağı arkasında).
+     * Bayrak kapalıyken veya kota bilgisi yokken `null` olur ve gösterge çizilmez.
+     */
+    val quota: RecipeQuota? = null,
 ) : UiState
 
 sealed interface SettingsAction : UiAction {

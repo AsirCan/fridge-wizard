@@ -29,6 +29,7 @@ import com.fridgewizard.app.presentation.aisles.AisleSettingsScreen
 import com.fridgewizard.app.presentation.settings.OssLicensesScreen
 import com.fridgewizard.app.presentation.settings.SettingsScreen
 import com.fridgewizard.app.presentation.shopping.ShoppingListScreen
+import com.fridgewizard.app.presentation.upgrade.QuotaLimitScreen
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
 import kotlinx.serialization.Serializable
 
@@ -121,6 +122,13 @@ data object AccountRoute
 @Serializable
 data object OnboardingRoute
 
+/**
+ * Kota sınır ve yükseltme ekranı (issue #204). Malzemeler veya Ayarlar'daki
+ * kota göstergesinden açılır; alt gezinmede sekmesi yoktur, çubuk gizlenir.
+ */
+@Serializable
+data object QuotaLimitRoute
+
 @Composable
 fun FridgeWizardNavHost(
     navController: NavHostController = rememberNavController(),
@@ -197,6 +205,11 @@ private fun FridgeWizardNavHostContent(
                     onNavigateToSavedRecipes = { navigateToTopLevel(SavedRecipesRoute) },
                     onNavigateToShoppingList = { navigateToTopLevel(ShoppingListRoute) },
                     onNavigateToSettings = { navigateToTopLevel(SettingsRoute) },
+                    onOpenQuotaLimit = {
+                        navController.navigate(QuotaLimitRoute) {
+                            launchSingleTop = true
+                        }
+                    },
                 )
             }
             composable<PantryRoute> {
@@ -320,6 +333,11 @@ private fun FridgeWizardNavHostContent(
                     onNavigateToOssLicenses = { navController.navigate(OssLicensesRoute) },
                     onNavigateToAccount = { navController.navigate(AccountRoute) },
                     onNavigateToAisleSettings = { navController.navigate(AisleSettingsRoute) },
+                    onOpenQuotaLimit = {
+                        navController.navigate(QuotaLimitRoute) {
+                            launchSingleTop = true
+                        }
+                    },
                 )
             }
             composable<OssLicensesRoute> {
@@ -335,6 +353,12 @@ private fun FridgeWizardNavHostContent(
             composable<AccountRoute> {
                 AccountScreen(
                     onNavigateBack = { navController.popBackStack() },
+                )
+            }
+            composable<QuotaLimitRoute> {
+                QuotaLimitScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onStartPurchase = { /* #105 bağlayacak */ },
                 )
             }
         }

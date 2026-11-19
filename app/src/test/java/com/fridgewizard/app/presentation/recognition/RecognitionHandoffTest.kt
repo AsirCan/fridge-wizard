@@ -15,8 +15,10 @@ import com.fridgewizard.app.domain.repository.IngredientRecognitionRepository
 import com.fridgewizard.app.domain.repository.PantryRepository
 import com.fridgewizard.app.domain.usecase.ObserveKitchenReadinessUseCase
 import com.fridgewizard.app.presentation.ingredients.IngredientsViewModel
+import com.fridgewizard.app.testing.FakeFeatureFlagRepository
 import com.fridgewizard.app.testing.FakeOnboardingRepository
 import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
+import com.fridgewizard.app.testing.FakeRecipeQuotaRepository
 import com.fridgewizard.app.testing.FakeSavedRecipeRepository
 import com.fridgewizard.app.testing.FakeShoppingListRepository
 import com.fridgewizard.app.testing.FakeUserPreferencesRepository
@@ -127,6 +129,8 @@ class RecognitionHandoffTest {
                 savedRecipeRepository = FakeSavedRecipeRepository(),
                 shoppingListRepository = FakeShoppingListRepository(),
             ),
+            featureFlags = FakeFeatureFlagRepository(),
+            quotaRepository = FakeRecipeQuotaRepository(),
             savedState = SavedStateHandle(),
         )
     }

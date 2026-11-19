@@ -32,6 +32,7 @@ import com.fridgewizard.app.presentation.settings.SettingsContent
 import com.fridgewizard.app.presentation.settings.SettingsUiState
 import com.fridgewizard.app.presentation.shopping.ShoppingListContent
 import com.fridgewizard.app.presentation.shopping.ShoppingListUiState
+import com.fridgewizard.app.presentation.upgrade.QuotaLimitContent
 import com.fridgewizard.app.screenshot.ScreenshotFixtures
 import com.fridgewizard.app.screenshot.pagingItemsOf
 import java.util.Locale
@@ -146,6 +147,21 @@ class AdaptiveLayoutTest {
             onNavigateToPantry = {},
         )
     }.assertNoViolations("Malzemeler — hazırlık kartı (son düzlük 6/8)")
+
+    @Test
+    fun ingredientsQuotaIndicator() = auditAdaptive(
+        requiredTags = INGREDIENT_ACTIONS + listOf(
+            "quota_indicator",
+            "quota_indicator_see_options",
+        ),
+    ) {
+        IngredientsContent(
+            state = ScreenshotFixtures.ingredientsQuotaIndicator,
+            onAction = {},
+            onNavigateToRecognition = {},
+            onNavigateToPantry = {},
+        )
+    }.assertNoViolations("Malzemeler — kota göstergesi (30/30)")
 
     // ── Tarif ───────────────────────────────────────────────────────────────
 
@@ -618,6 +634,48 @@ class AdaptiveLayoutTest {
             onOpenHistoryRecipe = {},
         )
     }.assertNoViolations("Kayıtlı — sahiplenilmiş rozetli liste")
+
+    // ── Kota sınırı ve yükseltme (issue #204) ───────────────────────────────
+
+    @Test
+    fun quotaLimitReady() = auditAdaptive(
+        requiredTags = listOf(
+            "quota_limit_close",
+            "quota_limit_title",
+            "quota_limit_anchor_description",
+            "quota_limit_yearly_card",
+            "quota_limit_monthly_card",
+            "quota_limit_subscribe",
+            "quota_limit_wait",
+            "quota_limit_play_policy_note",
+        ),
+        topLevel = false,
+    ) {
+        QuotaLimitContent(
+            state = ScreenshotFixtures.quotaLimitReady,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Kota sınırı — hazır")
+
+    @Test
+    fun quotaLimitUnavailable() = auditAdaptive(
+        requiredTags = listOf(
+            "quota_limit_close",
+            "quota_limit_title",
+            "quota_limit_anchor_description",
+            "quota_limit_unavailable_reason",
+            "quota_limit_retry",
+            "quota_limit_wait",
+        ),
+        topLevel = false,
+    ) {
+        QuotaLimitContent(
+            state = ScreenshotFixtures.quotaLimitUnavailable,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Kota sınırı — çevrimdışı")
 }
 
 /** Malzeme girişinin her pencerede ayakta kalması gereken çekirdeği. */

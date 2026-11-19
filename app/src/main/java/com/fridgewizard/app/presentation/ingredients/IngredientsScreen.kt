@@ -71,6 +71,7 @@ import com.fridgewizard.app.presentation.common.AnimatedItemColumn
 import com.fridgewizard.app.presentation.common.formatQuantity
 import com.fridgewizard.app.presentation.common.toLabelRes
 import com.fridgewizard.app.presentation.common.toMessageRes
+import com.fridgewizard.app.presentation.quota.QuotaIndicator
 import com.fridgewizard.app.ui.theme.MotionTokens
 import com.fridgewizard.app.ui.theme.motionTween
 
@@ -86,6 +87,7 @@ fun IngredientsScreen(
     onNavigateToSavedRecipes: () -> Unit,
     onNavigateToShoppingList: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    onOpenQuotaLimit: () -> Unit,
     viewModel: IngredientsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -113,6 +115,7 @@ fun IngredientsScreen(
         onAction = viewModel::onAction,
         onNavigateToRecognition = onNavigateToRecognition,
         onNavigateToPantry = onNavigateToPantry,
+        onOpenQuotaLimit = onOpenQuotaLimit,
         ingredientNameFocusRequester = ingredientNameFocusRequester,
         snackbarHostState = snackbarHostState,
     )
@@ -131,6 +134,9 @@ internal fun IngredientsContent(
     onAction: (IngredientsAction) -> Unit,
     onNavigateToRecognition: () -> Unit,
     onNavigateToPantry: () -> Unit,
+    // Varsayılan yalnız gövdede var (SavedRecipesContent ile aynı gerekçe):
+    // ekran görüntüsü, erişilebilirlik ve yerleşim kapıları gezinmeyi denemiyor.
+    onOpenQuotaLimit: () -> Unit = {},
     ingredientNameFocusRequester: FocusRequester = remember { FocusRequester() },
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
@@ -167,6 +173,13 @@ internal fun IngredientsContent(
                             onAction = onAction,
                         )
                     }
+                }
+
+                state.quota?.let { quota ->
+                    QuotaIndicator(
+                        quota = quota,
+                        onSeeOptions = onOpenQuotaLimit,
+                    )
                 }
 
                 PantryEntryCard(

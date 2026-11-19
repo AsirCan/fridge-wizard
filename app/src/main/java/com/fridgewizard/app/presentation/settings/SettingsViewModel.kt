@@ -8,6 +8,8 @@ import com.fridgewizard.app.core.model.RecipeRequest
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.domain.repository.AccountRepository
 import com.fridgewizard.app.domain.repository.AisleOrderLearningRepository
+import com.fridgewizard.app.domain.repository.FeatureFlagRepository
+import com.fridgewizard.app.domain.repository.RecipeQuotaRepository
 import com.fridgewizard.app.domain.usecase.ClearAllUserDataUseCase
 import com.fridgewizard.app.domain.usecase.ObserveKitchenReadinessUseCase
 import com.fridgewizard.app.presentation.common.AppLocaleApplier
@@ -15,13 +17,17 @@ import com.fridgewizard.app.presentation.mvi.MviViewModel
 import com.fridgewizard.shared.contract.RecipeRequestLimits
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Dil (arayüz + tarif), tema, diyet ve alerjen tercihlerini DataStore üzerinden yönetir. */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val userPreferences: UserPreferencesRepository,
@@ -32,6 +38,8 @@ class SettingsViewModel @Inject constructor(
     private val aisleOrderLearning: AisleOrderLearningRepository,
     private val observeKitchenReadiness: ObserveKitchenReadinessUseCase,
     private val privacyPolicyUrlProvider: PrivacyPolicyUrlProvider,
+    private val featureFlags: FeatureFlagRepository,
+    private val quotaRepository: RecipeQuotaRepository,
 ) : MviViewModel<SettingsUiState, SettingsAction, SettingsEffect>(SettingsUiState()) {
 
     /** Ayarlar ekranını besleyen tek tercih anlık görüntüsü. */
@@ -130,6 +138,22 @@ class SettingsViewModel @Inject constructor(
                 .catch { emit(false) }
                 .collect { canRestore ->
                     setState { copy(isRestoreKitchenReadinessVisible = canRestore) }
+                }
+        }
+
+        // Kota bayrağı kapalıyken kota akışına hiç abone olunmaz (issue #204).
+        viewModelScope.launch(dispatchers.io) {
+            featureFlags.isQuotaUpgradeEnabled
+                .catch { emit(false) }
+                .flatMapLatest { enabled ->
+                    if (enabled) {
+                        quotaRepository.quota.catch { emit(null) }
+                    } else {
+                        flowOf(null)
+                    }
+                }
+                .collect { quota ->
+                    setState { copy(quota = quota) }
                 }
         }
     }

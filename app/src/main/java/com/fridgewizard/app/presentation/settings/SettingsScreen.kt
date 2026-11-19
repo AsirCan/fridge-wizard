@@ -75,6 +75,7 @@ import com.fridgewizard.app.presentation.common.dietTagLabel
 import com.fridgewizard.app.presentation.common.kitchenDefaultMaxTimeLabel
 import com.fridgewizard.app.presentation.common.kitchenDefaultMaxTimeTagSuffix
 import com.fridgewizard.app.presentation.common.kitchenDefaultServingsLabel
+import com.fridgewizard.app.presentation.quota.QuotaIndicator
 import com.fridgewizard.shared.contract.RecipeRequestLimits
 
 /** Ayarlar sekmesi: tarif dili, diyet ve alerjen tercihleri (Faz 6b F1). */
@@ -86,6 +87,7 @@ fun SettingsScreen(
     onOpenPrivacyPolicy: (String) -> Unit,
     onNavigateToAccount: () -> Unit,
     onNavigateToAisleSettings: () -> Unit,
+    onOpenQuotaLimit: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -110,6 +112,7 @@ fun SettingsScreen(
         onOpenPrivacyPolicy = onOpenPrivacyPolicy,
         onNavigateToAccount = onNavigateToAccount,
         onNavigateToAisleSettings = onNavigateToAisleSettings,
+        onOpenQuotaLimit = onOpenQuotaLimit,
         snackbarHostState = snackbarHostState,
     )
 }
@@ -125,6 +128,7 @@ internal fun SettingsContent(
     onOpenPrivacyPolicy: (String) -> Unit,
     onNavigateToAccount: () -> Unit,
     onNavigateToAisleSettings: () -> Unit,
+    onOpenQuotaLimit: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     // Bottom sheet görünürlükleri — saf UI state olduğu için ViewModel'de tutulmaz.
@@ -507,6 +511,12 @@ internal fun SettingsContent(
                     modifier = Modifier.testTag("open_account_button"),
                 ) {
                     Text(text = stringResource(R.string.account_settings_button))
+                }
+                state.quota?.let { quota ->
+                    QuotaIndicator(
+                        quota = quota,
+                        onSeeOptions = onOpenQuotaLimit,
+                    )
                 }
 
                 // ── Öğrenilen alışveriş sırası (issue #155) ──

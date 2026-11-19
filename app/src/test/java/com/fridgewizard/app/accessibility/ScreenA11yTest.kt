@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fridgewizard.app.core.common.AppError
+import com.fridgewizard.app.domain.model.BillingPeriod
 import com.fridgewizard.app.presentation.account.AccountContent
 import com.fridgewizard.app.presentation.account.AccountSignInError
 import com.fridgewizard.app.presentation.account.AccountUiState
@@ -39,6 +40,7 @@ import com.fridgewizard.app.presentation.settings.SettingsContent
 import com.fridgewizard.app.presentation.settings.SettingsUiState
 import com.fridgewizard.app.presentation.shopping.ShoppingListContent
 import com.fridgewizard.app.presentation.shopping.ShoppingListUiState
+import com.fridgewizard.app.presentation.upgrade.QuotaLimitContent
 import com.fridgewizard.app.screenshot.ScreenshotFixtures
 import com.fridgewizard.app.screenshot.pagingItemsOf
 import com.fridgewizard.app.ui.theme.FridgeWizardTheme
@@ -146,6 +148,16 @@ class ScreenA11yTest {
             onNavigateToPantry = {},
         )
     }.assertNoViolations("Malzemeler — hazırlık kartı (son düzlük 6/8)")
+
+    @Test
+    fun ingredientsQuotaIndicator() = auditScreen {
+        IngredientsContent(
+            state = ScreenshotFixtures.ingredientsQuotaIndicator,
+            onAction = {},
+            onNavigateToRecognition = {},
+            onNavigateToPantry = {},
+        )
+    }.assertNoViolations("Malzemeler — kota göstergesi (30/30)")
 
     // ── Tarif ───────────────────────────────────────────────────────────────
 
@@ -529,6 +541,57 @@ class ScreenA11yTest {
             onOpenHistoryRecipe = {},
         )
     }.assertNoViolations("Kayıtlı — sahiplenilmiş rozetli liste")
+
+    // -- Kota sınırı ve yükseltme (issue #204) -----------------------------
+
+    @Test
+    fun quotaLimitReady() {
+        val state = ScreenshotFixtures.quotaLimitReady
+        auditScreen {
+            QuotaLimitContent(
+                state = state,
+                onAction = {},
+                onNavigateBack = {},
+            )
+        }.assertNoViolations("Kota sınırı — hazır")
+
+        // TalkBack hangi planın seçili olduğunu okuyabilsin diye iki kartın
+        // da her iki durumda Selected semantiği taşıdığı doğrulanır.
+        assertSelectionSemantics(
+            expectedSelections = listOf(
+                "quota_limit_yearly_card" to (state.selectedPeriod == BillingPeriod.YEARLY),
+                "quota_limit_monthly_card" to (state.selectedPeriod == BillingPeriod.MONTHLY),
+            ),
+        ) {
+            QuotaLimitContent(
+                state = state,
+                onAction = {},
+                onNavigateBack = {},
+            )
+        }
+
+        assertSelectionSemantics(
+            expectedSelections = listOf(
+                "quota_limit_yearly_card" to false,
+                "quota_limit_monthly_card" to true,
+            ),
+        ) {
+            QuotaLimitContent(
+                state = state.copy(selectedPeriod = BillingPeriod.MONTHLY),
+                onAction = {},
+                onNavigateBack = {},
+            )
+        }
+    }
+
+    @Test
+    fun quotaLimitUnavailable() = auditScreen {
+        QuotaLimitContent(
+            state = ScreenshotFixtures.quotaLimitUnavailable,
+            onAction = {},
+            onNavigateBack = {},
+        )
+    }.assertNoViolations("Kota sınırı — çevrimdışı")
 
     @OptIn(ExperimentalTestApi::class)
     private fun assertSelectionSemantics(
