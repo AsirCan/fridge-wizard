@@ -54,7 +54,8 @@ object IncomingShareParser {
      * - [flags] içinde [FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY] biti etkin (Son
      *   Uygulamalar'dan dönüşte ilk paylaşım niyeti yeniden çalıştırılmaz).
      * - [action] [ACTION_SEND] değil.
-     * - [mimeType] `null` veya `"text/plain"` ile başlamıyor.
+     * - [mimeType] `null` veya parametreleri (`;` sonrası) atılıp kırpıldığında
+     *   büyük/küçük harf duyarsız tam `"text/plain"` eşleşmiyor.
      *
      * Geçerli paylaşım niyetinde [SharedUrlExtractor.extract] ile ilk geçerli
      * HTTP/HTTPS adresi ayıklanır; adres bulunamazsa `IncomingShare(null)`
@@ -70,9 +71,12 @@ object IncomingShareParser {
         if (isRestoredInstance) return null
         if (flags and FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
         if (action != ACTION_SEND) return null
-        if (mimeType == null || !mimeType.startsWith(MIME_TYPE_TEXT_PLAIN, ignoreCase = true)) {
-            return null
-        }
+        if (!isTextPlainMimeType(mimeType)) return null
         return IncomingShare(sharedUrl = SharedUrlExtractor.extract(sharedText))
+    }
+
+    private fun isTextPlainMimeType(mimeType: String?): Boolean {
+        val baseType = mimeType?.substringBefore(';')?.trim() ?: return false
+        return baseType.equals(MIME_TYPE_TEXT_PLAIN, ignoreCase = true)
     }
 }

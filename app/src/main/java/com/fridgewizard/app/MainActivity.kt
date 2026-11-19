@@ -66,9 +66,19 @@ class MainActivity : AppCompatActivity() {
         IncomingShareParser.parse(
             action = intent?.action,
             mimeType = intent?.type,
-            sharedText = intent?.getCharSequenceExtra(Intent.EXTRA_TEXT),
+            sharedText = intent.readSharedTextOrNull(),
             flags = intent?.flags ?: 0,
             isRestoredInstance = isRestoredInstance,
         )?.let(incomingShareViewModel::submit)
     }
+
+    /**
+     * Dışa açık (`exported="true"`) aktiviteye gelen niyetin ekstraları
+     * güvenilmez girdidir: bozuk veya kötü niyetli ekstralar
+     * (`BadParcelableException`, `RuntimeException`) `onCreate`/`onNewIntent`
+     * içinde uygulamayı çökertmemeli. Hata durumunda `null` dönülür ve karar
+     * ("adres yok" paylaşımı) yine [IncomingShareParser]'da verilir.
+     */
+    private fun Intent?.readSharedTextOrNull(): CharSequence? =
+        runCatching { this?.getCharSequenceExtra(Intent.EXTRA_TEXT) }.getOrNull()
 }

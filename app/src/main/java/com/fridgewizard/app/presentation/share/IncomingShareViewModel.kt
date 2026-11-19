@@ -59,8 +59,15 @@ class IncomingShareViewModel @Inject constructor(
      * Yeni bir gelen paylaşımı beklemeye alır.
      *
      * Önceki bekleyen paylaşım henüz ekrana itilmeden ikinci bir paylaşım
-     * gelirse en yenisi geçerli olur ve eskiyi ezer; önceki henüz tüketilmediği
-     * için kullanıcı verisi kaybı oluşmaz (ADR-0014 Karar 7, #195).
+     * gelirse en yenisi geçerli olur ve eskiyi ezer; önceki henüz ekrana
+     * açılmadığı için kullanıcı düzenlemesi kaybolmaz ama ilk adres düşer —
+     * bilinçli seçim (ADR-0014 Karar 7, #195).
+     *
+     * Önceki paylaşım [consume] ile tüketildikten sonra **aynı adres** yeniden
+     * paylaşılırsa [pendingShare] o sırada `null` olduğundan değer `StateFlow`
+     * tarafından yeniden yayılır ve `NavHost` ikinci bir `ImportPreviewRoute`
+     * iter (`launchSingleTop` yok); böylece ilk önizlemede yapılmış olabilecek
+     * kullanıcı düzenlemeleri ezilmez.
      */
     fun submit(share: IncomingShare) {
         onAction(IncomingShareAction.Submit(share))

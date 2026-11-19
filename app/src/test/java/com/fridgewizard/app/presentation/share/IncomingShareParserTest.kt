@@ -34,15 +34,27 @@ class IncomingShareParserTest {
 
     @Test
     fun `charset parametreli text plain mime turu kabul edilir`() {
-        val result = IncomingShareParser.parse(
-            action = IncomingShareParser.ACTION_SEND,
-            mimeType = "text/plain; charset=utf-8",
-            sharedText = "https://ornek.com/tarif/1",
-            flags = 0,
-            isRestoredInstance = false,
+        val acceptedMimes = listOf(
+            "text/plain; charset=utf-8",
+            "TEXT/PLAIN",
+            "Text/Plain; charset=UTF-8",
+            "  text/plain ; charset=utf-8 ",
+            "text/plain;",
         )
 
-        assertEquals(IncomingShare(sharedUrl = "https://ornek.com/tarif/1"), result)
+        acceptedMimes.forEach { mime ->
+            assertEquals(
+                "Geçerli text/plain MIME türü kabul edilmeli: $mime",
+                IncomingShare(sharedUrl = "https://ornek.com/tarif/1"),
+                IncomingShareParser.parse(
+                    action = IncomingShareParser.ACTION_SEND,
+                    mimeType = mime,
+                    sharedText = "https://ornek.com/tarif/1",
+                    flags = 0,
+                    isRestoredInstance = false,
+                ),
+            )
+        }
     }
 
     @Test
@@ -119,10 +131,15 @@ class IncomingShareParserTest {
         val unsupportedMimes = listOf(
             null,
             "text/html",
+            "text/html; charset=utf-8",
+            "text/plainx",
+            "text/plainx; charset=utf-8",
+            "text/plain/extra",
             "image/png",
             "text/*",
             "*/*",
             "",
+            "   ",
         )
 
         unsupportedMimes.forEach { mime ->

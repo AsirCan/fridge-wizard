@@ -146,13 +146,30 @@ aktarma önizleme ekranına yönlendirilir (Issue #195).
     `Saved` → `popBackStack` sözleşmesi korunur); Kayıtlı'dan Geri →
     Malzemeler → görev arkaya düşer ve kullanıcı paylaşan uygulamaya döner.
   - Uygulama açıkken gelen ikinci paylaşım yeni önizlemeyi yığının üstüne iter;
-    yarım kalan önizleme ezilmez, Geri ile ona dönülür.
+    yarım kalan önizleme ezilmez, Geri ile ona dönülür. Aynı adresin ikinci kez
+    paylaşılması da `launchSingleTop` olmadan ikinci bir önizleme iter; ilk
+    ekranda yapılmış olabilecek kullanıcı düzenlemeleri ezilmez.
+  - Bilinen ödünleşim: paylaşım, Kayıtlı sekmesine geçişi alt gezinme
+    çubuğundaki sekme değiştirmeyle aynı semantikle yapar (`navigateToTopLevel`:
+    `popUpTo` başlangıç + `saveState`/`restoreState`). Malzemeler sekmesinin
+    derin yığını (ör. Tarifler/Pişirme Modu) sekmeye dönüşte geri gelmez — bugün
+    kullanıcı sekmeye dokunduğunda da aynısı olur; ayrı bir davranış icat
+    edilmedi. Çalışan pişirme zamanlayıcısının sistem geri sayım bildirimi ve
+    süre sonu alarmı (`AlarmManager` + `CookingTimerReceiver`, #164) bundan
+    etkilenmez: `CookingModeViewModel` ekrandan çıkışta `CookingTimerNotifier.cancel()`
+    çağırmaz (sayaç yalnız duraklatma, kaldırma veya tamamlama ile iptal
+    edilir); yalnızca Malzemeler altındaki `CookingModeRoute` ekranı yığından
+    düştüğü için sekmeye dönüşte ekran içi adım/sayaç görünümü kendiliğinden
+    geri açılmaz.
   - Reddedilen seçenek — tek ekranlı yığın + `finish()`: Kaydedilen tarif hemen
     görünmez ve uygulama içi içe aktarmayla paylaşım menüsünden içe aktarma
     arasında iki ayrı kayıt yolu doğar.
 - **Bekleyen paylaşım:** Uygulama `LOADING` veya tanıtım (`ONBOARDING`)
   durumundayken gelen paylaşım kaybolmaz; bekleyen paylaşım olarak tutulur ve
-  `NavHost` ana akışta hazır olduğunda tüketilir.
+  `NavHost` ana akışta hazır olduğunda tüketilir. Bekleyen (henüz ekrana
+  itilmemiş) paylaşım varken ikinci paylaşım gelirse en yenisi geçerlidir;
+  itilmemiş olanın ekranı hiç açılmadığı için kullanıcı düzenlemesi kaybolmaz,
+  ama ilk adres düşer — bilinçli seçim.
 - **Süreç ölümü ve yeniden işleme:** Niyet yalnız `onCreate`'te
   (`savedInstanceState == null` ve `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY` yokken)
   ya da `onNewIntent`'te işlenir; ekran döndürme veya süreç ölümünden dönüşte
