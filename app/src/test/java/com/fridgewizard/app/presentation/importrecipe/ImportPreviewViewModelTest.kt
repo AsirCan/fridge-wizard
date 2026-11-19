@@ -1,6 +1,7 @@
 package com.fridgewizard.app.presentation.importrecipe
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.AppResult
 import com.fridgewizard.app.core.common.DispatcherProvider
@@ -27,9 +28,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
 /**
- * Bağlantıdan içe aktarma önizlemesi (issue #150, ADR-0023).
+ * Bağlantıdan içe aktarma önizlemesi (issue #150, #195, ADR-0023).
  *
  * Testlerin ortak konusu ADR-0023'ün kararı: sunucu malzemeleri **ham dize**
  * döndürüyor ve kanonik birime çevirme burada, **kullanıcının
@@ -38,9 +41,13 @@ import org.junit.Test
  * "kullanıcının düzeltmesi kaydedilene kadar hayatta kalıyor mu" sorusunu
  * sorar.
  *
- * Saf JVM'de koşar: ViewModel `SavedStateHandle` okumuyor, rota argümansız.
+ * Robolectric ile koşar (`CookingModeViewModelTest` ile aynı kalıp): rota
+ * argümanları (`ImportPreviewRoute`) `SavedStateHandle.toRoute` üzerinden
+ * gerçek `Bundle` ile çözülür.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [34])
 class ImportPreviewViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
@@ -87,6 +94,17 @@ class ImportPreviewViewModelTest {
         dispatchers = TestDispatcherProvider(testDispatcher),
         savedState = savedState,
     )
+
+    private fun routeHandle(
+        sharedUrl: String? = null,
+        sharedWithoutUrl: Boolean = false,
+    ): SavedStateHandle {
+        val args = buildMap<String, Any?> {
+            if (sharedUrl != null) put("sharedUrl", sharedUrl)
+            if (sharedWithoutUrl) put("sharedWithoutUrl", true)
+        }
+        return SavedStateHandle(args)
+    }
 
     private fun importedRecipe(
         ingredients: List<String> = listOf("2 su bardağı un", "bir tutam tuz"),
@@ -544,4 +562,115 @@ class ImportPreviewViewModelTest {
         val recipe = savedRepository.saved.single().recipe
         assertEquals(RecipeLanguage.ENGLISH, recipe.language)
     }
+
+    // ── Paylaş menüsü rota argümanları ve başlangıç önceliği (issue #195) ──
+
+    @Test
+    fun `uygulama ici giriste adres bos ve uyari kapali baslar`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals("", state.url)
+        assertFalse(state.showSharedWithoutUrlNotice)
+        assertFalse(state.canImport)
+        assertFalse(state.isImporting)
+        assertNull(state.error)
+        assertNull(importRepository.requestedUrl)
+    }
+
+    @Test
+    fun `rota sharedUrl adres alanini doldurur ama otomatik getirme yapmaz`() = runTest(testDispatcher) {
+        importRepository.result = AppResult.success(importedRecipe())
+        val viewModel = viewModel(
+            savedState = routeHandle(sharedUrl = "https://ornek.com/paylasilan-tarif"),
+        )
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals("https://ornek.com/paylasilan-tarif", state.url)
+        assertTrue("dolu adresle getirme düğmesi etkin olmalı", state.canImport)
+        assertFalse(state.showSharedWithoutUrlNotice)
+        assertFalse("init'te otomatik getirme başlamamalı", state.isImporting)
+        assertNull("kullanıcı Getir'e basmadan sunucuya istek gitmemeli", importRepository.requestedUrl)
+    }
+
+    @Test
+    fun `savedStateHandle icindeki duzenlenmis adres rota argumanina baskindir`() = runTest(testDispatcher) {
+        val handle = routeHandle(sharedUrl = "https://ornek.com/ilk-paylasilan")
+        val viewModel = viewModel(savedState = handle)
+        assertEquals("https://ornek.com/ilk-paylasilan", viewModel.state.value.url)
+
+        viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/kullanicinin-duzelttigi"))
+
+        val restored = viewModel(savedState = handle.afterProcessDeath())
+        advanceUntilIdle()
+
+        assertEquals(
+            "süreç ölümünde kullanıcının düzelttiği adres ilk paylaşılan adrese geri dönmemeli",
+            "https://ornek.com/kullanicinin-duzelttigi",
+            restored.state.value.url,
+        )
+        assertNull("süreç ölümünden dönüşte de otomatik getirme yapılmamalı", importRepository.requestedUrl)
+    }
+
+    @Test
+    fun `kullanici paylasilan adresi temizlerse surec olumunden sonra da bos kalir`() = runTest(testDispatcher) {
+        val handle = routeHandle(sharedUrl = "https://ornek.com/ilk-paylasilan")
+        val viewModel = viewModel(savedState = handle)
+
+        viewModel.onAction(ImportPreviewAction.UrlChanged(""))
+
+        val restored = viewModel(savedState = handle.afterProcessDeath())
+        advanceUntilIdle()
+
+        assertEquals(
+            "kullanıcının sildiği adres süreç ölümünde ilk paylaşılan adrese geri dönmemeli",
+            "",
+            restored.state.value.url,
+        )
+    }
+
+    @Test
+    fun `sharedWithoutUrl true iken uyari gosterilir ve hata alani bos kalir`() = runTest(testDispatcher) {
+        val viewModel = viewModel(savedState = routeHandle(sharedWithoutUrl = true))
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertTrue(state.showSharedWithoutUrlNotice)
+        assertEquals("", state.url)
+        assertNull("uyarı bir AppError değildir", state.error)
+        assertNull(importRepository.requestedUrl)
+    }
+
+    @Test
+    fun `adres degisince sharedWithoutUrl uyarisi kapanir ve yeniden yaratilan viewmodelde geri gelmez`() =
+        runTest(testDispatcher) {
+            val handle = routeHandle(sharedWithoutUrl = true)
+            val viewModel = viewModel(savedState = handle)
+            assertTrue(viewModel.state.value.showSharedWithoutUrlNotice)
+
+            viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/yapistirilan"))
+
+            assertFalse(
+                "kullanıcı adres alanını değiştirdiğinde uyarı kapanmalı",
+                viewModel.state.value.showSharedWithoutUrlNotice,
+            )
+
+            // Aynı SavedStateHandle ile yeniden yaratılan ViewModel (ör. rotasyon)
+            val recreated = viewModel(savedState = handle)
+            assertFalse(
+                "aynı SavedStateHandle ile yeniden yaratılan ViewModel uyarıyı tekrar göstermemeli",
+                recreated.state.value.showSharedWithoutUrlNotice,
+            )
+            assertEquals("https://ornek.com/yapistirilan", recreated.state.value.url)
+
+            // Süreç ölümünden sonra yeniden yaratılan ViewModel
+            val afterDeath = viewModel(savedState = handle.afterProcessDeath())
+            assertFalse(
+                "süreç ölümünden sonra da kapatılan uyarı geri gelmemeli",
+                afterDeath.state.value.showSharedWithoutUrlNotice,
+            )
+            assertEquals("https://ornek.com/yapistirilan", afterDeath.state.value.url)
+        }
 }

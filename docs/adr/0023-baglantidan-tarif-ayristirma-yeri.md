@@ -118,9 +118,10 @@ kütüphane girmiyor; ayrıştırıcı düzeltmeleri mağaza güncellemesi bekle
 sunucumuza uğruyor. Karar 4 bunu saklamamaya bağlıyor ama "uğramıyor" ile
 "uğrayıp saklanmıyor" aynı şey değildir ve politika bunu açıkça yazmalıdır.
 
-**Açık kalan:** Microdata (ayrı issue) ve paylaşım menüsü girişi — o, manifeste
-bir `intent-filter` eklemek demek ve deep link kararı ADR-0014 Karar 6'da
-ertelenmiş durumda.
+**Açık kalan:** Microdata (ayrı issue). Paylaşım menüsü girişi (`ACTION_SEND`
+`text/plain`) [ADR-0014 Karar 7](0014-durum-korunumu-ve-geri-davranisi.md#karar-7--gelen-payla%C5%9F%C4%B1m-action_send-textplain-kabul)
+kapsamında #195 ile karşılandı; gelen deep link (`ACTION_VIEW` / `BROWSABLE`)
+ise ADR-0014 Karar 6'da ertelenmiş durumda.
 
 ## Ek — 8 Eylül 2026: yönlendirme politikası kesinleşti
 

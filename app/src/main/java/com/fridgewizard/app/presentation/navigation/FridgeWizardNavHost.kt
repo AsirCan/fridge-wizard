@@ -6,8 +6,10 @@ import androidx.core.net.toUri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -28,6 +30,7 @@ import com.fridgewizard.app.presentation.saved.SavedRecipesScreen
 import com.fridgewizard.app.presentation.aisles.AisleSettingsScreen
 import com.fridgewizard.app.presentation.settings.OssLicensesScreen
 import com.fridgewizard.app.presentation.settings.SettingsScreen
+import com.fridgewizard.app.presentation.share.IncomingShare
 import com.fridgewizard.app.presentation.shopping.ShoppingListScreen
 import com.fridgewizard.app.presentation.upgrade.QuotaLimitScreen
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
@@ -53,21 +56,25 @@ data class SavedRecipeDetailRoute(val recipeId: String)
 data class HistoryRecipeDetailRoute(val recipeId: String)
 
 /**
- * Bağlantıdan tarif içe aktarma önizlemesi (issue #150, ADR-0023).
+ * Bağlantıdan tarif içe aktarma önizlemesi (issue #150, #195, ADR-0023).
  *
- * Kayıtlı sekmesinden açılır; alt gezinmede sekmesi **yoktur** ve
+ * Kayıtlı sekmesinden veya sistem Paylaş menüsünden (`ACTION_SEND` `text/plain`,
+ * ADR-0014 Karar 7) açılır; alt gezinmede sekmesi **yoktur** ve
  * `topLevelDestinations` listesinde olmadığı için gezinme çubuğu kendiliğinden
  * gizlenir — Kiler ve Hesap ile aynı mekanizma.
  *
- * Rota **argümansız**: adres ekranda yazılıyor. Adresi rota argümanı yapmak
- * ancak paylaşım menüsü girişiyle (issue #150 kapsamında, ayrı iş) anlam
- * kazanır; o iş manifeste bir `intent-filter` eklemek demek ve deep link
- * kararı ADR-0014 Karar 6'da ertelendi — `NavigationManifestTest` o kararı
- * kapıya bağlamış durumda. Bugün var olmayan bir giriş için argüman taşımak,
- * kullanılmayan bir yolu bakımda tutmak olurdu.
+ * Uygulama içi giriş (`ImportPreviewRoute()`) argümansız açılır. Paylaş
+ * menüsünden gelindiğinde ayıklanan adres [sharedUrl] olarak rota argümanında
+ * taşınır (type-safe serileştirme URL kodlamasını üstlenir); paylaşılan metinde
+ * geçerli bir bağlantı bulunamazsa [sharedWithoutUrl] `true` geçilerek ekranda
+ * bilgilendirme gösterilir. Gelen deep link (`ACTION_VIEW` / `BROWSABLE`)
+ * ADR-0014 Karar 6 uyarınca hâlâ ertelenmiş ve kapalıdır.
  */
 @Serializable
-data object ImportPreviewRoute
+data class ImportPreviewRoute(
+    val sharedUrl: String? = null,
+    val sharedWithoutUrl: Boolean = false,
+)
 
 /**
  * Pişirme modu (issue #149). Tarif kimlikle çözülür (ROADMAP 11.5.2);
@@ -133,16 +140,31 @@ data object QuotaLimitRoute
 fun FridgeWizardNavHost(
     navController: NavHostController = rememberNavController(),
     appStartViewModel: AppStartViewModel = hiltViewModel(),
+    pendingShare: IncomingShare? = null,
+    onConsumePendingShare: () -> Unit = {},
 ) {
     val appStartState by appStartViewModel.state.collectAsStateWithLifecycle()
 
     // Bayrak okunmadan NavHost kurulmaz: yanlış başlangıç hedefiyle kurulursa
     // tanıtım bir kare görünüp kaybolur (ya da tam tersi). Okuma tek bir
     // DataStore erişimidir, kullanıcı bunu bir çerçeve olarak görmez.
+    // LOADING durumunda NavHost henüz kurulmadığı için bekleyen paylaşım
+    // tüketilmeden korunur; ONBOARDING'de ise tanıtım bitip ana akışa
+    // geçildiğinde tüketilir (ADR-0014 Karar 7, #195).
     when (appStartState) {
         AppStartState.LOADING -> Unit
-        AppStartState.ONBOARDING -> FridgeWizardNavHostContent(navController, OnboardingRoute)
-        AppStartState.MAIN -> FridgeWizardNavHostContent(navController, IngredientsRoute)
+        AppStartState.ONBOARDING -> FridgeWizardNavHostContent(
+            navController = navController,
+            startDestination = OnboardingRoute,
+            pendingShare = pendingShare,
+            onConsumePendingShare = onConsumePendingShare,
+        )
+        AppStartState.MAIN -> FridgeWizardNavHostContent(
+            navController = navController,
+            startDestination = IngredientsRoute,
+            pendingShare = pendingShare,
+            onConsumePendingShare = onConsumePendingShare,
+        )
     }
 }
 
@@ -150,6 +172,8 @@ fun FridgeWizardNavHost(
 private fun FridgeWizardNavHostContent(
     navController: NavHostController,
     startDestination: Any,
+    pendingShare: IncomingShare?,
+    onConsumePendingShare: () -> Unit,
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
@@ -161,12 +185,16 @@ private fun FridgeWizardNavHostContent(
     val reduceMotion = LocalReduceMotion.current
 
     val navigateToTopLevel: (Any) -> Unit = { route ->
-        navController.navigate(route) {
-            popUpTo(IngredientsRoute) { saveState = true }
-            launchSingleTop = true
-            restoreState = true
-        }
+        navController.navigateToTopLevelDestination(route)
     }
+
+    ConsumeIncomingShareEffect(
+        navController = navController,
+        currentDestination = currentDestination,
+        pendingShare = pendingShare,
+        onConsumePendingShare = onConsumePendingShare,
+        navigateToTopLevel = navigateToTopLevel,
+    )
 
     // Gezinme kabuğu (alt çubuk ↔ ray) ve içerik panosu ayrı bir dosyada:
     // pencere sınıfına bağlı tüm kararlar orada toplanıyor (issue #26).
@@ -273,7 +301,7 @@ private fun FridgeWizardNavHostContent(
                     onOpenHistoryRecipe = { recipeId ->
                         navController.navigate(HistoryRecipeDetailRoute(recipeId))
                     },
-                    onImportFromLink = { navController.navigate(ImportPreviewRoute) },
+                    onImportFromLink = { navController.navigate(ImportPreviewRoute()) },
                     onNavigateToAccount = {
                         navController.navigate(AccountRoute) {
                             launchSingleTop = true
@@ -362,5 +390,87 @@ private fun FridgeWizardNavHostContent(
                 )
             }
         }
+    }
+}
+
+/**
+ * Alt gezinme sekmeleri arasında durum koruyarak geçiş yapar: mevcut sekmenin
+ * yığını [IngredientsRoute] üstünde kaydedilir (`saveState = true`), hedef
+ * sekmenin önceden kaydedilmiş yığını varsa geri yüklenir (`restoreState = true`).
+ */
+internal fun NavHostController.navigateToTopLevelDestination(route: Any) {
+    navigate(route) {
+        popUpTo(IngredientsRoute) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+/**
+ * Bekleyen `ACTION_SEND` paylaşımını ana akış `NavHost`'u hazır olduğunda
+ * tüketip geri yığınını sentezler (issue #195, ADR-0014 Karar 7).
+ *
+ * ## Ne zaman tüketilir?
+ *
+ * - `AppStartState.LOADING` sırasında bu bileşen hiç kurulmadığı için paylaşım
+ *   beklemede kalır.
+ * - `NavHost` grafiği bağlanana kadar (`currentDestination == null`) ve
+ *   kullanıcı tanıtım ekranındayken (`OnboardingRoute` — ister ilk açılışta
+ *   `AppStartState.ONBOARDING`, ister Ayarlar'dan yeniden açılmış olsun)
+ *   paylaşım tüketilmez. İlk açılışta `AppStartViewModel.state` başlangıç
+ *   kararını bir kez verdiği için tanıtım tamamlanıp `IngredientsRoute`'a
+ *   geçildiğinde [currentDestination] değişimi bu etkiyi hemen tetikler ve
+ *   paylaşım kaybolmadan işlenir.
+ *
+ * ## Geri yığını sentezi ve ikinci paylaşım davranışı
+ *
+ * Önce [navigateToTopLevel] ile `SavedRecipesRoute`'a geçilir, ardından
+ * `launchSingleTop` olmadan `ImportPreviewRoute(sharedUrl, sharedWithoutUrl)`
+ * itilir. Sonuç yığını `IngredientsRoute` → `SavedRecipesRoute` →
+ * `ImportPreviewRoute` olur; önizlemede Geri ve kayıt sonrası mevcut
+ * `popBackStack` sözleşmesiyle Kayıtlı'ya dönülür.
+ *
+ * Uygulama açıkken ve Kayıtlı sekmesinde yarım kalmış bir önizleme varken
+ * ikinci bir paylaşım geldiğinde, `popUpTo(IngredientsRoute) { saveState = true }`
+ * Kayıtlı yığınını (yarım kalan önizleme dahil) saklar ve `restoreState = true`
+ * aynı yığını geri yükler; yeni `ImportPreviewRoute` onun **üstüne** itilir.
+ * Böylece yarım kalan önizleme ezilmez ve Geri tuşuyla ona dönülür.
+ *
+ * ## Tek seferlik tüketim garantisi
+ *
+ * `LaunchedEffect(pendingShare, isMainFlowReady)` ana iş parçacığında askı
+ * noktası (suspension point) olmadan çalışır: önce bekleyen değer yerel
+ * değişkene alınır, hemen [onConsumePendingShare] çağrılarak `StateFlow` ve
+ * `SavedStateHandle` temizlenir, ardından iki gezinme çağrısı aynı çerçevede
+ * ardışık olarak yürütülür. Böylece yeniden-kompozisyon, ekran döndürme veya
+ * süreç ölümünde aynı paylaşım ikinci kez itilemez; döndürme ve süreç ölümünde
+ * geri yığınını `NavController` kendisi geri kurar ve o noktada bekleyen
+ * paylaşım zaten `null`'dır.
+ */
+@Composable
+internal fun ConsumeIncomingShareEffect(
+    navController: NavHostController,
+    currentDestination: NavDestination?,
+    pendingShare: IncomingShare?,
+    onConsumePendingShare: () -> Unit,
+    navigateToTopLevel: (Any) -> Unit,
+) {
+    val currentConsume by rememberUpdatedState(onConsumePendingShare)
+    val currentNavigateToTopLevel by rememberUpdatedState(navigateToTopLevel)
+    val isMainFlowReady = currentDestination != null &&
+        currentDestination.route != OnboardingRoute::class.qualifiedName
+
+    LaunchedEffect(pendingShare, isMainFlowReady) {
+        val share = pendingShare ?: return@LaunchedEffect
+        if (!isMainFlowReady) return@LaunchedEffect
+
+        currentConsume()
+        currentNavigateToTopLevel(SavedRecipesRoute)
+        navController.navigate(
+            ImportPreviewRoute(
+                sharedUrl = share.sharedUrl,
+                sharedWithoutUrl = share.sharedWithoutUrl,
+            ),
+        )
     }
 }

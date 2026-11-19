@@ -349,6 +349,7 @@
     <string name="import_line_include_content_desc">%1$s malzemesini tarife dahil et</string>
     <string name="import_line_field_content_desc">%1$d. malzeme satırı — düzeltmek için yazabilirsiniz</string>
     <string name="import_save_failed_snackbar">Tarif kaydedilemedi. Lütfen tekrar deneyin.</string>
+    <string name="import_shared_without_url_notice">Paylaşılan metinde bir bağlantı bulunamadı. Tarif sayfasının adresini aşağıya yapıştırabilirsin.</string>
 
     <!-- Ayarlar -->
     <string name="settings_language_header">Dil</string>

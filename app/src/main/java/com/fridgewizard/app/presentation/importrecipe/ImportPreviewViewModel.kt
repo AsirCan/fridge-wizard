@@ -1,6 +1,7 @@
 package com.fridgewizard.app.presentation.importrecipe
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.navigation.toRoute
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.common.onFailure
@@ -15,14 +16,34 @@ import com.fridgewizard.app.domain.repository.RecipeImportRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
 import com.fridgewizard.app.presentation.common.RecipeLanguageProvider
 import com.fridgewizard.app.presentation.mvi.MviViewModel
+import com.fridgewizard.app.presentation.navigation.ImportPreviewRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 
 /**
- * Bağlantıdan içe aktarma önizlemesi (issue #150, ADR-0023).
+ * Bağlantıdan içe aktarma önizlemesi (issue #150, #195, ADR-0023).
  *
  * Akış: adres → sunucu ayrıştırır → **kullanıcı düzeltir** → kaydedilir.
  * Ortadaki adım ADR-0023'ün kararı ve bu ViewModel'in varlık sebebi.
+ *
+ * ## Başlangıç adresi ve otomatik getirme yasağı
+ *
+ * Başlangıç adresi `savedState[KEY_URL] ?: route.sharedUrl ?: ""` önceliğiyle
+ * belirlenir: [SavedStateHandle] içindeki kullanıcı düzenlemesi rota
+ * argümanına ([ImportPreviewRoute.sharedUrl]) **baskındır**; süreç ölümünden
+ * dönüldüğünde kullanıcının düzelttiği adres ilk paylaşılan adrese geri dönmez.
+ *
+ * **Otomatik getirme bilinçli olarak yapılmaz (ADR-0014 Karar 7, ADR-0018,
+ * ADR-0023 Karar 4):** Paylaş menüsünden (`ACTION_SEND`) dolu bir adresle
+ * gelindiğinde bile `init`'te [RecipeImportRepository.import] çağrılmaz; alan
+ * dolu açılır ve getirme yalnız kullanıcı "Getir"e bastığında başlar:
+ * - **Gizlilik (ADR-0023 Karar 4):** Başka bir uygulamadan paylaşılan metindeki
+ *   bağlantı, kullanıcı ekranda görüp onaylamadan sunucuya gönderilmez.
+ * - **Kota (ADR-0018):** İçe aktarma uç noktası sunucu kotasına tabidir;
+ *   ekranın her açılışında ya da süreç ölümünden dönüşte kendiliğinden istek
+ *   atmak kullanıcının kotasını habersiz tüketir.
+ * - **Süreç ölümü (ADR-0014 Karar 7):** Süreç ölümünden dönüldüğünde yalnız
+ *   adres geri yüklenir, ağ isteği kendiliğinden yeniden başlatılmaz.
  */
 @HiltViewModel
 class ImportPreviewViewModel @Inject constructor(
@@ -32,11 +53,13 @@ class ImportPreviewViewModel @Inject constructor(
     private val dispatchers: DispatcherProvider,
     private val savedState: SavedStateHandle,
 ) : MviViewModel<ImportPreviewUiState, ImportPreviewAction, ImportPreviewEffect>(
-    ImportPreviewUiState(url = savedState[KEY_URL] ?: ""),
+    initialState(savedState),
 ) {
 
     /**
-     * Süreç ölümünde korunan **tek** alan adres (issue #16, ADR-0014 Karar 1).
+     * Süreç ölümünde korunan alanlar adres ([KEY_URL]) ve paylaşılan metin
+     * uyarısının kapatılma bayrağıdır ([KEY_SHARED_WITHOUT_URL_NOTICE_DISMISSED])
+     * (issue #16, #195, ADR-0014 Karar 1).
      *
      * Bilinçli olarak **korunmayanlar** ve gerekçeleri:
      *
@@ -68,7 +91,16 @@ class ImportPreviewViewModel @Inject constructor(
 
     override fun onAction(action: ImportPreviewAction) {
         when (action) {
-            is ImportPreviewAction.UrlChanged -> setState { copy(url = action.url, error = null) }
+            is ImportPreviewAction.UrlChanged -> {
+                savedState[KEY_SHARED_WITHOUT_URL_NOTICE_DISMISSED] = true
+                setState {
+                    copy(
+                        url = action.url,
+                        showSharedWithoutUrlNotice = false,
+                        error = null,
+                    )
+                }
+            }
             ImportPreviewAction.ImportClicked -> import()
             is ImportPreviewAction.LineEdited -> editLine(action.index, action.text)
             is ImportPreviewAction.LineToggled -> toggleLine(action.index)
@@ -229,8 +261,30 @@ class ImportPreviewViewModel @Inject constructor(
     private companion object {
         /** Porsiyon yazmayan sayfalar için taban; ölçekleyici sıfıra bölemez. */
         const val DEFAULT_SERVINGS = 4
+
+        fun initialState(savedState: SavedStateHandle): ImportPreviewUiState {
+            val route: ImportPreviewRoute = savedState.toRoute()
+            val isNoticeDismissed: Boolean =
+                savedState[KEY_SHARED_WITHOUT_URL_NOTICE_DISMISSED] ?: false
+            return ImportPreviewUiState(
+                url = savedState[KEY_URL] ?: route.sharedUrl ?: "",
+                showSharedWithoutUrlNotice = route.sharedWithoutUrl && !isNoticeDismissed,
+            )
+        }
     }
 }
 
-/** Süreç ölümünde korunan tek alan; gerekçesi [ImportPreviewViewModel.onStateChanged]'de. */
+/**
+ * Süreç ölümünde korunan adres anahtarı; rota argümanı adlarıyla
+ * (`sharedUrl`, `sharedWithoutUrl`) çakışmaz ve kullanıcı düzenlemesi rota
+ * argümanına baskındır (issue #16, #195).
+ */
 private const val KEY_URL = "import_url"
+
+/**
+ * Paylaşılan metinde bağlantı bulunamadığında gösterilen uyarının kullanıcı
+ * adres alanını değiştirdiğinde kapatıldığını tutar; döndürme ve süreç
+ * ölümünde uyarının geri gelmesini önler (issue #195).
+ */
+private const val KEY_SHARED_WITHOUT_URL_NOTICE_DISMISSED =
+    "import_shared_without_url_notice_dismissed"
