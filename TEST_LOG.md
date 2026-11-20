@@ -33,6 +33,34 @@
 
 ## Son Durum
 
+### 20 Kasım 2026 — #241 UI yenileme Faz 1: "B · Yeşil" tema token'ları (dal feature/241-ui-yenileme-tema-token)
+
+**Ne değişti**
+
+| Kapsam | Değişiklik |
+|---|---|
+| Tasarım kararı | Ürün sahibi HTML mockup üzerinden iki varyant (A turuncu, B yeşil) arasından B'yi seçti (#31 iş akışının pilotu). Mockup kanvası issue #241'de bağlı. |
+| `Color.kt` — açık tema | Zemin/surface `#F8F6EE` (sıcak krem), `surfaceContainerLow` ve `surfaceContainerLowest` `#FFFFFF` (kartlar zeminden ayrışır), `surfaceContainer` `#F3F1E8`, `surfaceContainerHigh` `#EBE8DD`, `surfaceContainerHighest` `#E5E2D6`; `primaryContainer` `#E2F0DC` / on `#1E5222`; `secondaryContainer` `#FDEBD3` / on `#6B3A00`; `onSurface` `#1C2118`, `onSurfaceVariant` `#565E50`. Koyu tema eşlendi (zemin `#12160F`, kart `#1B2118`). `primary` `#2A6E2E`; `tertiary` ve `error` değişmedi. |
+| Çapraz inceleme düzeltmeleri (Gemini 4 Neon; Antigravity Claude kotası dolu olduğu için yerine) | Açık `outlineVariant` `#E4E1D5` → `#C9C5B5` (1,21:1'de çip/`OutlinedCard` kenarları kayboluyordu; şimdi 1,60:1); açık `outline` `#72796F` → `#60665B` (gövde metni olarak kullanıldığı yerlerde 4,15:1 idi; şimdi en koyu yüzeyde 4,56:1); koyu `onSurfaceVariant` `#BAC3B0` → `#C2C9BD` (%60 alfalı aşama metni 4,36:1'e düşmüştü; şimdi 4,64:1). |
+| Altınlar | `screenshot-record.yml` (Linux, run 44788085218, `record-goldens: success`) 298 altın görüntüyü yeniledi (commit 62630d1). Düzenler değişmedi; yalnız renkler. |
+
+**Nasıl doğrulandı (`feature/241-ui-yenileme-tema-token`)**
+
+| Kapsam | Sonuç |
+|---|---|
+| `gradlew.bat :app:testDebugUnitTest lintDebug` (Windows, son kod) | ✅ 1102 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut, bu işle ilgisiz); `lintDebug` ✅. |
+| `ThemeColorSchemeTest` + accessibility paketi (`--rerun-tasks`) | ✅ 58/58 (`ThemeColorSchemeTest` 6, `ScreenA11yTest` 37, `A11yAuditSelfTest` 11, `ColorIsNotTheOnlySignalTest` 3, `TraversalOrderTest` 1). |
+| `gradlew.bat assembleRelease` (Windows) | ✅ (`minifyReleaseWithR8` + `lintVitalRelease`). |
+| Altınların görsel incelemesi | Altınlar ürün sahibine görsel inceleme için sunuldu (`ingredients_filled`, `recipe_ready`, `saved_list` koyu). |
+
+**Koşulmayanlar**
+
+| Koşulmayan | Neden |
+|---|---|
+| `verifyRoborazziDebug` | Windows'ta koşulmadı (altınlar Linux'ta üretilir, ortam farkı); doğrulama PR'ın `build-test-lint` koşusunda. |
+| Device Tests | Koşulmadı; yalnız renk token'ı değişti, davranış/düzen değişmedi. Nightly sonucuna bakılacak. |
+| Önceden var olan kontrast bulguları | Bu fazda düzeltilmedi; issue #241 yorumunda (`RecipeShareBottomSheet` kart sınırı 1,00:1; `RecipesScreen.kt:431` %60 alfalı metin açık temada 2,62:1 — develop'ta da 3,12, AA altı; `LinearProgressIndicator` izi ~1,1:1; `outline` rolünün gövde metni olarak kullanımı) — Faz 3–4'e bırakıldı. |
+
 ### 19 Kasım 2026 (dördüncü giriş) — #195 Paylaş menüsünden tarif içe aktarma (ACTION_SEND) (dal feature/195-action-send-tarif-ice-aktarma)
 
 **Ne değişti**
