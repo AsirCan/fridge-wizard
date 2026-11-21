@@ -13,6 +13,15 @@
 #   AUTH_TOKEN_SECRET_STAGING / AUTH_TOKEN_SECRET_PROD
 #   LLM_API_KEY_STAGING / LLM_API_KEY_PROD
 #   GOOGLE_SERVICE_ACCOUNT_EMAIL, GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY
+#   QUOTA_REDIS_URL_STAGING / QUOTA_REDIS_URL_PROD (production'da zorunlu)
+#   QUOTA_KEY_SALT_STAGING / QUOTA_KEY_SALT_PROD (Redis varsa zorunlu)
+#   ACCOUNT_ID_SALT_STAGING / ACCOUNT_ID_SALT_PROD (Google ile giriş açıksa zorunlu)
+#
+# Ortam başına Actions variables (docs/backend-secrets.md, issue #231):
+#   LLM_DAILY_REQUEST_LIMIT_STAGING / LLM_DAILY_REQUEST_LIMIT_PROD (production'da zorunlu)
+#   LLM_THINKING_BUDGET_STAGING / LLM_THINKING_BUDGET_PROD
+#   ACCOUNT_QUOTA_REQUESTS_STAGING / ACCOUNT_QUOTA_REQUESTS_PROD
+#   GOOGLE_WEB_CLIENT_ID_STAGING / GOOGLE_WEB_CLIENT_ID_PROD
 
 name: Backend Deploy
 
@@ -135,6 +144,13 @@ jobs:
       # sunucu `QUOTA_REDIS_URL` doluyken `QUOTA_KEY_SALT` boşsa da açılmayı
       # reddeder. Bu yüzden staging için ayrı bir tutarlılık kontrolü var.
       #
+      # ## Günlük LLM tavanı (issue #231)
+      #
+      # Production'da `vars.LLM_DAILY_REQUEST_LIMIT_PROD` de zorunludur: sunucu
+      # `APP_ENV=production` iken `LLM_DAILY_REQUEST_LIMIT` boşsa açılmayı
+      # reddeder (`checkDeploymentReadiness`). İmaj gönderilmeden burada
+      # yakalamak, Cloud Run'da açılmayan revizyon bırakmaktan ucuzdur.
+      #
       # Sır **değerleri** hiçbir çıktıya yazılmıyor; dışarı yalnız eksik
       # olanların **adları** ve bir bayrak çıkıyor.
       - name: Dağıtım sırları yapılandırılmış mı
@@ -155,6 +171,8 @@ jobs:
           QUOTA_REDIS_URL_PROD: ${{ secrets.QUOTA_REDIS_URL_PROD }}
           QUOTA_KEY_SALT_STAGING: ${{ secrets.QUOTA_KEY_SALT_STAGING }}
           QUOTA_KEY_SALT_PROD: ${{ secrets.QUOTA_KEY_SALT_PROD }}
+          LLM_DAILY_REQUEST_LIMIT_STAGING: ${{ vars.LLM_DAILY_REQUEST_LIMIT_STAGING }}
+          LLM_DAILY_REQUEST_LIMIT_PROD: ${{ vars.LLM_DAILY_REQUEST_LIMIT_PROD }}
         run: |
           set -euo pipefail
 
@@ -208,12 +226,33 @@ jobs:
           if [ "$TARGET_ENVIRONMENT" != "production" ] &&
              [ -n "${QUOTA_REDIS_URL_STAGING:-}" ] &&
              [ -z "${QUOTA_KEY_SALT_STAGING:-}" ]; then
+            echo "deploy_configured=false" >> "$GITHUB_OUTPUT"
             echo "::error::Staging kota kurulumu **yarım**: QUOTA_REDIS_URL_STAGING tanımlı," \
                  "QUOTA_KEY_SALT_STAGING tanımlı değil."
             echo "Sunucu QUOTA_REDIS_URL doluyken QUOTA_KEY_SALT boşsa başlamayı reddeder"
             echo "(fail-closed). Eksik sır girilene kadar dağıtım yapılmıyor."
             echo "Kurulum yolu: docs/backend-secrets.md."
             exit 1
+          fi
+
+          # Production'da günlük LLM tavanı zorunludur (issue #231): bütçe
+          # alarmı harcamayı durdurmaz, tavan durdurur ve sunucu onsuz
+          # açılmayı reddeder (`checkDeploymentReadiness`). İmaj gönderilmeden
+          # burada yakalamak, Cloud Run'da açılmayan revizyon bırakmaktan ucuzdur.
+          if [ "$TARGET_ENVIRONMENT" = "production" ] &&
+             [ -z "$(printf '%s' "${LLM_DAILY_REQUEST_LIMIT_PROD:-}" | tr -d '[:space:]')" ]; then
+            echo "deploy_configured=false" >> "$GITHUB_OUTPUT"
+            echo "::error::Production günlük LLM tavanı eksik: vars.LLM_DAILY_REQUEST_LIMIT_PROD tanımlı değil."
+            echo "Sunucu APP_ENV=production iken LLM_DAILY_REQUEST_LIMIT boşsa başlamayı reddeder"
+            echo "(fail-closed, issue #231). Değişken girilene kadar dağıtım yapılmıyor."
+            echo "Kurulum yolu: docs/backend-secrets.md."
+            exit 1
+          fi
+
+          if [ "$TARGET_ENVIRONMENT" != "production" ] &&
+             [ -z "$(printf '%s' "${LLM_DAILY_REQUEST_LIMIT_STAGING:-}" | tr -d '[:space:]')" ]; then
+            echo "::warning::vars.LLM_DAILY_REQUEST_LIMIT_STAGING tanımlı değil;" \
+                 "staging servis genelinde günlük LLM tavanı olmadan dağıtılacak (issue #231)."
           fi
 
           echo "deploy_configured=true" >> "$GITHUB_OUTPUT"
@@ -293,22 +332,30 @@ jobs:
         id: deploy
         env:
           DEPLOY_ENV: ${{ steps.env.outputs.environment }}
-          AUTH_TOKEN_SECRET: >-
-            ${{ steps.env.outputs.environment == 'production'
-                && secrets.AUTH_TOKEN_SECRET_PROD
-                || secrets.AUTH_TOKEN_SECRET_STAGING }}
-          LLM_API_KEY: >-
-            ${{ steps.env.outputs.environment == 'production'
-                && secrets.LLM_API_KEY_PROD
-                || secrets.LLM_API_KEY_STAGING }}
-          QUOTA_REDIS_URL: >-
-            ${{ steps.env.outputs.environment == 'production'
-                && secrets.QUOTA_REDIS_URL_PROD
-                || secrets.QUOTA_REDIS_URL_STAGING }}
-          QUOTA_KEY_SALT: >-
-            ${{ steps.env.outputs.environment == 'production'
-                && secrets.QUOTA_KEY_SALT_PROD
-                || secrets.QUOTA_KEY_SALT_STAGING }}
+          # Ortama özgü sır ve değişkenler `_PROD` / `_STAGING` adlarıyla ayrı
+          # geçirilir: GitHub Actions'ta `${{ cond && X_PROD || X_STAGING }}`
+          # deseni `X_PROD` boşsa sessizce `X_STAGING`'e düşer ve production
+          # fail-closed kapılarını atlatır (issue #231). Seçim aşağıdaki Python
+          # betiğinde `DEPLOY_ENV`'e göre yapılır; production'da `*_PROD` boşsa
+          # boş kalır, asla `*_STAGING`'e düşmez.
+          AUTH_TOKEN_SECRET_PROD: ${{ secrets.AUTH_TOKEN_SECRET_PROD }}
+          AUTH_TOKEN_SECRET_STAGING: ${{ secrets.AUTH_TOKEN_SECRET_STAGING }}
+          LLM_API_KEY_PROD: ${{ secrets.LLM_API_KEY_PROD }}
+          LLM_API_KEY_STAGING: ${{ secrets.LLM_API_KEY_STAGING }}
+          QUOTA_REDIS_URL_PROD: ${{ secrets.QUOTA_REDIS_URL_PROD }}
+          QUOTA_REDIS_URL_STAGING: ${{ secrets.QUOTA_REDIS_URL_STAGING }}
+          QUOTA_KEY_SALT_PROD: ${{ secrets.QUOTA_KEY_SALT_PROD }}
+          QUOTA_KEY_SALT_STAGING: ${{ secrets.QUOTA_KEY_SALT_STAGING }}
+          ACCOUNT_ID_SALT_PROD: ${{ secrets.ACCOUNT_ID_SALT_PROD }}
+          ACCOUNT_ID_SALT_STAGING: ${{ secrets.ACCOUNT_ID_SALT_STAGING }}
+          GOOGLE_WEB_CLIENT_ID_PROD: ${{ vars.GOOGLE_WEB_CLIENT_ID_PROD }}
+          GOOGLE_WEB_CLIENT_ID_STAGING: ${{ vars.GOOGLE_WEB_CLIENT_ID_STAGING }}
+          ACCOUNT_QUOTA_REQUESTS_PROD: ${{ vars.ACCOUNT_QUOTA_REQUESTS_PROD }}
+          ACCOUNT_QUOTA_REQUESTS_STAGING: ${{ vars.ACCOUNT_QUOTA_REQUESTS_STAGING }}
+          LLM_DAILY_REQUEST_LIMIT_PROD: ${{ vars.LLM_DAILY_REQUEST_LIMIT_PROD }}
+          LLM_DAILY_REQUEST_LIMIT_STAGING: ${{ vars.LLM_DAILY_REQUEST_LIMIT_STAGING }}
+          LLM_THINKING_BUDGET_PROD: ${{ vars.LLM_THINKING_BUDGET_PROD }}
+          LLM_THINKING_BUDGET_STAGING: ${{ vars.LLM_THINKING_BUDGET_STAGING }}
           GOOGLE_SERVICE_ACCOUNT_EMAIL: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_EMAIL }}
           GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY }}
         run: |
@@ -323,8 +370,13 @@ jobs:
           # Bu dal artık **yalnızca staging** için ulaşılabilir: production'da
           # `verify` işi kota sırlarını zorunlu tutuyor (denetim bulgusu K6),
           # çünkü sunucu `APP_ENV=production` altında onlarsız açılmıyor.
+          if [ "$DEPLOY_ENV" = "production" ]; then
+            ACTIVE_QUOTA_REDIS_URL="${QUOTA_REDIS_URL_PROD:-}"
+          else
+            ACTIVE_QUOTA_REDIS_URL="${QUOTA_REDIS_URL_STAGING:-}"
+          fi
           MAX_INSTANCES="${{ steps.env.outputs.max_instances }}"
-          if [ -z "${QUOTA_REDIS_URL}" ]; then
+          if [ -z "$ACTIVE_QUOTA_REDIS_URL" ]; then
             echo "::warning::QUOTA_REDIS_URL tanımlı değil; kota örnek başına uygulanacak." \
                  "max-instances $MAX_INSTANCES yerine 1 olarak dağıtılıyor (issue #82, ADR-0018)."
             MAX_INSTANCES=1
@@ -344,22 +396,38 @@ jobs:
           import json
           import os
 
+          is_prod = os.environ.get("DEPLOY_ENV") == "production"
+          env_suffix = "PROD" if is_prod else "STAGING"
+
+          def pick_env(base_name: str) -> str:
+              # Production'da *_PROD boşsa asla *_STAGING'e düşmez; boş kalır
+              # ve sunucunun fail-closed kapısı devreye girer (issue #231).
+              return os.environ.get(f"{base_name}_{env_suffix}", "")
+
           env_path = os.path.join(os.environ["RUNNER_TEMP"], "env.json")
           env = {
               # Sunucu `production` ve `staging` ortamlarında zorunlu bir sır
               # eksikse gevşek bir bütünlük doğrulayıcı ya da fikstür tarif
               # üreticisiyle sessizce açılmak yerine başlamayı reddeder
               # (fail-closed, denetim bulgusu K6).
-              "APP_ENV": "production" if os.environ.get("DEPLOY_ENV") == "production" else "staging",
+              "APP_ENV": "production" if is_prod else "staging",
               "AUTH_MODE": "integrity-token",
-              "AUTH_TOKEN_SECRET": os.environ.get("AUTH_TOKEN_SECRET", ""),
+              "AUTH_TOKEN_SECRET": pick_env("AUTH_TOKEN_SECRET"),
               "AUTH_TOKEN_TTL_SECONDS": "900",
-              "ANDROID_PACKAGE_NAME": "com.fridgewizard.app",
+              # Staging istemcisi `applicationIdSuffix = ".staging"` ile derlenir
+              # (app/build.gradle.kts); Play Integrity kararındaki `requestPackageName`
+              # bununla eşleşmezse her istek reddedilir (issue #231).
+              "ANDROID_PACKAGE_NAME": "com.fridgewizard.app" if is_prod else "com.fridgewizard.app.staging",
               "GOOGLE_SERVICE_ACCOUNT_EMAIL": os.environ.get("GOOGLE_SERVICE_ACCOUNT_EMAIL", ""),
               "GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY": os.environ.get("GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY", ""),
-              "LLM_API_KEY": os.environ.get("LLM_API_KEY", ""),
+              "GOOGLE_WEB_CLIENT_ID": pick_env("GOOGLE_WEB_CLIENT_ID"),
+              "ACCOUNT_ID_SALT": pick_env("ACCOUNT_ID_SALT"),
+              "LLM_API_KEY": pick_env("LLM_API_KEY"),
+              "LLM_DAILY_REQUEST_LIMIT": pick_env("LLM_DAILY_REQUEST_LIMIT"),
+              "LLM_THINKING_BUDGET": pick_env("LLM_THINKING_BUDGET"),
               "RATE_LIMIT_REQUESTS": "30",
               "RATE_LIMIT_WINDOW_SECONDS": "60",
+              "ACCOUNT_QUOTA_REQUESTS": pick_env("ACCOUNT_QUOTA_REQUESTS"),
               # Adres başına sınır kaba bir kötüye kullanım frenidir ve kimlik
               # başına kotadan (`RATE_LIMIT_REQUESTS`, 30) ayrıdır; çünkü birçok
               # mobil kullanıcı aynı operatör NAT adresini paylaşır.
@@ -369,8 +437,8 @@ jobs:
               # proxy'nin adresini ve dolayısıyla tek bir kota kovasını paylaşır
               # (denetim bulgusu K3). İlk staging dağıtımında doğrulanmalıdır.
               "TRUSTED_PROXY_HOPS": "1",
-              "QUOTA_REDIS_URL": os.environ.get("QUOTA_REDIS_URL", ""),
-              "QUOTA_KEY_SALT": os.environ.get("QUOTA_KEY_SALT", ""),
+              "QUOTA_REDIS_URL": pick_env("QUOTA_REDIS_URL"),
+              "QUOTA_KEY_SALT": pick_env("QUOTA_KEY_SALT"),
           }
           with open(env_path, "w", encoding="utf-8") as f:
               json.dump(env, f)

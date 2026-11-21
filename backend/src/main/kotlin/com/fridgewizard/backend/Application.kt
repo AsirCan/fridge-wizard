@@ -158,7 +158,9 @@ data class ServerConfig(
     val appEnv: AppEnv = AppEnv.DEVELOPMENT,
     /**
      * Model çağıran isteklerin (tarif, tanıma) **bütün servis için** günlük
-     * tavanı (denetim bulgusu K6). `null` ise tavan yok.
+     * tavanı (denetim bulgusu K6, issue #231). `null` ise tavan yok
+     * (`APP_ENV=production`'da zorunludur; yalnız geliştirme ve staging'de
+     * `null` kalabilir).
      *
      * Kişi başı kota maliyeti sınırlar ama toplamı sınırlamaz: Play Integrity
      * kalıcı bir cihaz kimliği vermediği için tek bir gerçek cihaz yeni
@@ -349,6 +351,12 @@ data class ServerConfig(
                 // çarpılır (ADR-0018). Staging tek örnekle koşabilir.
                 if (appEnv == AppEnv.PRODUCTION && !present("QUOTA_REDIS_URL") && !present("REDIS_URL")) {
                     add("QUOTA_REDIS_URL")
+                }
+                // Üretimde günlük LLM tavanı zorunlu: bütçe alarmı harcamayı
+                // durdurmaz (docs/backend-quota.md:141-143), tavan durdurur
+                // (issue #231).
+                if (appEnv == AppEnv.PRODUCTION && !present("LLM_DAILY_REQUEST_LIMIT")) {
+                    add("LLM_DAILY_REQUEST_LIMIT")
                 }
             }
             check(missing.isEmpty()) {

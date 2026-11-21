@@ -35,6 +35,7 @@ class DeploymentReadinessTest {
         "GOOGLE_SERVICE_ACCOUNT_EMAIL" to "sa@ornek.test",
         "GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY" to "anahtar",
         "LLM_API_KEY" to "anahtar",
+        "LLM_DAILY_REQUEST_LIMIT" to "500",
         "QUOTA_REDIS_URL" to "redis://localhost:6379",
         "QUOTA_KEY_SALT" to "tuz",
     )
@@ -82,6 +83,7 @@ class DeploymentReadinessTest {
             "GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY",
             "LLM_API_KEY",
             "QUOTA_REDIS_URL",
+            "LLM_DAILY_REQUEST_LIMIT",
         )
 
         required.forEach { name ->
@@ -178,33 +180,88 @@ class DeploymentReadinessTest {
         assertEquals(AppEnv.DEVELOPMENT, AppEnv.parse(null))
     }
 
-    // --- günlük model tavanı (K6) ---
+    // --- günlük model tavanı (K6, issue #231) ---
 
     /**
-     * Tavanın yokluğu meşru bir yapılandırmadır (`null` = tavan yok), ama
-     * geçersiz bir değer **sessizce** "tavan yok"a düşmemeli: bir yazım
+     * Bütçe alarmı harcamayı durdurmaz (`docs/backend-quota.md:141-143`);
+     * tavan durdurur. Bu yüzden `APP_ENV=production`'da `LLM_DAILY_REQUEST_LIMIT`
+     * zorunludur (issue #231): tanımsız veya boş (`env.json` varsayılanı `""`)
+     * bırakıldığında servis açılmaz. Staging'de ise isteğe bağlı kalır.
+     */
+    @Test
+    fun `uretimde gunluk LLM tavani zorunludur, stagingde istege baglidir`() {
+        val missingError = failureOf(fullProductionEnv - "LLM_DAILY_REQUEST_LIMIT")
+        assertTrue(
+            "Eksik LLM_DAILY_REQUEST_LIMIT mesajda adlandırılmalı: ${missingError.message}",
+            missingError.message?.contains("LLM_DAILY_REQUEST_LIMIT") == true,
+        )
+
+        val blankError = failureOf(fullProductionEnv + ("LLM_DAILY_REQUEST_LIMIT" to ""))
+        assertTrue(
+            "Boş LLM_DAILY_REQUEST_LIMIT mesajda adlandırılmalı: ${blankError.message}",
+            blankError.message?.contains("LLM_DAILY_REQUEST_LIMIT") == true,
+        )
+
+        val stagingConfig = ServerConfig.fromEnvironment(
+            fullProductionEnv - "LLM_DAILY_REQUEST_LIMIT" + ("APP_ENV" to "staging"),
+        )
+        assertEquals(AppEnv.STAGING, stagingConfig.appEnv)
+        assertNull(
+            "Staging'de tanımsız tavan 'sınır yok' demektir",
+            stagingConfig.llmDailyRequestLimit,
+        )
+    }
+
+    /**
+     * Geçersiz bir değer **sessizce** "tavan yok"a düşmemeli: bir yazım
      * hatası, harcamanın sınırlandığı sanılmasına yol açardı — kapalı bir
      * tavanın en pahalı biçimi tam olarak budur.
      */
     @Test
     fun `gunluk LLM tavani okunur ve gecersiz deger servisi acmaz`() {
-        assertNull(
-            "Tanımsız tavan 'sınır yok' demektir",
-            ServerConfig.fromEnvironment(fullProductionEnv).llmDailyRequestLimit,
-        )
         assertEquals(
             500,
-            ServerConfig.fromEnvironment(
-                fullProductionEnv + ("LLM_DAILY_REQUEST_LIMIT" to "500"),
-            ).llmDailyRequestLimit,
+            ServerConfig.fromEnvironment(fullProductionEnv).llmDailyRequestLimit,
         )
 
-        listOf("0", "x").forEach { raw ->
+        listOf("0", "-5", "x").forEach { raw ->
             val error = runCatching {
                 ServerConfig.fromEnvironment(fullProductionEnv + ("LLM_DAILY_REQUEST_LIMIT" to raw))
             }.exceptionOrNull()
 
             assertTrue("'$raw' için hata beklenir, gelen: $error", error is IllegalStateException)
         }
+    }
+
+    /**
+     * `backend-deploy.yml` içindeki `env.json`, tanımlanmamış Actions
+     * variable/secret değerlerini boş dize (`""`) olarak yazar. İsteğe bağlı
+     * yapılandırmalar boş dize geldiğinde kapalı (`null`) sayılmalı, yarım
+     * Google giriş yapılandırması ise açılışı reddetmelidir (issue #231).
+     */
+    @Test
+    fun `env_json bos dizeleri istege bagli alanlarda kapali sayilir, yarim girisi reddeder`() {
+        val config = ServerConfig.fromEnvironment(
+            fullProductionEnv + mapOf(
+                "GOOGLE_WEB_CLIENT_ID" to "",
+                "ACCOUNT_ID_SALT" to "",
+                "ACCOUNT_QUOTA_REQUESTS" to "",
+            ),
+        )
+
+        assertNull(config.googleWebClientId)
+        assertNull(config.accountIdSalt)
+        assertNull(config.accountQuotaRequests)
+
+        val halfConfigured = failureOf(
+            fullProductionEnv + mapOf(
+                "GOOGLE_WEB_CLIENT_ID" to "istemci.apps.googleusercontent.com",
+                "ACCOUNT_ID_SALT" to "",
+            ),
+        )
+        assertTrue(
+            "Yarım Google giriş yapılandırması reddedilmeli: ${halfConfigured.message}",
+            halfConfigured.message?.contains("ACCOUNT_ID_SALT") == true,
+        )
     }
 }
