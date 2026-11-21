@@ -91,6 +91,7 @@ class CookingModeViewModelTest {
     private fun createViewModel(savedState: SavedStateHandle = handle()) = CookingModeViewModel(
         savedRecipeRepository = savedRecipes,
         historyRepository = history,
+        userPreferences = preferences,
         dispatchers = TestDispatcherProvider(testDispatcher),
         clock = clock,
         notifier = notifier,
@@ -645,6 +646,19 @@ class CookingModeViewModelTest {
             preferences.kitchenReadinessLatchedSteps.first()
                 .contains(KitchenReadinessStep.COOKING_MODE.name),
         )
+    }
+
+    // ── Alerjen tercihleri (issue #233) ─────────────────────────────────────
+
+    @Test
+    fun `kullanici alerjenleri pisirme modu durumuna akar`() = runTest(testDispatcher) {
+        preferences.setAllergens(listOf("süt", "yer fıstığı"))
+        savedRecipes.save(recipe())
+
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        assertEquals(listOf("süt", "yer fıstığı"), viewModel.state.value.userAllergens)
     }
 
     private companion object {

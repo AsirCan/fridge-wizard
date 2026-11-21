@@ -12,6 +12,7 @@ import com.fridgewizard.app.domain.repository.CookingTimerNotifier
 import com.fridgewizard.app.domain.repository.CookingTimerSession
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
+import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.domain.usecase.MarkKitchenReadinessStepUseCase
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import com.fridgewizard.app.presentation.navigation.CookingModeRoute
@@ -19,6 +20,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -57,6 +59,7 @@ import kotlinx.coroutines.launch
 class CookingModeViewModel @Inject constructor(
     private val savedRecipeRepository: SavedRecipeRepository,
     private val historyRepository: RecipeHistoryRepository,
+    private val userPreferences: UserPreferencesRepository,
     private val dispatchers: DispatcherProvider,
     private val clock: EpochClock,
     private val notifier: CookingTimerNotifier,
@@ -113,6 +116,13 @@ class CookingModeViewModel @Inject constructor(
         // gönderilirdi (issue #164).
         if (restoredTimer?.isRunning == true) tickUntilDeadline()
         observeRecipe()
+        viewModelScope.launch(dispatchers.io) {
+            userPreferences.allergens
+                .catch { /* DataStore okuma hatası pişirme modunu bozmaz. */ }
+                .collect { allergens ->
+                    setState { copy(userAllergens = allergens) }
+                }
+        }
         // "Pişirme Modu'nu dene" adımının gerçek kaynağı budur (issue #200):
         // ekranın kalıcı bir kaydı yok, ekranın açılmış olması kanıtın kendisi.
         // Mandal birleşimli yazar; adım zaten işaretliyse tekrar yazmak zararsız.

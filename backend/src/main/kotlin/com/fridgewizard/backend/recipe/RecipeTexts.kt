@@ -11,6 +11,8 @@ import com.fridgewizard.backend.contract.UsedIngredient
  */
 internal sealed class RecipeTexts(
     val defaultCuisine: String,
+    val defaultIngredientName: String,
+    val defaultMissingIngredientName: String,
     val missing: List<UsedIngredient>,
     val safetyNotes: List<String>,
     val disclaimer: String,
@@ -22,6 +24,8 @@ internal sealed class RecipeTexts(
 
     object Turkish : RecipeTexts(
         defaultCuisine = "Türk mutfağı",
+        defaultIngredientName = "Malzeme",
+        defaultMissingIngredientName = "Eksik Malzeme",
         missing = listOf(UsedIngredient(id = "ing-olive-oil", name = "zeytinyağı", quantity = 2.0, unit = "tbsp")),
         safetyNotes = listOf("Tavuk ve yumurtanın servis öncesi iyice piştiğinden emin olun."),
         disclaimer = "Bu uygulama tıbbi veya diyetetik tavsiye vermez.",
@@ -44,6 +48,8 @@ internal sealed class RecipeTexts(
 
     object English : RecipeTexts(
         defaultCuisine = "International",
+        defaultIngredientName = "Ingredient",
+        defaultMissingIngredientName = "Missing Ingredient",
         missing = listOf(UsedIngredient(id = "ing-olive-oil", name = "olive oil", quantity = 2.0, unit = "tbsp")),
         safetyNotes = listOf("Ensure poultry and eggs are cooked through before serving."),
         disclaimer = "This app does not provide medical or dietary advice.",
@@ -65,6 +71,7 @@ internal sealed class RecipeTexts(
     }
 
     companion object {
-        fun forLanguage(language: String): RecipeTexts = if (language == "tr") Turkish else English
+        fun forLanguage(language: String): RecipeTexts =
+            if (language.trim().lowercase().startsWith("tr")) Turkish else English
     }
 }

@@ -1,6 +1,7 @@
 package com.fridgewizard.app.presentation.importrecipe
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.DispatcherProvider
@@ -14,11 +15,16 @@ import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.RecipeStep
 import com.fridgewizard.app.domain.repository.RecipeImportRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
+import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.presentation.common.RecipeLanguageProvider
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import com.fridgewizard.app.presentation.navigation.ImportPreviewRoute
+import com.fridgewizard.shared.allergen.AllergenMatcher
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * Bağlantıdan içe aktarma önizlemesi (issue #150, #195, ADR-0023).
@@ -49,12 +55,38 @@ import javax.inject.Inject
 class ImportPreviewViewModel @Inject constructor(
     private val importRepository: RecipeImportRepository,
     private val savedRecipeRepository: SavedRecipeRepository,
+    private val userPreferences: UserPreferencesRepository,
     private val languageProvider: RecipeLanguageProvider,
     private val dispatchers: DispatcherProvider,
     private val savedState: SavedStateHandle,
 ) : MviViewModel<ImportPreviewUiState, ImportPreviewAction, ImportPreviewEffect>(
     initialState(savedState),
 ) {
+
+    @Volatile
+    private var currentAllergens: List<String> = emptyList()
+
+    @Volatile
+    private var preferredLanguage: RecipeLanguage? = null
+
+    init {
+        viewModelScope.launch(dispatchers.io) {
+            userPreferences.allergens
+                .catch { /* DataStore okuma hatası içe aktarmayı bozmaz. */ }
+                .collect { allergens ->
+                    currentAllergens = allergens
+                    recomputeAllergenWarnings()
+                }
+        }
+        viewModelScope.launch(dispatchers.io) {
+            userPreferences.preferredRecipeLanguage
+                .catch { /* DataStore okuma hatası içe aktarmayı bozmaz. */ }
+                .collect { language ->
+                    preferredLanguage = language
+                    recomputeAllergenWarnings()
+                }
+        }
+    }
 
     /**
      * Süreç ölümünde korunan alanlar adres ([KEY_URL]) ve paylaşılan metin
@@ -120,13 +152,22 @@ class ImportPreviewViewModel @Inject constructor(
             dispatchers.io,
             onError = { setState { copy(isImporting = false, error = AppError.Unknown()) } },
         ) {
+            val allergens = runCatching { userPreferences.allergens.first() }.getOrElse { currentAllergens }
+            val language = runCatching { userPreferences.preferredRecipeLanguage.first() }.getOrNull()
+                ?: languageProvider.current()
+            currentAllergens = allergens
             importRepository.import(state.value.url)
                 .onSuccess { imported ->
+                    val lines = imported.ingredients.map { it.toEditableLine() }
+                    val scan = computeAllergenScan(imported, lines, allergens, language)
                     setState {
                         copy(
                             isImporting = false,
                             recipe = imported,
-                            ingredientLines = imported.ingredients.map { it.toEditableLine() },
+                            ingredientLines = lines,
+                            allergenWarnings = scan.warnings,
+                            userAllergens = allergens,
+                            unmatchedAllergens = scan.unmatchedAllergens,
                         )
                     }
                 }
@@ -140,23 +181,104 @@ class ImportPreviewViewModel @Inject constructor(
     }
 
     private fun editLine(index: Int, text: String) = setState {
+        val updatedLines = ingredientLines.mapIndexed { i, line ->
+            // Her tuş vuruşunda yeniden ayrıştırılıyor: kullanıcı yazdıkça
+            // ne anlaşıldığını görmeli. Ayrıştırıcı saf ve ucuz
+            // (`ImportedIngredientParser`), bir kaydetme adımı beklemenin
+            // kazancı yok.
+            if (i == index) line.copy(raw = text, parsed = ImportedIngredientParser.parse(text)) else line
+        }
+        val scan = computeAllergenScan(
+            recipe = recipe,
+            lines = updatedLines,
+            allergens = currentAllergens,
+            language = preferredLanguage ?: languageProvider.current(),
+        )
         copy(
-            ingredientLines = ingredientLines.mapIndexed { i, line ->
-                // Her tuş vuruşunda yeniden ayrıştırılıyor: kullanıcı yazdıkça
-                // ne anlaşıldığını görmeli. Ayrıştırıcı saf ve ucuz
-                // (`ImportedIngredientParser`), bir kaydetme adımı beklemenin
-                // kazancı yok.
-                if (i == index) line.copy(raw = text, parsed = ImportedIngredientParser.parse(text)) else line
-            },
+            ingredientLines = updatedLines,
+            allergenWarnings = scan.warnings,
+            userAllergens = currentAllergens,
+            unmatchedAllergens = scan.unmatchedAllergens,
         )
     }
 
     private fun toggleLine(index: Int) = setState {
-        copy(
-            ingredientLines = ingredientLines.mapIndexed { i, line ->
-                if (i == index) line.copy(isIncluded = !line.isIncluded) else line
-            },
+        val updatedLines = ingredientLines.mapIndexed { i, line ->
+            if (i == index) line.copy(isIncluded = !line.isIncluded) else line
+        }
+        val scan = computeAllergenScan(
+            recipe = recipe,
+            lines = updatedLines,
+            allergens = currentAllergens,
+            language = preferredLanguage ?: languageProvider.current(),
         )
+        copy(
+            ingredientLines = updatedLines,
+            allergenWarnings = scan.warnings,
+            userAllergens = currentAllergens,
+            unmatchedAllergens = scan.unmatchedAllergens,
+        )
+    }
+
+    private fun recomputeAllergenWarnings() = setState {
+        if (recipe == null) {
+            copy(userAllergens = currentAllergens, unmatchedAllergens = emptyList())
+        } else {
+            val scan = computeAllergenScan(
+                recipe = recipe,
+                lines = ingredientLines,
+                allergens = currentAllergens,
+                language = preferredLanguage ?: languageProvider.current(),
+            )
+            copy(
+                allergenWarnings = scan.warnings,
+                userAllergens = currentAllergens,
+                unmatchedAllergens = scan.unmatchedAllergens,
+            )
+        }
+    }
+
+    private data class ImportAllergenScan(
+        val warnings: List<String>,
+        val unmatchedAllergens: List<String>,
+    )
+
+    /**
+     * İçe aktarılan tarifi kullanıcının seçili alerjenleriyle deterministik
+     * olarak tarar (issue #233, ADR-0024). Yalnızca kaydedilecek satırlar
+     * ([EditableIngredientLine.isSavable]) taranır; kullanıcının kapsam dışı
+     * bıraktığı satır uyarı üretmez, eşleşmeyen alerjenler ise hatırlatma
+     * listesinde tutulur.
+     */
+    private fun computeAllergenScan(
+        recipe: ImportedRecipe?,
+        lines: List<EditableIngredientLine>,
+        allergens: List<String>,
+        language: RecipeLanguage,
+    ): ImportAllergenScan {
+        val cleanAllergens = allergens.map(String::trim).filter(String::isNotEmpty)
+        if (recipe == null || cleanAllergens.isEmpty()) {
+            return ImportAllergenScan(warnings = emptyList(), unmatchedAllergens = emptyList())
+        }
+        val savable = lines.filter { it.isSavable }
+        val matches = AllergenMatcher.findMatches(
+            allergens = cleanAllergens,
+            title = recipe.title,
+            description = recipe.description.orEmpty(),
+            ingredients = savable.flatMap { listOf(it.parsed.name, it.raw) },
+            steps = recipe.steps,
+        )
+        val warnings = AllergenMatcher.mergeWarnings(
+            existingWarnings = emptyList(),
+            matches = matches,
+            language = language.code,
+        )
+        val matchedKeys = matches.map { AllergenMatcher.normalize(it.userAllergen) }.toSet()
+        val unmatched = cleanAllergens.filterNot { allergen ->
+            val key = AllergenMatcher.normalize(allergen)
+            key in matchedKeys || AllergenMatcher.isCoveredByWarnings(allergen, warnings)
+        }
+        return ImportAllergenScan(warnings = warnings, unmatchedAllergens = unmatched)
     }
 
     /**
@@ -185,9 +307,13 @@ class ImportPreviewViewModel @Inject constructor(
                 sendEffect(ImportPreviewEffect.SaveFailed)
             },
         ) {
-            val language = languageProvider.current()
+            val allergens = runCatching { userPreferences.allergens.first() }.getOrElse { currentAllergens }
+            val language = runCatching { userPreferences.preferredRecipeLanguage.first() }.getOrNull()
+                ?: languageProvider.current()
+            val savable = state.value.savableLines
+            val warnings = computeAllergenScan(imported, savable, allergens, language).warnings
             savedRecipeRepository.save(
-                recipe = imported.toRecipe(state.value.savableLines, language),
+                recipe = imported.toRecipe(savable, language, warnings),
                 sourceUrl = imported.sourceUrl,
             )
             setState { copy(isSaving = false) }
@@ -209,12 +335,11 @@ class ImportPreviewViewModel @Inject constructor(
      * `difficulty` ve `cuisine` boş kalıyor çünkü sayfadan gelmiyorlar ve
      * doldurmak, model üretimi ile içe aktarmayı ayırt edilemez kılardı.
      *
-     * **Diyet etiketi, alerjen uyarısı ve güvenlik notu bilerek boş.** Bunlar
-     * üretim hattında modelin ürettiği ve ürünün *"uyarı üretmeye çalışırız"*
-     * vaadine bağlı alanlar. Yabancı bir sayfadan gelen tarife bu alanları
-     * doldurmak, yapmadığımız bir denetimi yapmış gibi görünmek olurdu —
-     * alerjen söz konusu olduğunda bu, mağaza metnindeki feragat cümlesini
-     * yalancı çıkarır.
+     * **Diyet etiketi ve güvenlik notu bilerek boş.** Bunlar yabancı bir
+     * sayfadan doğrulanmadan uydurulmaz. [Recipe.allergenWarnings] ise
+     * kullanıcının ayarladığı alerjenlere karşı [AllergenMatcher] ile
+     * deterministik olarak taranır (issue #233, ADR-0024); eşleşme yoksa
+     * boş kalır.
      *
      * Malzemelerin tamamı [Recipe.usedIngredients]'a yazılıyor:
      * "elde var / eksik" ayrımı kullanıcının kilerine göre yapılan bir
@@ -223,6 +348,7 @@ class ImportPreviewViewModel @Inject constructor(
     private fun ImportedRecipe.toRecipe(
         lines: List<EditableIngredientLine>,
         language: RecipeLanguage,
+        allergenWarnings: List<String>,
     ): Recipe {
         // Süzme çağırandan geliyor (`savableLines`): `canSave` ile kaydın aynı
         // ölçütü kullanması şart, yoksa düğme açıkken kaydedilecek satır
@@ -253,7 +379,7 @@ class ImportPreviewViewModel @Inject constructor(
             difficulty = "",
             cuisine = "",
             dietTags = emptyList(),
-            allergenWarnings = emptyList(),
+            allergenWarnings = allergenWarnings,
             safetyNotes = emptyList(),
         )
     }

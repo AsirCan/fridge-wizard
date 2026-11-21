@@ -41,9 +41,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -53,10 +55,12 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
+import com.fridgewizard.app.core.model.Recipe
 import com.fridgewizard.app.core.model.RecipeIngredient
 import com.fridgewizard.app.core.model.RecipeStepIngredients
 import com.fridgewizard.app.core.model.StepDurationParser
 import com.fridgewizard.app.presentation.common.KeepScreenOn
+import com.fridgewizard.app.presentation.common.RecipeAllergenScanner
 import com.fridgewizard.app.presentation.common.formatQuantity
 import com.fridgewizard.app.presentation.common.toLabelRes
 import java.util.Locale
@@ -279,6 +283,17 @@ private fun CookingStepBody(
 
     StepProgress(current = state.currentStepIndex + 1, total = state.stepCount)
 
+    // İlk adımda tarifin alerjen uyarıları ve eşleşmeyen alerjen hatırlatması
+    // adım kartının üstünde gösterilir (issue #233, ADR-0024): kullanıcı
+    // pişirmeye başlamadan hemen önce uyarıyı görür; sonraki adımlarda
+    // adım metni aşağı itilmez.
+    if (state.isFirstStep) {
+        CookingAllergenBanner(
+            recipe = recipe,
+            userAllergens = state.userAllergens,
+        )
+    }
+
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -328,6 +343,103 @@ private fun CookingStepBody(
         stepSeconds = StepDurationParser.parseSeconds(step.text),
         onAction = onAction,
     )
+}
+
+/**
+ * Pişirme modunun ilk adımında tarifin alerjen uyarılarını ve eşleşmeyen
+ * kullanıcı alerjenleri için manuel kontrol hatırlatmasını gösterir
+ * (issue #233, ADR-0024).
+ */
+@Composable
+private fun CookingAllergenBanner(
+    recipe: Recipe,
+    userAllergens: List<String>,
+) {
+    val locales = LocalConfiguration.current.locales
+    val warningLanguage = (if (!locales.isEmpty) locales[0]?.language else null)
+        ?.takeIf { it.isNotBlank() }
+        ?: recipe.language.code
+    val evaluation = remember(recipe, userAllergens, warningLanguage) {
+        RecipeAllergenScanner.evaluate(
+            recipe = recipe,
+            userAllergens = userAllergens,
+            language = warningLanguage,
+        )
+    }
+    if (evaluation.warnings.isEmpty() && evaluation.unmatchedAllergens.isEmpty()) return
+
+    if (evaluation.warnings.isNotEmpty()) {
+        val bannerDescription = stringResource(
+            R.string.cooking_allergen_banner_desc,
+            evaluation.warnings.joinToString("; "),
+        )
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.errorContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = bannerDescription }
+                .testTag("cooking_allergen_section"),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.recipe_allergen_header),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.semantics { heading() },
+                )
+                evaluation.warnings.forEach { warning ->
+                    Text(
+                        text = warning,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
+            }
+        }
+    }
+
+    if (evaluation.unmatchedAllergens.isNotEmpty()) {
+        val reminderText = stringResource(
+            R.string.recipe_allergen_check_reminder,
+            evaluation.unmatchedAllergens.joinToString(", "),
+        )
+        val reminderDescription = stringResource(
+            R.string.cooking_allergen_reminder_desc,
+            reminderText,
+        )
+        val showHeader = evaluation.warnings.isEmpty()
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = reminderDescription }
+                .testTag(if (showHeader) "cooking_allergen_section" else "cooking_allergen_reminder"),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (showHeader) {
+                    Text(
+                        text = stringResource(R.string.recipe_allergen_header),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                }
+                Text(
+                    text = reminderText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+        }
+    }
 }
 
 /** "Adım 2 / 5" + doluluk çubuğu. */

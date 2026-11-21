@@ -150,6 +150,7 @@ fun HistoryRecipeDetailScreen(
                     } else {
                         RecipeContent(
                             recipe = entry.recipe,
+                            userAllergens = state.userAllergens,
                             onStartCooking = { onStartCooking(entry.recipe.id, entry.recipe.servings) },
                         )
                         Button(

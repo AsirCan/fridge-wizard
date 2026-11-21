@@ -88,6 +88,13 @@ class RecipesViewModel @Inject constructor(
 
     init {
         viewModelScope.launch(dispatchers.io) {
+            userPreferences.allergens
+                .catch { /* DataStore okuma hatası tarif akışını bozmaz. */ }
+                .collect { allergens ->
+                    setState { copy(userAllergens = allergens) }
+                }
+        }
+        viewModelScope.launch(dispatchers.io) {
             userPreferences.dismissedUnsavedRecipeIds
                 .catch { /* DataStore okuma hatası tarif akışını bozmaz. */ }
                 .collect { dismissedIds ->

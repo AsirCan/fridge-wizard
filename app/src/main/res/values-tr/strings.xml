@@ -58,7 +58,7 @@
     <string name="settings_diet_sheet_title">Diyet tercihleri</string>
     <string name="settings_picker_search_hint">Ara…</string>
     <string name="settings_allergen_header">Alerjenler</string>
-    <string name="settings_allergen_note">Eklediğiniz alerjenler her tarifte uyarı olarak vurgulanır.</string>
+    <string name="settings_allergen_note">Seçtiğiniz alerjenler için bilinen eş anlamlılar otomatik taranır; bu kontrol kesin garanti değildir, malzeme ve etiketleri her zaman kontrol edin.</string>
     <string name="settings_allergen_hint">Alerjen ekle (ör. fındık)</string>
     <!-- MAX_ALLERGENS sabiti (10) hiçbir zaman 1 olmadığından plurals gerekmez (ADR-0004). -->
     <string name="settings_allergen_limit" tools:ignore="PluralsCandidate">En fazla %1$d alerjen ekleyebilirsiniz.</string>
@@ -121,6 +121,7 @@
     <string name="recipe_missing_ingredients_header">Eksik malzemeler</string>
     <string name="recipe_steps_header">Adımlar</string>
     <string name="recipe_allergen_header">Alerjen uyarıları</string>
+    <string name="recipe_allergen_check_reminder">Otomatik alerjen kontrolü sınırlıdır ve tüm içerikleri yakalamayabilir. Seçtiğiniz alerjenler (%1$s) için malzemeleri ve ürün etiketlerini kendiniz kontrol edin.</string>
     <string name="recipe_safety_header">Gıda güvenliği</string>
     <string name="recipe_disclaimer_header">Önemli not</string>
     <string name="recipe_disclaimer_text">Bu uygulama tıbbi veya diyetetik tavsiye vermez. Alerjen filtresi güvenlik garantisi değildir; ürün etiketlerini her zaman kontrol edin.</string>
@@ -182,6 +183,8 @@
     <string name="cooking_timer_pause_button">Sayacı duraklat</string>
     <string name="cooking_timer_dismiss_button">Sayacı kapat</string>
     <string name="cooking_timer_finished_snackbar">Sayaç tamamlandı.</string>
+    <string name="cooking_allergen_banner_desc">Alerjen uyarıları: %1$s</string>
+    <string name="cooking_allergen_reminder_desc">Alerjen hatırlatması: %1$s</string>
 
     <!-- Pişirme sayacı bildirimleri (issue #164) -->
     <string name="cooking_channel_running_name">Çalışan sayaç</string>

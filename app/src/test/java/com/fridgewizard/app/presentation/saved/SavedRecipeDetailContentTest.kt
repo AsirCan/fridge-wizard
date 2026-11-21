@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fridgewizard.app.accessibility.assertNoViolations
@@ -36,6 +37,7 @@ class SavedRecipeDetailContentTest {
 
     private fun detailContent(
         saved: SavedRecipe,
+        userAllergens: List<String> = emptyList(),
         onShareImage: (Recipe) -> Unit = {},
         onShareText: (String, String) -> Unit = { _, _ -> },
     ): @Composable () -> Unit = {
@@ -43,7 +45,11 @@ class SavedRecipeDetailContentTest {
             CompositionLocalProvider(LocalReduceMotion provides true) {
                 SavedRecipeDetailContent(
                     recipeId = saved.recipe.id,
-                    state = SavedRecipeDetailUiState(isLoading = false, recipe = saved),
+                    state = SavedRecipeDetailUiState(
+                        isLoading = false,
+                        recipe = saved,
+                        userAllergens = userAllergens,
+                    ),
                     onNavigateBack = {},
                     onStartCooking = { _, _ -> },
                     onShareImage = onShareImage,
@@ -165,5 +171,16 @@ class SavedRecipeDetailContentTest {
                 onStartCooking = { _, _ -> },
             )
         }.assertNoViolations("Kayıtlı tarif detayı — sahiplenilmiş")
+    }
+
+    @Test
+    fun `kayitli tarif detayinda kullanici alerjeni varken uyari bos olsa da alerjen bolumu gorunur`() = runComposeUiTest {
+        val saved = SavedRecipe(
+            recipe = ScreenshotFixtures.recipe.copy(allergenWarnings = emptyList()),
+        )
+        setContent(detailContent(saved, userAllergens = listOf("yer fıstığı")))
+
+        onNodeWithTag("recipe_allergen_section").performScrollTo().assertIsDisplayed()
+        onNodeWithText("yer fıstığı", substring = true).performScrollTo().assertIsDisplayed()
     }
 }

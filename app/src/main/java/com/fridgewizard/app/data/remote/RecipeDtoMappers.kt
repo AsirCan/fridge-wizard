@@ -11,6 +11,7 @@ import com.fridgewizard.app.core.model.RecipeIngredient
 import com.fridgewizard.app.core.model.RecipeLanguage
 import com.fridgewizard.app.core.model.RecipeRequest
 import com.fridgewizard.app.core.model.RecipeStep
+import java.util.Locale
 
 fun RecipeRequest.toDto(): RecipeRequestDto = RecipeRequestDto(
     ingredients = ingredients.map {
@@ -50,10 +51,14 @@ private fun RecipeIngredient.toDto(): RecipeIngredientDto = RecipeIngredientDto(
     unit = unit?.canonical,
 )
 
-/** Şemaya uymayan içerikte [IllegalArgumentException] fırlatır; çağıran InvalidResponse'a eşler. */
+/**
+ * Şemaya uymayan içerikte [IllegalArgumentException] fırlatır; çağıran InvalidResponse'a eşler.
+ *
+ * `en-US` veya `tr_TR` gibi BCP-47 bölge etiketli değerler desteklenen birincil
+ * dil koduna (`en` / `tr`) indirgenir; bilinmeyen diller yine istisna atar.
+ */
 fun RecipeDto.toDomain(): Recipe {
-    val recipeLanguage = RecipeLanguage.entries.firstOrNull { it.code == language }
-        ?: throw IllegalArgumentException("Unknown recipe language: $language")
+    val recipeLanguage = parseRecipeLanguage(language)
     return Recipe(
         id = id,
         title = title,
@@ -71,6 +76,12 @@ fun RecipeDto.toDomain(): Recipe {
         allergenWarnings = allergenWarnings,
         safetyNotes = safetyNotes,
     )
+}
+
+private fun parseRecipeLanguage(raw: String): RecipeLanguage {
+    val primary = raw.trim().lowercase(Locale.ROOT).substringBefore('-').substringBefore('_')
+    return RecipeLanguage.entries.firstOrNull { it.code == primary }
+        ?: throw IllegalArgumentException("Unknown recipe language: $raw")
 }
 
 private fun RecipeIngredientDto.toDomain(): RecipeIngredient = RecipeIngredient(

@@ -504,6 +504,7 @@ private fun ReadyStage(
 ) {
     RecipeContent(
         recipe = recipe,
+        userAllergens = state.userAllergens,
         onStartCooking = { onStartCooking(recipe.id, recipe.servings) },
     )
     Button(

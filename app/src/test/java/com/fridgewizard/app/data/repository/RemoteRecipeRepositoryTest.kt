@@ -153,6 +153,41 @@ class RemoteRecipeRepositoryTest {
     }
 
     @Test
+    fun `regional recipe language tags like en-US and tr-TR map to supported RecipeLanguage`() = runTest {
+        enqueue(
+            200,
+            """
+            {"id":"rcp-en","title":"Quick Omelette","description":"d","language":"en-US","servings":2,
+             "prepTimeMinutes":5,"cookTimeMinutes":5,"totalTimeMinutes":10,
+             "usedIngredients":[{"id":"ing-1","name":"egg","quantity":2,"unit":"piece"}],
+             "missingIngredients":[],"steps":[{"order":1,"text":"Cook."}],
+             "difficulty":"easy","cuisine":"International","dietTags":[],"allergenWarnings":[],
+             "safetyNotes":["Ensure eggs are cooked through."],
+             "disclaimer":"x","ai":{"provider":"mock"}}
+            """.trimIndent(),
+        )
+        val enResult = repository.generateRecipe(request())
+        assertTrue("Expected Success for en-US but was $enResult", enResult is AppResult.Success)
+        assertEquals(RecipeLanguage.ENGLISH, (enResult as AppResult.Success).value.language)
+
+        enqueue(
+            200,
+            """
+            {"id":"rcp-tr","title":"Pratik Omlet","description":"d","language":"tr_TR","servings":2,
+             "prepTimeMinutes":5,"cookTimeMinutes":5,"totalTimeMinutes":10,
+             "usedIngredients":[{"id":"ing-1","name":"yumurta","quantity":2,"unit":"adet"}],
+             "missingIngredients":[],"steps":[{"order":1,"text":"Pişirin."}],
+             "difficulty":"easy","cuisine":"Türk mutfağı","dietTags":[],"allergenWarnings":[],
+             "safetyNotes":["Yumurtanın iyice piştiğinden emin olun."],
+             "disclaimer":"x","ai":{"provider":"mock"}}
+            """.trimIndent(),
+        )
+        val trResult = repository.generateRecipe(request())
+        assertTrue("Expected Success for tr_TR but was $trResult", trResult is AppResult.Success)
+        assertEquals(RecipeLanguage.TURKISH, (trResult as AppResult.Success).value.language)
+    }
+
+    @Test
     fun `422 CONTENT_BLOCKED maps to ContentBlocked`() = runTest {
         // Issue #10: içerik güvenliği reddi kontrollü hataya çevrilir; sunucu
         // mesajı UI'a taşınmaz (sadece kod eşlenir).

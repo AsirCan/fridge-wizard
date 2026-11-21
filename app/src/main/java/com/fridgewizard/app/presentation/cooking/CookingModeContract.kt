@@ -27,6 +27,8 @@ data class CookingModeUiState(
     val currentStepIndex: Int = 0,
     val timer: CookingTimerState? = null,
     val completedCookCount: Int? = null,
+    /** Kullanıcının ayarlarda eklediği güncel alerjen listesi (issue #233, ADR-0024). */
+    val userAllergens: List<String> = emptyList(),
 ) : UiState {
 
     val steps: List<RecipeStep> get() = recipe?.steps.orEmpty()

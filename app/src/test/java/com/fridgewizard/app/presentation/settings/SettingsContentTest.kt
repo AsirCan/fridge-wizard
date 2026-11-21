@@ -199,6 +199,24 @@ class SettingsContentTest {
         onNodeWithTag("allergen_limit_text").performScrollTo().assertIsDisplayed()
     }
 
+    @Test
+    fun `alerjen notu TR ve EN dillerinde kesin garanti vermeden siniri anlatir`() {
+        runComposeUiTest {
+            setContent(content(loaded()))
+            onNodeWithText("kesin garanti değildir", substring = true)
+                .performScrollTo()
+                .assertIsDisplayed()
+        }
+
+        RuntimeEnvironment.setQualifiers("en-rUS-w411dp-h891dp-xhdpi")
+        runComposeUiTest {
+            setContent(content(loaded()))
+            onNodeWithText("not a guarantee", substring = true)
+                .performScrollTo()
+                .assertIsDisplayed()
+        }
+    }
+
     // ── Geri alınamaz işlem: tüm verileri sil ───────────────────────────────
 
     /**

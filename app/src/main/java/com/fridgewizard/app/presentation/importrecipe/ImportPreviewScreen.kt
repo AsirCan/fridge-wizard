@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -162,6 +163,16 @@ internal fun ImportPreviewContent(
             state.recipe?.let { recipe ->
                 ImportedRecipeHeader(state = state)
 
+                if (state.allergenWarnings.isNotEmpty()) {
+                    ImportAllergenWarningCard(warnings = state.allergenWarnings)
+                }
+                if (state.reminderAllergens.isNotEmpty()) {
+                    ImportAllergenReminderCard(
+                        allergens = state.reminderAllergens,
+                        showHeader = state.allergenWarnings.isEmpty(),
+                    )
+                }
+
                 // Düzeltme çağrısı listenin **üstünde**: altta olsaydı uzun bir
                 // malzeme listesinde hiç görülmezdi ve kullanıcı, anlaşılmamış
                 // satırları fark etmeden kaydederdi.
@@ -239,6 +250,72 @@ private fun ImportedRecipeHeader(state: ImportPreviewUiState) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("import_source_url"),
+            )
+        }
+    }
+}
+
+/** İçe aktarılan tarifte kullanıcının alerjenleriyle eşleşen deterministik uyarı kartı (issue #233). */
+@Composable
+private fun ImportAllergenWarningCard(warnings: List<String>) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("import_allergen_warnings"),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.recipe_allergen_header),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            warnings.forEach { warning ->
+                Text(
+                    text = warning,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+        }
+    }
+}
+
+/** İçe aktarılan tarifte eşleşmeyen kullanıcı alerjenleri için manuel kontrol hatırlatması (issue #233). */
+@Composable
+private fun ImportAllergenReminderCard(
+    allergens: List<String>,
+    showHeader: Boolean,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("import_allergen_reminder"),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (showHeader) {
+                Text(
+                    text = stringResource(R.string.recipe_allergen_header),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+            Text(
+                text = stringResource(
+                    R.string.recipe_allergen_check_reminder,
+                    allergens.joinToString(", "),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
         }
     }

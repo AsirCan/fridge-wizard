@@ -63,7 +63,7 @@
     <string name="settings_diet_sheet_title">Dietary preferences</string>
     <string name="settings_picker_search_hint">Search…</string>
     <string name="settings_allergen_header">Allergens</string>
-    <string name="settings_allergen_note">Your allergens are highlighted as warnings in every recipe.</string>
+    <string name="settings_allergen_note">Recipes are automatically scanned for known synonyms of your allergens; this check is not a guarantee — always verify ingredients and product labels.</string>
     <string name="settings_allergen_hint">Add an allergen (e.g. peanut)</string>
     <!-- MAX_ALLERGENS sabiti (10) hiçbir zaman 1 olmadığından plurals gerekmez (ADR-0004). -->
     <string name="settings_allergen_limit" tools:ignore="PluralsCandidate">You can add up to %1$d allergens.</string>
@@ -130,6 +130,7 @@
     <string name="recipe_missing_ingredients_header">Missing ingredients</string>
     <string name="recipe_steps_header">Steps</string>
     <string name="recipe_allergen_header">Allergen warnings</string>
+    <string name="recipe_allergen_check_reminder">Automatic allergen checking is limited and may miss hidden or unnamed ingredients. Always check ingredients and product labels yourself for your selected allergens (%1$s).</string>
     <string name="recipe_safety_header">Food safety</string>
     <string name="recipe_disclaimer_header">Important note</string>
     <string name="recipe_disclaimer_text">This app does not provide medical or dietary advice. The allergen filter is not a safety guarantee; always check product labels.</string>
@@ -191,6 +192,8 @@
     <string name="cooking_timer_pause_button">Pause timer</string>
     <string name="cooking_timer_dismiss_button">Close timer</string>
     <string name="cooking_timer_finished_snackbar">Timer finished.</string>
+    <string name="cooking_allergen_banner_desc">Allergen warnings: %1$s</string>
+    <string name="cooking_allergen_reminder_desc">Allergen reminder: %1$s</string>
 
     <!-- Cooking timer notifications (issue #164) -->
     <string name="cooking_channel_running_name">Running timer</string>

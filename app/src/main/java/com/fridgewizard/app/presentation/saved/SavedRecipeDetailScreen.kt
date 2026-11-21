@@ -260,6 +260,7 @@ internal fun SavedRecipeDetailContent(
                         } else {
                             null
                         },
+                        userAllergens = state.userAllergens,
                         onStartCooking = { onStartCooking(displayRecipe.id, displayRecipe.servings) },
                     )
                 }

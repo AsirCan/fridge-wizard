@@ -17,9 +17,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -36,6 +38,10 @@ import com.fridgewizard.app.core.model.RecipeIngredient
  * @param headerBadge Başlığın hemen altına çizilecek isteğe bağlı rozet satırı.
  * @param personalNoteSection Kullanıcıya özel kişisel not bölümü; yalnız kayıtlı
  *   tarif detayında verilir.
+ * @param userAllergens Kullanıcının ayarlarda eklediği güncel alerjen listesi;
+ *   tarif istemci tarafında `:shared` `AllergenMatcher` ile yeniden taranır,
+ *   sunucu uyarılarıyla birleştirilip tekilleştirilir ve eşleşmeyen alerjenler
+ *   için manuel kontrol hatırlatması çizilir (issue #233, ADR-0024).
  * @param onStartCooking verilirse rozetlerin hemen altına "Pişirmeye başla"
  *   düğmesi çizilir (issue #149). Varsayılan `null`, çünkü bileşen tarifi
  *   yalnız **göstermek** için de kullanılıyor (paylaşım metni denetimi,
@@ -50,8 +56,21 @@ fun RecipeContent(
     title: String = recipe.title,
     headerBadge: (@Composable () -> Unit)? = null,
     personalNoteSection: (@Composable () -> Unit)? = null,
+    userAllergens: List<String> = emptyList(),
     onStartCooking: (() -> Unit)? = null,
 ) {
+    val locales = LocalConfiguration.current.locales
+    val warningLanguage = (if (!locales.isEmpty) locales[0]?.language else null)
+        ?.takeIf { it.isNotBlank() }
+        ?: recipe.language.code
+    val allergenEvaluation = remember(recipe, userAllergens, warningLanguage) {
+        RecipeAllergenScanner.evaluate(
+            recipe = recipe,
+            userAllergens = userAllergens,
+            language = warningLanguage,
+        )
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -167,13 +186,47 @@ fun RecipeContent(
             }
         }
 
-        if (recipe.allergenWarnings.isNotEmpty()) {
+        if (allergenEvaluation.warnings.isNotEmpty()) {
             NoteCard(
                 title = stringResource(R.string.recipe_allergen_header),
-                lines = recipe.allergenWarnings,
+                lines = allergenEvaluation.warnings,
                 containerColor = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.testTag("recipe_allergen_section"),
             )
+        }
+        if (allergenEvaluation.unmatchedAllergens.isNotEmpty()) {
+            // Kullanıcının güncel alerjen listesinde eşleşme üretmeyen girdiler
+            // için manuel kontrol hatırlatılır (issue #233, ADR-0024): başka bir
+            // alerjen için uyarı olsa bile kalan alerjenler sessiz bırakılmaz.
+            val reminderText = stringResource(
+                R.string.recipe_allergen_check_reminder,
+                allergenEvaluation.unmatchedAllergens.joinToString(", "),
+            )
+            if (allergenEvaluation.warnings.isEmpty()) {
+                NoteCard(
+                    title = stringResource(R.string.recipe_allergen_header),
+                    lines = listOf(reminderText),
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.testTag("recipe_allergen_section"),
+                )
+            } else {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("recipe_allergen_reminder"),
+                ) {
+                    Text(
+                        text = reminderText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            }
         }
 
         if (recipe.safetyNotes.isNotEmpty()) {
