@@ -183,7 +183,8 @@ class MainActivityTest {
             composeRule.onAllNodesWithTag("recipe_content").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("recipe_content").assertIsDisplayed()
-        composeRule.onNodeWithTag("save_button").assertIsDisplayed()
+        // #241 Faz 4b: tarif ekranının üstündeki tabak görseli kaydet düğmesini ilk ekranın altına itebilir.
+        composeRule.onNodeWithTag("save_button").performScrollTo().assertIsDisplayed()
     }
 
     @Test

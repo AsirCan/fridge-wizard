@@ -33,6 +33,27 @@
 
 ## Son Durum
 
+### 22 Kasım 2026 (ikinci giriş) — #241 cihaz testi: tarif ekranında kaydet düğmesine kaydırarak ulaşılır (dal fix/241-cihaz-testi-kaydir)
+
+**Ne değişti**
+
+| Kapsam | Değişiklik |
+|---|---|
+| `MainActivityTest` | develop üzerinde elle tetiklenen Device Tests (run 44951516259) 80 testten 1'ini kırmızı verdi: `MainActivityTest.addIngredientAndGenerateRecipeEndToEnd` — "save_button is not displayed". Neden: Faz 4b'de (#252) tarif ekranının üstüne eklenen tabak görseli kaydet düğmesini ilk ekranın altına itiyor; test kaydırmadan `assertIsDisplayed` yapıyordu. Düğme yerinde ve kaydırarak erişilebilir — ürün gerilemesi değil, testin eskiyen varsayımı. Düzeltme: `performScrollTo()` (aynı dosyada `continue_button` ve ikinci uçtan uca testte `save_button` için zaten kullanılan desen). Not: kaydet ve "Pişirmeye başla"nın sabit alt çubuğa taşınması (mockup'taki tasarım) ayrı karar olarak açık. |
+
+**Nasıl doğrulandı (`fix/241-cihaz-testi-kaydir`)**
+
+| Kapsam | Sonuç |
+|---|---|
+| Device Tests (`workflow_dispatch`, bu dal) | Sonuç PR'da |
+| Device Tests (run 44951516259, develop 08b6375) | ❌ 79/80, release-build ✅ |
+
+**Koşulmayanlar**
+
+| Koşulmayan | Neden |
+|---|---|
+| JVM birim testleri | Bu değişiklikten etkilenmez (yalnız androidTest dosyası). |
+
 ### 22 Kasım 2026 — #241 UI yenileme Faz 4b (son faz): tarif detayının yeni düzeni (dal feature/241-ui-yenileme-faz4b-tarif)
 
 **Ne değişti**
