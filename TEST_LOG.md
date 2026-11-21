@@ -51,7 +51,7 @@
 
 | Kapsam | Sonuç |
 |---|---|
-| `gradlew.bat :shared:test :backend:test :app:testDebugUnitTest lintDebug compileDebugAndroidTestKotlin --rerun-tasks` (Windows, develop 4091f58 üzerine (#247 sonrası) rebase sonrası) | ✅ shared 39/39; backend 542 test, 0 hata, 12 atlanan (canlı eval ve Redis entegrasyonu — mevcut, ortam koşullu); app 1166 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut); lint ✅. |
+| `gradlew.bat :shared:test :backend:test :app:testDebugUnitTest lintDebug compileDebugAndroidTestKotlin --rerun-tasks` (Windows, develop f58da13 üzerine (#249 sonrası) rebase sonrası) | ✅ shared 39/39; backend 542 test, 0 hata, 12 atlanan (canlı eval ve Redis entegrasyonu — mevcut, ortam koşullu); app 1208 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut); lint ✅. |
 | `gradlew.bat assembleRelease` (Windows) | ✅. |
 | Altınlar (`screenshot-record.yml`, Linux, run 44936528986, `record-goldens: success`) | Yalnız `settings_full.png` değişti (yumuşatılan `settings_allergen_note` metni); commit 44a8691. Ürün sahibinin görsel incelemesine sunuldu. |
 
