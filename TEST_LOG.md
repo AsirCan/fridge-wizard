@@ -52,7 +52,7 @@
 
 | Kapsam | Sonuç |
 |---|---|
-| `gradlew.bat :app:testDebugUnitTest lintDebug compileDebugAndroidTestKotlin --rerun-tasks` (Windows, develop 0d3799a üzerine rebase sonrası) | ✅ 1162 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut); lint ✅; androidTest derleniyor. |
+| `gradlew.bat :app:testDebugUnitTest lintDebug compileDebugAndroidTestKotlin --rerun-tasks` (Windows, develop 4091f58 üzerine (#247 sonrası) rebase sonrası) | ✅ 1180 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut); lint ✅; androidTest derleniyor. |
 | `gradlew.bat assembleRelease` | ✅ (R8/shrinker). |
 
 **Koşulmayanlar**
