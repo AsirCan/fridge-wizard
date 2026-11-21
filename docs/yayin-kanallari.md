@@ -105,9 +105,18 @@ edilmez"* kuralının rapor karşılığıdır.
 > güncel gereksinim doğrulanır; buraya bir sayı yazmak, yanlış bir sayıyı
 > dondurmak olurdu.
 
-Çıkış koşulu = [rollout-izleme.md](rollout-izleme.md) Go/No-Go tablosunun
-tamamı yeşil. Kritik satır oturum sayısıdır: 1.000 oturumun altında karar
-*"veri yetersiz"*tir, *"geçti"* değil.
+Çıkış koşulu = [rollout-izleme.md](rollout-izleme.md) § **"Kapalı test →
+production kapısı"** tablosunun tamamı yeşil. Bu tablo nitel ve çökme
+odaklıdır: 12 aktif testçi × 14 kesintisiz gün, her testçinin temel akışı en az
+3 kez tamamlaması, triyajdan geçmiş tekrarlanabilir regresyon imzası
+bırakmaması.
+
+> [!IMPORTANT]
+> **1.000 oturum şartı burada değil.** O eşik production'ın kademeli açılım
+> tablosunda ve yalnız **%20 ve üstü** adımlarda uygulanır. Kapalı testte
+> 1.000 oturum beklemek, Play'in 12 testçi × 14 günlük penceresini hiç
+> açılmayacak bir kapıya bağlamak olurdu (20 Kasım 2026 konsey kararı,
+> issue #238).
 
 Ek olarak bu kanalda ölçülebilen tek şey **temel akış tamamlama oranı**:
 malzeme ekleme → tarif üretimi → kaydetme. Uygulamada analitik olmadığı için
@@ -119,10 +128,14 @@ nerede takıldı" yazılır.
 
 | Adım | Bekleme | Kapı |
 |---|---|---|
-| %5 | ≥ 24 saat | Go/No-Go tablosu |
-| %20 | ≥ 24 saat | Go/No-Go tablosu |
-| %50 | ≥ 24 saat | Go/No-Go tablosu |
-| %100 | — | Go/No-Go tablosu |
+| %5 | ≥ 24 saat | [Production kademeli açılım tablosu](rollout-izleme.md#production-kademeli-açılım-tablosu) (3. satır uygulanmaz) |
+| %20 | ≥ 24 saat | Aynı tablo + oturum sayısı ≥ 1.000 |
+| %50 | ≥ 24 saat | Aynı tablo + oturum sayısı ≥ 1.000 |
+| %100 | — | Aynı tablo + oturum sayısı ≥ 1.000 |
+
+Oturum sayısı %20'nin altında bir kapı değildir: o adımda 1.000 oturum
+beklemek ilk adımı tanım gereği kapatırdı. %20 ve üstünde eşiğin altında
+kalınırsa karar **"veri yetersiz — pencere uzatılır"** olur, "go" değil.
 
 **24 saat gerçek bir kısıttır, ihtiyat değil.** Vitals verisi gerçek zamanlı
 değil; adımlar arka arkaya açılırsa tablo bir önceki adımın verisiyle doldurulur
@@ -148,25 +161,47 @@ saatler-günler içinde ulaşır, sunucu revizyonu dakikalar içinde.
 ## Go/No-Go karar şablonu
 
 Her kanal geçişinde doldurulur ve **yazılı** olarak saklanır (issue yorumu ya
-da `TEST_LOG.md` kaydı — sözlü onay sayılmaz).
+da `TEST_LOG.md` kaydı — sözlü onay sayılmaz). İki kapı ayrı doldurulur:
+kapalı test → production geçişi ve her production yüzdesi.
 
 ```markdown
-## Go/No-Go — <sürüm> → <kanal/yüzde>
+## Go/No-Go — <sürüm> → Closed testing → Production
 Tarih: <tarih>   ·   Karar veren: <ad>
 
-### Ölçümler (rollout-izleme.md Go/No-Go tablosu)
+### Ölçümler (rollout-izleme.md "Kapalı test → production kapısı")
+| # | Ölçüt | Eşik | Ölçülen | Durum |
+|---|---|---|---|---|
+| 1 | Aktif testçi × süre | ≥ 12 × 14 gün | | |
+| 2 | Temel akış tamamlama | Her testçi ≥ 3 | | |
+| 3 | Regresyon çökmesi/ANR imzası | 0, triyajdan geçmiş | | |
+| 4 | BFF 5xx | < %1 | | |
+| 5 | LLM onarım oranı | < %20 | | |
+| 6 | Nitel bulgular | Kayıtlı | | |
+
+### Karar
+- [ ] GO — production %5 adımı açılır
+- [ ] NO-GO — gerekçe:
+- [ ] VERİ YETERSİZ — kapalı test penceresi uzatılır, yeni tarih:
+```
+
+```markdown
+## Go/No-Go — <sürüm> → <%5 / %20 / %50 / %100>
+Tarih: <tarih>   ·   Karar veren: <ad>
+
+### Ölçümler (rollout-izleme.md "Production kademeli açılım tablosu")
 | # | Ölçüt | Eşik | Ölçülen | Durum |
 |---|---|---|---|---|
 | 1 | Çökme oranı | < %0,5 | | |
 | 2 | ANR oranı | < %0,25 | | |
-| 3 | Oturum sayısı | ≥ 1.000 | | |
+| 3 | Oturum sayısı | ≥ 1.000 (yalnız %20+) | | |
 | 4 | Regresyon çökmesi | 0 | | |
 | 5 | BFF 5xx | < %1 | | |
 | 6 | BFF 429 | < %5 | | |
-| 7 | p95 (tarif üretimi) | < 8 sn | | |
-| 8 | LLM onarım oranı | < %20 | | |
-| 9 | Bütçe | < %90 | | |
-| 10 | Ortalama puan | ≥ 4,0 | | |
+| 7 | p95 (tarif üretimi) | < 15 sn kapı / < 8 sn alarm | | |
+| 8 | p95 (malzeme tanıma) | < 20 sn | | |
+| 9 | LLM onarım oranı | < %20 | | |
+| 10 | Bütçe | < %90 | | |
+| 11 | Ortalama puan | ≥ 4,0 | | |
 
 ### Açık bulgular
 | Kaynak | Bulgu | Karar (düzelt / kabul et) | Gerekçe |
@@ -206,4 +241,6 @@ Sırası bağlayıcıdır.
 - [ ] Pre-launch report triage tamamlandı; kabul edilen bulgular
       `TEST_LOG.md`'ye gerekçesiyle yazıldı
 - [ ] Closed testing Play'in **güncel** testçi/süre şartını karşıladı
+- [ ] Kapalı test → production kapısı yeşil
+      ([rollout-izleme.md](rollout-izleme.md) § "Kapalı test → production kapısı")
 - [ ] Go/No-Go şablonu dolduruldu ve yazılı onay alındı
