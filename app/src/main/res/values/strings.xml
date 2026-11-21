@@ -126,6 +126,19 @@
     <string name="recipe_save_failed_snackbar">The recipe could not be saved. Please try again.</string>
     <string name="recipe_servings">Servings: %1$d</string>
     <string name="recipe_total_time">Total time: %1$d min</string>
+    <plurals name="recipe_summary_servings_label">
+        <item quantity="one">serving</item>
+        <item quantity="other">servings</item>
+    </plurals>
+    <plurals name="recipe_summary_time_value">
+        <item quantity="one">%1$d min</item>
+        <item quantity="other">%1$d min</item>
+    </plurals>
+    <string name="recipe_summary_time_label">total time</string>
+    <string name="recipe_summary_ingredients_value" tools:ignore="PluralsCandidate">%1$d / %2$d</string>
+    <string name="recipe_summary_ingredients_label">on hand</string>
+    <!-- İki sayı birlikte yer aldığından çoğul kalıp sabittir (ADR-0004). -->
+    <string name="recipe_summary_ingredients_content_desc" tools:ignore="PluralsCandidate">%1$d of %2$d ingredients on hand</string>
     <string name="recipe_used_ingredients_header">Ingredients you have</string>
     <string name="recipe_missing_ingredients_header">Missing ingredients</string>
     <string name="recipe_steps_header">Steps</string>

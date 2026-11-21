@@ -506,6 +506,9 @@ private fun ReadyStage(
         recipe = recipe,
         userAllergens = state.userAllergens,
         onStartCooking = { onStartCooking(recipe.id, recipe.servings) },
+        onAddMissingToShoppingList = onAddMissing,
+        isAddingToShoppingList = state.isAddingToShoppingList,
+        isAddedToShoppingList = state.isAddedToShoppingList,
     )
     Button(
         onClick = onSave,
@@ -525,28 +528,6 @@ private fun ReadyStage(
                     if (isSaved) R.string.recipe_saved_label else R.string.recipe_save_button,
                 ),
             )
-        }
-    }
-    if (recipe.missingIngredients.isNotEmpty()) {
-        OutlinedButton(
-            onClick = onAddMissing,
-            enabled = !state.isAddingToShoppingList && !state.isAddedToShoppingList,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .testTag("add_to_shopping_button"),
-        ) {
-            AnimatedButtonLabel(
-                targetState = state.isAddedToShoppingList,
-                label = "shoppingButtonLabel",
-            ) { isAdded ->
-                Text(
-                    text = stringResource(
-                        if (isAdded) R.string.shopping_added_label else R.string.shopping_add_missing_button,
-                    ),
-                )
-            }
         }
     }
     if (state.showUnsavedNotice) {

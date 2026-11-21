@@ -18,8 +18,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
@@ -32,10 +34,12 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fridgewizard.app.adaptive.AdaptiveMatrix
+import com.fridgewizard.app.presentation.common.RecipeContent
 import com.fridgewizard.app.presentation.ingredients.IngredientsContent
 import com.fridgewizard.app.presentation.ingredients.IngredientsUiState
 import com.fridgewizard.app.presentation.navigation.AppNavigationScaffold
 import com.fridgewizard.app.presentation.navigation.topLevelDestinations
+import com.fridgewizard.app.screenshot.ScreenshotFixtures
 import com.fridgewizard.app.ui.theme.FridgeWizardTheme
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
 import kotlin.math.max
@@ -264,6 +268,44 @@ class TraversalOrderTest {
     }
 
     /**
+     * Tarif ekranında mutfak ve diyet çipleri görsel olarak başlığın üstünde
+     * dursa da TalkBack okuma sırasında tarif başlığı çiplerden önce okunur
+     * (issue #241 Faz 4b).
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(sdk = [34], qualifiers = "tr-rTR-w411dp-h1200dp-xhdpi")
+    fun tarifEkraniBasligiCiplerdenOnceOkunur() {
+        var order: List<SemanticsNode> = emptyList()
+        val recipe = ScreenshotFixtures.recipe
+        runComposeUiTest {
+            setContent {
+                FridgeWizardTheme {
+                    CompositionLocalProvider(LocalReduceMotion provides true) {
+                        RecipeContent(recipe = recipe)
+                    }
+                }
+            }
+            order = onRoot().fetchSemanticsNode().accessibilityTraversalOrder()
+        }
+
+        val names = order.map { it.accessibleName() }.filter { it.isNotBlank() }
+        val titleIndex = names.indexOf(recipe.title)
+        val cuisineIndex = names.indexOf(recipe.cuisine)
+        val dietIndex = names.indexOf("Vejetaryen")
+        val descriptionIndex = names.indexOf(recipe.description)
+
+        assertTrue(
+            "Başlık, mutfak/diyet çipleri ve açıklama okuma sırasında bulunmalı: $names",
+            titleIndex >= 0 && cuisineIndex >= 0 && dietIndex >= 0 && descriptionIndex >= 0,
+        )
+        assertTrue(
+            "Tarif başlığı ($titleIndex) mutfak çipinden ($cuisineIndex) ve diyet çipinden ($dietIndex) önce okunmalı: $names",
+            titleIndex < cuisineIndex && titleIndex < dietIndex && dietIndex < descriptionIndex,
+        )
+    }
+
+    /**
      * Kabuğu verilen pencerede çizer ve Compose'un erişilebilirlik sırasını
      * döndürür. İçerik bilinçli olarak yapaydır: kusur ekranda değil kabukta,
      * gerçek bir ekranın fikstürü burada yalnız gürültü olurdu. İçeriğin tek
@@ -334,7 +376,10 @@ private val CONTENT_ROW_HEIGHT = 96.dp
  * Yeniden üretmenin sebebi: Compose bu sırayı dışarıya açmıyor, test API'si de
  * vermiyor. Sırayı ölçmenin başka yolu gerçek bir TalkBack oturumu.
  */
-internal fun SemanticsNode.accessibilityTraversalOrder(): List<SemanticsNode> {
+internal fun SemanticsNode.accessibilityTraversalOrder(): List<SemanticsNode> =
+    computeTraversalOrder().also(::freezeMergedConfigs)
+
+private fun SemanticsNode.computeTraversalOrder(): List<SemanticsNode> {
     val flat = mutableListOf<SemanticsNode>()
     val groupChildren = mutableMapOf<Int, List<SemanticsNode>>()
 
@@ -343,7 +388,7 @@ internal fun SemanticsNode.accessibilityTraversalOrder(): List<SemanticsNode> {
             when {
                 child.isTraversalGroup() -> {
                     flat += child
-                    groupChildren[child.id] = child.accessibilityTraversalOrder()
+                    groupChildren[child.id] = child.computeTraversalOrder()
                 }
 
                 child.isFocusStop() -> flat += child
@@ -376,18 +421,50 @@ internal fun SemanticsNode.accessibilityTraversalOrder(): List<SemanticsNode> {
 
     bands.sortWith(compareBy({ it.bounds.top }, { it.bounds.bottom }))
 
-    return bands.flatMap { band ->
-        band.nodes.sortWith(compareBy({ it.boundsInRoot.left }, { it.boundsInRoot.right }))
-        band.nodes.flatMap { node ->
-            listOf(node) + groupChildren[node.id].orEmpty()
+    return bands
+        .flatMap { band ->
+            band.nodes.sortWith(compareBy({ it.boundsInRoot.left }, { it.boundsInRoot.right }))
+            band.nodes
         }
-    }
         // Compose coğrafi sıralamadan sonra traversalIndex'e göre kararlı
         // sıralar (SemanticsSort.kt, UnmergedConfigComparator); eşit değerler
         // coğrafi yerini korur. Bu satır olmadan kap yalnız yerleşimi ölçer.
         .sortedBy { node ->
             node.config.getOrNull(SemanticsProperties.TraversalIndex) ?: 0f
         }
+        .flatMap { node ->
+            listOf(node) + groupChildren[node.id].orEmpty()
+        }
+}
+
+private val unmergedConfigField = SemanticsNode::class.java
+    .getDeclaredField("unmergedConfig")
+    .apply { isAccessible = true }
+
+/**
+ * `SemanticsNode.config`, `mergeDescendants = true` düğümlerde alt ağacı her
+ * erişimde `LayoutNode` üzerinden yeniden birleştirir; `runComposeUiTest`
+ * bloğu kapandıktan sonra ağaç ayrıldığı için birleşik metin boş döner.
+ * Önce tüm birleşik yapılandırmalar bayraklara dokunulmadan örneklenir (aksi
+ * halde iç düğmenin bayrağı erken kapanırsa dış kart onun açıklamasını yutar),
+ * ardından düğümlerin kendi yapılandırmalarına sabitlenir.
+ */
+@Suppress("UNCHECKED_CAST")
+private fun freezeMergedConfigs(nodes: List<SemanticsNode>) {
+    val snapshots = nodes.mapNotNull { node ->
+        val unmerged = unmergedConfigField.get(node) as SemanticsConfiguration
+        if (unmerged.isMergingSemanticsOfDescendants) {
+            Triple(unmerged, node.config, Unit)
+        } else {
+            null
+        }
+    }
+    snapshots.forEach { (unmerged, merged, _) ->
+        unmerged.isMergingSemanticsOfDescendants = false
+        for ((key, value) in merged) {
+            unmerged[key as SemanticsPropertyKey<Any?>] = value
+        }
+    }
 }
 
 private class RowBand(var bounds: Rect, val nodes: MutableList<SemanticsNode>)
