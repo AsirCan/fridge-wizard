@@ -31,7 +31,8 @@ grafiğinden üretilir; elle tutulan bir liste değildir. Yeniden üretmek için
 - Çift lisanslı tek kayıt `androidx.camera:camera-core` (Apache-2.0 + BSD-3-Clause);
   ikisi de izin verici, MIT ile uyumlu.
 - Uygulama içindeki ikonlar `androidx.compose.material.icons` (Material Symbols,
-  Apache-2.0) üzerinden gelir; ayrı bir varlık dosyası taşınmaz.
+  Apache-2.0) üzerinden gelir; istisna, `ic_auto_awesome.xml` ve
+  `ic_photo_camera.xml` olmak üzere iki yerel vektör dosyasıdır (aşağıya bakın).
 
 ### Google tescilli SDK lisansları (8 Ağu 2026 eklendi — issue #7)
 
@@ -150,7 +151,7 @@ Karar o gün ADR olarak kaydedilir.
 |---|---|---|
 | `ic_launcher_background.xml`, `ic_launcher_monochrome.xml` | Proje için özel çizildi (vektör) | Projenin MIT lisansı |
 | `docs/images/fridge_wizard_*.png` ve bunlardan üretilen `mipmap-*/ic_launcher*.webp` — launcher ikonu **ve** sistem splash'i aynı varlığı kullanır | **AI görsel üreticisiyle** proje için üretildi (3 Eyl 2026) | Üçüncü taraf telifi taşımıyor; alttaki nota bakın |
-| Uygulama içi ikonlar | `androidx.compose.material.icons` (Material Symbols) | Apache-2.0 |
+| Uygulama içi ikonlar | `androidx.compose.material.icons` (Material Symbols); ayrıca `res/drawable/ic_auto_awesome.xml` ve `res/drawable/ic_photo_camera.xml` — Google Material Icons'ın (Apache-2.0) "auto_awesome" ve "photo_camera" (filled, 24dp) resmî path verilerinden kopyalandı | Apache-2.0 |
 | Fontlar — **Plus Jakarta Sans** (`app/src/main/res/font/plus_jakarta_sans_{regular,medium,semibold,bold,extrabold}.ttf`) | [github.com/tokotype/PlusJakartaSans](https://github.com/tokotype/PlusJakartaSans) — Telif sahibi: *Copyright (c) 2020 The Plus Jakarta Sans Project Authors* | **SIL Open Font License 1.1 (OFL-1.1)** |
 | Fotoğraf / stok görsel | Yok | — |
 

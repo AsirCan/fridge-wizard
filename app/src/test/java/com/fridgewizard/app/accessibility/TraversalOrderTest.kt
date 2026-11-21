@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fridgewizard.app.adaptive.AdaptiveMatrix
+import com.fridgewizard.app.presentation.ingredients.IngredientsContent
+import com.fridgewizard.app.presentation.ingredients.IngredientsUiState
 import com.fridgewizard.app.presentation.navigation.AppNavigationScaffold
 import com.fridgewizard.app.presentation.navigation.topLevelDestinations
 import com.fridgewizard.app.ui.theme.FridgeWizardTheme
@@ -146,6 +148,51 @@ class TraversalOrderTest {
     }
 
     /**
+     * Giriş kartında "Ekle" ad alanının sağında durur; buna rağmen sıra
+     * ad → miktar → birim → ekle → fotoğraftan tanı olmalıdır. Düzeltme
+     * geri alınırsa coğrafi sıralama "ekle"yi ikinci yapar ve kap kırılır.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(sdk = [34], qualifiers = "tr-rTR-w411dp-h1000dp-xhdpi")
+    fun malzemeGirisKartiOkumaSirasiFormAkisiniIzler() {
+        var order: List<SemanticsNode> = emptyList()
+        runComposeUiTest {
+            setContent {
+                FridgeWizardTheme {
+                    CompositionLocalProvider(LocalReduceMotion provides true) {
+                        IngredientsContent(
+                            state = IngredientsUiState(),
+                            onAction = {},
+                            onNavigateToRecognition = {},
+                            onNavigateToPantry = {},
+                        )
+                    }
+                }
+            }
+            order = onRoot().fetchSemanticsNode().accessibilityTraversalOrder()
+        }
+
+        val tags = order.mapNotNull { it.testTag() }
+        val expected = listOf(
+            "ingredient_name_input",
+            "ingredient_quantity_input",
+            "ingredient_unit_input",
+            "add_ingredient_button",
+            "scan_button",
+        )
+        val positions = expected.map(tags::indexOf)
+        assertTrue(
+            "Giriş kartındaki beş hedefin tamamı okuma sırasında bulunmalı: $tags",
+            positions.all { it >= 0 },
+        )
+        assertTrue(
+            "Beklenen sıra: $expected; ölçülen: ${positions.mapNotNull { tags.getOrNull(it) }}",
+            positions == positions.sorted(),
+        )
+    }
+
+    /**
      * Kabuğu verilen pencerede çizer ve Compose'un erişilebilirlik sırasını
      * döndürür. İçerik bilinçli olarak yapaydır: kusur ekranda değil kabukta,
      * gerçek bir ekranın fikstürü burada yalnız gürültü olurdu. İçeriğin tek
@@ -264,6 +311,12 @@ internal fun SemanticsNode.accessibilityTraversalOrder(): List<SemanticsNode> {
             listOf(node) + groupChildren[node.id].orEmpty()
         }
     }
+        // Compose coğrafi sıralamadan sonra traversalIndex'e göre kararlı
+        // sıralar (SemanticsSort.kt, UnmergedConfigComparator); eşit değerler
+        // coğrafi yerini korur. Bu satır olmadan kap yalnız yerleşimi ölçer.
+        .sortedBy { node ->
+            node.config.getOrNull(SemanticsProperties.TraversalIndex) ?: 0f
+        }
 }
 
 private class RowBand(var bounds: Rect, val nodes: MutableList<SemanticsNode>)

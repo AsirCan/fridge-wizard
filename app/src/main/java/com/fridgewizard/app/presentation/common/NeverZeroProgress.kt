@@ -4,9 +4,11 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
 import com.fridgewizard.app.ui.theme.MotionTokens
@@ -29,6 +31,7 @@ import com.fridgewizard.app.ui.theme.motionTween
  * @param startFloor Taban oranı (`0f..1f`); [progress] bundan küçükse taban gösterilir.
  * @param modifier Çubuğa uygulanacak dış düzenleyici.
  * @param emphasized Son düzlük vurgusu: daha kalın çizgi ve vurgulu hareket eğrisi.
+ * @param trackColor İz rengi; varsayılan `outlineVariant` her iki temada nötr kalır.
  */
 @Composable
 fun NeverZeroProgress(
@@ -36,6 +39,7 @@ fun NeverZeroProgress(
     startFloor: Float,
     modifier: Modifier = Modifier,
     emphasized: Boolean = false,
+    trackColor: Color = MaterialTheme.colorScheme.outlineVariant,
 ) {
     val safeProgress = if (progress.isNaN()) 0f else progress
     val safeFloor = if (startFloor.isNaN()) 0f else startFloor
@@ -79,6 +83,7 @@ fun NeverZeroProgress(
 
     LinearProgressIndicator(
         progress = { displayedProgress },
+        trackColor = trackColor,
         modifier = modifier.height(displayedHeight),
     )
 }
