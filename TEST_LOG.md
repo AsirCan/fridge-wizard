@@ -51,7 +51,7 @@
 
 | Kapsam | Sonuç |
 |---|---|
-| `gradlew.bat :app:testDebugUnitTest lintDebug compileDebugAndroidTestKotlin --rerun-tasks` (Windows, develop `fcfbe4e` üzerine rebase sonrası; ardından #246 sonrası `da84ab4` üzerine çakışmasız yeniden rebase ve aynı testler yeniden koşuldu) | ✅ 1137 test (da84ab4 üzerinde; ilk rebase'de 1132), 0 hata, 6 atlanan (`Store*Generator` — mevcut); `ProductionConfigGateTest` 13/13; lint ✅; androidTest derleniyor. |
+| `gradlew.bat :app:testDebugUnitTest lintDebug compileDebugAndroidTestKotlin --rerun-tasks` (Windows, develop `fcfbe4e` üzerine rebase sonrası; ardından #246 sonrası `da84ab4` üzerine çakışmasız yeniden rebase; ardından #248 sonrası 0d3799a üzerine yeniden rebase ve aynı testler yeniden koşuldu) | ✅ 1138 test (develop 0d3799a üzerinde, #248 sonrası; önceki rebase'lerde 1137 / 1132), 0 hata, 6 atlanan (`Store*Generator` — mevcut); `ProductionConfigGateTest` 13/13; lint ✅; androidTest derleniyor. |
 | Negatif: `bundleRelease -PrequireProductionConfig=true -PsignInEnabled=false --dry-run` | Boş girdiyle, yalnız politika URL'si boşken, karar verilmemişken, `https://api.invalid.` ve `https://privacy.invalid?v=1` ile → beşi de yapılandırma aşamasında kırmızı. |
 | Pozitif: geçerli iki adresle | #230 kapısı geçiliyor, derleme bir sonraki kapıda (pin, ADR-0016) duruyor. |
 | `gradlew.bat assembleRelease` (bayrak kapalı) | ✅ |
