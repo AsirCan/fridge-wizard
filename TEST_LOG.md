@@ -33,6 +33,37 @@
 
 ## Son Durum
 
+### 21 Kasım 2026 — #241 UI yenileme Faz 2: Plus Jakarta Sans tipografisi (dal feature/241-ui-yenileme-faz2-tipografi)
+
+**Ne değişti**
+
+| Kapsam | Değişiklik |
+|---|---|
+| Font | Plus Jakarta Sans (OFL-1.1, github.com/tokotype/PlusJakartaSans), 5 statik TTF (Regular, Medium, SemiBold, Bold, ExtraBold; toplam ~645 KB) `app/src/main/res/font` altına. minSdk 24 nedeniyle değişken font yerine statik dosyalar (API 24–25'te değişken fontun ağırlık ekseni uygulanmaz). Ürün sahibi indirmeyi onayladı. |
+| `Theme.kt` | Tüm 15 M3 stili marka ailesini kullanır; display/headline ExtraBold + -0.02em harf aralığı, `titleLarge` Bold, title/label SemiBold, body Regular; boyut/satır yüksekliği M3 varsayılanı. |
+| `CookingModeScreen` | Sayaç düğmeleri Row → FlowRow. Erişilebilirlik kapısı (`ScreenA11yTest.cookingModeTimerRunning`) daha geniş fontla "Sayacı kapat"ın 2x ölçekte kelime ortasından bölündüğünü yakaladı; test gevşetilmeden düzen düzeltildi. |
+| `LayerDependencyTest` | ui katmanına yalnız `com.fridgewizard.app.R` için dar istisna. İlk deneme kök paketin tamamını açmıştı; daraltıldı ve negatif doğrulandı (ui'ye MainActivity importu eklenince test kırmızı). |
+| `GoogleSignInButton` | Google kılavuzu gereği `FontFamily.Default` (Roboto); marka fontu uygulanmaz. |
+| `ThemeTypographyTest` (yeni) | Aile/ağırlık kuralları ve `FridgeWizardTheme`'in `BrandTypography`'yi sağladığı. |
+| `docs/licenses.md` | Font satırı; uygulama içi lisans ekranı (`OssLicensesScreen`) yalnız Maven bağımlılıklarını listelediği için font orada görünmüyor — açık olarak not edildi (OFL bildirimi TTF'nin name tablosunda da gömülü). |
+| Altınlar | `screenshot-record.yml` (Linux, run 44885346113, `record-goldens: success`) 298 görüntüyü yeniledi (commit 910f2c3). |
+
+**Nasıl doğrulandı (`feature/241-ui-yenileme-faz2-tipografi`)**
+
+| Kapsam | Sonuç |
+|---|---|
+| `gradlew.bat :app:testDebugUnitTest lintDebug assembleRelease` (Windows, son kod) | ✅ 1109 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut, ilgisiz); `lintDebug` ✅; `assembleRelease` ✅ (R8 + `lintVitalRelease`). |
+| Çapraz inceleme | Antigravity Claude ve Gemini Argon kotaları dolu olduğundan DeepSeek V4.1 (farklı model ailesi) yaptı. Düzeltilen: Google butonunun fontu, tema bağlantısının test edilmemesi, sabit sp harf aralığı (em'e çevrildi). Reddedilen: "FlowRow'un regresyon testi yok" — kapı 411dp@2x'te zaten kırmızı vermişti. |
+
+**Koşulmayanlar**
+
+| Koşulmayan | Neden |
+|---|---|
+| `verifyRoborazziDebug` | Windows'ta koşulmadı (altınlar Linux'ta üretilir); doğrulama PR'ın `build-test-lint` koşusunda. |
+| Device Tests | Koşulmadı; davranış değişmedi, yalnız font ve bir düğme satırının sarma düzeni. |
+| `ThemeTypographyTest` tema bağlantı testinin negatif doğrulaması (typography satırı silinince kırmızı) | Ajan kota sınırında kesildiği için koşulduğu kanıtlanmadı; test eşitlik karşılaştırması yaptığı için kırılması beklenir ama çalıştırılmamış doğrulama başarılı sayılmaz. |
+| M3 *Emphasized tipografi stilleri | Marka fontuna geçirilmedi (bu sürümde hiçbir bileşen okumuyor); Faz 3–4'te bakılacak. |
+
 ### 20 Kasım 2026 — #241 UI yenileme Faz 1: "B · Yeşil" tema token'ları (dal feature/241-ui-yenileme-tema-token)
 
 **Ne değişti**

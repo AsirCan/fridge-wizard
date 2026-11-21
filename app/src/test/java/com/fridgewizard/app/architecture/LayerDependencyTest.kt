@@ -53,6 +53,20 @@ class LayerDependencyTest {
         )
 
         /**
+         * `ui` katmanının kök paketten import edebileceği tek sembol: `R` (ve
+         * `R.font` gibi iç sınıfları).
+         *
+         * `ui/theme` marka yazı tipi kaynaklarını (`R.font.plus_jakarta_sans_*`)
+         * okur (issue #241). `ALLOWED` haritasında `"ui"` katmanına doğrudan
+         * [ROOT] açmak `MainActivity`, `FridgeWizardApplication`, `BuildConfig`
+         * gibi tüm kök tipleri de serbest bırakacağından, istisna yalnız
+         * `com.fridgewizard.app.R` (ve alt sembolleri) ile sınırlandırılmıştır.
+         * Katman `:core:designsystem` modülüne taşındığında kendi `R` sınıfını
+         * kullanacak ve bu istisna kaldırılacaktır.
+         */
+        const val UI_ALLOWED_ROOT_IMPORT = "$APP_PACKAGE.R"
+
+        /**
          * `domain` katmanının tek Android bağımlılığı.
          *
          * `RecipeHistoryRepository`/`SavedRecipeRepository` sayfalanmış okuma
@@ -101,6 +115,7 @@ class LayerDependencyTest {
             // aramasından gelen ham bir istisna olarak değil.
             val allowed = ALLOWED[from].orEmpty()
             file.readLines()
+                .filterNot { isUiAllowedRootImport(from, it) }
                 .mapNotNull(::importedLayer)
                 // Ayrı modüle çıkmış katmanlar her yerden görülebilir: yönü
                 // modül grafiği koruyor, bu harita değil.
@@ -165,10 +180,35 @@ class LayerDependencyTest {
             "presentation -> data ihlal sayılmalı",
             importedLayer("import $APP_PACKAGE.data.X") !in ALLOWED.getValue("presentation"),
         )
+        assertTrue(
+            "ui -> ROOT (MainActivity) ihlal sayılmalı",
+            !isUiAllowedRootImport("ui", "import $APP_PACKAGE.MainActivity") &&
+                importedLayer("import $APP_PACKAGE.MainActivity") !in ALLOWED.getValue("ui"),
+        )
+        assertTrue(
+            "ui -> R ve R.font dar istisna kapsamında olmalı",
+            isUiAllowedRootImport("ui", "import $APP_PACKAGE.R") &&
+                isUiAllowedRootImport("ui", "import $APP_PACKAGE.R.font"),
+        )
+        assertTrue(
+            "R istisnası yalnız ui katmanına tanınmalı",
+            !isUiAllowedRootImport("domain", "import $APP_PACKAGE.R"),
+        )
 
         // Katman çıkarımı dosya yolundan doğru okunuyor mu.
         assertEquals("presentation", layerOf(sourceRoot.resolve("presentation/mvi/MviViewModel.kt")))
         assertEquals(ROOT, layerOf(sourceRoot.resolve("MainActivity.kt")))
+    }
+
+    /**
+     * `ui` katmanının yalnız [UI_ALLOWED_ROOT_IMPORT] (`com.fridgewizard.app.R`
+     * ve `R.font` gibi iç sınıfları) importuna tanınan dar istisna (issue #241).
+     */
+    private fun isUiAllowedRootImport(from: String, line: String): Boolean {
+        if (from != "ui") return false
+        val imported = line.trim().removePrefixOrNull("import ")?.substringBefore(" as ")?.trim()
+            ?: return false
+        return imported == UI_ALLOWED_ROOT_IMPORT || imported.startsWith("$UI_ALLOWED_ROOT_IMPORT.")
     }
 
     /** Dosyanın katmanı: kaynak kökünden sonraki ilk dizin; kökteki dosyalar [ROOT]. */
