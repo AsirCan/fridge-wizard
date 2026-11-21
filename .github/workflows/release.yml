@@ -10,10 +10,15 @@
 #   6. GitHub Release oluşturma ve AAB/APK yükleme
 #
 # Gerekli GitHub Actions secrets:
-#   RELEASE_KEYSTORE_BASE64   — upload-keystore.p12'nin base64 kodlanmış hali
-#   RELEASE_KEYSTORE_PASSWORD — keystore parolası
-#   RELEASE_KEY_ALIAS         — anahtar alias'ı (ör. "upload")
-#   RELEASE_KEY_PASSWORD      — anahtar parolası
+#   RELEASE_KEYSTORE_BASE64        — upload-keystore.p12'nin base64 kodlanmış hali
+#   RELEASE_KEYSTORE_PASSWORD      — keystore parolası
+#   RELEASE_KEY_ALIAS              — anahtar alias'ı (ör. "upload")
+#   RELEASE_KEY_PASSWORD           — anahtar parolası
+#   API_URL_PRODUCTION             — üretim BFF adresi (https://…/)
+#   API_PINS_PRODUCTION            — virgülle ayrılmış SPKI pinleri (en az 2)
+#   API_PINS_PRODUCTION_EXPIRATION — pin-set son kullanma tarihi (yyyy-MM-dd)
+#   PRIVACY_POLICY_URL             — herkese açık gizlilik politikası adresi (https://…)
+#   GOOGLE_WEB_CLIENT_ID           — Google ile giriş web istemci kimliği (-PsignInEnabled=true iken zorunlu)
 
 name: Release
 
@@ -104,16 +109,23 @@ jobs:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-          # Üretim ortamı girdileri (issue #7 / #37). Secret'lar tanımlanana
-          # kadar boş gelirler; build o durumda `https://api.invalid/` yer
-          # tutucusuna düşer ve ağa çıkmayan bir sürüm üretir. Referanslar
-          # **şimdiden** duruyor ki go-live'da workflow düzenlemek gerekmesin:
-          # yalnız secret tanımlanır. Adres tanımlanıp pinler tanımlanmazsa
-          # build bilinçli olarak kırılır (ADR-0016 Karar 2).
+          # Üretim ortamı girdileri (issue #7 / #37 / #9 / #103 / #230).
+          # `-PrequireProductionConfig=true` açık olduğu için API_URL_PRODUCTION
+          # veya PRIVACY_POLICY_URL boş/yer tutucu kalırsa derleme yapılandırma
+          # aşamasında kırılır — sahte tarifli veya gizlilik politikası
+          # bağlantısız imzalı AAB üretilmez. Adres tanımlanıp pinler
+          # tanımlanmazsa da derleme kırılır (ADR-0016 Karar 2).
+          #
+          # v1.0 kararı (issue #236): Google ile giriş kapalı çıkacağı için
+          # `-PsignInEnabled=false` verilir ve GOOGLE_WEB_CLIENT_ID boş
+          # bırakılabilir; giriş açıldığında bayrak `true` yapılır ve secret
+          # zorunlu hale gelir.
           API_URL_PRODUCTION: ${{ secrets.API_URL_PRODUCTION }}
           API_PINS_PRODUCTION: ${{ secrets.API_PINS_PRODUCTION }}
           API_PINS_PRODUCTION_EXPIRATION: ${{ secrets.API_PINS_PRODUCTION_EXPIRATION }}
-        run: ./gradlew bundleRelease assembleRelease -PrequireReleaseSigning=true
+          PRIVACY_POLICY_URL: ${{ secrets.PRIVACY_POLICY_URL }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+        run: ./gradlew bundleRelease assembleRelease -PrequireReleaseSigning=true -PrequireProductionConfig=true -PsignInEnabled=false
 
       - name: Keystore'u temizle
         if: always()
