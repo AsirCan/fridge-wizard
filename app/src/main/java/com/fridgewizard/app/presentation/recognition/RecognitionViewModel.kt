@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 import com.fridgewizard.app.presentation.camera.CameraAvailabilityChecker
+import com.fridgewizard.app.presentation.navigation.KEY_CAMERA_PHOTO_TOKEN
 
 /**
  * Görsel seçimi → ön işleme → tanıma → kullanıcı doğrulaması akışı.
@@ -49,6 +50,15 @@ class RecognitionViewModel @Inject constructor(
 
     private var persistedCandidates: List<Ingredient> = state.value.candidates
     private val queueLock = Any()
+
+    /** `onCleared()` sonrasında geç gelen eylem/coroutine çağrılarını durdurur (issue #234). */
+    private var isCleared: Boolean = false
+
+    /**
+     * IO coroutine henüz [CapturedPhotoStore.consume] çağırmadan iptal edilirse
+     * `onCleared()` tarafından sıfırlanacak aktif fotoğraf jetonu (issue #234).
+     */
+    private var pendingStartPhotoToken: String? = null
 
     /** Aktif bir analiz sürerken kameradan gelen en son fotoğraf jetonu (issue #234). */
     private var queuedPhotoToken: String? = null
@@ -82,7 +92,7 @@ class RecognitionViewModel @Inject constructor(
 
     private fun recognize(uriString: String) {
         val started = synchronized(queueLock) {
-            if (state.value.isProcessing) return@synchronized false
+            if (isCleared || state.value.isProcessing) return@synchronized false
             setState { copy(isProcessing = true, error = null) }
             true
         }
@@ -111,6 +121,10 @@ class RecognitionViewModel @Inject constructor(
      */
     private fun recognizeCapturedPhoto(photoToken: String) {
         val shouldStartNow = synchronized(queueLock) {
+            if (isCleared) {
+                capturedPhotoStore.discard(photoToken)
+                return@synchronized false
+            }
             if (state.value.isProcessing) {
                 val previous = queuedPhotoToken
                 queuedPhotoToken = photoToken
@@ -119,28 +133,43 @@ class RecognitionViewModel @Inject constructor(
                 }
                 false
             } else {
+                // `isProcessing` denetimi ile ataması ve `pendingStartPhotoToken`
+                // kaydı aynı kritik bölgede yapılır: kilit boşluğunda paralel
+                // coroutine başlayamaz ve coroutine başlamadan `onCleared()`
+                // çalışsa bile fotoğraf bellekten sıfırlanır (issue #234).
+                pendingStartPhotoToken = photoToken
+                setState { copy(isProcessing = true, error = null) }
                 true
             }
         }
         if (shouldStartNow) {
-            startCapturedPhotoRecognition(photoToken)
+            launchCapturedPhotoRecognition(photoToken)
         }
     }
 
-    private fun startCapturedPhotoRecognition(photoToken: String) {
-        val photo = capturedPhotoStore.consume(photoToken)
-        if (photo == null) {
-            // Süreç ölümü sonrasında `SavedStateHandle`'daki kamera jetonu geri
-            // yüklense de bellek içi fotoğraf tutucusu boştur (issue #234):
-            // çökme veya sonsuz yükleme yerine kullanıcıya yeniden çekim/seçim
-            // yapabileceği anlaşılır bir hata gösterilir.
-            finishProcessingAndDrainQueue { copy(isProcessing = false, error = AppError.ImageUnreadable) }
-            return
-        }
-        synchronized(queueLock) {
-            setState { copy(isProcessing = true, error = null) }
-        }
+    private fun launchCapturedPhotoRecognition(photoToken: String) {
         viewModelScope.launch(dispatchers.io) {
+            var clearedBeforeStart = false
+            val photo = synchronized(queueLock) {
+                if (isCleared) {
+                    clearedBeforeStart = true
+                    null
+                } else {
+                    if (pendingStartPhotoToken == photoToken) {
+                        pendingStartPhotoToken = null
+                    }
+                    capturedPhotoStore.consume(photoToken)
+                }
+            }
+            if (clearedBeforeStart) return@launch
+            if (photo == null) {
+                // Süreç ölümü sonrasında `SavedStateHandle`'daki kamera jetonu geri
+                // yüklense de bellek içi fotoğraf tutucusu boştur (issue #234):
+                // çökme veya sonsuz yükleme yerine kullanıcıya yeniden çekim/seçim
+                // yapabileceği anlaşılır bir hata gösterilir.
+                finishProcessingAndDrainQueue { copy(isProcessing = false, error = AppError.ImageUnreadable) }
+                return@launch
+            }
             val encoded = try {
                 imageEncoder.encodeBytesForUpload(
                     jpegBytes = photo.jpegBytes,
@@ -169,9 +198,11 @@ class RecognitionViewModel @Inject constructor(
         reducer: RecognitionUiState.() -> RecognitionUiState,
     ) {
         val nextToken = synchronized(queueLock) {
+            if (isCleared) return@synchronized null
             val queued = queuedPhotoToken
             queuedPhotoToken = null
             if (queued != null) {
+                pendingStartPhotoToken = queued
                 setState { reducer().copy(isProcessing = true, error = null) }
             } else {
                 setState(reducer)
@@ -179,7 +210,7 @@ class RecognitionViewModel @Inject constructor(
             queued
         }
         if (nextToken != null) {
-            startCapturedPhotoRecognition(nextToken)
+            launchCapturedPhotoRecognition(nextToken)
         }
     }
 
@@ -211,17 +242,24 @@ class RecognitionViewModel @Inject constructor(
     }
 
     override fun onCleared() {
-        // Yalnız bu ViewModel'in kuyruğunda bekleyen (henüz tüketilmemiş)
-        // fotoğrafı bırakır; aktif kodlama IO iş parçacığındaki finally
+        // Yalnız bu ViewModel'e ait henüz tüketilmemiş (coroutine başlamadan
+        // bekleyen, kuyruktaki veya rota `SavedStateHandle`'ında kalan) fotoğraf
+        // jetonlarını bırakır; aktif kodlama IO iş parçacığındaki `finally`
         // bloğunda kendi sıfırlamasını yapar ve başka jetonlara dokunulmaz.
-        val pendingToken = synchronized(queueLock) {
-            val token = queuedPhotoToken
+        val pendingTokens = synchronized(queueLock) {
+            isCleared = true
+            val tokens = buildList {
+                pendingStartPhotoToken?.let(::add)
+                queuedPhotoToken?.let(::add)
+            }
+            pendingStartPhotoToken = null
             queuedPhotoToken = null
-            token
+            tokens
         }
-        if (pendingToken != null) {
-            capturedPhotoStore.discard(pendingToken)
-        }
+        val unconsumedRouteToken = savedState.remove<String>(KEY_CAMERA_PHOTO_TOKEN)
+        (pendingTokens + listOfNotNull(unconsumedRouteToken))
+            .distinct()
+            .forEach(capturedPhotoStore::discard)
         super.onCleared()
     }
 

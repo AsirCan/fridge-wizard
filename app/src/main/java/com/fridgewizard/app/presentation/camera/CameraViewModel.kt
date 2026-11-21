@@ -51,7 +51,13 @@ class CameraViewModel @Inject constructor(
      * kapı açar; yalnız `true` dönen çağrı CameraX `takePicture` isteği başlatır.
      */
     fun tryBeginCapture(): Boolean {
-        if (cleared.get() || photoDelivered.get() || !state.value.isCameraAvailable || state.value.isCapturing) {
+        if (
+            cleared.get() ||
+            photoDelivered.get() ||
+            pendingHandoffToken.get() != null ||
+            !state.value.isCameraAvailable ||
+            state.value.isCapturing
+        ) {
             return false
         }
         if (!captureInFlight.compareAndSet(false, true)) return false
@@ -67,6 +73,7 @@ class CameraViewModel @Inject constructor(
             CameraAction.CapturePhoto -> tryBeginCapture()
             is CameraAction.PhotoCaptured -> onPhotoCaptured(action.photo)
             is CameraAction.PhotoHandedOff -> onPhotoHandedOff(action.photoToken)
+            is CameraAction.PhotoHandoffFailed -> onPhotoHandoffFailed(action.photoToken)
             CameraAction.CaptureCancelled -> onCaptureCancelled()
             is CameraAction.CaptureFailed -> onCaptureFailed(action.error)
             is CameraAction.PreviewFailed -> onPreviewFailed(action.error)
@@ -88,19 +95,37 @@ class CameraViewModel @Inject constructor(
 
     private fun onPhotoCaptured(photo: CapturedPhoto) {
         captureInFlight.set(false)
-        if (cleared.get() || !photoDelivered.compareAndSet(false, true)) {
+        if (cleared.get() || photoDelivered.get() || pendingHandoffToken.get() != null) {
             photo.wipe()
             setState { copy(isCapturing = false) }
             return
         }
         val token = capturedPhotoStore.put(photo)
-        pendingHandoffToken.getAndSet(token)?.let(capturedPhotoStore::discard)
+        if (!pendingHandoffToken.compareAndSet(null, token)) {
+            capturedPhotoStore.discard(token)
+            setState { copy(isCapturing = false) }
+            return
+        }
+        if (cleared.get()) {
+            discardOwnedPendingPhoto()
+            setState { copy(isCapturing = false) }
+            return
+        }
         setState { copy(isCapturing = false) }
         sendEffect(CameraEffect.PhotoReady(token))
     }
 
     private fun onPhotoHandedOff(photoToken: String) {
-        pendingHandoffToken.compareAndSet(photoToken, null)
+        if (pendingHandoffToken.compareAndSet(photoToken, null)) {
+            photoDelivered.set(true)
+        }
+    }
+
+    private fun onPhotoHandoffFailed(photoToken: String) {
+        if (pendingHandoffToken.compareAndSet(photoToken, null)) {
+            capturedPhotoStore.discard(photoToken)
+        }
+        setState { copy(isCapturing = false) }
     }
 
     private fun onCaptureCancelled() {

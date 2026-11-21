@@ -43,6 +43,12 @@ sealed interface CameraAction : UiAction {
     data class PhotoHandedOff(val photoToken: String) : CameraAction
 
     /**
+     * Çekim jetonu tanıma ekranına teslim edilemediğinde çağrılır (issue #234).
+     * Yetim kalan fotoğraf bellekten temizlenir ve deklanşör yeniden açılır.
+     */
+    data class PhotoHandoffFailed(val photoToken: String) : CameraAction
+
+    /**
      * Döndürme veya yaşam döngüsü değişikliği nedeniyle devam eden çekim kamera
      * kapatılarak iptal edildiğinde hata göstermeden deklanşörü yeniden açar.
      */

@@ -16,8 +16,10 @@ import com.fridgewizard.app.domain.model.CapturedPhoto
 import com.fridgewizard.app.domain.repository.CapturedPhotoStore
 import com.fridgewizard.app.domain.repository.ImageEncoder
 import com.fridgewizard.app.domain.repository.IngredientRecognitionRepository
+import com.fridgewizard.app.presentation.navigation.KEY_CAMERA_PHOTO_TOKEN
 import com.fridgewizard.app.testing.FakeUserPreferencesRepository
 import com.fridgewizard.app.testing.afterProcessDeath
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -554,5 +556,124 @@ class RecognitionViewModelTest {
             val preserved = capturedPhotoStore.consume(unrelatedToken)
             assertNotNull("başka ekrana/çekime ait fotoğraf korunmalı", preserved)
             assertTrue(preserved!!.jpegBytes.contentEquals(byteArrayOf(12, 13, 14)))
+        }
+
+    @Test
+    fun `clearing viewModel before IO coroutine starts still wipes and discards captured photo`() =
+        runTest(testDispatcher) {
+            val rawBytes = byteArrayOf(31, 32, 33, 34)
+            val token = capturedPhotoStore.put(CapturedPhoto(jpegBytes = rawBytes))
+            val store = ViewModelStore()
+            val factory = object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T = createViewModel() as T
+            }
+            val viewModel = ViewModelProvider(store, factory)[RecognitionViewModel::class.java]
+
+            viewModel.onAction(RecognitionAction.CapturedPhotoReady(token))
+            assertTrue(viewModel.state.value.isProcessing)
+
+            // runCurrent() / advanceUntilIdle() yok: IO coroutine henüz gövdeye
+            // girmeden ekran kapatılıyor; fotoğraf yine de sıfırlanmalı.
+            store.clear()
+            advanceUntilIdle()
+
+            assertNull("coroutine başlamadan iptalde tutucu boş olmalı", capturedPhotoStore.consume(token))
+            assertTrue("coroutine başlamadan iptalde ham baytlar sıfırlanmalı", rawBytes.all { it == 0.toByte() })
+            assertEquals(0, recognition.callCount)
+        }
+
+    @Test
+    fun `clearing viewModel discards unconsumed route photo token remaining in SavedStateHandle`() =
+        runTest(testDispatcher) {
+            val rawBytes = byteArrayOf(41, 42, 43, 44)
+            val token = capturedPhotoStore.put(CapturedPhoto(jpegBytes = rawBytes))
+            val savedState = SavedStateHandle()
+            val store = ViewModelStore()
+            val factory = object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    createViewModel(savedState = savedState) as T
+            }
+            ViewModelProvider(store, factory)[RecognitionViewModel::class.java]
+
+            // Kamera ekranı jetonu rota SavedStateHandle'ına yazdı ama
+            // LaunchedEffect çalışmadan RecognitionRoute yığından düşüyor.
+            savedState[KEY_CAMERA_PHOTO_TOKEN] = token
+            store.clear()
+
+            assertNull(savedState.get<String>(KEY_CAMERA_PHOTO_TOKEN))
+            assertNull("tüketilmemiş rota jetonu onCleared'da bırakılmalı", capturedPhotoStore.consume(token))
+            assertTrue("tüketilmemiş rota fotoğrafının baytları sıfırlanmalı", rawBytes.all { it == 0.toByte() })
+        }
+
+    @Test
+    fun `second CapturedPhotoReady arriving during consume queues instead of running in parallel`() =
+        runTest(testDispatcher) {
+            val firstBytes = byteArrayOf(51, 52, 53)
+            val secondBytes = byteArrayOf(61, 62, 63)
+            val firstToken = capturedPhotoStore.put(CapturedPhoto(jpegBytes = firstBytes))
+            val secondToken = capturedPhotoStore.put(CapturedPhoto(jpegBytes = secondBytes))
+            val activeEncodes = AtomicInteger(0)
+            var maxConcurrentEncodes = 0
+            val firstGate = CompletableDeferred<Unit>()
+            var encodeCallIndex = 0
+            val serialEncoder = object : ImageEncoder {
+                override suspend fun encodeForUpload(uriString: String): AppResult<String> =
+                    AppResult.success("aGVsbG8=")
+
+                override suspend fun encodeBytesForUpload(
+                    jpegBytes: ByteArray,
+                    rotationDegrees: Int,
+                ): AppResult<String> {
+                    val current = activeEncodes.incrementAndGet()
+                    if (current > maxConcurrentEncodes) maxConcurrentEncodes = current
+                    try {
+                        if (encodeCallIndex++ == 0) firstGate.await()
+                        return AppResult.success("aGVsbG8=")
+                    } finally {
+                        activeEncodes.decrementAndGet()
+                    }
+                }
+            }
+            lateinit var viewModel: RecognitionViewModel
+            var isProcessingDuringFirstConsume = false
+            val reentrantStore = object : CapturedPhotoStore {
+                override fun put(photo: CapturedPhoto): String = capturedPhotoStore.put(photo)
+                override fun discard(token: String) = capturedPhotoStore.discard(token)
+                override fun consume(token: String): CapturedPhoto? {
+                    if (token == firstToken) {
+                        isProcessingDuringFirstConsume = viewModel.state.value.isProcessing
+                        // Kilit boşluğu olsaydı ikinci eylem paralel coroutine başlatırdı.
+                        viewModel.onAction(RecognitionAction.CapturedPhotoReady(secondToken))
+                    }
+                    return capturedPhotoStore.consume(token)
+                }
+            }
+            viewModel = RecognitionViewModel(
+                imageEncoder = serialEncoder,
+                recognitionRepository = recognition,
+                recognitionSession = session,
+                userPreferences = userPreferences,
+                dispatchers = TestDispatcherProvider(testDispatcher),
+                languageProvider = { RecipeLanguage.TURKISH },
+                savedState = SavedStateHandle(),
+                cameraAvailabilityChecker = { true },
+                capturedPhotoStore = reentrantStore,
+            )
+
+            viewModel.onAction(RecognitionAction.CapturedPhotoReady(firstToken))
+            testDispatcher.scheduler.runCurrent()
+            assertTrue("consume anında isProcessing zaten true olmalı", isProcessingDuringFirstConsume)
+            assertEquals("paralel kodlama başlamamalı", 1, maxConcurrentEncodes)
+
+            firstGate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals("iki fotoğraf sırayla işlenmeli", 1, maxConcurrentEncodes)
+            assertEquals(2, recognition.callCount)
+            assertFalse(viewModel.state.value.isProcessing)
+            assertTrue(firstBytes.all { it == 0.toByte() })
+            assertTrue(secondBytes.all { it == 0.toByte() })
         }
 }

@@ -499,8 +499,12 @@ internal fun NavHostController.deliverCapturedPhotoAndPop(
         // Yalnızca hafif bir jeton taşınır; fotoğraf baytları gezinme argümanına
         // veya diske yazılmaz (issue #234).
         targetEntry.savedStateHandle[KEY_CAMERA_PHOTO_TOKEN] = photoToken
-        popBackStack()
-        true
+        if (popBackStack()) {
+            true
+        } else {
+            targetEntry.savedStateHandle.remove<String>(KEY_CAMERA_PHOTO_TOKEN)
+            false
+        }
     } else {
         popBackStack()
         false

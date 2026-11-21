@@ -253,4 +253,34 @@ class CameraViewModelTest {
 
         assertNull(viewModel.state.value.error)
     }
+
+    @Test
+    fun `photo handoff failure discards photo and unlocks shutter until confirmed handoff`() =
+        runTest(testDispatcher) {
+            val viewModel = createViewModel()
+            val failedBytes = byteArrayOf(1, 2, 3)
+            assertTrue(viewModel.tryBeginCapture())
+
+            viewModel.onAction(CameraAction.PhotoCaptured(CapturedPhoto(failedBytes)))
+            advanceUntilIdle()
+            val firstToken = (viewModel.effects.first() as CameraEffect.PhotoReady).photoToken
+            assertFalse("el sıkışma beklerken yeni çekim başlamamalı", viewModel.tryBeginCapture())
+
+            viewModel.onAction(CameraAction.PhotoHandoffFailed(firstToken))
+
+            assertNull("teslim başarısızsa tutucu temizlenmeli", capturedPhotoStore.consume(firstToken))
+            assertTrue("teslim başarısızsa ham baytlar sıfırlanmalı", failedBytes.all { it == 0.toByte() })
+            assertTrue("teslim başarısızsa deklanşör yeniden açılmalı", viewModel.tryBeginCapture())
+
+            val confirmedBytes = byteArrayOf(4, 5, 6)
+            viewModel.onAction(CameraAction.PhotoCaptured(CapturedPhoto(confirmedBytes)))
+            advanceUntilIdle()
+            val secondToken = (viewModel.effects.first() as CameraEffect.PhotoReady).photoToken
+            viewModel.onAction(CameraAction.PhotoHandedOff(secondToken))
+
+            assertFalse("el sıkışma onaylandıktan sonra yeni çekim başlamamalı", viewModel.tryBeginCapture())
+            val stored = capturedPhotoStore.consume(secondToken)
+            assertNotNull(stored)
+            assertTrue(stored!!.jpegBytes.contentEquals(byteArrayOf(4, 5, 6)))
+        }
 }

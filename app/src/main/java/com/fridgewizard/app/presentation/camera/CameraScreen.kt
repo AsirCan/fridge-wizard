@@ -61,14 +61,18 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.fridgewizard.app.R
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.domain.model.CapturedPhoto
 import com.fridgewizard.app.presentation.common.toMessageRes
 import java.nio.ByteBuffer
 import java.util.concurrent.Executor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val TAG = "CameraScreen"
 
@@ -122,20 +126,30 @@ fun CameraScreen(
         }
     }
 
-    LaunchedEffect(viewModel) {
-        viewModel.effects.collect { effect ->
-            when (effect) {
-                is CameraEffect.PhotoReady -> {
-                    if (currentOnPhotoCaptured(effect.photoToken)) {
-                        viewModel.onAction(CameraAction.PhotoHandedOff(effect.photoToken))
+    // Tek seferlik kamera efektleri yalnız ekran `STARTED` iken toplanır:
+    // döndürme veya arka plana geçişte `onSaveInstanceState` sonrası düşen
+    // sonuç eski `NavHostController` üzerinde pop yapmaz, yeni yaşam döngüsü
+    // `STARTED` olunca güvenle teslim edilir (issue #234).
+    LaunchedEffect(viewModel, lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            withContext(Dispatchers.Main.immediate) {
+                viewModel.effects.collect { effect ->
+                    when (effect) {
+                        is CameraEffect.PhotoReady -> {
+                            if (currentOnPhotoCaptured(effect.photoToken)) {
+                                viewModel.onAction(CameraAction.PhotoHandedOff(effect.photoToken))
+                            } else {
+                                viewModel.onAction(CameraAction.PhotoHandoffFailed(effect.photoToken))
+                            }
+                        }
+                        CameraEffect.OpenAppSettings -> {
+                            val intent = Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", context.packageName, null),
+                            )
+                            context.startActivity(intent)
+                        }
                     }
-                }
-                CameraEffect.OpenAppSettings -> {
-                    val intent = Intent(
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.fromParts("package", context.packageName, null),
-                    )
-                    context.startActivity(intent)
                 }
             }
         }
