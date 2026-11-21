@@ -76,6 +76,9 @@ class SettingsViewModelTest {
      */
     private var privacyPolicyUrl: String? = "https://ornek.test/gizlilik"
 
+    /** Derleme zamanı giriş uygunluğu; Ayarlar'da Hesap bölümünü yönetir (issue #230). */
+    private var isSignInAvailable: Boolean = true
+
     private fun createViewModel(repository: FakeUserPreferencesRepository) = SettingsViewModel(
         userPreferences = repository,
         dispatchers = TestDispatcherProvider(testDispatcher),
@@ -104,6 +107,7 @@ class SettingsViewModelTest {
         privacyPolicyUrlProvider = { privacyPolicyUrl },
         featureFlags = featureFlags,
         quotaRepository = quotaRepository,
+        signInAvailability = { isSignInAvailable },
     )
 
     @Before
@@ -569,5 +573,26 @@ class SettingsViewModelTest {
         advanceUntilIdle()
 
         assertNull(viewModel.state.value.quota)
+    }
+
+    // ── Hesap girişi uygunluğu (issue #230) ────────────────────────────────
+
+    @Test
+    fun `giris kullanilabilirligi acikken duruma yansir`() = runTest(testDispatcher) {
+        isSignInAvailable = true
+
+        val viewModel = createViewModel(FakeUserPreferencesRepository())
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.isSignInAvailable)
+    }
+
+    @Test
+    fun `giris kapaliyken durum bunu baslangictan itibaren yansitir`() = runTest(testDispatcher) {
+        isSignInAvailable = false
+
+        val viewModel = createViewModel(FakeUserPreferencesRepository())
+
+        assertFalse(viewModel.state.value.isSignInAvailable)
     }
 }

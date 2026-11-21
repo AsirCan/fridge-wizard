@@ -12,6 +12,7 @@ import com.fridgewizard.app.domain.repository.FeatureFlagRepository
 import com.fridgewizard.app.domain.repository.RecipeQuotaRepository
 import com.fridgewizard.app.domain.usecase.ClearAllUserDataUseCase
 import com.fridgewizard.app.domain.usecase.ObserveKitchenReadinessUseCase
+import com.fridgewizard.app.presentation.account.GoogleSignInAvailability
 import com.fridgewizard.app.presentation.common.AppLocaleApplier
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import com.fridgewizard.shared.contract.RecipeRequestLimits
@@ -40,7 +41,10 @@ class SettingsViewModel @Inject constructor(
     private val privacyPolicyUrlProvider: PrivacyPolicyUrlProvider,
     private val featureFlags: FeatureFlagRepository,
     private val quotaRepository: RecipeQuotaRepository,
-) : MviViewModel<SettingsUiState, SettingsAction, SettingsEffect>(SettingsUiState()) {
+    signInAvailability: GoogleSignInAvailability,
+) : MviViewModel<SettingsUiState, SettingsAction, SettingsEffect>(
+    SettingsUiState(isSignInAvailable = signInAvailability()),
+) {
 
     /** Ayarlar ekranını besleyen tek tercih anlık görüntüsü. */
     private data class PreferencesSnapshot(

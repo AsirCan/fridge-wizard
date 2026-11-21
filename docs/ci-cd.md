@@ -9,7 +9,7 @@
 | PR Validation | `.github/workflows/pr-validation.yml` | PR (develop/main) + push (develop/main) | `testDebugUnitTest` → `createDebugUnitTestCoverageReport` → `verifyRoborazziDebug` → `lintDebug` → `assembleDebug`; JDK 17 + Gradle cache; coverage raporu ve görsel farklar artefakt |
 | Security Scan | `.github/workflows/security-scan.yml` | PR + push + haftalık cron (Pzt 06:17 UTC) + elle | gitleaks ile tam git geçmişi sır taraması |
 | Device Tests | `.github/workflows/device-tests.yml` | Nightly cron (02:43 UTC) + elle | Gradle Managed Devices ile instrumented testler; nightly `ciPixel8`, elle tetiklemede `gradle_task` girdisiyle büyük ekran matrisi (`ciPixelTablet`, `ciPixelFold`) |
-| Release | `.github/workflows/release.yml` | Tag push (`v*`) | Tag ↔ versionName kontrolü → unit test + lint → `bundleRelease` + `assembleRelease` (imzalı, `requireReleaseSigning`) → imza doğrulama (AAB: jarsigner, APK: apksigner) → `mapping.txt` private artefakt → GitHub Release |
+| Release | `.github/workflows/release.yml` | Tag push (`v*`) | Tag ↔ versionName kontrolü → unit test + lint → `bundleRelease` + `assembleRelease` (imzalı, `requireReleaseSigning` + `requireProductionConfig`) → imza doğrulama (AAB: jarsigner, APK: apksigner) → `mapping.txt` private artefakt → GitHub Release |
 | Backend Deploy | `.github/workflows/backend-deploy.yml` | `develop` push (`backend/**`, `shared/**`) → staging; elle → staging veya production | `:shared:test` + `:backend:test` → imaj derleme (`verify`, gönderme yok) → imaj derle+push → Cloud Run (ADR-0009) → iki smoke test (`/health` ve "korumasız istek 401/403 alıyor mu") |
 | Backend Image | `.github/workflows/backend-image.yml` | PR — yalnız `backend/**`, `shared/**`, `build-logic/**`, `gradle/**`, kök derleme dosyaları, `.dockerignore` ve workflow dosyası (path filtresi) | `docker build -f backend/Dockerfile` — imaj hiçbir yere gönderilmez. **Required check değildir** (aşağısı) |
 
@@ -202,18 +202,26 @@ Bu yüzden `adb reverse` yalnız `installDebug`'a bağlıdır (elle çalıştır
 | `RELEASE_KEY_ALIAS` | Anahtar alias'ı (ör. `upload`) |
 | `RELEASE_KEY_PASSWORD` | Anahtar parolası |
 
-Aşağıdakiler **henüz tanımlı değil**; `release.yml` referansları go-live'da
-workflow düzenlemek gerekmesin diye şimdiden duruyor. Tanımsızken boş gelirler
-ve build `https://api.invalid/` yer tutucusuna düşer (ADR-0010, ADR-0016).
+`release.yml` derlemeyi `-PrequireProductionConfig=true` ve (v1.0 kararı gereği,
+issue #236) `-PsignInEnabled=false` bayraklarıyla koşar (issue #230). Bayrak
+açıkken aşağıdaki üretim girdileri eksikse veya `.invalid` yer tutucusunda
+(`https://api.invalid/`, `https://privacy.invalid/`) kalırsa derleme
+**yapılandırma aşamasında kırılır** — sahte tarifli (`FakeRecipeRepository`) ya
+da gizlilik politikası bağlantısız imzalı AAB üretilmez. Bayrak kapalıyken
+(yerel `assembleRelease` R8 doğrulaması ve nightly `release-build`) yer tutucu
+adreslere hâlâ izin verilir.
 
-| Secret | İçerik | Ne zaman |
+| Secret | İçerik | Kural |
 |---|---|---|
-| `API_URL_PRODUCTION` | Üretim BFF adresi (`https://…/`) | Servis dağıtıldığında (issue #7) |
-| `API_PINS_PRODUCTION` | Virgülle ayrılmış SPKI pinleri — **en az iki**, biri çevrimdışı yedek | Adresle **birlikte**; adres varken pin yoksa release build'i kırılır |
-| `API_PINS_PRODUCTION_EXPIRATION` | Pin-set son kullanma tarihi (`yyyy-MM-dd`) | Adresle birlikte |
+| `API_URL_PRODUCTION` | Üretim BFF adresi (`https://…/`) | `-PrequireProductionConfig=true` iken zorunlu (`api.invalid` olamaz, issue #7 / #230) |
+| `API_PINS_PRODUCTION` | Virgülle ayrılmış SPKI pinleri — **en az iki**, biri çevrimdışı yedek | Adresle **birlikte** zorunlu; adres varken pin yoksa release build'i kırılır (ADR-0016) |
+| `API_PINS_PRODUCTION_EXPIRATION` | Pin-set son kullanma tarihi (`yyyy-MM-dd`) | Adresle birlikte zorunlu |
+| `PRIVACY_POLICY_URL` | Herkese açık gizlilik politikası adresi (`https://…`) | `-PrequireProductionConfig=true` iken zorunlu (`privacy.invalid` olamaz, issue #9 / #230) |
+| `GOOGLE_WEB_CLIENT_ID` | Google ile giriş **web** OAuth istemci kimliği | `-PsignInEnabled` kararıyla yönetilir: `-PsignInEnabled=false` iken (v1.0, issue #236) boş bırakılabilir; `-PsignInEnabled=true` iken zorunlu; bayrak hiç verilmezse derleme kırılır |
 
 > [!WARNING]
-> Bu üçlü ayrılmaz. `API_URL_PRODUCTION` tek başına tanımlanırsa release
+> `API_URL_PRODUCTION`, `API_PINS_PRODUCTION` ve `API_PINS_PRODUCTION_EXPIRATION`
+> üçlüsü ayrılmaz. `API_URL_PRODUCTION` tek başına tanımlanırsa release
 > derlemesi **bilinçli olarak** yapılandırma aşamasında kırılır: pinsiz bir
 > üretim sürümü sistem CA deposuna tam güvenir. Pin üretimi ve rotasyon:
 > [`docs/pin-rotasyon-runbook.md`](pin-rotasyon-runbook.md).
@@ -222,7 +230,7 @@ ve build `https://api.invalid/` yer tutucusuna düşer (ADR-0010, ADR-0016).
 
 - **PR Validation / Device Tests / Security Scan / Backend Image:** Yalnız `GITHUB_TOKEN`; başka secret tanımlı değildir.
 - **Backend Deploy:** `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOY_SERVICE_ACCOUNT`, `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`, `AUTH_TOKEN_SECRET_*`, `LLM_API_KEY_*`, `QUOTA_REDIS_URL_*`, `QUOTA_KEY_SALT_*`; envanter ve rotasyon: [`backend-secrets.md`](backend-secrets.md).
-- **Release:** `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` — yalnız tag push'unda kullanılır.
+- **Release:** `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`, `API_URL_PRODUCTION`, `API_PINS_PRODUCTION`, `API_PINS_PRODUCTION_EXPIRATION`, `PRIVACY_POLICY_URL`, `GOOGLE_WEB_CLIENT_ID` — yalnız tag push'unda kullanılır.
 - Keystore base64'ü CI'da geçici dosyaya decode edilir ve iş bitince silinir (`rm -f`). Log'a parola veya keystore içeriği yansımaz.
 - Gitleaks sürekli tarar; yanlışlıkla commit'lenen sır yakalanır.
 

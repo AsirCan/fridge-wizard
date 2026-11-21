@@ -39,13 +39,21 @@
 ## Yerel Release Build
 
 ```powershell
-# 1. local.properties'te signing bilgileri tanımlı olmalı
-# 2. İmzalı AAB üret — bayrak, girdi eksikse build'i kırar
-.\gradlew.bat bundleRelease -PrequireReleaseSigning=true
+# 1. local.properties'te signing ve üretim yapılandırma bilgileri tanımlı olmalı
+# 2. İmzalı üretim AAB'si üret — bayraklar, girdi eksikse yapılandırma aşamasında build'i kırar
+.\gradlew.bat bundleRelease -PrequireReleaseSigning=true -PrequireProductionConfig=true -PsignInEnabled=false
 
 # 3. İmzayı doğrula (aşağıdaki uyarıyı mutlaka oku)
 jarsigner -verify app\build\outputs\bundle\release\app-release.aab
 ```
+
+**Release derleme bayrakları (`app/build.gradle.kts`, issue #6 / #230):**
+
+| Bayrak | Ne zaman açılır | Açıkken neyi zorunlu kılar |
+|---|---|---|
+| `-PrequireReleaseSigning=true` | `release.yml` ve mağazaya yüklenecek yerel üretim paketlerinde | Upload keystore (`RELEASE_KEYSTORE_FILE` / `release.storeFile`) ve parolaları. Kapalıyken yerel R8 doğrulaması (`gradlew.bat assembleRelease`) imzasız çıktı üretebilir |
+| `-PrequireProductionConfig=true` | `release.yml` ve mağazaya yüklenecek yerel üretim paketlerinde (`ProductionConfigGate`) | `API_URL_PRODUCTION` (`api.url.production`, `api.invalid` olamaz), `PRIVACY_POLICY_URL` (`privacy.policy.url`, `privacy.invalid` olamaz) ve açık `-PsignInEnabled` kararı. Kapalıyken yerel `assembleRelease` yer tutucu adreslerle çalışır |
+| `-PsignInEnabled=true\|false` | `-PrequireProductionConfig=true` ile birlikte **zorunlu** karar girdisi | `false` iken (v1.0 kararı, issue #236) boş `GOOGLE_WEB_CLIENT_ID` geçerlidir ve giriş kapatılır; `true` iken `GOOGLE_WEB_CLIENT_ID` (`google.web.client.id`) zorunludur; hiç verilmezse derleme kırılır |
 
 > [!CAUTION]
 > **`jarsigner -verify`'ın çıkış koduna güvenme.** İmzasız bir arşivde
