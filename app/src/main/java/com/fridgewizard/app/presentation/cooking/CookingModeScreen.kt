@@ -414,9 +414,13 @@ private fun CookingTimerCard(
                 style = MaterialTheme.typography.displaySmall,
                 modifier = Modifier.testTag("cooking_timer_remaining"),
             )
-            Row(
+            // %200 yazı ölçeğinde ve dar ekranlarda düğmelerin ezilmemesi için
+            // `Row` yerine `FlowRow` kullanılır.
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 if (timer != null && timer.isRunning) {
                     OutlinedButton(

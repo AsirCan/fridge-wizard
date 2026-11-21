@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,9 +37,13 @@ import com.fridgewizard.app.R
  * - Logo resmî varlıktır (`ic_google_g_logo.png`, doğrudan Google'dan
  *   indirildi), elle çizilmiş bir vektör değil. `ContentScale.Fit` ile en-boy
  *   oranı korunur — varlık 200×204, yani kare değil ve gerilmemeli.
- * - Renkler uygulamanın kendi paletinden **gelmez**; kılavuzdaki açık ve koyu
- *   tema değerleri birebir kullanılır. Bu, deponun geri kalanındaki
- *   `MaterialTheme.colorScheme` alışkanlığının bilinçli tek istisnasıdır.
+ * - Renkler VE yazı tipi Google kılavuzuna bağlı, marka teması uygulanmaz
+ *   (issue #241): renkler uygulamanın kendi paletinden **gelmez**, kılavuzdaki
+ *   açık ve koyu tema değerleri birebir kullanılır; metin stili de temadan
+ *   miras alınan Plus Jakarta Sans'ı ezmek için açıkça
+ *   [FontFamily.Default] (Android'de Roboto) kullanır. Bu, deponun geri
+ *   kalanındaki `MaterialTheme.colorScheme`/`MaterialTheme.typography`
+ *   alışkanlığının bilinçli istisnasıdır.
  *
  * **Bilinçli sapma:** kılavuz "Google Sans Medium" istiyor. O font genel
  * kullanıma açık değil ve depoya gömmek hem lisans hem APK boyutu sorunu
@@ -93,6 +98,8 @@ internal fun GoogleSignInButton(
             Spacer(modifier = Modifier.width(LOGO_TEXT_GAP))
             Text(
                 text = stringResource(R.string.account_sign_in_button),
+                // Marka teması bu düğmeye uygulanmaz: Google kılavuzu Roboto ister.
+                fontFamily = FontFamily.Default,
                 fontSize = TEXT_SIZE,
                 lineHeight = TEXT_LINE_HEIGHT,
                 fontWeight = FontWeight.Medium,
