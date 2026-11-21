@@ -423,4 +423,65 @@ class RecipeContentTest {
             assertNotNull(reminderHeading.config.getOrNull(SemanticsProperties.Heading))
         }
     }
+
+    @Test
+    fun `ozet karti uc sutunu birlesik semantik durak olarak TR ve EN okunur`() {
+        runComposeUiTest {
+            setContent {
+                FridgeWizardTheme {
+                    CompositionLocalProvider(LocalReduceMotion provides true) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            RecipeContent(recipe = ScreenshotFixtures.recipe)
+                        }
+                    }
+                }
+            }
+
+            onNodeWithTag("recipe_cuisine_badge").assertIsDisplayed()
+            onNodeWithText("Vejetaryen").assertIsDisplayed()
+            val summaryChildren = onNodeWithTag("recipe_summary_card")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .children
+            val columnTexts = summaryChildren.map { child ->
+                child.config.getOrNull(SemanticsProperties.Text)
+                    .orEmpty()
+                    .joinToString(" ") { it.text }
+            }.filter { it.isNotBlank() }
+            assertEquals(
+                listOf("4 porsiyon", "50 dk toplam süre", "2 / 3 malzeme elinizde"),
+                columnTexts,
+            )
+            onNodeWithTag("recipe_disclaimer").performScrollTo().assertIsDisplayed()
+        }
+
+        RuntimeEnvironment.setQualifiers("en-rUS-w411dp-h891dp-xhdpi")
+        runComposeUiTest {
+            setContent {
+                FridgeWizardTheme {
+                    CompositionLocalProvider(LocalReduceMotion provides true) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            RecipeContent(recipe = ScreenshotFixtures.recipe)
+                        }
+                    }
+                }
+            }
+
+            val summaryChildren = onNodeWithTag("recipe_summary_card")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .children
+            val columnTexts = summaryChildren.map { child ->
+                child.config.getOrNull(SemanticsProperties.Text)
+                    .orEmpty()
+                    .joinToString(" ") { it.text }
+            }.filter { it.isNotBlank() }
+            assertEquals(
+                listOf("4 servings", "50 min total time", "2 / 3 on hand"),
+                columnTexts,
+            )
+        }
+    }
 }
