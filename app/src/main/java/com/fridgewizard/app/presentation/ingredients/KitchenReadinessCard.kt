@@ -104,8 +104,6 @@ internal fun KitchenReadinessCard(
                     progress = readiness.percent / 100f,
                     startFloor = KitchenReadiness.FLOOR_PERCENT / 100f,
                     emphasized = readiness.isFinalStretch,
-                    // Varsayılan iz rengi outlineVariant'tır; secondaryContainer değil.
-                    trackColor = MaterialTheme.colorScheme.outlineVariant,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("kitchen_readiness_progress"),

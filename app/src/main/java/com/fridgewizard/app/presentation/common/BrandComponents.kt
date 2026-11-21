@@ -1,7 +1,6 @@
 package com.fridgewizard.app.presentation.common
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,21 +13,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
@@ -55,7 +53,7 @@ fun BrandCard(
         modifier = modifier,
         shape = shape,
         color = containerColor,
-        shadowElevation = 1.dp,
+        shadowElevation = brandCardShadowElevation(),
     ) {
         Column(modifier = Modifier.padding(contentPadding), content = content)
     }
@@ -79,16 +77,30 @@ fun BrandCard(
     // kendisi koymadığı için burada açıkça bildiriyoruz.
     Surface(
         onClick = onClick,
-        modifier = modifier
-            .minimumInteractiveComponentSize()
-            .semantics { role = Role.Button },
+        modifier = modifier.semantics { role = Role.Button },
         shape = shape,
         color = containerColor,
-        shadowElevation = 1.dp,
+        shadowElevation = brandCardShadowElevation(),
     ) {
         Column(modifier = Modifier.padding(contentPadding), content = content)
     }
 }
+
+/**
+ * Koyu temada gölge yerine tonal yüzey ayrımı kullanılır; açık temada
+ * kartlar hafif 1dp gölge taşır. Sistem teması yerine etkin tema şemasının
+ * yüzey parlaklığına bakılır ki uygulama içi tema tercihi de doğru yansısın.
+ */
+@Composable
+private fun brandCardShadowElevation(): Dp =
+    if (MaterialTheme.colorScheme.surface.luminance() < DARK_SURFACE_LUMINANCE_THRESHOLD) {
+        0.dp
+    } else {
+        LIGHT_CARD_SHADOW_ELEVATION
+    }
+
+private const val DARK_SURFACE_LUMINANCE_THRESHOLD = 0.5f
+private val LIGHT_CARD_SHADOW_ELEVATION = 1.dp
 
 /**
  * Tam genişlikte, 56dp yüksekliğinde hap biçimli birincil eylem (issue #241).
@@ -122,55 +134,29 @@ fun BrandPrimaryCta(
 }
 
 /**
- * Yuvarlatılmış kare rozet (issue #241): `primaryContainer` zemin,
- * `onPrimaryContainer` içerik. Dekoratif kullanımda [contentDescription]
- * `null` geçilir; TalkBack rozeti okumaz.
- */
-@Composable
-fun BrandIconBadge(
-    imageVector: ImageVector,
-    contentDescription: String?,
-    modifier: Modifier = Modifier,
-) {
-    BrandBadgeSurface(modifier) {
-        Icon(
-            imageVector = imageVector,
-            contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.size(22.dp),
-        )
-    }
-}
-
-/**
- * Tek harfli [BrandIconBadge] (issue #241); malzeme satırlarında ilk harf
- * yerine kullanılır. Harf yalnız görsel ipucudur, semantikten çıkarılır.
+ * Tek harfli rozet (issue #241): `primaryContainer` zemin, `onPrimaryContainer`
+ * içerik; malzeme satırlarında ilk harf yerine kullanılır. Harf yalnız görsel
+ * ipucudur, semantikten çıkarılır.
  */
 @Composable
 fun BrandIconBadge(
     letter: String,
     modifier: Modifier = Modifier,
 ) {
-    BrandBadgeSurface(modifier.clearAndSetSemantics { }) {
-        Text(
-            text = letter,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
-    }
-}
-
-@Composable
-private fun BrandBadgeSurface(
-    modifier: Modifier = Modifier,
-    content: @Composable BoxScope.() -> Unit,
-) {
     Surface(
-        modifier = modifier.size(44.dp),
+        modifier = modifier
+            .clearAndSetSemantics { }
+            .size(44.dp),
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
-        Box(contentAlignment = Alignment.Center, content = content)
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = letter,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
     }
 }

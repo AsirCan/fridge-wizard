@@ -70,6 +70,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.os.ConfigurationCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
@@ -360,7 +361,6 @@ private fun DraftCard(
                         .focusRequester(ingredientNameFocusRequester)
                         .focusProperties {
                             next = quantityFocusRequester
-                            previous = scanFocusRequester
                         }
                         .semantics { traversalIndex = 0f }
                         .testTag("ingredient_name_input"),
@@ -444,7 +444,6 @@ private fun DraftCard(
                     .heightIn(min = 48.dp)
                     .focusRequester(scanFocusRequester)
                     .focusProperties {
-                        next = ingredientNameFocusRequester
                         previous = addFocusRequester
                     }
                     .semantics { traversalIndex = 5f }
@@ -553,7 +552,10 @@ private fun IngredientCard(
     ingredient: Ingredient,
     onDelete: () -> Unit,
 ) {
-    val locale = LocalConfiguration.current.locales[0]
+    val configuration = LocalConfiguration.current
+    val locale = remember(configuration) {
+        ConfigurationCompat.getLocales(configuration)[0] ?: Locale.getDefault()
+    }
     val initial = ingredientInitial(ingredient.name, locale)
     BrandCard(
         contentPadding = PaddingValues(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),

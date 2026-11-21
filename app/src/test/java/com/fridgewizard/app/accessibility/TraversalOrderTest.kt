@@ -9,14 +9,24 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -190,6 +200,67 @@ class TraversalOrderTest {
             "Beklenen sıra: $expected; ölçülen: ${positions.mapNotNull { tags.getOrNull(it) }}",
             positions == positions.sorted(),
         )
+    }
+
+    /**
+     * WCAG 2.1.2 odak tuzağı koruması (issue #241): `DraftCard` içindeki
+     * `focusProperties` yalnız kart içi sırayı kurar; uçlarda odak kart dışına
+     * çıkabilmelidir. `scan_button` -> Next malzeme adına sarmadan kart dışına
+     * geçmeli, `ingredient_name_input` -> Previous da `scan_button`'a sarmamalı.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(sdk = [34], qualifiers = "tr-rTR-w411dp-h1200dp-xhdpi")
+    fun malzemeGirisKartiOdakTuzagiKurmazVeKartDisinaCikar() = runComposeUiTest {
+        lateinit var focusManager: FocusManager
+        lateinit var inputModeManager: InputModeManager
+        setContent {
+            focusManager = LocalFocusManager.current
+            inputModeManager = LocalInputModeManager.current
+            FridgeWizardTheme {
+                CompositionLocalProvider(LocalReduceMotion provides true) {
+                    IngredientsContent(
+                        state = IngredientsUiState(),
+                        onAction = {},
+                        onNavigateToRecognition = {},
+                        onNavigateToPantry = {},
+                    )
+                }
+            }
+        }
+
+        // Klavye/D-pad moduna geç ki düğmeler dokunma modunda odak reddetmesin.
+        runOnIdle { inputModeManager.requestInputMode(InputMode.Keyboard) }
+
+        // İleri yönde kart sonundan ("Fotoğraftan tanı") kart dışına çıkış.
+        onNodeWithTag("scan_button").requestFocus()
+        onNodeWithTag("scan_button").assertIsFocused()
+
+        runOnIdle { focusManager.moveFocus(FocusDirection.Next) }
+        onNodeWithTag("ingredient_name_input").assertIsNotFocused()
+        onNodeWithTag("scan_button").assertIsNotFocused()
+        onNodeWithTag("servings_decrease_button").assertIsFocused()
+
+        // Ters yönde kart başından ("Malzeme adı") kart dışına çıkış.
+        onNodeWithTag("ingredient_name_input").requestFocus()
+        onNodeWithTag("ingredient_name_input").assertIsFocused()
+
+        runOnIdle { focusManager.moveFocus(FocusDirection.Previous) }
+        onNodeWithTag("scan_button").assertIsNotFocused()
+        onNodeWithTag("ingredient_name_input").assertIsNotFocused()
+        onNodeWithTag("pantry_entry_card").assertIsFocused()
+
+        // Kart içi odak sırası korunur: ad → miktar → birim → ekle → fotoğraftan tanı.
+        onNodeWithTag("ingredient_name_input").requestFocus()
+        onNodeWithTag("ingredient_name_input").assertIsFocused()
+        runOnIdle { focusManager.moveFocus(FocusDirection.Next) }
+        onNodeWithTag("ingredient_quantity_input").assertIsFocused()
+        runOnIdle { focusManager.moveFocus(FocusDirection.Next) }
+        onNodeWithTag("ingredient_unit_input").assertIsFocused()
+        runOnIdle { focusManager.moveFocus(FocusDirection.Next) }
+        onNodeWithTag("add_ingredient_button").assertIsFocused()
+        runOnIdle { focusManager.moveFocus(FocusDirection.Next) }
+        onNodeWithTag("scan_button").assertIsFocused()
     }
 
     /**
