@@ -33,6 +33,36 @@
 
 ## Son Durum
 
+### 21 Kasım 2026 (yedinci giriş) — #234 Kamera fotoğrafı diske yazılmadan bellekte işlenir (dal fix/234-kamera-onbellek)
+
+**Ne değişti**
+
+| Kapsam | Değişiklik |
+|---|---|
+| Neden | Gizlilik politikası "fotoğraf cihazda bile kaydedilmez" diyor; kod her çekimi `cacheDir/capture_*.jpg`'ye yazıp hiç silmiyordu. |
+| Kamera hattı | CameraX `OnImageCapturedCallback` → `ImageProxy` → bellek içi JPEG; disk yazımı ve `Uri.fromFile` kaldırıldı. `ImageProxy` her yolda kapatılır; JPEG kopyası ana iş parçacığı dışında. |
+| Depo | Fotoğraf jetonlu, 5 dk ömürlü, en fazla 2 kayıtlı `InMemoryCapturedPhotoStore` ile taşınır; her ekran yalnız kendi jetonunu tüketir/bırakır; tüketim analiz coroutine'i içinde, tampon her yolda sıfırlanır. |
+| Yaşam döngüsü / deklanşör | Kamera efektleri `repeatOnLifecycle(STARTED)` ile toplanır; döndürme/arka plan sonrası deklanşör kilitli kalmaz; çift dokunuş ikinci çekim üretmez; teslim başarısızsa fotoğraf silinip deklanşör açılır. |
+| Kenar durumlar | Süreç ölümünden sonra boş depo anlaşılır hata (`ImageUnreadable`) verir; meşgulken gelen fotoğraf kuyruğa alınır. |
+| Açılış temizliği | IO'da eski `capture_*.jpg` ve 24 saatten eski `share_images/` temizlenir (`StartupCacheCleaner`). |
+| Kapılar | `PrivacyPolicyClaimsTest`: kamera/tanıma hattında diske yazım biçimleri (`File`, `FileOutputStream`, `Files`/`Path`, `openOutputStream`, `MediaStore`, `cacheDir`/`noBackupFilesDir`/`codeCacheDir`…) yasak; politika iddiası kapıya bağlandı. `store-listing.md` CAMERA satırı. |
+| Çapraz incelemeler | DeepSeek (1. tur, 9 bulgu: döndürmede deklanşör kilidi yüksek), Gemini 4 Argon (2. tur: 2 yüksek — tampon sıfırlanmadan kalma, yaşam döngüsü kapısız efekt; 3 orta), Gemini 4 Argon (3. tur: "Bulgu yok"). Kod Gemini 4 Neon'dan; Antigravity Claude kotası doluydu. |
+
+**Nasıl doğrulandı (`fix/234-kamera-onbellek`)**
+
+| Kapsam | Sonuç |
+|---|---|
+| `gradlew.bat :app:testDebugUnitTest lintDebug compileDebugAndroidTestKotlin --rerun-tasks` (Windows, develop 4091f58 üzerine (#247 sonrası) rebase sonrası) | ✅ 1180 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut); lint ✅; androidTest derleniyor. |
+| `gradlew.bat assembleRelease` | ✅ (R8/shrinker). |
+
+**Koşulmayanlar**
+
+| Koşulmayan | Neden |
+|---|---|
+| Device Tests | PR açıldıktan sonra `workflow_dispatch` ile koşulacak; sonuç PR'a yazılacak. |
+| `verifyRoborazziDebug` | Windows'ta koşulmadı (altınlar Linux'ta); PR'ın `build-test-lint` koşusunda doğrulanır. |
+| IO iş parçacığından `setState`/`SavedStateHandle` yazımı | develop'taki birçok ViewModel'de mevcut kalıp; bu işle gelmedi, kapsam dışı bırakıldı (ayrı takip). |
+
 ### 21 Kasım 2026 (altıncı giriş) — #230 Release hattı fail-closed: üretim girdileri eksikse imzalı paket üretilmez (dal fix/230-release-fail-closed)
 
 **Ne değişti**

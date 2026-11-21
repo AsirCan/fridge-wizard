@@ -13,8 +13,10 @@ import com.fridgewizard.app.data.remote.RecipeApiService
 import com.fridgewizard.app.data.repository.FakeRecipeRepository
 import com.fridgewizard.app.data.repository.RemoteRecipeRepository
 import com.fridgewizard.app.data.repository.ResilientRecipeRepository
+import com.fridgewizard.app.data.session.InMemoryCapturedPhotoStore
 import com.fridgewizard.app.data.session.InMemoryRecipeSessionRepository
 import com.fridgewizard.app.data.session.InMemoryRecognitionSessionRepository
+import com.fridgewizard.app.domain.repository.CapturedPhotoStore
 import com.fridgewizard.app.domain.repository.CookingTimerNotifier
 import com.fridgewizard.app.domain.repository.ImageEncoder
 import com.fridgewizard.app.domain.repository.AccountRepository
@@ -93,6 +95,10 @@ object AppModule {
     @Singleton
     fun provideRecognitionSessionRepository(): RecognitionSessionRepository =
         InMemoryRecognitionSessionRepository()
+
+    @Provides
+    @Singleton
+    fun provideCapturedPhotoStore(): CapturedPhotoStore = InMemoryCapturedPhotoStore()
 
     @Provides
     @Singleton

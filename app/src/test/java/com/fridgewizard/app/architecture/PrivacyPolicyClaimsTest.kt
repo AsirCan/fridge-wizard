@@ -21,9 +21,9 @@ import org.junit.Test
  * süreci"* maddesinin teknik karşılığı budur: süreç bir hatırlatma değil, bir
  * kapıdır.
  *
- * Denetlenen yalnız makine-doğrulanabilir iddialar. "Fotoğraf saklanmıyor" gibi
- * cümleler kod okumasıyla doğrulanır ve buraya sığmaz; onlar politika
- * güncellenirken elle gözden geçirilir.
+ * Denetlenen yalnız makine-doğrulanabilir iddialar: sabit eşleşmeleri, izleme
+ * SDK yokluğu, manifest izin listesi, hesapsızlık beyanları ve kamera
+ * fotoğraflarının diske yazılmadan bellekte işlenmesi (issue #9, #234).
  */
 class PrivacyPolicyClaimsTest {
 
@@ -224,6 +224,217 @@ class PrivacyPolicyClaimsTest {
         }
     }
 
+    /**
+     * Gizlilik politikası (TR/EN), Data Safety ve mağaza kaydı CAMERA satırı
+     * fotoğrafın **cihazda bile kaydedilmediğini, yalnızca bellekte işlendiğini**
+     * söylüyor (issue #234).
+     *
+     * Bu kapı:
+     * 1. Yorum satırlarını sıyırarak CameraX dosya-yazma API'lerinin tüm üretim
+     *    kodundan dışlandığını doğrular (yorumda geçen sembol yanlış kırmızı
+     *    vermez).
+     * 2. Kamera, tanıma ve görsel kodlama hattında `FileOutputStream`,
+     *    `File(cacheDir, …)`, `writeBytes`, `createTempFile`, `takePicture(File…)`
+     *    gibi doğrudan diske yazım yollarının bulunmadığını denetler.
+     * 3. Kamera paketinin bellek içi `OnImageCapturedCallback` kullandığını ve
+     *    TR/EN gizlilik politikaları ile Data Safety + mağaza metnindeki
+     *    "cihazda bile kaydedilmez" taahhütlerinin kodla tutarlı kaldığını sabitler.
+     */
+    @Test
+    fun `kamera fotografi diske yazilmiyor`() {
+        val mainSourceRoot = repoRoot.resolve("app/src/main/java")
+        assertTrue("ana kaynak dizini bulunamadı: ${mainSourceRoot.absolutePath}", mainSourceRoot.isDirectory)
+
+        val kotlinFiles = mainSourceRoot.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.path }
+            .toList()
+        assertTrue("taranacak Kotlin kaynağı bulunamadı", kotlinFiles.size >= 10)
+
+        val diskCaptureHits = kotlinFiles.flatMap { file ->
+            val relativePath = file.relativeTo(repoRoot).path.replace('\\', '/')
+            val isPhotoPipeline = isPhotoPipelinePath(relativePath)
+            findDiskCaptureViolations(
+                kotlinSource = file.readText(),
+                checkPhotoPipelineDiskIo = isPhotoPipeline,
+            ).map { violation -> "$relativePath: $violation" }
+        }
+        assertTrue(
+            "Gizlilik politikası fotoğrafın diske hiç yazılmadığını söylüyor ama " +
+                "diske yazım kalıbı bulundu: $diskCaptureHits.\n" +
+                "Fotoğraf bellekte (`OnImageCapturedCallback`) işlenmeli ya da politika + " +
+                "Data Safety + mağaza metni önce güncellenmelidir (issue #234).",
+            diskCaptureHits.isEmpty(),
+        )
+
+        val cameraDir = mainSourceRoot.resolve("com/fridgewizard/app/presentation/camera")
+        assertTrue("kamera paketi bulunamadı: ${cameraDir.absolutePath}", cameraDir.isDirectory)
+        val usesInMemoryCallback = cameraDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .any { usesInMemoryCaptureCallback(it.readText()) }
+        assertTrue(
+            "Kamera paketi bellek içi `OnImageCapturedCallback` kullanmıyor; kapı boşa düşmüş olabilir (issue #234).",
+            usesInMemoryCallback,
+        )
+
+        // Tüm gizlilik belgeleri "cihazda bile kaydedilmez / yalnız bellekte" beyanını korumalı.
+        val gizlilikTr = normalizeWhitespace(repoRoot.resolve("docs/gizlilik-politikasi.md").readText())
+        listOf(
+            "ne cihazda ne sunucuda kaydedilir",
+            "dosya olarak kaydedilmez",
+            "Fotoğrafınız hiçbir aşamada kaydedilmez.",
+            "Ne cihazda, ne sunucumuzda.",
+        ).forEach { phrase ->
+            assertTrue(
+                "docs/gizlilik-politikasi.md içinde '$phrase' ifadesi bulunamadı (issue #234).",
+                gizlilikTr.contains(phrase, ignoreCase = true),
+            )
+        }
+
+        val privacyEn = normalizeWhitespace(repoRoot.resolve("docs/privacy-policy.md").readText())
+        listOf(
+            "Photos are never stored.",
+            "neither on your device nor on our servers",
+            "no file is written",
+            "Your photo is never stored",
+            "Stored nowhere",
+        ).forEach { phrase ->
+            assertTrue(
+                "docs/privacy-policy.md içinde '$phrase' ifadesi bulunamadı (issue #234).",
+                privacyEn.contains(phrase, ignoreCase = true),
+            )
+        }
+
+        val dataSafety = repoRoot.resolve("docs/data-safety.md")
+        assertTrue("docs/data-safety.md bulunamadı", dataSafety.isFile)
+        assertTrue(
+            "docs/data-safety.md bellek içi işleme ifadesini taşımalı (issue #234).",
+            normalizeWhitespace(dataSafety.readText()).contains("diske hiç yazılmadan", ignoreCase = true),
+        )
+        val storeListing = repoRoot.resolve("docs/store-listing.md")
+        assertTrue("docs/store-listing.md bulunamadı", storeListing.isFile)
+        assertTrue(
+            "docs/store-listing.md CAMERA satırı bellek içi davranışla tutarlı olmalı (issue #234).",
+            normalizeWhitespace(storeListing.readText()).contains("bellekte tutulur, saklanmaz", ignoreCase = true),
+        )
+    }
+
+    /**
+     * Kamera gizlilik kapısının öz-denetimi: yorumlardaki semboller yanlış kırmızı
+     * üretmemeli, gerçek diske yazım girişimleri ise yakalanmalıdır (issue #234).
+     */
+    @Test
+    fun `kamera disk yazimi kapisi yorumlari yok sayar gercek yazimi yakalar`() {
+        val commentsOnly = """
+            // OutputFileOptions ve OnImageSavedCallback artik kullanilmiyor.
+            /* FileOutputStream(File(cacheDir, "shot.jpg")) /* ic ice yorum */ */
+            class CameraScreen {
+                fun capture() = "OnImageCapturedCallback"
+            }
+        """.trimIndent()
+        assertEquals(
+            "yorum içi semboller yanlış kırmızı üretmemeli",
+            emptyList<String>(),
+            findDiskCaptureViolations(commentsOnly, checkPhotoPipelineDiskIo = true),
+        )
+
+        val directFileStream = """
+            fun save(cacheDir: java.io.File, bytes: ByteArray) {
+                val out = FileOutputStream(File(cacheDir, "shot.jpg"))
+                out.write(bytes)
+            }
+        """.trimIndent()
+        val streamHits = findDiskCaptureViolations(directFileStream, checkPhotoPipelineDiskIo = true)
+        assertTrue("FileOutputStream yakalanmalı: $streamHits", streamHits.any { it.contains("FileOutputStream") })
+        assertTrue("File(...) yakalanmalı: $streamHits", streamHits.any { it.contains("File(") })
+        assertTrue("cacheDir yakalanmalı: $streamHits", streamHits.any { it.contains("cacheDir") })
+
+        val outputOptionsCapture = """
+            fun snap(capture: ImageCapture, file: File) {
+                val opts = ImageCapture.OutputFileOptions.Builder(file).build()
+                capture.takePicture(opts, executor, callback)
+            }
+        """.trimIndent()
+        val optionsHits = findDiskCaptureViolations(outputOptionsCapture, checkPhotoPipelineDiskIo = false)
+        assertTrue("OutputFileOptions yakalanmalı: $optionsHits", "OutputFileOptions" in optionsHits)
+
+        val takePictureFile = """
+            fun snap(capture: ImageCapture, target: File) {
+                capture.takePicture(File("shot.jpg"), executor, cb)
+            }
+        """.trimIndent()
+        val fileTakeHits = findDiskCaptureViolations(takePictureFile, checkPhotoPipelineDiskIo = true)
+        assertTrue("takePicture(File…) yakalanmalı: $fileTakeHits", fileTakeHits.any { it.contains("takePicture") })
+
+        // Genişletilen diske yazım kalıpları: Files/Path, openOutputStream,
+        // MediaStore, noBackupFilesDir, codeCacheDir ve outputStream().
+        val extendedDiskIo = """
+            import java.nio.file.Files
+            import java.nio.file.Paths
+            fun leak(context: Context, uri: Uri, bytes: ByteArray, file: File) {
+                Files.write(Paths.get("shot.jpg"), bytes)
+                val p = Path.of("shot2.jpg")
+                context.contentResolver.openOutputStream(uri)?.write(bytes)
+                val col = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                val a = context.noBackupFilesDir
+                val b = context.codeCacheDir
+                file.outputStream().use { it.write(bytes) }
+            }
+        """.trimIndent()
+        val extendedHits = findDiskCaptureViolations(extendedDiskIo, checkPhotoPipelineDiskIo = true)
+        assertTrue("java.nio.file yakalanmalı: $extendedHits", extendedHits.any { it.contains("java.nio.file") })
+        assertTrue("Files.* yakalanmalı: $extendedHits", extendedHits.any { it.contains("Files.*") })
+        assertTrue("Path yakalanmalı: $extendedHits", extendedHits.any { it == "Path" })
+        assertTrue("openOutputStream yakalanmalı: $extendedHits", extendedHits.any { it.contains("openOutputStream") })
+        assertTrue("MediaStore yakalanmalı: $extendedHits", extendedHits.any { it.contains("MediaStore") })
+        assertTrue("noBackupFilesDir/codeCacheDir yakalanmalı: $extendedHits", extendedHits.any { it.contains("cacheDir/filesDir") })
+        assertTrue("outputStream() yakalanmalı: $extendedHits", extendedHits.any { it.contains("outputStream(") })
+
+        val noBackupOnly = "fun leak(c: Context) = c.noBackupFilesDir"
+        assertTrue(
+            "noBackupFilesDir tek başına yakalanmalı",
+            findDiskCaptureViolations(noBackupOnly, checkPhotoPipelineDiskIo = true).isNotEmpty(),
+        )
+        val codeCacheOnly = "fun leak(c: Context) = c.codeCacheDir"
+        assertTrue(
+            "codeCacheDir tek başına yakalanmalı",
+            findDiskCaptureViolations(codeCacheOnly, checkPhotoPipelineDiskIo = true).isNotEmpty(),
+        )
+
+        // Fotoğraf hattı kapsamı: RemoteIngredientRecognitionRepository ve domain dahil olmalı.
+        assertTrue(
+            isPhotoPipelinePath(
+                "app/src/main/java/com/fridgewizard/app/data/repository/RemoteIngredientRecognitionRepository.kt",
+            ),
+        )
+        assertTrue(
+            isPhotoPipelinePath(
+                "app/src/main/java/com/fridgewizard/app/domain/repository/CapturedPhotoStore.kt",
+            ),
+        )
+        assertFalse(
+            isPhotoPipelinePath(
+                "app/src/main/java/com/fridgewizard/app/data/local/AppDatabase.kt",
+            ),
+        )
+
+        // Pozitif geri çağrı kontrolü dize değişmezlerine ve yorumlara kanmamalı.
+        assertFalse(
+            "dize değişmezindeki OnImageCapturedCallback yeterli sayılmamalı",
+            usesInMemoryCaptureCallback(commentsOnly),
+        )
+        val rawStringOnly = "val name = \"\"\"OnImageCapturedCallback\"\"\""
+        assertFalse(
+            "ham dize değişmezindeki OnImageCapturedCallback yeterli sayılmamalı",
+            usesInMemoryCaptureCallback(rawStringOnly),
+        )
+        val realCallback = "val cb = object : ImageCapture.OnImageCapturedCallback() {}"
+        assertTrue(
+            "gerçek OnImageCapturedCallback kullanımı tanınmalı",
+            usesInMemoryCaptureCallback(realCallback),
+        )
+    }
+
     /** Kaynaktaki `const val <ad> = <sayı>` değerini okur. */
     private fun constantFromSource(path: String, name: String): String {
         val file = repoRoot.resolve(path)
@@ -231,6 +442,154 @@ class PrivacyPolicyClaimsTest {
         val match = Regex("""const val $name = (\d+)""").find(file.readText())
         assertTrue("$name sabiti $path içinde bulunamadı", match != null)
         return match!!.groupValues[1]
+    }
+
+    private fun normalizeWhitespace(text: String): String =
+        text.replace(WHITESPACE_RUN, " ")
+
+    private fun isPhotoPipelinePath(relativePath: String): Boolean =
+        PHOTO_PIPELINE_PREFIXES.any { relativePath.startsWith(it) }
+
+    private fun usesInMemoryCaptureCallback(kotlinSource: String): Boolean =
+        stripKotlinComments(kotlinSource, stripStringLiterals = true)
+            .contains("OnImageCapturedCallback")
+
+    /**
+     * Kotlin tek satır ve iç içe blok yorumlarını sıyırır;
+     * [stripStringLiterals] `true` ise dize ve karakter değişmezlerinin
+     * içeriklerini de ayıklar.
+     */
+    private fun stripKotlinComments(
+        source: String,
+        stripStringLiterals: Boolean = false,
+    ): String {
+        val out = StringBuilder(source.length)
+        var i = 0
+        var blockCommentDepth = 0
+        var inLineComment = false
+        var inString = false
+        var inRawString = false
+        var inChar = false
+
+        while (i < source.length) {
+            val c = source[i]
+            val next = if (i + 1 < source.length) source[i + 1] else '\u0000'
+            when {
+                inLineComment -> {
+                    if (c == '\n') {
+                        inLineComment = false
+                        out.append('\n')
+                    }
+                    i++
+                }
+                blockCommentDepth > 0 -> {
+                    if (c == '/' && next == '*') {
+                        blockCommentDepth++
+                        i += 2
+                    } else if (c == '*' && next == '/') {
+                        blockCommentDepth--
+                        out.append(' ')
+                        i += 2
+                    } else {
+                        if (c == '\n') out.append('\n')
+                        i++
+                    }
+                }
+                inRawString -> {
+                    if (c == '"' && next == '"' && i + 2 < source.length && source[i + 2] == '"') {
+                        out.append("\"\"\"")
+                        inRawString = false
+                        i += 3
+                    } else {
+                        if (!stripStringLiterals) out.append(c)
+                        i++
+                    }
+                }
+                inString -> {
+                    if (c == '\\' && i + 1 < source.length) {
+                        if (!stripStringLiterals) {
+                            out.append(c)
+                            out.append(next)
+                        }
+                        i += 2
+                    } else {
+                        if (c == '"') {
+                            out.append(c)
+                            inString = false
+                        } else if (!stripStringLiterals) {
+                            out.append(c)
+                        }
+                        i++
+                    }
+                }
+                inChar -> {
+                    if (c == '\\' && i + 1 < source.length) {
+                        if (!stripStringLiterals) {
+                            out.append(c)
+                            out.append(next)
+                        }
+                        i += 2
+                    } else {
+                        if (c == '\'') {
+                            out.append(c)
+                            inChar = false
+                        } else if (!stripStringLiterals) {
+                            out.append(c)
+                        }
+                        i++
+                    }
+                }
+                c == '/' && next == '/' -> {
+                    inLineComment = true
+                    i += 2
+                }
+                c == '/' && next == '*' -> {
+                    blockCommentDepth = 1
+                    i += 2
+                }
+                c == '"' && next == '"' && i + 2 < source.length && source[i + 2] == '"' -> {
+                    out.append("\"\"\"")
+                    inRawString = true
+                    i += 3
+                }
+                c == '"' -> {
+                    out.append(c)
+                    inString = true
+                    i++
+                }
+                c == '\'' -> {
+                    out.append(c)
+                    inChar = true
+                    i++
+                }
+                else -> {
+                    out.append(c)
+                    i++
+                }
+            }
+        }
+        return out.toString()
+    }
+
+    private fun findDiskCaptureViolations(
+        kotlinSource: String,
+        checkPhotoPipelineDiskIo: Boolean,
+    ): List<String> {
+        val code = stripKotlinComments(kotlinSource)
+        val hits = mutableListOf<String>()
+        FORBIDDEN_DISK_CAPTURE_SYMBOLS.forEach { symbol ->
+            if (code.contains(symbol)) {
+                hits += symbol
+            }
+        }
+        if (checkPhotoPipelineDiskIo) {
+            FORBIDDEN_PHOTO_PIPELINE_DISK_PATTERNS.forEach { (label, pattern) ->
+                if (pattern.containsMatchIn(code)) {
+                    hits += label
+                }
+            }
+        }
+        return hits
     }
 
     private companion object {
@@ -265,6 +624,7 @@ class PrivacyPolicyClaimsTest {
         )
 
         val PERMISSION = Regex("""<uses-permission android:name="([^"]+)"""")
+        val WHITESPACE_RUN = Regex("""\s+""")
 
         /** Üretilmiş kopyaların bulunduğu, taramanın girmemesi gereken dizinler. */
         val GENERATED_DIRECTORIES = setOf("build", ".gradle", ".git", ".idea", ".kotlin")
@@ -279,6 +639,45 @@ class PrivacyPolicyClaimsTest {
             "appsflyer",
             "amplitude",
             "mixpanel",
+        )
+
+        /**
+         * Kamera fotoğrafını diske yazan CameraX sembolleri (issue #234).
+         * Üretim kodunda geçmeleri, politikanın "ne cihazda, ne sunucumuzda"
+         * taahhüdüyle doğrudan çelişir.
+         */
+        val FORBIDDEN_DISK_CAPTURE_SYMBOLS = listOf(
+            "OutputFileOptions",
+            "OnImageSavedCallback",
+        )
+
+        /** Fotoğraf yakalama/kodlama/tanıma hattının kaynak dizinleri (issue #234). */
+        val PHOTO_PIPELINE_PREFIXES = listOf(
+            "app/src/main/java/com/fridgewizard/app/presentation/camera/",
+            "app/src/main/java/com/fridgewizard/app/presentation/recognition/",
+            "app/src/main/java/com/fridgewizard/app/data/image/",
+            "app/src/main/java/com/fridgewizard/app/data/session/InMemoryCapturedPhotoStore.kt",
+            "app/src/main/java/com/fridgewizard/app/data/repository/RemoteIngredientRecognitionRepository.kt",
+            "app/src/main/java/com/fridgewizard/app/domain/",
+        )
+
+        /** Kamera/tanıma/kodlama hattında diske yazım anlamına gelen API kalıpları. */
+        val FORBIDDEN_PHOTO_PIPELINE_DISK_PATTERNS = listOf(
+            "FileOutputStream" to Regex("""\bFileOutputStream\b"""),
+            "FileWriter" to Regex("""\bFileWriter\b"""),
+            "openFileOutput(" to Regex("""\bopenFileOutput\s*\("""),
+            "openOutputStream(" to Regex("""\bopenOutputStream\s*\("""),
+            "outputStream(" to Regex("""\boutputStream\s*\("""),
+            "createTempFile(" to Regex("""\bcreateTempFile\s*\("""),
+            "writeBytes(" to Regex("""\bwriteBytes\s*\("""),
+            "writeText(" to Regex("""\bwriteText\s*\("""),
+            "cacheDir/filesDir" to Regex("""\b(?:externalCacheDir|cacheDir|codeCacheDir|filesDir|noBackupFilesDir|getExternalFilesDir)\b"""),
+            "MediaStore" to Regex("""\bMediaStore\b"""),
+            "java.nio.file/kotlin.io.path" to Regex("""\b(?:java\.nio\.file|kotlin\.io\.path)\b"""),
+            "Files.*" to Regex("""\bFiles\s*\."""),
+            "Path" to Regex("""\b(?:Paths\s*\.\s*get|Path\s*\.\s*of|Path)\s*\("""),
+            "File(" to Regex("""\bFile\s*\("""),
+            "takePicture(File…)" to Regex("""\btakePicture\s*\([^)]*\bFile\b"""),
         )
     }
 }
