@@ -195,6 +195,13 @@ class BackendDeploySecretCoverageTest {
                     "erişimi zaten doğruluyor.",
             "QUOTA_KEY_SALT_PROD" to
                 "Aynı gerekçe production için.",
+            "ACCOUNT_ID_SALT_STAGING" to
+                "Google ile giriş isteğe bağlıdır (issue #103, ADR-0021); " +
+                    "`GOOGLE_WEB_CLIENT_ID_STAGING` ile birlikte tanımlanmazsa " +
+                    "yalnız hesap yolu kapalı kalır, yalnız biri tanımlıysa " +
+                    "sunucu açılışı reddeder (issue #231).",
+            "ACCOUNT_ID_SALT_PROD" to
+                "Aynı gerekçe production için (issue #103, #231).",
         )
     }
 }
