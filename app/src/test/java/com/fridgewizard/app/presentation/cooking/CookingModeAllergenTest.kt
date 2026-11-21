@@ -18,9 +18,12 @@ import com.fridgewizard.app.ui.theme.FridgeWizardTheme
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import java.util.Locale
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -35,7 +38,7 @@ import org.robolectric.annotation.GraphicsMode
 class CookingModeAllergenTest {
 
     @Test
-    fun `ilk adimda tarifin alerjen uyarisi ve a11y etiketi gorunur`() = runComposeUiTest {
+    fun `ilk adimda alerjen uyarisi ve hatirlatmasi mergeDescendants ile cift okuma yapmadan gorunur`() {
         val state = CookingModeUiState(
             isLoading = false,
             recipe = ScreenshotFixtures.recipe,
@@ -43,27 +46,61 @@ class CookingModeAllergenTest {
             userAllergens = listOf("süt", "yer fıstığı"),
         )
 
-        setContent {
-            FridgeWizardTheme {
-                CompositionLocalProvider(LocalReduceMotion provides true) {
-                    CookingModeContent(
-                        state = state,
-                        onAction = {},
-                        onNavigateBack = {},
-                    )
+        runComposeUiTest {
+            setContent {
+                FridgeWizardTheme {
+                    CompositionLocalProvider(LocalReduceMotion provides true) {
+                        CookingModeContent(
+                            state = state,
+                            onAction = {},
+                            onNavigateBack = {},
+                        )
+                    }
                 }
             }
+
+            val warningNode = onNodeWithTag("cooking_allergen_section").assertIsDisplayed().fetchSemanticsNode()
+            val warningTexts = warningNode.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+            val warningDescriptions = warningNode.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+            assertTrue("Birleştirilmiş uyarı kartı başlığı içermeli: $warningTexts", warningTexts.contains("Alerjen uyarıları"))
+            assertTrue("Birleştirilmiş uyarı kartı metni içermeli: $warningTexts", warningTexts.contains("Süt ürünü içerir"))
+            assertTrue("Çift okuma olmaması için mükerrer contentDescription bulunmamalı: $warningDescriptions", warningDescriptions.isEmpty())
+            assertNotNull("Uyarı kartında heading semantiği olmalı", warningNode.config.getOrNull(SemanticsProperties.Heading))
+
+            val reminderNode = onNodeWithTag("cooking_allergen_reminder").assertIsDisplayed().fetchSemanticsNode()
+            val reminderTexts = reminderNode.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+            val reminderDescriptions = reminderNode.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+            assertTrue("Hatırlatma kartı ayrı başlık metni taşımalı: $reminderTexts", reminderTexts.contains("Alerjen hatırlatması"))
+            assertTrue("Hatırlatma kartı eşleşmeyen alerjeni içermeli: $reminderTexts", reminderTexts.any { it.contains("yer fıstığı") })
+            assertTrue("Hatırlatma kartında mükerrer contentDescription bulunmamalı: $reminderDescriptions", reminderDescriptions.isEmpty())
+            assertNotNull("Hatırlatma kartında heading semantiği olmalı", reminderNode.config.getOrNull(SemanticsProperties.Heading))
         }
 
-        val bannerNode = onNodeWithTag("cooking_allergen_section").assertIsDisplayed().fetchSemanticsNode()
-        val descriptions = bannerNode.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
-        assertTrue(
-            "Pişirme modu alerjen kartı erişilebilirlik etiketi taşımalı: $descriptions",
-            descriptions.any { it.contains("Süt ürünü içerir") },
-        )
-        onNodeWithText("Süt ürünü içerir").assertIsDisplayed()
-        onNodeWithTag("cooking_allergen_reminder").assertIsDisplayed()
-        onNodeWithText("yer fıstığı", substring = true).assertIsDisplayed()
+        RuntimeEnvironment.setQualifiers("en-rUS-w411dp-h891dp-xhdpi")
+        runComposeUiTest {
+            setContent {
+                FridgeWizardTheme {
+                    CompositionLocalProvider(LocalReduceMotion provides true) {
+                        CookingModeContent(
+                            state = state.copy(userAllergens = listOf("milk", "peanut")),
+                            onAction = {},
+                            onNavigateBack = {},
+                        )
+                    }
+                }
+            }
+
+            val warningTexts = onNodeWithTag("cooking_allergen_section")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+            val reminderTexts = onNodeWithTag("cooking_allergen_reminder")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+            assertEquals("Allergen warnings", warningTexts.first())
+            assertEquals("Allergen reminder", reminderTexts.first())
+        }
     }
 
     @Test

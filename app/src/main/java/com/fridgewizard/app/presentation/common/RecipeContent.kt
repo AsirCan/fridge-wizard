@@ -12,7 +12,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -24,6 +27,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.fridgewizard.app.R
 import com.fridgewizard.app.core.model.Recipe
@@ -34,8 +39,11 @@ import com.fridgewizard.app.core.model.RecipeIngredient
  * sonucu hem kayıtlı tarif detayı ekranlarında kullanılır (Faz 5b).
  *
  * @param title Gösterilecek başlık; varsayılan tarifin kendi başlığıdır.
- *   Kayıtlı tariflerde kullanıcı başlığı (`displayTitle`) buradan verilir.
+ *   Kayıtlı tariflerde kullanıcı başlığı (`displayTitle`) buradan verilir ve
+ *   alerjen taramasına dahil edilir.
  * @param headerBadge Başlığın hemen altına çizilecek isteğe bağlı rozet satırı.
+ * @param personalNote Kullanıcının kayıtlı tarife eklediği kişisel not metni;
+ *   doluysa alerjen taramasına dahil edilir.
  * @param personalNoteSection Kullanıcıya özel kişisel not bölümü; yalnız kayıtlı
  *   tarif detayında verilir.
  * @param userAllergens Kullanıcının ayarlarda eklediği güncel alerjen listesi;
@@ -55,6 +63,7 @@ fun RecipeContent(
     modifier: Modifier = Modifier,
     title: String = recipe.title,
     headerBadge: (@Composable () -> Unit)? = null,
+    personalNote: String? = null,
     personalNoteSection: (@Composable () -> Unit)? = null,
     userAllergens: List<String> = emptyList(),
     onStartCooking: (() -> Unit)? = null,
@@ -63,11 +72,13 @@ fun RecipeContent(
     val warningLanguage = (if (!locales.isEmpty) locales[0]?.language else null)
         ?.takeIf { it.isNotBlank() }
         ?: recipe.language.code
-    val allergenEvaluation = remember(recipe, userAllergens, warningLanguage) {
+    val allergenEvaluation = remember(recipe, title, personalNote, userAllergens, warningLanguage) {
         RecipeAllergenScanner.evaluate(
             recipe = recipe,
             userAllergens = userAllergens,
             language = warningLanguage,
+            displayTitle = title,
+            personalNote = personalNote,
         )
     }
 
@@ -199,31 +210,50 @@ fun RecipeContent(
             // Kullanıcının güncel alerjen listesinde eşleşme üretmeyen girdiler
             // için manuel kontrol hatırlatılır (issue #233, ADR-0024): başka bir
             // alerjen için uyarı olsa bile kalan alerjenler sessiz bırakılmaz.
+            // Eşleşmeli tehlike kartından yalnızca arka plan rengiyle değil
+            // ayrı başlık metni ve bilgi ikonuyla da ayrışır.
             val reminderText = stringResource(
                 R.string.recipe_allergen_check_reminder,
                 allergenEvaluation.unmatchedAllergens.joinToString(", "),
             )
-            if (allergenEvaluation.warnings.isEmpty()) {
-                NoteCard(
-                    title = stringResource(R.string.recipe_allergen_header),
-                    lines = listOf(reminderText),
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.testTag("recipe_allergen_section"),
-                )
-            } else {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("recipe_allergen_reminder"),
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(
+                        if (allergenEvaluation.warnings.isEmpty()) {
+                            "recipe_allergen_section"
+                        } else {
+                            "recipe_allergen_reminder"
+                        },
+                    ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.recipe_allergen_reminder_header),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                    }
                     Text(
                         text = reminderText,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(16.dp),
                     )
                 }
             }
@@ -342,6 +372,7 @@ private fun NoteCard(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = contentColor,
+                modifier = Modifier.semantics { heading() },
             )
             lines.forEach { line ->
                 Text(

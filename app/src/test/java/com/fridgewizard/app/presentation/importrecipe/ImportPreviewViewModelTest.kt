@@ -18,6 +18,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -723,6 +724,7 @@ class ImportPreviewViewModelTest {
         assertEquals(1, viewModel.state.value.allergenWarnings.size)
 
         viewModel.onAction(ImportPreviewAction.LineToggled(0))
+        advanceUntilIdle()
         assertTrue(viewModel.state.value.allergenWarnings.isEmpty())
 
         viewModel.onAction(ImportPreviewAction.SaveClicked)
@@ -769,7 +771,43 @@ class ImportPreviewViewModelTest {
 
             // Tereyağı satırı çıkarıldığında uyarı kalkar ve iki alerjen de hatırlatmaya döner.
             viewModel.onAction(ImportPreviewAction.LineToggled(0))
+            advanceUntilIdle()
             assertTrue(viewModel.state.value.allergenWarnings.isEmpty())
             assertEquals(listOf("süt", "yer fıstığı"), viewModel.state.value.reminderAllergens)
+        }
+
+    @Test
+    fun `satir duzenleme alerjen taramasi debounce ile calisir ve son degeri esas alir`() =
+        runTest(testDispatcher) {
+            userPreferences.setAllergens(listOf("süt", "peanut"))
+            importRepository.result = AppResult.success(
+                importedRecipe(
+                    ingredients = listOf("1 çay kaşığı tuz"),
+                    steps = listOf("Karıştırın."),
+                ),
+            )
+            val viewModel = viewModel()
+            viewModel.onAction(ImportPreviewAction.UrlChanged("https://ornek.com/sade"))
+            viewModel.onAction(ImportPreviewAction.ImportClicked)
+            advanceUntilIdle()
+            assertTrue(viewModel.state.value.allergenWarnings.isEmpty())
+
+            // Hızlı tuş vuruşlarında debounce dolmadan tarama tetiklenmez.
+            viewModel.onAction(ImportPreviewAction.LineEdited(0, "1 yemek kaşığı tere"))
+            advanceTimeBy(100)
+            assertTrue(viewModel.state.value.allergenWarnings.isEmpty())
+
+            viewModel.onAction(ImportPreviewAction.LineEdited(0, "1 yemek kaşığı tereyağı"))
+            advanceUntilIdle()
+            assertEquals(1, viewModel.state.value.allergenWarnings.size)
+            assertTrue(viewModel.state.value.allergenWarnings.single().contains("süt"))
+            assertEquals(listOf("peanut"), viewModel.state.value.reminderAllergens)
+
+            // İngilizce satır düzenlemesinde de debounce sonrası son değer taranır.
+            viewModel.onAction(ImportPreviewAction.LineEdited(0, "2 tbsp peanut butter"))
+            advanceUntilIdle()
+            assertEquals(1, viewModel.state.value.allergenWarnings.size)
+            assertTrue(viewModel.state.value.allergenWarnings.single().contains("peanut"))
+            assertEquals(listOf("süt"), viewModel.state.value.reminderAllergens)
         }
 }

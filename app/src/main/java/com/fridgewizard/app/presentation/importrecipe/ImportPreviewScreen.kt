@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -34,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -167,10 +170,7 @@ internal fun ImportPreviewContent(
                     ImportAllergenWarningCard(warnings = state.allergenWarnings)
                 }
                 if (state.reminderAllergens.isNotEmpty()) {
-                    ImportAllergenReminderCard(
-                        allergens = state.reminderAllergens,
-                        showHeader = state.allergenWarnings.isEmpty(),
-                    )
+                    ImportAllergenReminderCard(allergens = state.reminderAllergens)
                 }
 
                 // Düzeltme çağrısı listenin **üstünde**: altta olsaydı uzun bir
@@ -273,6 +273,7 @@ private fun ImportAllergenWarningCard(warnings: List<String>) {
                 text = stringResource(R.string.recipe_allergen_header),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.semantics { heading() },
             )
             warnings.forEach { warning ->
                 Text(
@@ -289,7 +290,6 @@ private fun ImportAllergenWarningCard(warnings: List<String>) {
 @Composable
 private fun ImportAllergenReminderCard(
     allergens: List<String>,
-    showHeader: Boolean,
 ) {
     Surface(
         shape = MaterialTheme.shapes.medium,
@@ -302,11 +302,21 @@ private fun ImportAllergenReminderCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (showHeader) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(18.dp),
+                )
                 Text(
-                    text = stringResource(R.string.recipe_allergen_header),
+                    text = stringResource(R.string.recipe_allergen_reminder_header),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.semantics { heading() },
                 )
             }
             Text(

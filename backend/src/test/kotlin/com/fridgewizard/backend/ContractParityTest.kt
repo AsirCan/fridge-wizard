@@ -118,9 +118,11 @@ class ContractParityTest {
     @Test
     fun `gecerli istekte zorunlu guvenlik alanlari her zaman dolu doner`() = testApplication {
         installBff()
-        val response = generate(validRequest(""","allergens":["fındık"]"""))
-        assertEquals(HttpStatusCode.OK, response.status)
-        val body = response.body()
+        val matchedResponse = generate(
+            """{"ingredients":[{"name":"tereyağı","quantity":20,"unit":"g"}],"language":"tr","servings":2,"allergens":["süt"]}""",
+        )
+        assertEquals(HttpStatusCode.OK, matchedResponse.status)
+        val body = matchedResponse.body()
         assertTrue(
             "safetyNotes zorunlu ve bos olamaz",
             body["safetyNotes"]!!.jsonArray.isNotEmpty(),
@@ -130,9 +132,19 @@ class ContractParityTest {
             body["disclaimer"]!!.jsonPrimitive.content.isNotEmpty(),
         )
         assertEquals(
-            "alerjen verildiginde uyari uretilmeli",
+            "eslesen alerjen verildiginde deterministik uyari uretilmeli",
             1,
             body["allergenWarnings"]!!.jsonArray.size,
+        )
+        assertTrue(
+            body["allergenWarnings"]!!.jsonArray.single().jsonPrimitive.content.startsWith("Otomatik kontrol:"),
+        )
+
+        val unmatchedResponse = generate(validRequest(""","allergens":["fındık"]"""))
+        assertEquals(HttpStatusCode.OK, unmatchedResponse.status)
+        assertTrue(
+            "eslesmeyen alerjende sahte filtre uyarisi uretilmemeli",
+            unmatchedResponse.body()["allergenWarnings"]!!.jsonArray.isEmpty(),
         )
     }
 

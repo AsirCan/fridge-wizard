@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,7 +47,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -369,16 +370,14 @@ private fun CookingAllergenBanner(
     if (evaluation.warnings.isEmpty() && evaluation.unmatchedAllergens.isEmpty()) return
 
     if (evaluation.warnings.isNotEmpty()) {
-        val bannerDescription = stringResource(
-            R.string.cooking_allergen_banner_desc,
-            evaluation.warnings.joinToString("; "),
-        )
+        // `mergeDescendants = true` ile kart tek erişilebilirlik durağında
+        // yalnızca bir kez okunur (mükerrer contentDescription verilmez).
         Surface(
             shape = MaterialTheme.shapes.medium,
             color = MaterialTheme.colorScheme.errorContainer,
             modifier = Modifier
                 .fillMaxWidth()
-                .semantics { contentDescription = bannerDescription }
+                .semantics(mergeDescendants = true) {}
                 .testTag("cooking_allergen_section"),
         ) {
             Column(
@@ -407,26 +406,31 @@ private fun CookingAllergenBanner(
             R.string.recipe_allergen_check_reminder,
             evaluation.unmatchedAllergens.joinToString(", "),
         )
-        val reminderDescription = stringResource(
-            R.string.cooking_allergen_reminder_desc,
-            reminderText,
-        )
-        val showHeader = evaluation.warnings.isEmpty()
+        val isOnlyBanner = evaluation.warnings.isEmpty()
         Surface(
             shape = MaterialTheme.shapes.medium,
             color = MaterialTheme.colorScheme.secondaryContainer,
             modifier = Modifier
                 .fillMaxWidth()
-                .semantics { contentDescription = reminderDescription }
-                .testTag(if (showHeader) "cooking_allergen_section" else "cooking_allergen_reminder"),
+                .semantics(mergeDescendants = true) {}
+                .testTag(if (isOnlyBanner) "cooking_allergen_section" else "cooking_allergen_reminder"),
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (showHeader) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Info,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(18.dp),
+                    )
                     Text(
-                        text = stringResource(R.string.recipe_allergen_header),
+                        text = stringResource(R.string.recipe_allergen_reminder_header),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.semantics { heading() },

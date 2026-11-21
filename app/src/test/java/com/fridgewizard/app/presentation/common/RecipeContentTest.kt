@@ -5,6 +5,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
@@ -16,6 +18,7 @@ import com.fridgewizard.app.accessibility.assertNoViolations
 import com.fridgewizard.app.accessibility.auditScreen
 import com.fridgewizard.app.core.model.RecipeIngredient
 import com.fridgewizard.app.core.model.RecipeStep
+import com.fridgewizard.app.presentation.importrecipe.ImportPreviewContent
 import com.fridgewizard.app.presentation.recipes.RecipesContent
 import com.fridgewizard.app.presentation.recipes.RecipesUiState
 import com.fridgewizard.app.screenshot.ScreenshotFixtures
@@ -23,6 +26,9 @@ import com.fridgewizard.app.ui.theme.FridgeWizardTheme
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import java.util.Locale
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
@@ -63,7 +69,9 @@ class RecipeContentTest {
             }
 
             onNodeWithTag("recipe_allergen_section").performScrollTo().assertIsDisplayed()
-            onNodeWithText("Alerjen uyarıları").performScrollTo().assertIsDisplayed()
+            val trReminderHeading = onNodeWithText("Alerjen hatırlatması").performScrollTo().assertIsDisplayed()
+                .fetchSemanticsNode()
+            assertNotNull(trReminderHeading.config.getOrNull(SemanticsProperties.Heading))
             onNodeWithText(
                 "Otomatik alerjen kontrolü sınırlıdır",
                 substring = true,
@@ -90,7 +98,9 @@ class RecipeContentTest {
             }
 
             onNodeWithTag("recipe_allergen_section").performScrollTo().assertIsDisplayed()
-            onNodeWithText("Allergen warnings").performScrollTo().assertIsDisplayed()
+            val enReminderHeading = onNodeWithText("Allergen reminder").performScrollTo().assertIsDisplayed()
+                .fetchSemanticsNode()
+            assertNotNull(enReminderHeading.config.getOrNull(SemanticsProperties.Heading))
             onNodeWithText(
                 "Automatic allergen checking is limited",
                 substring = true,
@@ -210,6 +220,156 @@ class RecipeContentTest {
             }.assertNoViolations("Tarif ekranı — alerjen hatırlatma bölümü")
         } finally {
             Locale.setDefault(originalLocale)
+        }
+    }
+
+    @Test
+    fun `kisisellestirilmis baslik ve kisisel not alerjen taramasina dahil edilir`() {
+        val baseRecipe = ScreenshotFixtures.recipe.copy(
+            title = "Pratik Sos",
+            description = "Basit sos",
+            usedIngredients = listOf(
+                RecipeIngredient(id = "ing-1", name = "Domates", quantity = 2.0, unit = MeasurementUnit.PIECE),
+            ),
+            missingIngredients = emptyList(),
+            steps = listOf(RecipeStep(order = 1, text = "Karıştırıp pişirin.")),
+            allergenWarnings = emptyList(),
+        )
+
+        runComposeUiTest {
+            setContent {
+                FridgeWizardTheme {
+                    CompositionLocalProvider(LocalReduceMotion provides true) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            RecipeContent(
+                                recipe = baseRecipe,
+                                title = "Fıstık Ezmeli Sos",
+                                personalNote = "Servis ederken tereyağı ekle.",
+                                userAllergens = listOf("yer fıstığı", "süt"),
+                            )
+                        }
+                    }
+                }
+            }
+
+            onNodeWithTag("recipe_allergen_section").performScrollTo().assertIsDisplayed()
+            onNodeWithText("yer fıstığı", substring = true).performScrollTo().assertIsDisplayed()
+            onNodeWithText("süt", substring = true).performScrollTo().assertIsDisplayed()
+            onNodeWithTag("recipe_allergen_reminder").assertDoesNotExist()
+        }
+
+        RuntimeEnvironment.setQualifiers("en-rUS-w411dp-h891dp-xhdpi")
+        runComposeUiTest {
+            setContent {
+                FridgeWizardTheme {
+                    CompositionLocalProvider(LocalReduceMotion provides true) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            RecipeContent(
+                                recipe = baseRecipe,
+                                title = "Peanut Butter Sauce",
+                                personalNote = "Finish with butter before serving.",
+                                userAllergens = listOf("peanut", "milk"),
+                            )
+                        }
+                    }
+                }
+            }
+
+            onNodeWithTag("recipe_allergen_section").performScrollTo().assertIsDisplayed()
+            onNodeWithText("peanut", substring = true).performScrollTo().assertIsDisplayed()
+            onNodeWithText("milk", substring = true).performScrollTo().assertIsDisplayed()
+            onNodeWithTag("recipe_allergen_reminder").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `ayni gruba dusen birden fazla alerjen RecipeAllergenScanner uyarisinda anilir ve sessizce dusmez`() {
+        val flourRecipe = ScreenshotFixtures.recipe.copy(
+            title = "Ev Ekmeği",
+            usedIngredients = listOf(
+                RecipeIngredient(id = "ing-1", name = "2 su bardağı un", quantity = 2.0, unit = MeasurementUnit.CUP),
+            ),
+            missingIngredients = emptyList(),
+            steps = listOf(RecipeStep(order = 1, text = "Yoğurup pişirin.")),
+            allergenWarnings = emptyList(),
+        )
+        val trEval = RecipeAllergenScanner.evaluate(
+            recipe = flourRecipe,
+            userAllergens = listOf("arpa", "buğday", "yer fıstığı"),
+            language = "tr",
+        )
+        assertEquals(1, trEval.warnings.size)
+        assertTrue(trEval.warnings.single().contains("arpa"))
+        assertTrue(trEval.warnings.single().contains("buğday"))
+        assertEquals(listOf("yer fıstığı"), trEval.unmatchedAllergens)
+
+        val enEval = RecipeAllergenScanner.evaluate(
+            recipe = flourRecipe.copy(
+                usedIngredients = listOf(
+                    RecipeIngredient(id = "ing-1", name = "butter", quantity = 20.0, unit = MeasurementUnit.GRAM),
+                ),
+            ),
+            userAllergens = listOf("cheese", "butter", "peanut"),
+            language = "en",
+        )
+        assertEquals(1, enEval.warnings.size)
+        assertTrue(enEval.warnings.single().contains("cheese"))
+        assertTrue(enEval.warnings.single().contains("butter"))
+        assertEquals(listOf("peanut"), enEval.unmatchedAllergens)
+    }
+
+    @Test
+    fun `import onizleme uyari ve hatirlatma kartlari ayri baslik ve heading semantigi tasir`() {
+        val state = ScreenshotFixtures.importPreview.copy(
+            allergenWarnings = listOf("Otomatik kontrol: Bu tarif 'gluten' içerebilir."),
+            userAllergens = listOf("gluten", "yer fıstığı"),
+            unmatchedAllergens = listOf("yer fıstığı"),
+        )
+
+        runComposeUiTest {
+            setContent {
+                FridgeWizardTheme {
+                    CompositionLocalProvider(LocalReduceMotion provides true) {
+                        ImportPreviewContent(
+                            state = state,
+                            onAction = {},
+                            onNavigateBack = {},
+                        )
+                    }
+                }
+            }
+
+            onNodeWithTag("import_allergen_warnings").assertIsDisplayed()
+            val warningHeading = onNodeWithText("Alerjen uyarıları").assertIsDisplayed().fetchSemanticsNode()
+            assertNotNull(warningHeading.config.getOrNull(SemanticsProperties.Heading))
+
+            onNodeWithTag("import_allergen_reminder").assertIsDisplayed()
+            val reminderHeading = onNodeWithText("Alerjen hatırlatması").assertIsDisplayed().fetchSemanticsNode()
+            assertNotNull(reminderHeading.config.getOrNull(SemanticsProperties.Heading))
+        }
+
+        RuntimeEnvironment.setQualifiers("en-rUS-w411dp-h891dp-xhdpi")
+        runComposeUiTest {
+            setContent {
+                FridgeWizardTheme {
+                    CompositionLocalProvider(LocalReduceMotion provides true) {
+                        ImportPreviewContent(
+                            state = state.copy(
+                                allergenWarnings = listOf("Automatic check: This recipe may contain 'gluten'."),
+                                userAllergens = listOf("gluten", "peanut"),
+                                unmatchedAllergens = listOf("peanut"),
+                            ),
+                            onAction = {},
+                            onNavigateBack = {},
+                        )
+                    }
+                }
+            }
+
+            val warningHeading = onNodeWithText("Allergen warnings").assertIsDisplayed().fetchSemanticsNode()
+            assertNotNull(warningHeading.config.getOrNull(SemanticsProperties.Heading))
+            val reminderHeading = onNodeWithText("Allergen reminder").assertIsDisplayed().fetchSemanticsNode()
+            assertNotNull(reminderHeading.config.getOrNull(SemanticsProperties.Heading))
         }
     }
 }

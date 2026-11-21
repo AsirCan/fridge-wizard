@@ -121,6 +121,7 @@
     <string name="recipe_missing_ingredients_header">Eksik malzemeler</string>
     <string name="recipe_steps_header">Adımlar</string>
     <string name="recipe_allergen_header">Alerjen uyarıları</string>
+    <string name="recipe_allergen_reminder_header">Alerjen hatırlatması</string>
     <string name="recipe_allergen_check_reminder">Otomatik alerjen kontrolü sınırlıdır ve tüm içerikleri yakalamayabilir. Seçtiğiniz alerjenler (%1$s) için malzemeleri ve ürün etiketlerini kendiniz kontrol edin.</string>
     <string name="recipe_safety_header">Gıda güvenliği</string>
     <string name="recipe_disclaimer_header">Önemli not</string>
@@ -183,8 +184,6 @@
     <string name="cooking_timer_pause_button">Sayacı duraklat</string>
     <string name="cooking_timer_dismiss_button">Sayacı kapat</string>
     <string name="cooking_timer_finished_snackbar">Sayaç tamamlandı.</string>
-    <string name="cooking_allergen_banner_desc">Alerjen uyarıları: %1$s</string>
-    <string name="cooking_allergen_reminder_desc">Alerjen hatırlatması: %1$s</string>
 
     <!-- Pişirme sayacı bildirimleri (issue #164) -->
     <string name="cooking_channel_running_name">Çalışan sayaç</string>

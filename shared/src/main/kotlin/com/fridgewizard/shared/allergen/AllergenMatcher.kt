@@ -2,6 +2,7 @@ package com.fridgewizard.shared.allergen
 
 import java.text.Normalizer
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Deterministik alerjen eşleşmesi sonucu.
@@ -18,51 +19,55 @@ data class AllergenMatch(
 )
 
 /**
- * Tarif metinlerini (başlık, açıklama, malzeme adları ve adımlar) kullanıcının
- * bildirdiği alerjenlere karşı deterministik olarak tarayan saf Kotlin eşleştirici
- * (issue #233, ADR-0024).
+ * Tarif metinlerini (başlık, açıklama, malzeme adları, adımlar ve isteğe bağlı ek
+ * kullanıcı metinleri) kullanıcının bildirdiği alerjenlere karşı deterministik
+ * olarak tarayan saf Kotlin eşleştirici (issue #233, ADR-0024).
  *
- * ## Türkçe normalizasyon
+ * ## Türkçe normalizasyon ve parça bazlı dışlama
  *
  * Metinler `Locale.forLanguageTag("tr")` ile küçük harfe çevrilir, `NFD` ile
- * aksan/noktalama işaretlerinden ayrıştırılır ve `ı -> i` dönüşümü uygulanır.
- * Böylece Türkçe `İ/I/ı/i` (`İRMİK`, `FISTIK`, `SÜT`) ile İngilizce büyük/küçük
- * harf (`MILK`, `PISTACHIO`) tek kanonik biçimde eşleşir.
+ * aksan işaretlerinden ayrıştırılır ve `ı -> i` dönüşümü uygulanır. Dışlama
+ * maskeleri (`patates unu`, `yulaf sütü`, `almond butter` vb.) birleşik metinde
+ * değil, noktalama (`,`, `;`, `.`, `/` vb.) ve bağlaç (`ve`, `veya`, `ile`,
+ * `and`, `or`, `with`) sınırlarıyla bölünmüş tekil ifade parçaları içinde
+ * uygulanır; böylece `"patates, un ve tuz"` gibi sıralı malzemelerde gerçek
+ * alerjen yanlışlıkla maskelenmez.
  *
  * ## `yer fıstığı` ile `Antep fıstığı` / `çam fıstığı` ayrımı
  *
- * Yer fıstığı (*peanut / arachis*) botanik olarak baklagildir; Antep fıstığı
- * (*pistachio*) ve çam fıstığı (*pine nut*) ise ağaç yemişidir.
+ * - Açıkça belirtilen `Antep fıstığı`, `Şam fıstığı`, `boz/toz/yeşil/file fıstık`
+ *   ve `çam/dolmalık fıstık` ifadeleri `yer fıstığı` grubunda dışlanır.
+ * - Açıkça belirtilen `yer fıstığı`, `fıstık ezmesi` ve `çam/dolmalık fıstık`
+ *   ifadeleri `Antep fıstığı` ve `ağaç yemişi` gruplarında dışlanır.
+ * - Belirsiz yalın `"fıstık"` / `"fıstıkları"` / `"fıstık içi"` ifadeleri ise
+ *   yanlış negatif riskini önlemek için hem `yer fıstığı` hem `Antep fıstığı`
+ *   kullanıcısı için uyarı üretir (ADR-0024).
  *
- * - Kullanıcı `"yer fıstığı"`, `"fıstık"` veya `"peanut"` girdiğinde `PEANUT`
- *   grubu seçilir; `Antep fıstığı`, `Şam fıstığı`, `çam fıstığı`, `dolmalık fıstık`,
- *   `pistachio` ve `pine nut` ifadeleri taranmadan önce maskelenir ve yanlış
- *   pozitif üretmez.
- * - Kullanıcı `"Antep fıstığı"`, `"Şam fıstığı"` veya `"pistachio"` girdiğinde
- *   yalnızca `PISTACHIO` grubu taranır; `"yer fıstığı"` veya `"peanut"` ile
- *   eşleşmez.
- * - Kullanıcı `"ağaç yemişi"`, `"kabuklu yemiş"` veya `"tree nuts"` girdiğinde
- *   `TREE_NUTS` grubu (fındık, ceviz, badem, Antep fıstığı, kaju, çam fıstığı vb.)
- *   taranır; `"yer fıstığı"` / `"peanut"` dışarıda kalır.
- * - Kullanıcı genel `"kuruyemiş"`, `"nut"` veya `"nuts"` girdiğinde hem yer fıstığı
- *   hem ağaç yemişleri birlikte taranır (`hindistan cevizi`, `muskat cevizi`,
- *   `coconut`, `nutmeg`, `butternut`, `donut` dışlanır).
+ * ## Kelime sınırı, alt terimler ve serbest metin desteği
  *
- * ## Kelime sınırı ve serbest metin desteği
- *
- * Ayarlar ekranında alerjenler sabit bir seçim listesi değil serbest metin olarak
- * girilir (`RecipeRequestLimits.MAX_ALLERGENS`). Bilinen ana alerjenler (AB 14
- * + yaygın kuruyemiş alt grupları) TR/EN eş anlamlı sözlükle taranır; sözlükte
- * yer almayan özel kullanıcı girdileri (ör. *"çilek"*, *"kivi"*) için kelime
- * sınırlı doğrudan eşleştirme uygulanır. Tüm örüntüler token sınırlarıyla
- * (`(?:^| )...( ?= |$)`) çalışır; böylece `egg`/`eggplant`, `nut`/`nutmeg`,
- * `butter`/`butternut`, `un`/`uzun`/`tuzunu`/`unutmayın`, `soy`/`soyun` gibi
- * alt dize kaynaklı yanlış pozitifler engellenir.
+ * AB 14 ana alerjen grubu, yaygın alt terimler (`yoğurt`, `krema`, `un`, `ekmek`,
+ * `makarna`, `somon`, `hamsi`, `midye`, `kalamar`) ve kuruyemiş alt grupları TR/EN
+ * eş anlamlı sözlükle taranır. Sözlükte olmayan 3+ harfli veya çok kelimeli özel
+ * kullanıcı girdileri (ör. *"muz"*, *"çilek"*, *"kırmızı biber"*, *"green pea"*)
+ * son kelimeye Türkçe çekim ve İngilizce çoğul ekleri uygulanarak taranır ve
+ * derlenen [Regex] örüntüleri sınırlı önbellekte saklanır.
  */
 object AllergenMatcher {
 
     private val TURKISH_LOCALE: Locale = Locale.forLanguageTag("tr")
     private val NON_ALNUM_REGEX = Regex("[^\\p{L}\\p{Nd}]+")
+
+    /**
+     * Dışlama maskelerinin ötesine taşmaması gereken noktalama sınırları.
+     * Kesme işareti (`'`, `’`) ve tire (`-`) bilinçli olarak hariçtir;
+     * `"doesn't contain"`, `"gluten-free"`, `"dairy-free"` bütün kalır.
+     */
+    private val CLAUSE_PUNCTUATION_REGEX = Regex("[,;.:!?/|()\\[\\]\\r\\n\\u2013\\u2014\\u2022+&]+")
+
+    /** Normalize edilmiş parça içinde iki ayrı malzemeyi bağlayan bağlaç sınırları. */
+    private val CLAUSE_CONJUNCTION_REGEX = Regex("(?:^| )(?:ve|veya|ya da|ile|and|or|with)(?= |$)")
+
+    private const val MAX_CUSTOM_CACHE_SIZE = 256
 
     private val USER_ALLERGEN_NOISE_SUFFIXES = listOf(
         " alerjisi",
@@ -87,15 +92,32 @@ object AllergenMatcher {
         }
     }
 
+    private data class CustomAllergenRule(
+        val patterns: List<Regex>,
+        val exclusions: List<Regex>,
+    )
+
+    private val customRuleCache = ConcurrentHashMap<String, CustomAllergenRule>()
+
     /**
-     * Mevcut bir uyarı satırının olumsuz ya da yalnızca filtreleme bildiren bir
-     * ifade içerip içermediğini tespit eder; böyle satırlar deterministik uyarı
-     * enjeksiyonunu bastırmaz.
+     * Mevcut bir uyarı satırının olumsuz, ikame ya da yalnızca filtreleme
+     * bildiren bir ifade içerip içermediğini tespit eder; böyle satırlar
+     * deterministik uyarı enjeksiyonunu asla bastırmaz.
      */
     private val NEGATIVE_WARNING_REGEX = Regex(
         "(?:^| )(?:" +
-            "icermez|icermemektedir|icermiyor|bulunmaz|bulunmamaktadir|yok|yoktur|filtrelendi" +
-            "|free|without|filtered|no|none|not contain|does not contain|doesn t contain|do not contain" +
+            "icermez|icermemektedir|icermiyor|icermeyen" +
+            "|bulunmaz|bulunmamaktadir|bulunmuyor|bulunmayan" +
+            "|yok|yoktur|filtrelendi|filtrelenmistir" +
+            "|kullanilmamistir|kullanilmadi|kullanilmaz|kullanilmiyor|kullanilmayan" +
+            "|eklenmemistir|eklenmedi|eklenmez|eklenmiyor|eklenmeyen" +
+            "|cikarildi|cikarilmistir|haric|haricinde|disinda|yerine|olmadan|degil|degildir" +
+            "|arindirilmis|arindirilmistir" +
+            "|free|without|filtered|no|none|neither|nor" +
+            "|not contain|does not contain|doesn t contain|do not contain|don t contain" +
+            "|omitted|omit|excluded|exclude|excluding" +
+            "|replaced|replace|substituted|substitute|instead of" +
+            "|not used|was not used|were not used|not added|not included|removed|absent|avoided|left out" +
             ")(?= |$)",
     )
 
@@ -145,23 +167,43 @@ object AllergenMatcher {
      * token sınırı örüntüsü.
      */
     private fun trWord(stem: String, softenedStem: String? = null): Regex {
-        val alternatives = buildList {
-            add(trStemPattern(stem))
-            if (softenedStem != null && softenedStem != stem) {
-                add(trStemPattern(softenedStem))
-            }
+        val stems = buildList {
+            add(stem)
+            if (softenedStem != null && softenedStem != stem) add(softenedStem)
         }
-        val body = if (alternatives.size == 1) {
-            alternatives.single()
-        } else {
-            "(?:${alternatives.joinToString("|")})"
-        }
-        val base = if (softenedStem != null && softenedStem != stem) {
-            "(?:${Regex.escape(stem)}|${Regex.escape(softenedStem)})"
-        } else {
-            Regex.escape(stem)
-        }
+        return trWordFromStems(stems)
+    }
+
+    private fun trWordFromStems(stems: List<String>): Regex {
+        val distinctStems = stems.distinct()
+        val body = distinctStems.joinToString("|", transform = ::trStemPattern)
+            .let { if (distinctStems.size == 1) it else "(?:$it)" }
+        val base = distinctStems.joinToString("|", transform = Regex::escape)
+            .let { if (distinctStems.size == 1) it else "(?:$it)" }
         return Regex("(?:^| )(?!(?:$base)(?:siz|suz))$body(?= |$)")
+    }
+
+    /**
+     * Çok kelimeli Türkçe ifadelerde (`antep fıstığı`, `krem şanti`, `tere yağı` vb.)
+     * son kelimeye yığılan Türkçe ekleri uygulayan ve `-siz/-suz` yokluk ekini
+     * reddeden token sınırı örüntüsü.
+     */
+    private fun trMultiWord(prefix: String, stem: String, softenedStem: String? = null): Regex {
+        val stems = buildList {
+            add(stem)
+            if (softenedStem != null && softenedStem != stem) add(softenedStem)
+        }
+        return trMultiWordFromStems(prefix, stems)
+    }
+
+    private fun trMultiWordFromStems(prefix: String, stems: List<String>): Regex {
+        val distinctStems = stems.distinct()
+        val escapedPrefix = Regex.escape(prefix)
+        val body = distinctStems.joinToString("|", transform = ::trStemPattern)
+            .let { if (distinctStems.size == 1) it else "(?:$it)" }
+        val base = distinctStems.joinToString("|", transform = Regex::escape)
+            .let { if (distinctStems.size == 1) it else "(?:$it)" }
+        return Regex("(?:^| )$escapedPrefix (?!(?:$base)(?:siz|suz))$body(?= |$)")
     }
 
     private fun trStemPattern(stem: String): String {
@@ -175,15 +217,19 @@ object AllergenMatcher {
         return "$escaped$suffix"
     }
 
-    /** İngilizce tekil/çoğul token sınırı örüntüsü. */
-    private fun enWord(vararg stems: String): List<Regex> = stems.map { stem ->
-        Regex("(?:^| )${Regex.escape(stem)}(?:s|es)?(?= |$)")
+    private fun enStemPattern(stem: String): String {
+        val escaped = Regex.escape(stem)
+        return if (stem.length >= 3 && stem.endsWith('y') && stem[stem.length - 2] !in TR_VOWELS) {
+            "(?:$escaped(?:s)?|${Regex.escape(stem.dropLast(1))}ies)"
+        } else {
+            "$escaped(?:s|es)?"
+        }
     }
 
     /**
-     * Maskelenecek dışlama ifadeleri. Eşleşme aramasından önce boşlukla değiştirilir
-     * ki `Antep fıstığı` içindeki `fıstığı` veya `hindistan cevizi` içindeki `cevizi`
-     * yanlış pozitif üretmesin.
+     * Maskelenecek dışlama ifadeleri. Eşleşme aramasından önce tekil ifade parçası
+     * içinde boşlukla değiştirilir ki `Antep fıstığı` içindeki `fıstığı` veya
+     * `hindistan cevizi` içindeki `cevizi` yanlış pozitif üretmesin.
      */
     private fun exclusion(vararg patterns: String): List<Regex> = patterns.map { pattern ->
         Regex("(?:^| )$pattern(?= |$)")
@@ -192,7 +238,9 @@ object AllergenMatcher {
     // ── Kanonik TR/EN alerjen sözlüğü ───────────────────────────────────────
 
     private val PEANUT_PATTERNS: List<Regex> = listOf(
-        trWord("yer fistik", "yer fistig"),
+        trMultiWord("yer", "fistik", "fistig"),
+        // Belirsiz yalın "fıstık" / "fıstıkları" hem yer fıstığı hem Antep fıstığı
+        // kullanıcısı için uyarı üretir (ADR-0024).
         trWord("fistik", "fistig"),
         Regex("(?:^| )peanut(?:s|ty|butter)?(?= |$)"),
         Regex("(?:^| )arachis(?= |$)"),
@@ -204,25 +252,48 @@ object AllergenMatcher {
         "antep fistik[a-z]*",
         "sam fistig[a-z]*",
         "sam fistik[a-z]*",
+        "boz fistig[a-z]*",
+        "boz fistik[a-z]*",
+        "toz fistig[a-z]*",
+        "toz fistik[a-z]*",
+        "yesil fistig[a-z]*",
+        "yesil fistik[a-z]*",
+        "file fistig[a-z]*",
+        "file fistik[a-z]*",
         "cam fistig[a-z]*",
         "cam fistik[a-z]*",
         "dolmalik fistig[a-z]*",
         "dolmalik fistik[a-z]*",
-        "fistiksiz",
+        "fistiksiz[a-z]*",
         "yer fistigi icermez",
         "peanut free",
         "peanuts free",
     )
 
     private val PISTACHIO_PATTERNS: List<Regex> = listOf(
-        Regex("(?:^| )antep fistig[a-z]*(?= |$)"),
-        Regex("(?:^| )antep fistik[a-z]*(?= |$)"),
-        Regex("(?:^| )sam fistig[a-z]*(?= |$)"),
-        Regex("(?:^| )sam fistik[a-z]*(?= |$)"),
+        trMultiWord("antep", "fistik", "fistig"),
+        trMultiWord("sam", "fistik", "fistig"),
+        trMultiWord("boz", "fistik", "fistig"),
+        trMultiWord("toz", "fistik", "fistig"),
+        trMultiWord("yesil", "fistik", "fistig"),
+        trMultiWord("file", "fistik", "fistig"),
+        trMultiWord("fistik", "ic"),
+        // Belirsiz yalın "fıstık" / "fıstıkları" yanlış negatif riskine karşı
+        // Antep fıstığı kullanıcısını da uyarır (açık yer fıstığı dışlanır).
+        trWord("fistik", "fistig"),
         Regex("(?:^| )pistachio(?:s)?(?= |$)"),
     )
 
+    /** Açıkça yer fıstığı veya çam fıstığı olduğu bilinen ifadeler Antep fıstığında dışlanır. */
     private val PISTACHIO_EXCLUSIONS: List<Regex> = exclusion(
+        "yer fistig[a-z]*",
+        "yer fistik[a-z]*",
+        "fistik ezme[a-z]*",
+        "cam fistig[a-z]*",
+        "cam fistik[a-z]*",
+        "dolmalik fistig[a-z]*",
+        "dolmalik fistik[a-z]*",
+        "fistiksiz[a-z]*",
         "antep fistigi icermez",
         "pistachio free",
     )
@@ -242,15 +313,15 @@ object AllergenMatcher {
     private val WALNUT_EXCLUSIONS: List<Regex> = exclusion(
         "hindistan ceviz[a-z]*",
         "muskat ceviz[a-z]*",
-        "cevizsiz",
+        "cevizsiz[a-z]*",
         "walnut free",
     )
 
     private val ALMOND_PATTERNS: List<Regex> = listOf(
         trWord("badem"),
+        trMultiWord("badem", "ezme"),
         Regex("(?:^| )almond(?:s)?(?= |$)"),
         Regex("(?:^| )marzipan(?= |$)"),
-        Regex("(?:^| )badem ezme[a-z]*(?= |$)"),
     )
 
     private val CASHEW_PATTERNS: List<Regex> = listOf(
@@ -258,22 +329,39 @@ object AllergenMatcher {
         Regex("(?:^| )cashew(?:s)?(?= |$)"),
     )
 
-    private val OTHER_TREE_NUT_PATTERNS: List<Regex> = listOf(
-        Regex("(?:^| )cam fistig[a-z]*(?= |$)"),
-        Regex("(?:^| )cam fistik[a-z]*(?= |$)"),
-        Regex("(?:^| )dolmalik fistig[a-z]*(?= |$)"),
-        Regex("(?:^| )dolmalik fistik[a-z]*(?= |$)"),
+    private val PINE_NUT_PATTERNS: List<Regex> = listOf(
+        trMultiWord("cam", "fistik", "fistig"),
+        trMultiWord("dolmalik", "fistik", "fistig"),
         Regex("(?:^| )pine nut(?:s)?(?= |$)"),
         Regex("(?:^| )pinenut(?:s)?(?= |$)"),
+    )
+
+    private val PECAN_PATTERNS: List<Regex> = listOf(
         trWord("pikan"),
         Regex("(?:^| )pecan(?:s)?(?= |$)"),
+    )
+
+    private val MACADAMIA_PATTERNS: List<Regex> = listOf(
         trWord("makadamya"),
         Regex("(?:^| )macadamia(?:s)?(?= |$)"),
-        Regex("(?:^| )brezilya ceviz[a-z]*(?= |$)"),
+    )
+
+    private val BRAZIL_NUT_PATTERNS: List<Regex> = listOf(
+        trMultiWord("brezilya", "ceviz"),
         Regex("(?:^| )brazil nut(?:s)?(?= |$)"),
+    )
+
+    private val CHESTNUT_PATTERNS: List<Regex> = listOf(
         trWord("kestane"),
         Regex("(?:^| )chestnut(?:s)?(?= |$)"),
     )
+
+    private val OTHER_TREE_NUT_PATTERNS: List<Regex> =
+        PINE_NUT_PATTERNS +
+            PECAN_PATTERNS +
+            MACADAMIA_PATTERNS +
+            BRAZIL_NUT_PATTERNS +
+            CHESTNUT_PATTERNS
 
     private val TREE_NUT_PATTERNS: List<Regex> =
         PISTACHIO_PATTERNS +
@@ -283,7 +371,7 @@ object AllergenMatcher {
             CASHEW_PATTERNS +
             OTHER_TREE_NUT_PATTERNS
 
-    private val TREE_NUT_EXCLUSIONS: List<Regex> = exclusion(
+    private val COMMON_NUT_EXCLUSIONS: List<Regex> = exclusion(
         "hindistan ceviz[a-z]*",
         "muskat ceviz[a-z]*",
         "coconut[a-z]*",
@@ -294,6 +382,15 @@ object AllergenMatcher {
         "nut free",
         "tree nut free",
     )
+
+    /** Ağaç yemişleri yer fıstığını dışlar; `all_nuts` (`kuruyemiş`) ise dışlamaz. */
+    private val TREE_NUT_EXCLUSIONS: List<Regex> =
+        COMMON_NUT_EXCLUSIONS + exclusion(
+            "yer fistig[a-z]*",
+            "yer fistik[a-z]*",
+            "fistik ezme[a-z]*",
+            "fistiksiz[a-z]*",
+        )
 
     private val FISH_PATTERNS: List<Regex> = listOf(
         trWord("balik", "balig"),
@@ -306,13 +403,12 @@ object AllergenMatcher {
         trWord("uskumru"),
         trWord("sardalya"),
         trWord("alabalik", "alabalig"),
-        trWord("mezgit"),
+        trWord("mezgit", "mezgid"),
         trWord("lufer"),
-        trWord("istavrit"),
+        trWord("istavrit", "istavrid"),
         trWord("ancuez"),
         trWord("havyar"),
-        Regex("(?:^| )ton balig[a-z]*(?= |$)"),
-        Regex("(?:^| )ton balik[a-z]*(?= |$)"),
+        trMultiWord("ton", "balik", "balig"),
         Regex("(?:^| )fish(?:es)?(?= |$)"),
         Regex("(?:^| )salmon(?= |$)"),
         Regex("(?:^| )tuna(?= |$)"),
@@ -333,13 +429,12 @@ object AllergenMatcher {
         trWord("karides"),
         trWord("yengec"),
         trWord("istakoz"),
-        trWord("kerevit"),
+        trWord("kerevit", "kerevid"),
         trWord("midye"),
         trWord("istiridye"),
         trWord("kalamar"),
-        trWord("ahtapot"),
-        Regex("(?:^| )deniz tarag[a-z]*(?= |$)"),
-        Regex("(?:^| )deniz tarak[a-z]*(?= |$)"),
+        trWord("ahtapot", "ahtapod"),
+        trMultiWord("deniz", "tarak", "tarag"),
         Regex("(?:^| )shellfish(?= |$)"),
         Regex("(?:^| )crustacean(?:s)?(?= |$)"),
         Regex("(?:^| )shrimp(?:s)?(?= |$)"),
@@ -361,10 +456,9 @@ object AllergenMatcher {
         trWord("midye"),
         trWord("istiridye"),
         trWord("kalamar"),
-        trWord("ahtapot"),
+        trWord("ahtapot", "ahtapod"),
         trWord("salyangoz"),
-        Regex("(?:^| )deniz tarag[a-z]*(?= |$)"),
-        Regex("(?:^| )deniz tarak[a-z]*(?= |$)"),
+        trMultiWord("deniz", "tarak", "tarag"),
         Regex("(?:^| )mollus[ck](?:s)?(?= |$)"),
         Regex("(?:^| )mussel(?:s)?(?= |$)"),
         Regex("(?:^| )oyster(?:s)?(?= |$)"),
@@ -384,8 +478,10 @@ object AllergenMatcher {
                 "yer fistigi",
                 "yer fistik",
                 "fistik",
+                "fistik ezmesi",
                 "peanut",
                 "peanuts",
+                "peanut butter",
                 "arachis",
                 "groundnut",
                 "groundnuts",
@@ -400,6 +496,11 @@ object AllergenMatcher {
                 "antep fistik",
                 "sam fistigi",
                 "sam fistik",
+                "boz fistik",
+                "boz fistigi",
+                "toz fistik",
+                "yesil fistik",
+                "file fistik",
                 "pistachio",
                 "pistachios",
             ),
@@ -410,7 +511,7 @@ object AllergenMatcher {
             id = "hazelnut",
             userAliases = setOf("findik", "hazelnut", "hazelnuts", "filbert", "filberts"),
             patterns = HAZELNUT_PATTERNS,
-            exclusions = exclusion("findiksiz", "hazelnut free"),
+            exclusions = exclusion("findiksiz[a-z]*", "hazelnut free"),
         ),
         AllergenGroup(
             id = "walnut",
@@ -422,13 +523,61 @@ object AllergenMatcher {
             id = "almond",
             userAliases = setOf("badem", "almond", "almonds"),
             patterns = ALMOND_PATTERNS,
-            exclusions = exclusion("bademsiz", "almond free"),
+            exclusions = exclusion("bademsiz[a-z]*", "almond free"),
         ),
         AllergenGroup(
             id = "cashew",
             userAliases = setOf("kaju", "cashew", "cashews"),
             patterns = CASHEW_PATTERNS,
-            exclusions = exclusion("kajusuz", "cashew free"),
+            exclusions = exclusion("kajusuz[a-z]*", "cashew free"),
+        ),
+        AllergenGroup(
+            id = "pine_nut",
+            userAliases = setOf(
+                "cam fistigi",
+                "cam fistik",
+                "dolmalik fistik",
+                "dolmalik fistigi",
+                "pine nut",
+                "pine nuts",
+                "pinenut",
+                "pinenuts",
+            ),
+            patterns = PINE_NUT_PATTERNS,
+            exclusions = exclusion("cam fistigi icermez", "pine nut free"),
+        ),
+        AllergenGroup(
+            id = "brazil_nut",
+            userAliases = setOf("brezilya cevizi", "brezilya ceviz", "brazil nut", "brazil nuts"),
+            patterns = BRAZIL_NUT_PATTERNS,
+            exclusions = exclusion("brazil nut free"),
+        ),
+        AllergenGroup(
+            id = "pecan",
+            userAliases = setOf("pikan", "pikan cevizi", "pecan", "pecans"),
+            patterns = PECAN_PATTERNS,
+            exclusions = exclusion("pikansiz[a-z]*", "pecan free"),
+        ),
+        AllergenGroup(
+            id = "macadamia",
+            userAliases = setOf("makadamya", "makadamya findigi", "macadamia", "macadamias"),
+            patterns = MACADAMIA_PATTERNS,
+            exclusions = exclusion("macadamia free"),
+        ),
+        AllergenGroup(
+            id = "chestnut",
+            userAliases = setOf("kestane", "chestnut", "chestnuts"),
+            patterns = CHESTNUT_PATTERNS,
+            exclusions = exclusion("kestanesiz[a-z]*", "chestnut free"),
+        ),
+        AllergenGroup(
+            id = "coconut",
+            userAliases = setOf("hindistan cevizi", "hindistan ceviz", "coconut", "coconuts"),
+            patterns = listOf(
+                trMultiWord("hindistan", "ceviz"),
+                Regex("(?:^| )coconut(?:s)?(?= |$)"),
+            ),
+            exclusions = exclusion("coconut free"),
         ),
         AllergenGroup(
             id = "tree_nuts",
@@ -456,7 +605,7 @@ object AllergenMatcher {
                 "nuts",
             ),
             patterns = TREE_NUT_PATTERNS + PEANUT_PATTERNS + exact("kuruyemis", "kuruyemisler", "nut", "nuts"),
-            exclusions = TREE_NUT_EXCLUSIONS + exclusion("fistiksiz", "peanut free", "peanuts free"),
+            exclusions = COMMON_NUT_EXCLUSIONS + exclusion("fistiksiz[a-z]*", "peanut free", "peanuts free"),
         ),
         AllergenGroup(
             id = "milk",
@@ -473,19 +622,32 @@ object AllergenMatcher {
                 "kazein",
                 "peynir",
                 "tereyagi",
+                "yogurt",
+                "yoghurt",
+                "krema",
+                "kaymak",
+                "ayran",
+                "kefir",
+                "labne",
+                "kasar",
+                "dondurma",
+                "butter",
+                "cheese",
+                "cream",
+                "whey",
             ),
             patterns = listOf(
                 trWord("sut"),
                 trWord("sutlac"),
                 trWord("suttoz"),
-                Regex("(?:^| )sut toz[a-z]*(?= |$)"),
+                trMultiWord("sut", "toz"),
                 trWord("dondurma"),
                 trWord("muhallebi"),
-                Regex("(?:^| )krem santi[a-z]*(?= |$)"),
+                trMultiWord("krem", "santi"),
                 trWord("kremsanti"),
                 trWord("laktoz"),
                 trWord("tereyag"),
-                Regex("(?:^| )tere yag[a-z]*(?= |$)"),
+                trMultiWord("tere", "yag"),
                 trWord("peynir"),
                 trWord("kasar"),
                 trWord("yogurt", "yogurd"),
@@ -526,14 +688,17 @@ object AllergenMatcher {
                 Regex("(?:^| )paneer(?= |$)"),
                 Regex("(?:^| )kefir(?= |$)"),
             ),
+            // Belirtisiz isim tamlamalarında iyelik eki (`sütü`, `kreması`, `yoğurdu`,
+            // `peyniri`) zorunlu tutulur; böylece yalın "yulaf süt" gibi ayrılmış
+            // malzemeler yanlışlıkla maskelenmez.
             exclusions = exclusion(
-                "badem sut[a-z]*",
-                "hindistan cevizi sut[a-z]*",
-                "yulaf sut[a-z]*",
-                "soya sut[a-z]*",
-                "pirinc sut[a-z]*",
-                "kaju sut[a-z]*",
-                "findik sut[a-z]*",
+                "badem sut(?:u[a-z]*|ler[a-z]*)",
+                "hindistan cevizi sut(?:u[a-z]*|ler[a-z]*)",
+                "yulaf sut(?:u[a-z]*|ler[a-z]*)",
+                "soya sut(?:u[a-z]*|ler[a-z]*)",
+                "pirinc sut(?:u[a-z]*|ler[a-z]*)",
+                "kaju sut(?:u[a-z]*|ler[a-z]*)",
+                "findik sut(?:u[a-z]*|ler[a-z]*)",
                 "bitkisel sut[a-z]*",
                 "vegan sut[a-z]*",
                 "vegan dondurma[a-z]*",
@@ -570,20 +735,20 @@ object AllergenMatcher {
                 "soy cream[a-z]*",
                 "vegan cream[a-z]*",
                 "cream of tartar",
-                "hindistan cevizi krema[a-z]*",
-                "badem krema[a-z]*",
-                "fistik krema[a-z]*",
-                "findik krema[a-z]*",
+                "hindistan cevizi krema(?:s[a-z]+|lar[a-z]*)",
+                "badem krema(?:s[a-z]+|lar[a-z]*)",
+                "fistik krema(?:s[a-z]+|lar[a-z]*)",
+                "findik krema(?:s[a-z]+|lar[a-z]*)",
                 "vegan krema[a-z]*",
                 "vegan peynir[a-z]*",
                 "bitkisel peynir[a-z]*",
-                "soya peynir[a-z]*",
+                "soya peynir(?:i[a-z]*|ler[a-z]*)",
                 "vegan yogurt[a-z]*",
                 "vegan yogurd[a-z]*",
-                "hindistan cevizi yogurd[a-z]*",
-                "badem yogurd[a-z]*",
-                "soya yogurd[a-z]*",
-                "yulaf yogurd[a-z]*",
+                "hindistan cevizi yogurd[a-z]+",
+                "badem yogurd[a-z]+",
+                "soya yogurd[a-z]+",
+                "yulaf yogurd[a-z]+",
                 "coconut yogurt[a-z]*",
                 "almond yogurt[a-z]*",
                 "soy yogurt[a-z]*",
@@ -596,12 +761,19 @@ object AllergenMatcher {
         ),
         AllergenGroup(
             id = "egg",
-            userAliases = setOf("yumurta", "egg", "eggs"),
+            userAliases = setOf("yumurta", "egg", "eggs", "mayonez", "mayonnaise", "mayo", "omlet", "omelet", "omelette"),
             patterns = listOf(
                 trWord("yumurta"),
                 trWord("mayonez"),
                 trWord("omlet"),
-                trWord("beze"),
+                // Hamur bezesi ("8 bezeye ayırın") ve kumaş bez ("temiz bir beze sarın")
+                // yanlış pozitiflerini önlemek için `beze` yalnız tatlı/meringue bağlamında eşlenir.
+                trMultiWord("yumurta aki", "beze"),
+                trMultiWord("beze", "tatli"),
+                trMultiWord("beze", "kurabiye"),
+                trMultiWord("beze", "pasta"),
+                trMultiWord("mini", "beze"),
+                trMultiWord("renkli", "beze"),
                 trWord("mereng"),
                 trWord("albumin"),
                 Regex("(?:^| )egg(?:s|white|whites|yolk|yolks)?(?= |$)"),
@@ -612,7 +784,7 @@ object AllergenMatcher {
                 Regex("(?:^| )aioli(?= |$)"),
             ),
             exclusions = exclusion(
-                "yumurtasiz",
+                "yumurtasiz[a-z]*",
                 "egg free",
                 "eggless",
                 "vegan mayonez",
@@ -631,13 +803,39 @@ object AllergenMatcher {
                 "coeliac",
                 "arpa",
                 "cavdar",
+                "un",
+                "ekmek",
+                "makarna",
+                "irmik",
+                "bulgur",
+                "galeta",
+                "kek",
+                "kurabiye",
+                "borek",
+                "yufka",
+                "flour",
+                "bread",
+                "pasta",
+                "barley",
+                "rye",
             ),
             patterns = listOf(
                 trWord("gluten"),
                 trWord("bugday"),
-                // Kısa 2 harfli `un` için yalnız arka ünlü uyumlu çekimler:
+                // Kısa 2 harfli `un` için yalnız arka ünlü uyumlu isim çekimleri,
+                // 1./2. çoğul iyelik (`unumuz`, `ununuz`) ve `unla-` fiil çekimleri:
                 // `uzun`, `tuzunu`, `unutma`, `unutmayın`, `unvan`, `ünite` eşleşmez.
-                Regex("(?:^| )un(?:lu(?:su(?:nu|na|nda|ndan|yla)?|lar(?:i(?:ni|na|nda|ndan|yla)?)?|y[au]|dan|da)?|lar(?:i(?:ni|na|nda|ndan|yla)?|a|da|dan|la)?|u(?:nu|na|nda|ndan|yla|la)?|un(?:u|a|da|dan|la)?|um(?:u|a|da|dan|la)?|a|da|dan|la)?(?= |$)"),
+                Regex(
+                    "(?:^| )un(?:" +
+                        "lu(?:su(?:nu|na|nda|ndan|yla)?|lar(?:i(?:ni|na|nda|ndan|yla)?)?|y[au]|dan|da)?" +
+                        "|la(?:y[a-z]+|n[a-z]+|d[a-z]+|m[a-z]+|r(?:i(?:ni|na|nda|ndan|yla)?|a|da|dan|la)?)?" +
+                        "|u(?:muz|nuz)(?:u|a|da|dan|la)?" +
+                        "|u(?:nu|na|nda|ndan|yla|la)?" +
+                        "|un(?:u|a|da|dan|la)?" +
+                        "|um(?:u|a|da|dan|la)?" +
+                        "|a|da|dan|la" +
+                        ")?(?= |$)",
+                ),
                 trWord("galeta"),
                 trWord("ekmek", "ekmeg"),
                 trWord("kek"),
@@ -687,21 +885,23 @@ object AllergenMatcher {
                 Regex("(?:^| )tortilla(?:s)?(?= |$)"),
                 Regex("(?:^| )pita(?:s)?(?= |$)"),
             ),
+            // Türkçe buğdaysız un tamlamalarında iyelik eki (`unu`, `ununu`, `unları`)
+            // zorunludur; böylece yalın "patates un" ifadesi yanlışlıkla maskelenmez.
             exclusions = exclusion(
                 "karabugday[a-z]*",
                 "kara bugday[a-z]*",
                 "buckwheat[a-z]*",
-                "misir un[a-z]*",
-                "pirinc un[a-z]*",
-                "badem un[a-z]*",
-                "nohut un[a-z]*",
-                "hindistan cevizi un[a-z]*",
-                "yulaf un[a-z]*",
-                "patates un[a-z]*",
-                "tapiyoka un[a-z]*",
-                "kestane un[a-z]*",
-                "findik un[a-z]*",
-                "mercimek un[a-z]*",
+                "misir un(?:u[a-z]*|lar[a-z]*)",
+                "pirinc un(?:u[a-z]*|lar[a-z]*)",
+                "badem un(?:u[a-z]*|lar[a-z]*)",
+                "nohut un(?:u[a-z]*|lar[a-z]*)",
+                "hindistan cevizi un(?:u[a-z]*|lar[a-z]*)",
+                "yulaf un(?:u[a-z]*|lar[a-z]*)",
+                "patates un(?:u[a-z]*|lar[a-z]*)",
+                "tapiyoka un(?:u[a-z]*|lar[a-z]*)",
+                "kestane un(?:u[a-z]*|lar[a-z]*)",
+                "findik un(?:u[a-z]*|lar[a-z]*)",
+                "mercimek un(?:u[a-z]*|lar[a-z]*)",
                 "glutensiz un[a-z]*",
                 "glutensiz ekmek[a-z]*",
                 "glutensiz makarna[a-z]*",
@@ -744,7 +944,20 @@ object AllergenMatcher {
         ),
         AllergenGroup(
             id = "soy",
-            userAliases = setOf("soya", "soya fasulyesi", "soy", "soya bean", "soybean", "soybeans"),
+            userAliases = setOf(
+                "soya",
+                "soya fasulyesi",
+                "soy",
+                "soya bean",
+                "soybean",
+                "soybeans",
+                "tofu",
+                "edamame",
+                "tempeh",
+                "miso",
+                "tamari",
+                "teriyaki",
+            ),
             patterns = listOf(
                 trWord("soya"),
                 // `soy` yalnızca tam kelime: Türkçe `soyun` / `soymak` / `soyulmuş` fiillerini yakalamaz.
@@ -756,28 +969,66 @@ object AllergenMatcher {
                 trWord("tamari"),
                 trWord("teriyaki"),
             ),
-            exclusions = exclusion("soyasiz", "soy free"),
+            exclusions = exclusion("soyasiz[a-z]*", "soy free"),
         ),
         AllergenGroup(
             id = "sesame",
-            userAliases = setOf("susam", "tahin", "sesame", "sesame seeds", "tahini"),
+            userAliases = setOf("susam", "tahin", "sesame", "sesame seeds", "tahini", "humus", "hummus"),
             patterns = listOf(
                 trWord("susam"),
                 trWord("tahin"),
-                trWord("helva"),
+                // İrmik/un helvası tahin veya susam içermez; helva yalnız susam/tahin
+                // bağlamında eşlenir.
+                trMultiWord("tahin", "helva"),
+                trMultiWord("tahinli", "helva"),
+                trMultiWord("susam", "helva"),
+                trMultiWord("susamli", "helva"),
+                trMultiWord("yaz", "helva"),
                 trWord("humus"),
                 Regex("(?:^| )sesame(?:s)?(?= |$)"),
                 Regex("(?:^| )tahini(?= |$)"),
                 Regex("(?:^| )halvah?(?= |$)"),
                 Regex("(?:^| )hummus(?= |$)"),
             ),
-            exclusions = exclusion("susamsiz", "tahinsiz", "sesame free"),
+            exclusions = exclusion(
+                "susamsiz[a-z]*",
+                "tahinsiz[a-z]*",
+                "sesame free",
+                "semolina halvah?",
+                "flour halvah?",
+                "carrot halvah?",
+            ),
         ),
         AllergenGroup(
             id = "fish",
-            userAliases = setOf("balik", "fish"),
+            userAliases = setOf(
+                "balik",
+                "fish",
+                "somon",
+                "hamsi",
+                "levrek",
+                "cipura",
+                "cupra",
+                "palamut",
+                "uskumru",
+                "sardalya",
+                "alabalik",
+                "mezgit",
+                "lufer",
+                "istavrit",
+                "ton baligi",
+                "salmon",
+                "tuna",
+                "sardine",
+                "sardines",
+                "trout",
+                "cod",
+                "mackerel",
+                "anchovy",
+                "anchovies",
+            ),
             patterns = FISH_PATTERNS,
-            exclusions = exclusion("baliksiz", "fish free", "shellfish", "crayfish", "crawfish"),
+            exclusions = exclusion("baliksiz[a-z]*", "fish free", "shellfish", "crayfish", "crawfish"),
         ),
         AllergenGroup(
             id = "shellfish",
@@ -785,12 +1036,20 @@ object AllergenMatcher {
                 "kabuklu deniz urunu",
                 "kabuklu deniz urunleri",
                 "karides",
+                "yengec",
+                "istakoz",
+                "kerevit",
                 "shellfish",
                 "crustacean",
                 "crustaceans",
                 "shrimp",
                 "prawn",
                 "prawns",
+                "crab",
+                "crabs",
+                "lobster",
+                "lobsters",
+                "crayfish",
             ),
             patterns = SHELLFISH_PATTERNS,
             exclusions = exclusion("shellfish free"),
@@ -804,25 +1063,49 @@ object AllergenMatcher {
                 "seafoods",
             ),
             patterns = FISH_PATTERNS + SHELLFISH_PATTERNS + MOLLUSC_PATTERNS + listOf(
-                Regex("(?:^| )deniz urun[a-z]*(?= |$)"),
+                trMultiWord("deniz", "urun"),
                 Regex("(?:^| )seafood(?:s)?(?= |$)"),
             ),
-            exclusions = exclusion("baliksiz", "fish free", "shellfish free", "seafood free"),
+            exclusions = exclusion("baliksiz[a-z]*", "fish free", "shellfish free", "seafood free"),
         ),
         AllergenGroup(
             id = "mollusc",
-            userAliases = setOf("yumusakca", "yumusakcalar", "mollusc", "molluscs", "mollusk", "mollusks"),
+            userAliases = setOf(
+                "yumusakca",
+                "yumusakcalar",
+                "midye",
+                "istiridye",
+                "kalamar",
+                "ahtapot",
+                "salyangoz",
+                "deniz taragi",
+                "mollusc",
+                "molluscs",
+                "mollusk",
+                "mollusks",
+                "mussel",
+                "mussels",
+                "oyster",
+                "oysters",
+                "squid",
+                "calamari",
+                "octopus",
+                "clam",
+                "clams",
+                "scallop",
+                "scallops",
+            ),
             patterns = MOLLUSC_PATTERNS,
         ),
         AllergenGroup(
             id = "mustard",
-            userAliases = setOf("hardal", "mustard"),
+            userAliases = setOf("hardal", "mustard", "dijon"),
             patterns = listOf(
                 trWord("hardal"),
                 Regex("(?:^| )mustard(?:s)?(?= |$)"),
                 Regex("(?:^| )dijon(?= |$)"),
             ),
-            exclusions = exclusion("hardalsiz", "mustard free"),
+            exclusions = exclusion("hardalsiz[a-z]*", "mustard free"),
         ),
         AllergenGroup(
             id = "celery",
@@ -832,13 +1115,13 @@ object AllergenMatcher {
                 Regex("(?:^| )celery(?= |$)"),
                 Regex("(?:^| )celeriac(?= |$)"),
             ),
-            exclusions = exclusion("kerevizsiz", "celery free"),
+            exclusions = exclusion("kerevizsiz[a-z]*", "celery free"),
         ),
         AllergenGroup(
             id = "lupin",
             userAliases = setOf("aci bakla", "termiye", "lupen", "lupin", "lupine", "lupini"),
             patterns = listOf(
-                Regex("(?:^| )aci bakla[a-z]*(?= |$)"),
+                trMultiWord("aci", "bakla"),
                 trWord("termiye"),
                 trWord("lupen"),
                 Regex("(?:^| )lupin(?:e|i|s)?(?= |$)"),
@@ -866,7 +1149,7 @@ object AllergenMatcher {
                 Regex("(?:^| )sul(?:f|ph)ur dioxide(?= |$)"),
                 Regex("(?:^| )metabisul(?:f|ph)ite(?:s)?(?= |$)"),
             ),
-            exclusions = exclusion("sulfitsiz", "sulfite free", "sulphite free"),
+            exclusions = exclusion("sulfitsiz[a-z]*", "sulfite free", "sulphite free"),
         ),
     )
 
@@ -900,11 +1183,32 @@ object AllergenMatcher {
     }
 
     /**
-     * Tarifin başlık, açıklama, malzeme ve adımlarını kullanıcının alerjenleriyle
-     * karşılaştırır ve her eşleşen alerjen için tek bir [AllergenMatch] döndürür.
+     * Ham metni noktalama (`,`, `;`, `.`, `/` vb.) ve bağlaç (`ve`, `veya`, `ile`,
+     * `and`, `or`, `with`) sınırlarından bölerek tekil normalize edilmiş ifade
+     * parçaları döndürür.
      *
-     * Her alan ayrı taranır; böylece komşu iki alanın uç kelimeleri birleşip
-     * sahte bir ifade oluşturamaz.
+     * Dışlama maskeleri yalnız bu parçaların her biri içinde uygulanır; böylece
+     * `"patates, un ve tuz"` gibi sıralı malzemeler yanlışlıkla `"patates unu"`
+     * maskesiyle silinmez (ADR-0024).
+     */
+    fun normalizeToClauses(text: String): List<String> {
+        if (text.isBlank()) return emptyList()
+        return buildList {
+            for (segment in CLAUSE_PUNCTUATION_REGEX.split(text)) {
+                val normalized = normalize(segment)
+                if (normalized.isEmpty()) continue
+                for (clause in CLAUSE_CONJUNCTION_REGEX.split(normalized)) {
+                    val trimmed = clause.trim()
+                    if (trimmed.isNotEmpty()) add(trimmed)
+                }
+            }
+        }
+    }
+
+    /**
+     * Tarifin başlık, açıklama, malzeme, adım ve isteğe bağlı ek metinlerini
+     * (ör. kişiselleştirilmiş başlık veya kişisel not) kullanıcının alerjenleriyle
+     * karşılaştırır ve her eşleşen alerjen için tek bir [AllergenMatch] döndürür.
      */
     fun findMatches(
         allergens: List<String>,
@@ -912,20 +1216,37 @@ object AllergenMatcher {
         ingredients: List<String>,
         steps: List<String>,
         description: String = "",
+        extraTexts: List<String> = emptyList(),
     ): List<AllergenMatch> {
         if (allergens.isEmpty()) return emptyList()
 
-        val normalizedFields = buildList {
-            normalize(title).takeIf { it.isNotEmpty() }?.let(::add)
-            normalize(description).takeIf { it.isNotEmpty() }?.let(::add)
+        val clauses = buildList {
+            addAll(normalizeToClauses(title))
+            addAll(normalizeToClauses(description))
             for (ingredient in ingredients) {
-                normalize(ingredient).takeIf { it.isNotEmpty() }?.let(::add)
+                addAll(normalizeToClauses(ingredient))
             }
             for (step in steps) {
-                normalize(step).takeIf { it.isNotEmpty() }?.let(::add)
+                addAll(normalizeToClauses(step))
+            }
+            for (extra in extraTexts) {
+                addAll(normalizeToClauses(extra))
             }
         }
-        if (normalizedFields.isEmpty()) return emptyList()
+        return findMatchesInClauses(allergens, clauses)
+    }
+
+    /**
+     * Önceden [normalizeToClauses] ile hazırlanmış ifade parçaları üzerinde
+     * deterministik alerjen taraması yapar. Değişmeyen alanların tekrar tekrar
+     * normalize edilmesini önlemek için (ör. içe aktarma önizlemesi satır
+     * düzenleme akışı) doğrudan kullanılabilir.
+     */
+    fun findMatchesInClauses(
+        allergens: List<String>,
+        clauses: List<String>,
+    ): List<AllergenMatch> {
+        if (allergens.isEmpty() || clauses.isEmpty()) return emptyList()
 
         val matches = mutableListOf<AllergenMatch>()
         val seenKeys = mutableSetOf<String>()
@@ -937,15 +1258,10 @@ object AllergenMatcher {
 
             val group = resolveGroup(normalizedAllergen)
             val matchedTerm = if (group != null) {
-                findFirstMatch(normalizedFields, group.patterns, group.exclusions)
+                findFirstMatch(clauses, group.patterns, group.exclusions)
             } else {
-                val fallbackPatterns = buildCustomPatterns(normalizedAllergen)
-                val fallbackExclusions = exclusion(
-                    "${Regex.escape(normalizedAllergen)}siz",
-                    "${Regex.escape(normalizedAllergen)}suz",
-                    "${Regex.escape(normalizedAllergen)} free",
-                )
-                findFirstMatch(normalizedFields, fallbackPatterns, fallbackExclusions)
+                val customRule = getOrBuildCustomRule(normalizedAllergen)
+                findFirstMatch(clauses, customRule.patterns, customRule.exclusions)
             }
 
             if (matchedTerm != null) {
@@ -964,20 +1280,24 @@ object AllergenMatcher {
      * Verilen kullanıcı alerjeninin (veya eş anlamlı grubunun) mevcut [warnings]
      * listesinde olumlu bir uyarı satırıyla zaten kapsanıp kapsanmadığını döndürür.
      *
-     * Olumsuz ya da yalnızca filtreleme bildiren satırlar (*"içermez"*,
-     * *"filtrelendi"*, *"free"*) uyarı kapsamı sayılmaz.
+     * Olumsuz, ikame ya da yalnızca filtreleme bildiren satırlar (*"içermez"*,
+     * *"kullanılmamıştır"*, *"filtrelendi"*, *"free"*, *"omitted"*) uyarı kapsamı
+     * sayılmaz.
      */
     fun isCoveredByWarnings(allergen: String, warnings: List<String>): Boolean {
         val normalizedAllergen = normalize(allergen)
         if (normalizedAllergen.isEmpty()) return false
         return warnings.any { warning ->
             val normalizedWarning = normalize(warning)
-            normalizedWarning.isNotEmpty() && warningCoversAllergen(normalizedWarning, normalizedAllergen)
+            normalizedWarning.isNotEmpty() &&
+                !NEGATIVE_WARNING_REGEX.containsMatchIn(normalizedWarning) &&
+                clausesCoverAllergen(normalizeToClauses(warning), normalizedAllergen)
         }
     }
 
     /**
-     * Eşleşen bir alerjen için istek diline uygun deterministik uyarı cümlesi üretir.
+     * Eşleşen bir alerjen (veya aynı gruptaki alerjenler) için istek diline uygun
+     * deterministik uyarı cümlesi üretir.
      */
     fun formatDeterministicWarning(allergen: String, language: String): String {
         val cleanAllergen = allergen.trim()
@@ -989,72 +1309,92 @@ object AllergenMatcher {
     }
 
     /**
-     * Mevcut (ör. modelden gelen) uyarıları koruyarak eşleşen her alerjen grubu
-     * için tekilleştirilmiş deterministik uyarı satırları ekler.
+     * Mevcut (ör. modelden gelen) uyarıları koruyarak eşleşen alerjenler için
+     * deterministik uyarı satırları ekler.
      *
-     * Eş anlamlı alerjen girdileri (ör. `süt` ve `süt ürünleri`) kanonik grup
-     * kimliği üzerinden tekilleştirilir; mevcut uyarılarda aynı grubu olumlu
-     * biçimde bildiren bir satır zaten varsa ikinci bir satır eklenmez.
+     * - Aynı kanonik gruba düşen birden fazla kullanıcı alerjeni (ör. `"arpa"` ve
+     *   `"buğday"` ya da `"peynir"` ve `"tereyağı"`) tek bir grup uyarısında
+     *   **tamamı anılarak** birleştirilir; hiçbir eşleşen alerjen düşürülmez.
+     * - Mevcut olumlu bir model uyarısı aynı grubu zaten kapsıyorsa yinelenen
+     *   satır eklenmez.
+     * - Olumsuz/ikame/filtreleme beyanları (*"kullanılmamıştır"*, *"içermez"*,
+     *   *"omitted"*, *"filtrelendi"*) deterministik uyarıyı asla bastırmaz ve
+     *   deterministik uyarı bu çelişkili satırların **üstünde** yer alır.
      */
     fun mergeWarnings(
         existingWarnings: List<String>,
         matches: List<AllergenMatch>,
         language: String,
     ): List<String> {
-        val result = mutableListOf<String>()
+        val positiveExisting = mutableListOf<String>()
+        val negativeExisting = mutableListOf<String>()
         val seenNormalized = mutableSetOf<String>()
-        val normalizedExisting = mutableListOf<String>()
+        val positiveClauses = mutableListOf<List<String>>()
 
         for (warning in existingWarnings) {
             val trimmed = warning.trim()
             if (trimmed.isEmpty()) continue
             val normalized = normalize(trimmed)
-            if (seenNormalized.add(normalized)) {
-                result += trimmed
-                normalizedExisting += normalized
+            if (!seenNormalized.add(normalized)) continue
+            if (NEGATIVE_WARNING_REGEX.containsMatchIn(normalized)) {
+                negativeExisting += trimmed
+            } else {
+                positiveExisting += trimmed
+                positiveClauses += normalizeToClauses(trimmed)
             }
         }
 
-        val seenDedupKeys = mutableSetOf<String>()
+        val groupedMatches = LinkedHashMap<String, MutableList<String>>()
+        val groupedSeen = HashMap<String, MutableSet<String>>()
         for (match in matches) {
-            val normalizedAllergen = normalize(match.userAllergen)
+            val trimmedAllergen = match.userAllergen.trim()
+            val normalizedAllergen = normalize(trimmedAllergen)
             if (normalizedAllergen.isEmpty()) continue
             val groupId = match.groupId ?: resolveGroup(normalizedAllergen)?.id
             val dedupKey = if (groupId != null) "group:$groupId" else "custom:$normalizedAllergen"
-            if (!seenDedupKeys.add(dedupKey)) continue
-
-            // Mevcut uyarılar aynı alerjen grubunu zaten olumlu biçimde bildiriyorsa
-            // (ör. model "Süt ürünü içerir" yazdıysa) yinelenen satır eklenmez.
-            if (normalizedExisting.any { warningCoversAllergen(it, normalizedAllergen) }) continue
-
-            val deterministic = formatDeterministicWarning(match.userAllergen, language)
-            val normalizedDeterministic = normalize(deterministic)
-            if (seenNormalized.add(normalizedDeterministic)) {
-                result += deterministic
-                normalizedExisting += normalizedDeterministic
+            val seenInGroup = groupedSeen.getOrPut(dedupKey) { mutableSetOf() }
+            if (seenInGroup.add(normalizedAllergen)) {
+                groupedMatches.getOrPut(dedupKey) { mutableListOf() }.add(trimmedAllergen)
             }
         }
 
-        return result
+        val addedDeterministic = mutableListOf<String>()
+        for ((_, groupAllergens) in groupedMatches) {
+            val uncoveredAllergens = groupAllergens.filterNot { allergen ->
+                val normalizedAllergen = normalize(allergen)
+                positiveClauses.any { clausesCoverAllergen(it, normalizedAllergen) }
+            }
+            if (uncoveredAllergens.isEmpty()) continue
+
+            val combinedLabel = uncoveredAllergens.joinToString(", ")
+            val deterministic = formatDeterministicWarning(combinedLabel, language)
+            val normalizedDeterministic = normalize(deterministic)
+            if (seenNormalized.add(normalizedDeterministic)) {
+                addedDeterministic += deterministic
+                positiveClauses += normalizeToClauses(deterministic)
+            }
+        }
+
+        return positiveExisting + addedDeterministic + negativeExisting
     }
 
-    private fun warningCoversAllergen(normalizedWarning: String, normalizedAllergen: String): Boolean {
-        if (NEGATIVE_WARNING_REGEX.containsMatchIn(normalizedWarning)) return false
+    private fun clausesCoverAllergen(clauses: List<String>, normalizedAllergen: String): Boolean {
+        if (clauses.isEmpty()) return false
         val group = resolveGroup(normalizedAllergen)
         if (group != null) {
-            val sanitized = maskExclusions(normalizedWarning, group.exclusions)
-            if (sanitized.isEmpty()) return false
-            return group.patterns.any { it.containsMatchIn(sanitized) } ||
-                group.aliasPatterns.any { it.containsMatchIn(sanitized) }
+            return clauses.any { clause ->
+                val sanitized = maskExclusions(clause, group.exclusions)
+                sanitized.isNotEmpty() && (
+                    group.patterns.any { it.containsMatchIn(sanitized) } ||
+                        group.aliasPatterns.any { it.containsMatchIn(sanitized) }
+                    )
+            }
         }
-        val patterns = buildCustomPatterns(normalizedAllergen)
-        val exclusions = exclusion(
-            "${Regex.escape(normalizedAllergen)}siz",
-            "${Regex.escape(normalizedAllergen)}suz",
-            "${Regex.escape(normalizedAllergen)} free",
-        )
-        val sanitized = maskExclusions(normalizedWarning, exclusions)
-        return sanitized.isNotEmpty() && patterns.any { it.containsMatchIn(sanitized) }
+        val customRule = getOrBuildCustomRule(normalizedAllergen)
+        return clauses.any { clause ->
+            val sanitized = maskExclusions(clause, customRule.exclusions)
+            sanitized.isNotEmpty() && customRule.patterns.any { it.containsMatchIn(sanitized) }
+        }
     }
 
     private fun resolveGroup(normalizedAllergen: String): AllergenGroup? {
@@ -1068,27 +1408,93 @@ object AllergenMatcher {
         return ALIAS_TO_GROUP[stripped]
     }
 
-    private fun buildCustomPatterns(normalizedAllergen: String): List<Regex> {
-        if (' ' in normalizedAllergen || normalizedAllergen.length < 4) {
-            return exact(normalizedAllergen)
+    private fun getOrBuildCustomRule(normalizedAllergen: String): CustomAllergenRule {
+        customRuleCache[normalizedAllergen]?.let { return it }
+        val built = buildCustomRule(normalizedAllergen)
+        if (customRuleCache.size >= MAX_CUSTOM_CACHE_SIZE) {
+            customRuleCache.clear()
         }
-        val softened = when (normalizedAllergen.last()) {
-            'k' -> normalizedAllergen.dropLast(1) + 'g'
-            'p' -> normalizedAllergen.dropLast(1) + 'b'
-            't' -> normalizedAllergen.dropLast(1) + 'd'
-            'c' -> normalizedAllergen.dropLast(1) + 'c'
-            else -> null
+        customRuleCache.putIfAbsent(normalizedAllergen, built)
+        return built
+    }
+
+    private fun buildCustomRule(normalizedAllergen: String): CustomAllergenRule {
+        val lastSpace = normalizedAllergen.lastIndexOf(' ')
+        if (lastSpace < 0) {
+            val patterns = if (normalizedAllergen.length < 3) {
+                exact(normalizedAllergen)
+            } else {
+                val stems = buildTurkishStems(normalizedAllergen)
+                listOf(
+                    trWordFromStems(stems),
+                    Regex("(?:^| )${enStemPattern(normalizedAllergen)}(?= |$)"),
+                )
+            }
+            val exclusions = exclusion(
+                "${Regex.escape(normalizedAllergen)}siz[a-z]*",
+                "${Regex.escape(normalizedAllergen)}suz[a-z]*",
+                "${Regex.escape(normalizedAllergen)} free",
+            )
+            return CustomAllergenRule(patterns = patterns, exclusions = exclusions)
         }
-        return listOf(trWord(normalizedAllergen, softened)) + enWord(normalizedAllergen)
+
+        val prefix = normalizedAllergen.substring(0, lastSpace)
+        val lastWord = normalizedAllergen.substring(lastSpace + 1)
+        val patterns = if (lastWord.length < 3) {
+            exact(normalizedAllergen)
+        } else {
+            val stems = buildMultiWordLastStems(lastWord)
+            listOf(
+                trMultiWordFromStems(prefix, stems),
+                Regex("(?:^| )${Regex.escape(prefix)} ${enStemPattern(lastWord)}(?= |$)"),
+            )
+        }
+        val exclusions = exclusion("${Regex.escape(normalizedAllergen)} free")
+        return CustomAllergenRule(patterns = patterns, exclusions = exclusions)
+    }
+
+    private fun buildTurkishStems(word: String): List<String> = buildList {
+        add(word)
+        if (word.length >= 3) {
+            when (word.last()) {
+                'k' -> add(word.dropLast(1) + 'g')
+                'p' -> add(word.dropLast(1) + 'b')
+                't' -> add(word.dropLast(1) + 'd')
+            }
+        }
+    }
+
+    /**
+     * Çok kelimeli Türkçe isim tamlamalarının son kelimesi iyelik ekiyle girilmiş
+     * olabilir (`çam fıstığı`, `hindistan cevizi`, `nar ekşisi`). Hem girilen biçimi
+     * hem ek düşürülmüş/sertleşmiş kökleri üreterek çekimli kullanımları yakalar.
+     */
+    private fun buildMultiWordLastStems(lastWord: String): List<String> = buildList {
+        addAll(buildTurkishStems(lastWord))
+        if (lastWord.length >= 4 && (lastWord.endsWith('i') || lastWord.endsWith('u'))) {
+            val bare = lastWord.dropLast(1)
+            add(bare)
+            when (bare.last()) {
+                'g' -> add(bare.dropLast(1) + 'k')
+                'b' -> add(bare.dropLast(1) + 'p')
+                'd' -> add(bare.dropLast(1) + 't')
+            }
+            if (lastWord.length >= 5 && (lastWord.endsWith("si") || lastWord.endsWith("su"))) {
+                val vowelBase = lastWord.dropLast(2)
+                if (vowelBase.isNotEmpty() && vowelBase.last() in TR_VOWELS) {
+                    add(vowelBase)
+                }
+            }
+        }
     }
 
     private fun findFirstMatch(
-        normalizedFields: List<String>,
+        clauses: List<String>,
         patterns: List<Regex>,
         exclusions: List<Regex>,
     ): String? {
-        for (field in normalizedFields) {
-            val sanitized = maskExclusions(field, exclusions)
+        for (clause in clauses) {
+            val sanitized = maskExclusions(clause, exclusions)
             if (sanitized.isEmpty()) continue
             for (pattern in patterns) {
                 val match = pattern.find(sanitized)
@@ -1100,9 +1506,9 @@ object AllergenMatcher {
         return null
     }
 
-    private fun maskExclusions(normalizedField: String, exclusions: List<Regex>): String {
-        if (exclusions.isEmpty()) return normalizedField
-        var current = normalizedField
+    private fun maskExclusions(clause: String, exclusions: List<Regex>): String {
+        if (exclusions.isEmpty()) return clause
+        var current = clause
         for (exclusion in exclusions) {
             current = exclusion.replace(current, " ")
         }

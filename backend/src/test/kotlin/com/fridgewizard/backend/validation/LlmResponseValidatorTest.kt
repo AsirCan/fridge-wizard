@@ -303,4 +303,53 @@ class LlmResponseValidatorTest {
         assertEquals("en", enResult.response.language)
         assertEquals("tr", fallbackResult.response.language)
     }
+
+    @Test
+    fun `model olumsuz beyan dondurse de deterministik uyari ustte enjekte edilir`() {
+        val trJson = """
+            {
+                "title": "Tereyağlı Sos",
+                "description": "Klasik sos",
+                "language": "tr",
+                "servings": 2,
+                "usedIngredients": [{ "name": "tereyağı", "quantity": 30.0, "unit": "g" }],
+                "steps": [{ "order": 1, "text": "Tereyağını eritin." }],
+                "allergenWarnings": ["Bu tarifte süt kullanılmamıştır."]
+            }
+        """.trimIndent()
+        val enJson = """
+            {
+                "title": "Butter Sauce",
+                "description": "Classic sauce",
+                "language": "en",
+                "servings": 2,
+                "usedIngredients": [{ "name": "butter", "quantity": 30.0, "unit": "g" }],
+                "steps": [{ "order": 1, "text": "Melt the butter." }],
+                "allergenWarnings": ["Milk was omitted from this recipe."]
+            }
+        """.trimIndent()
+
+        val trResult = LlmResponseValidator.validateAndMap(
+            jsonString = trJson,
+            provider = "gemini-3.8-flash",
+            promptVersion = "prompt-v1.0",
+            requestLanguage = "tr",
+            requestedAllergens = listOf("süt"),
+        ) as LlmResponseValidator.ValidationResult.Success
+        val enResult = LlmResponseValidator.validateAndMap(
+            jsonString = enJson,
+            provider = "gemini-3.8-flash",
+            promptVersion = "prompt-v1.0",
+            requestLanguage = "en",
+            requestedAllergens = listOf("milk"),
+        ) as LlmResponseValidator.ValidationResult.Success
+
+        assertEquals(2, trResult.response.allergenWarnings.size)
+        assertTrue(trResult.response.allergenWarnings[0].startsWith("Otomatik kontrol:"))
+        assertEquals("Bu tarifte süt kullanılmamıştır.", trResult.response.allergenWarnings[1])
+
+        assertEquals(2, enResult.response.allergenWarnings.size)
+        assertTrue(enResult.response.allergenWarnings[0].startsWith("Automatic check:"))
+        assertEquals("Milk was omitted from this recipe.", enResult.response.allergenWarnings[1])
+    }
 }

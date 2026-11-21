@@ -244,6 +244,7 @@ internal fun SavedRecipeDetailContent(
                     RecipeContent(
                         recipe = displayRecipe,
                         title = saved.displayTitle,
+                        personalNote = personalNote,
                         headerBadge = if (saved.isPersonalized || saved.cookCount > 0) {
                             {
                                 SavedRecipeBadge(

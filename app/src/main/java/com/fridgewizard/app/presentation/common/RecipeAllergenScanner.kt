@@ -33,6 +33,8 @@ internal object RecipeAllergenScanner {
         recipe: Recipe,
         userAllergens: List<String>,
         language: String = recipe.language.code,
+        displayTitle: String = recipe.title,
+        personalNote: String? = null,
     ): RecipeAllergenEvaluation {
         val cleanAllergens = userAllergens.map(String::trim).filter(String::isNotEmpty)
         val existingWarnings = recipe.allergenWarnings.map(String::trim).filter(String::isNotEmpty)
@@ -43,12 +45,21 @@ internal object RecipeAllergenScanner {
             )
         }
 
+        val extraTexts = buildList {
+            val trimmedTitle = displayTitle.trim()
+            if (trimmedTitle.isNotEmpty() && trimmedTitle != recipe.title.trim()) {
+                add(trimmedTitle)
+            }
+            personalNote?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
+        }
+
         val matches = AllergenMatcher.findMatches(
             allergens = cleanAllergens,
             title = recipe.title,
             description = recipe.description,
             ingredients = (recipe.usedIngredients + recipe.missingIngredients).map { it.name },
             steps = recipe.steps.map { it.text },
+            extraTexts = extraTexts,
         )
         val mergedWarnings = AllergenMatcher.mergeWarnings(
             existingWarnings = existingWarnings,
@@ -56,10 +67,10 @@ internal object RecipeAllergenScanner {
             language = language,
         )
 
-        val matchedKeys = matches.map { AllergenMatcher.normalize(it.userAllergen) }.toSet()
+        // Yalnız gerçekten olumlu bir uyarı satırında kapsanan alerjenler
+        // hatırlatma listesinden çıkarılır; eşleşen hiçbir alerjen sessizce düşmez.
         val unmatched = cleanAllergens.filterNot { allergen ->
-            val key = AllergenMatcher.normalize(allergen)
-            key in matchedKeys || AllergenMatcher.isCoveredByWarnings(allergen, mergedWarnings)
+            AllergenMatcher.isCoveredByWarnings(allergen, mergedWarnings)
         }
 
         return RecipeAllergenEvaluation(

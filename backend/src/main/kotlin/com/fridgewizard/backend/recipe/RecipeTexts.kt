@@ -20,7 +20,6 @@ internal sealed class RecipeTexts(
     abstract fun title(main: String): String
     abstract fun description(main: String): String
     abstract fun steps(main: String): List<String>
-    abstract fun allergenWarning(allergen: String): String
 
     object Turkish : RecipeTexts(
         defaultCuisine = "Türk mutfağı",
@@ -41,9 +40,6 @@ internal sealed class RecipeTexts(
             "Kalan malzemeleri ekleyin ve damak zevkinize göre baharatlayın.",
             "5 dakika daha pişirip sıcak servis edin.",
         )
-
-        override fun allergenWarning(allergen: String) =
-            "Bu tarif '$allergen' alerjeni açısından filtrelendi; yine de etiketleri kontrol edin."
     }
 
     object English : RecipeTexts(
@@ -65,9 +61,6 @@ internal sealed class RecipeTexts(
             "Add remaining ingredients and season to taste.",
             "Cook for another 5 minutes and serve warm.",
         )
-
-        override fun allergenWarning(allergen: String) =
-            "This recipe was filtered for the allergen '$allergen'; please still check labels."
     }
 
     companion object {
