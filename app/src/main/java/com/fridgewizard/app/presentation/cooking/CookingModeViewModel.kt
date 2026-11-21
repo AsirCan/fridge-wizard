@@ -6,6 +6,7 @@ import androidx.navigation.toRoute
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.common.EpochClock
 import com.fridgewizard.app.core.model.KitchenReadinessStep
+import com.fridgewizard.app.core.model.Recipe
 import com.fridgewizard.app.core.model.RecipeScaler
 import com.fridgewizard.app.core.model.StepDurationParser
 import com.fridgewizard.app.domain.repository.CookingTimerNotifier
@@ -154,10 +155,20 @@ class CookingModeViewModel @Inject constructor(
         }
     }
 
+    private data class ResolvedCookingRecipe(
+        val recipe: Recipe,
+        val displayTitle: String?,
+        val personalNote: String?,
+    )
+
     /**
      * Tarif iki kaynaktan birleşik olarak gözlenir; kullanıcı pişirme
      * modundayken tarifi kaydederse (ya da kaydını silerse) kaynak sessizce
      * değişir ve ekran çizilmeye devam eder.
+     *
+     * Kayıtlı tarifin özelleştirilmiş başlığı (`displayTitle`) ve kişisel notu
+     * (`userNote`) da durumla birlikte taşınır ki ilk adımdaki alerjen taraması
+     * kayıtlı tarif detayıyla aynı alanları tarasın (issue #233, ADR-0024).
      */
     private fun observeRecipe() {
         viewModelScope.launch(dispatchers.io) {
@@ -165,18 +176,33 @@ class CookingModeViewModel @Inject constructor(
                 savedRecipeRepository.observeSavedRecipe(route.recipeId),
                 historyRepository.observeHistory(),
             ) { saved, history ->
-                saved?.recipe ?: history.firstOrNull { it.recipe.id == route.recipeId }?.recipe
+                when {
+                    saved != null -> ResolvedCookingRecipe(
+                        recipe = saved.recipe,
+                        displayTitle = saved.displayTitle,
+                        personalNote = saved.userNote?.takeIf { it.isNotBlank() },
+                    )
+                    else -> history.firstOrNull { it.recipe.id == route.recipeId }?.let { entry ->
+                        ResolvedCookingRecipe(
+                            recipe = entry.recipe,
+                            displayTitle = null,
+                            personalNote = null,
+                        )
+                    }
+                }
             }.collect { found ->
                 // Miktarlar hedef porsiyona ölçeklenir; süreler ve adım metni
                 // değişmez (RecipeScaler). Adım kartındaki malzeme rozetleri
                 // bu ölçekli listeden türediği için porsiyon değişikliği
                 // rozetlere de yansır (issue #149 kabul ölçütü).
-                val scaled = found?.let { RecipeScaler.scale(it, route.servings) }
+                val scaled = found?.recipe?.let { RecipeScaler.scale(it, route.servings) }
                 val lastIndex = (scaled?.steps?.size ?: 0) - 1
                 setState {
                     copy(
                         isLoading = false,
                         recipe = scaled,
+                        displayTitle = found?.displayTitle,
+                        personalNote = found?.personalNote,
                         // Tarif değişip kısaldıysa (kayıt güncellendi) imleç
                         // var olmayan bir adımda kalmasın.
                         currentStepIndex = currentStepIndex.coerceIn(0, maxOf(0, lastIndex)),

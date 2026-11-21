@@ -68,9 +68,12 @@ object AllergenMatcher {
     private val CLAUSE_CONJUNCTION_REGEX = Regex("(?:^| )(?:ve|veya|ya da|ile|and|or|with)(?= |$)")
 
     private const val MAX_CUSTOM_CACHE_SIZE = 256
+    private const val DETERMINISTIC_PREFIX_TR = "otomatik kontrol"
+    private const val DETERMINISTIC_PREFIX_EN = "automatic check"
 
     private val USER_ALLERGEN_NOISE_SUFFIXES = listOf(
         " alerjisi",
+        " alerjim",
         " alerji",
         " intoleransi",
         " intolerans",
@@ -288,7 +291,9 @@ object AllergenMatcher {
     private val PISTACHIO_EXCLUSIONS: List<Regex> = exclusion(
         "yer fistig[a-z]*",
         "yer fistik[a-z]*",
-        "fistik ezme[a-z]*",
+        // Antep/şam/boz/toz/yeşil/file önekiyle gelen fıstık ezmesi Antep fıstığıdır;
+        // yalın "fıstık ezmesi" (peanut butter) dışlanır.
+        "(?<!\\b(?:antep|sam|boz|toz|yesil|file) )fistik ezme[a-z]*",
         "cam fistig[a-z]*",
         "cam fistik[a-z]*",
         "dolmalik fistig[a-z]*",
@@ -388,7 +393,9 @@ object AllergenMatcher {
         COMMON_NUT_EXCLUSIONS + exclusion(
             "yer fistig[a-z]*",
             "yer fistik[a-z]*",
-            "fistik ezme[a-z]*",
+            // Antep/şam/boz/toz/yeşil/file/çam/dolmalık önekiyle gelen fıstık ezmesi
+            // ağaç yemişidir; yalnızca yalın "fıstık ezmesi" (peanut butter) dışlanır.
+            "(?<!\\b(?:antep|sam|boz|toz|yesil|file|cam|dolmalik) )fistik ezme[a-z]*",
             "fistiksiz[a-z]*",
         )
 
@@ -1278,11 +1285,14 @@ object AllergenMatcher {
 
     /**
      * Verilen kullanıcı alerjeninin (veya eş anlamlı grubunun) mevcut [warnings]
-     * listesinde olumlu bir uyarı satırıyla zaten kapsanıp kapsanmadığını döndürür.
+     * listesinde modelden gelen olumlu bir uyarı satırıyla zaten kapsanıp
+     * kapsanmadığını döndürür.
      *
      * Olumsuz, ikame ya da yalnızca filtreleme bildiren satırlar (*"içermez"*,
-     * *"kullanılmamıştır"*, *"filtrelendi"*, *"free"*, *"omitted"*) uyarı kapsamı
-     * sayılmaz.
+     * *"kullanılmamıştır"*, *"filtrelendi"*, *"free"*, *"omitted"*) ile
+     * [formatDeterministicWarning] tarafından üretilen deterministik uyarılar
+     * kapsama sayılmaz; böylece bir grubun deterministik uyarısı başka bir
+     * grubun eşleşmesini veya hatırlatmasını asla düşürmez (ADR-0024).
      */
     fun isCoveredByWarnings(allergen: String, warnings: List<String>): Boolean {
         val normalizedAllergen = normalize(allergen)
@@ -1290,6 +1300,7 @@ object AllergenMatcher {
         return warnings.any { warning ->
             val normalizedWarning = normalize(warning)
             normalizedWarning.isNotEmpty() &&
+                !isNormalizedDeterministicWarning(normalizedWarning) &&
                 !NEGATIVE_WARNING_REGEX.containsMatchIn(normalizedWarning) &&
                 clausesCoverAllergen(normalizeToClauses(warning), normalizedAllergen)
         }
@@ -1315,8 +1326,9 @@ object AllergenMatcher {
      * - Aynı kanonik gruba düşen birden fazla kullanıcı alerjeni (ör. `"arpa"` ve
      *   `"buğday"` ya da `"peynir"` ve `"tereyağı"`) tek bir grup uyarısında
      *   **tamamı anılarak** birleştirilir; hiçbir eşleşen alerjen düşürülmez.
-     * - Mevcut olumlu bir model uyarısı aynı grubu zaten kapsıyorsa yinelenen
-     *   satır eklenmez.
+     * - Yalnız modelden gelen mevcut olumlu uyarılar kapsama sayılır; deterministik
+     *   uyarılar (gerek mevcut gerek bu çağrıda üretilen) kapsama hesabına girmez,
+     *   böylece bir grubun uyarısı başka bir grubun eşleşmesini asla bastırmaz.
      * - Olumsuz/ikame/filtreleme beyanları (*"kullanılmamıştır"*, *"içermez"*,
      *   *"omitted"*, *"filtrelendi"*) deterministik uyarıyı asla bastırmaz ve
      *   deterministik uyarı bu çelişkili satırların **üstünde** yer alır.
@@ -1340,7 +1352,11 @@ object AllergenMatcher {
                 negativeExisting += trimmed
             } else {
                 positiveExisting += trimmed
-                positiveClauses += normalizeToClauses(trimmed)
+                // Yalnız modelden gelen olumlu uyarılar kapsama sayılır; önceki
+                // turdan kalan deterministik uyarılar başka grupları bastıramaz.
+                if (!isNormalizedDeterministicWarning(normalized)) {
+                    positiveClauses += normalizeToClauses(trimmed)
+                }
             }
         }
 
@@ -1351,7 +1367,11 @@ object AllergenMatcher {
             val normalizedAllergen = normalize(trimmedAllergen)
             if (normalizedAllergen.isEmpty()) continue
             val groupId = match.groupId ?: resolveGroup(normalizedAllergen)?.id
-            val dedupKey = if (groupId != null) "group:$groupId" else "custom:$normalizedAllergen"
+            val dedupKey = if (groupId != null) {
+                "group:$groupId"
+            } else {
+                "custom:${stripAllergenNoiseSuffixes(normalizedAllergen)}"
+            }
             val seenInGroup = groupedSeen.getOrPut(dedupKey) { mutableSetOf() }
             if (seenInGroup.add(normalizedAllergen)) {
                 groupedMatches.getOrPut(dedupKey) { mutableListOf() }.add(trimmedAllergen)
@@ -1371,12 +1391,17 @@ object AllergenMatcher {
             val normalizedDeterministic = normalize(deterministic)
             if (seenNormalized.add(normalizedDeterministic)) {
                 addedDeterministic += deterministic
-                positiveClauses += normalizeToClauses(deterministic)
             }
         }
 
         return positiveExisting + addedDeterministic + negativeExisting
     }
+
+    private fun isNormalizedDeterministicWarning(normalizedWarning: String): Boolean =
+        normalizedWarning == DETERMINISTIC_PREFIX_TR ||
+            normalizedWarning.startsWith("$DETERMINISTIC_PREFIX_TR ") ||
+            normalizedWarning == DETERMINISTIC_PREFIX_EN ||
+            normalizedWarning.startsWith("$DETERMINISTIC_PREFIX_EN ")
 
     private fun clausesCoverAllergen(clauses: List<String>, normalizedAllergen: String): Boolean {
         if (clauses.isEmpty()) return false
@@ -1397,24 +1422,37 @@ object AllergenMatcher {
         }
     }
 
-    private fun resolveGroup(normalizedAllergen: String): AllergenGroup? {
-        ALIAS_TO_GROUP[normalizedAllergen]?.let { return it }
+    private fun stripAllergenNoiseSuffixes(normalizedAllergen: String): String {
         var stripped = normalizedAllergen
-        for (suffix in USER_ALLERGEN_NOISE_SUFFIXES) {
-            if (stripped.endsWith(suffix)) {
-                stripped = stripped.removeSuffix(suffix).trim()
+        var changed = true
+        while (changed) {
+            changed = false
+            for (suffix in USER_ALLERGEN_NOISE_SUFFIXES) {
+                if (stripped.endsWith(suffix)) {
+                    val candidate = stripped.removeSuffix(suffix).trim()
+                    if (candidate.isNotEmpty()) {
+                        stripped = candidate
+                        changed = true
+                    }
+                }
             }
         }
-        return ALIAS_TO_GROUP[stripped]
+        return stripped
+    }
+
+    private fun resolveGroup(normalizedAllergen: String): AllergenGroup? {
+        ALIAS_TO_GROUP[normalizedAllergen]?.let { return it }
+        return ALIAS_TO_GROUP[stripAllergenNoiseSuffixes(normalizedAllergen)]
     }
 
     private fun getOrBuildCustomRule(normalizedAllergen: String): CustomAllergenRule {
-        customRuleCache[normalizedAllergen]?.let { return it }
-        val built = buildCustomRule(normalizedAllergen)
+        val lookupKey = stripAllergenNoiseSuffixes(normalizedAllergen)
+        customRuleCache[lookupKey]?.let { return it }
+        val built = buildCustomRule(lookupKey)
         if (customRuleCache.size >= MAX_CUSTOM_CACHE_SIZE) {
             customRuleCache.clear()
         }
-        customRuleCache.putIfAbsent(normalizedAllergen, built)
+        customRuleCache.putIfAbsent(lookupKey, built)
         return built
     }
 

@@ -1,6 +1,7 @@
 package com.fridgewizard.shared.allergen
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -880,5 +881,151 @@ class AllergenMatcherTest {
             ),
         )
         assertTrue("Yokluk eki taşıyan ifadeler eşleşmemeli: $matches", matches.isEmpty())
+    }
+
+    // ── Deterministik uyarıların kapsama girmemesi, fıstık ezmesi ve sonekler ─
+
+    @Test
+    fun `deterministik uyari baska bir grubun eslesmesini ve hatirlatmasini bastirmaz`() {
+        val bothMatches = AllergenMatcher.findMatches(
+            allergens = listOf("fıstık", "Antep fıstığı"),
+            title = "Karışık Tatlı",
+            ingredients = listOf("100 g yer fıstığı, 100 g Antep fıstığı"),
+            steps = listOf("Karıştırın."),
+        )
+        val bothWarnings = AllergenMatcher.mergeWarnings(emptyList(), bothMatches, "tr")
+        assertEquals("İki grup da ayrı uyarı üretmeli: $bothWarnings", 2, bothWarnings.size)
+        assertTrue(bothWarnings.any { it.contains("'fıstık'") })
+        assertTrue(bothWarnings.any { it.contains("'Antep fıstığı'") })
+
+        val ambiguousMatches = AllergenMatcher.findMatches(
+            allergens = listOf("fıstık", "Antep fıstığı"),
+            title = "Tatlı",
+            ingredients = listOf("şeker"),
+            steps = listOf("Fıstıkları serpin."),
+        )
+        val ambiguousWarnings = AllergenMatcher.mergeWarnings(emptyList(), ambiguousMatches, "tr")
+        assertEquals("Belirsiz fıstıkta iki grup da uyarı üretmeli: $ambiguousWarnings", 2, ambiguousWarnings.size)
+
+        val peanutOnlyMatches = AllergenMatcher.findMatches(
+            allergens = listOf("fıstık", "Antep fıstığı"),
+            title = "Kurabiye",
+            ingredients = listOf("100 g yer fıstığı"),
+            steps = listOf("Pişirin."),
+        )
+        val peanutOnlyWarnings = AllergenMatcher.mergeWarnings(emptyList(), peanutOnlyMatches, "tr")
+        assertEquals(1, peanutOnlyWarnings.size)
+        assertFalse(
+            "Deterministik fıstık uyarısı Antep fıstığını kapsamış sayılmamalı",
+            AllergenMatcher.isCoveredByWarnings("Antep fıstığı", peanutOnlyWarnings),
+        )
+        assertFalse(
+            "Deterministik TR uyarı kapsama sayılmamalı",
+            AllergenMatcher.isCoveredByWarnings("fıstık", peanutOnlyWarnings),
+        )
+        assertFalse(
+            "Deterministik EN uyarı kapsama sayılmamalı",
+            AllergenMatcher.isCoveredByWarnings(
+                "peanut",
+                listOf(AllergenMatcher.formatDeterministicWarning("peanut", "en")),
+            ),
+        )
+
+        val hazelnutTreeNutMatches = AllergenMatcher.findMatches(
+            allergens = listOf("fındık", "ağaç yemişi"),
+            title = "Kek",
+            ingredients = listOf("fındık, ceviz"),
+            steps = listOf("Fırınlayın."),
+        )
+        val hazelnutTreeNutWarnings = AllergenMatcher.mergeWarnings(emptyList(), hazelnutTreeNutMatches, "tr")
+        assertEquals("Alt grup uyarısı üst grubu bastırmamalı: $hazelnutTreeNutWarnings", 2, hazelnutTreeNutWarnings.size)
+        assertTrue(hazelnutTreeNutWarnings.any { it.contains("'ağaç yemişi'") })
+
+        val fishSeafoodMatches = AllergenMatcher.findMatches(
+            allergens = listOf("somon", "deniz ürünleri"),
+            title = "Izgara",
+            ingredients = listOf("200 g somon"),
+            steps = listOf("Pişirin."),
+        )
+        val fishSeafoodWarnings = AllergenMatcher.mergeWarnings(emptyList(), fishSeafoodMatches, "tr")
+        assertEquals(2, fishSeafoodWarnings.size)
+        assertTrue(fishSeafoodWarnings.any { it.contains("'deniz ürünleri'") })
+
+        val molluscShellfishMatches = AllergenMatcher.findMatches(
+            allergens = listOf("midye", "kabuklu deniz ürünü"),
+            title = "Tava",
+            ingredients = listOf("300 g midye"),
+            steps = listOf("Pişirin."),
+        )
+        val molluscShellfishWarnings = AllergenMatcher.mergeWarnings(emptyList(), molluscShellfishMatches, "tr")
+        assertEquals(2, molluscShellfishWarnings.size)
+        assertTrue(molluscShellfishWarnings.any { it.contains("'kabuklu deniz ürünü'") })
+    }
+
+    @Test
+    fun `Antep boz yesil sam toz file fistik ezmesi pistachio ve agac yemisi uyarisi uretir`() {
+        val pistachioPastes = listOf(
+            "2 yemek kaşığı Antep fıstık ezmesi",
+            "2 yemek kaşığı boz fıstık ezmesi",
+            "2 yemek kaşığı yeşil fıstık ezmesi",
+            "2 yemek kaşığı şam fıstık ezmesi",
+            "2 yemek kaşığı toz fıstık ezmesi",
+            "2 yemek kaşığı file fıstık ezmesi",
+        )
+        for (paste in pistachioPastes) {
+            val matches = AllergenMatcher.findMatches(
+                allergens = listOf("Antep fıstığı", "ağaç yemişi"),
+                title = "Tatlı",
+                ingredients = listOf(paste),
+                steps = listOf("Karıştırın."),
+            )
+            assertEquals(
+                "Eşleşmeliydi: $paste",
+                listOf("Antep fıstığı", "ağaç yemişi"),
+                matches.map { it.userAllergen },
+            )
+
+            val peanutMatches = AllergenMatcher.findMatches(
+                allergens = listOf("yer fıstığı"),
+                title = "Tatlı",
+                ingredients = listOf(paste),
+                steps = listOf("Karıştırın."),
+            )
+            assertTrue("Yer fıstığı tetiklenmemeli ($paste): $peanutMatches", peanutMatches.isEmpty())
+        }
+
+        // Yalın "fıstık ezmesi" hâlâ yer fıstığı ezmesi sayılır ve Antep/ağaç yemişinde dışlanır.
+        val plainPeanutButter = AllergenMatcher.findMatches(
+            allergens = listOf("Antep fıstığı", "ağaç yemişi"),
+            title = "Sos",
+            ingredients = listOf("2 yemek kaşığı fıstık ezmesi"),
+            steps = listOf("Karıştırın."),
+        )
+        assertTrue("Yalın fıstık ezmesi dışlanmalı: $plainPeanutButter", plainPeanutButter.isEmpty())
+    }
+
+    @Test
+    fun `sozluk disi ozel alerjenlerde gurultu sonekleri soyulur`() {
+        val cases = listOf(
+            "çilek alerjisi" to "200 g çilek",
+            "çilek alerjim" to "200 g çilek",
+            "histamin intoleransı" to "fermente histamin kaynağı",
+            "strawberry allergy" to "200 g strawberries",
+            "avocado intolerance" to "1 ripe avocado",
+        )
+        for ((allergen, ingredient) in cases) {
+            val matches = AllergenMatcher.findMatches(
+                allergens = listOf(allergen),
+                title = "Salata",
+                ingredients = listOf(ingredient),
+                steps = listOf("Servis edin."),
+            )
+            assertEquals("Eşleşmeliydi: $allergen ↔ $ingredient", listOf(allergen), matches.map { it.userAllergen })
+        }
+
+        assertTrue(
+            "Özel alerjen soneki soyularak model uyarısıyla da kapsanmalı",
+            AllergenMatcher.isCoveredByWarnings("çilek alerjisi", listOf("Çilek içerir.")),
+        )
     }
 }

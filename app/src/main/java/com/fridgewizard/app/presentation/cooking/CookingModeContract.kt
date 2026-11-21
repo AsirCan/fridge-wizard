@@ -29,6 +29,18 @@ data class CookingModeUiState(
     val completedCookCount: Int? = null,
     /** Kullanıcının ayarlarda eklediği güncel alerjen listesi (issue #233, ADR-0024). */
     val userAllergens: List<String> = emptyList(),
+    /**
+     * Kayıtlı tarifte kullanıcının özelleştirdiği başlık (`SavedRecipe.displayTitle`);
+     * kayıt yoksa `null` (bu durumda `recipe.title` kullanılır). Alerjen taramasına
+     * detay ekranıyla aynı biçimde dahil edilir (issue #233, ADR-0024).
+     */
+    val displayTitle: String? = null,
+    /**
+     * Kayıtlı tarifte kullanıcının kişisel notu (`SavedRecipe.userNote`); boşsa veya
+     * kayıt yoksa `null`. Alerjen taramasına detay ekranıyla aynı biçimde dahil edilir
+     * (issue #233, ADR-0024).
+     */
+    val personalNote: String? = null,
 ) : UiState {
 
     val steps: List<RecipeStep> get() = recipe?.steps.orEmpty()

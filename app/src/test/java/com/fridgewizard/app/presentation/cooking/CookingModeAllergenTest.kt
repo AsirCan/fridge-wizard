@@ -143,6 +143,53 @@ class CookingModeAllergenTest {
         }
 
     @Test
+    fun `kayitli tarifin displayTitle ve personalNote alanlari ilk adim alerjen taramasina dahil edilir`() =
+        runComposeUiTest {
+            val baseRecipe = ScreenshotFixtures.recipe.copy(
+                title = "Pratik Sos",
+                description = "Basit sos",
+                usedIngredients = listOf(
+                    RecipeIngredient(
+                        id = "ing-1",
+                        name = "Domates",
+                        quantity = 2.0,
+                        unit = MeasurementUnit.PIECE,
+                    ),
+                ),
+                missingIngredients = emptyList(),
+                steps = listOf(RecipeStep(order = 1, text = "Karıştırıp pişirin.")),
+                allergenWarnings = emptyList(),
+            )
+            val state = CookingModeUiState(
+                isLoading = false,
+                recipe = baseRecipe,
+                currentStepIndex = 0,
+                userAllergens = listOf("yer fıstığı", "süt"),
+                displayTitle = "Fıstık Ezmeli Sos",
+                personalNote = "Servis ederken tereyağı ekle.",
+            )
+
+            setContent {
+                FridgeWizardTheme {
+                    CompositionLocalProvider(LocalReduceMotion provides true) {
+                        CookingModeContent(
+                            state = state,
+                            onAction = {},
+                            onNavigateBack = {},
+                        )
+                    }
+                }
+            }
+
+            val warningNode = onNodeWithTag("cooking_allergen_section").assertIsDisplayed().fetchSemanticsNode()
+            val warningTexts = warningNode.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+            assertTrue("Kırmızı uyarı kartı başlığı taşımalı: $warningTexts", warningTexts.contains("Alerjen uyarıları"))
+            assertTrue("displayTitle içindeki alerjen yakalanmalı: $warningTexts", warningTexts.any { it.contains("yer fıstığı") })
+            assertTrue("personalNote içindeki alerjen yakalanmalı: $warningTexts", warningTexts.any { it.contains("süt") })
+            onNodeWithTag("cooking_allergen_reminder").assertDoesNotExist()
+        }
+
+    @Test
     fun `alerjen uyarisi ve hatirlatmasi olan pisirme modu 200 yazi olceginde erisilebilirlik kapisindan gecer`() {
         val originalLocale = Locale.getDefault()
         try {

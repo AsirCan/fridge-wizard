@@ -319,6 +319,57 @@ class RecipeContentTest {
     }
 
     @Test
+    fun `deterministik uyari baska grubun uyarisini ve hatirlatmasini dusurmez`() {
+        val peanutOnlyRecipe = ScreenshotFixtures.recipe.copy(
+            title = "Yer Fıstıklı Sos",
+            description = "Kremamsı sos",
+            usedIngredients = listOf(
+                RecipeIngredient(id = "ing-1", name = "100 g yer fıstığı", quantity = 100.0, unit = MeasurementUnit.GRAM),
+            ),
+            missingIngredients = emptyList(),
+            steps = listOf(RecipeStep(order = 1, text = "Karıştırın.")),
+            allergenWarnings = emptyList(),
+        )
+        val peanutOnlyEval = RecipeAllergenScanner.evaluate(
+            recipe = peanutOnlyRecipe,
+            userAllergens = listOf("fıstık", "Antep fıstığı"),
+            language = "tr",
+        )
+        assertEquals(1, peanutOnlyEval.warnings.size)
+        assertTrue(peanutOnlyEval.warnings.single().contains("'fıstık'"))
+        assertEquals(listOf("Antep fıstığı"), peanutOnlyEval.unmatchedAllergens)
+
+        // Önceki taramadan kayıtlı deterministik uyarı da başka grubu hatırlatmadan silmemeli.
+        val savedDeterministicEval = RecipeAllergenScanner.evaluate(
+            recipe = peanutOnlyRecipe.copy(allergenWarnings = peanutOnlyEval.warnings),
+            userAllergens = listOf("fıstık", "Antep fıstığı"),
+            language = "tr",
+        )
+        assertEquals(1, savedDeterministicEval.warnings.size)
+        assertEquals(listOf("Antep fıstığı"), savedDeterministicEval.unmatchedAllergens)
+
+        val bothRecipe = peanutOnlyRecipe.copy(
+            usedIngredients = listOf(
+                RecipeIngredient(
+                    id = "ing-1",
+                    name = "100 g yer fıstığı, 100 g Antep fıstığı",
+                    quantity = 200.0,
+                    unit = MeasurementUnit.GRAM,
+                ),
+            ),
+        )
+        val bothEval = RecipeAllergenScanner.evaluate(
+            recipe = bothRecipe,
+            userAllergens = listOf("fıstık", "Antep fıstığı"),
+            language = "tr",
+        )
+        assertEquals(2, bothEval.warnings.size)
+        assertTrue(bothEval.warnings.any { it.contains("'fıstık'") })
+        assertTrue(bothEval.warnings.any { it.contains("'Antep fıstığı'") })
+        assertTrue(bothEval.unmatchedAllergens.isEmpty())
+    }
+
+    @Test
     fun `import onizleme uyari ve hatirlatma kartlari ayri baslik ve heading semantigi tasir`() {
         val state = ScreenshotFixtures.importPreview.copy(
             allergenWarnings = listOf("Otomatik kontrol: Bu tarif 'gluten' içerebilir."),

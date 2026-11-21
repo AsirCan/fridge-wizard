@@ -311,8 +311,9 @@ class ImportPreviewViewModel @Inject constructor(
             matches = matches,
             language = language.code,
         )
+        val matchedKeys = matches.mapTo(HashSet()) { AllergenMatcher.normalize(it.userAllergen) }
         val unmatched = cleanAllergens.filterNot { allergen ->
-            AllergenMatcher.isCoveredByWarnings(allergen, warnings)
+            AllergenMatcher.normalize(allergen) in matchedKeys
         }
         return ImportAllergenScan(warnings = warnings, unmatchedAllergens = unmatched)
     }

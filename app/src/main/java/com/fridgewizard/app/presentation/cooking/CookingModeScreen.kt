@@ -292,6 +292,8 @@ private fun CookingStepBody(
         CookingAllergenBanner(
             recipe = recipe,
             userAllergens = state.userAllergens,
+            displayTitle = state.displayTitle ?: recipe.title,
+            personalNote = state.personalNote,
         )
     }
 
@@ -355,16 +357,20 @@ private fun CookingStepBody(
 private fun CookingAllergenBanner(
     recipe: Recipe,
     userAllergens: List<String>,
+    displayTitle: String = recipe.title,
+    personalNote: String? = null,
 ) {
     val locales = LocalConfiguration.current.locales
     val warningLanguage = (if (!locales.isEmpty) locales[0]?.language else null)
         ?.takeIf { it.isNotBlank() }
         ?: recipe.language.code
-    val evaluation = remember(recipe, userAllergens, warningLanguage) {
+    val evaluation = remember(recipe, displayTitle, personalNote, userAllergens, warningLanguage) {
         RecipeAllergenScanner.evaluate(
             recipe = recipe,
             userAllergens = userAllergens,
             language = warningLanguage,
+            displayTitle = displayTitle,
+            personalNote = personalNote,
         )
     }
     if (evaluation.warnings.isEmpty() && evaluation.unmatchedAllergens.isEmpty()) return

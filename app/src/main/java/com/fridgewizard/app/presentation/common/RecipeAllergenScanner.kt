@@ -67,10 +67,13 @@ internal object RecipeAllergenScanner {
             language = language,
         )
 
-        // Yalnız gerçekten olumlu bir uyarı satırında kapsanan alerjenler
-        // hatırlatma listesinden çıkarılır; eşleşen hiçbir alerjen sessizce düşmez.
+        val matchedKeys = matches.mapTo(HashSet()) { AllergenMatcher.normalize(it.userAllergen) }
+        // Deterministik taramada doğrudan eşleşen ya da modelden gelen olumlu
+        // bir uyarı satırında kapsanan alerjenler hatırlatma listesinden çıkarılır;
+        // bir grubun deterministik uyarısı başka bir grubu hatırlatmadan düşürmez.
         val unmatched = cleanAllergens.filterNot { allergen ->
-            AllergenMatcher.isCoveredByWarnings(allergen, mergedWarnings)
+            AllergenMatcher.normalize(allergen) in matchedKeys ||
+                AllergenMatcher.isCoveredByWarnings(allergen, existingWarnings)
         }
 
         return RecipeAllergenEvaluation(
