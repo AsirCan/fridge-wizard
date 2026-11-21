@@ -33,6 +33,37 @@
 
 ## Son Durum
 
+### 22 Kasım 2026 — #241 UI yenileme Faz 4b (son faz): tarif detayının yeni düzeni (dal feature/241-ui-yenileme-faz4b-tarif)
+
+**Ne değişti**
+
+| Kapsam | Değişiklik |
+|---|---|
+| `RecipeContent` | Tarif önerisi, Kayıtlı ve Geçmiş detay ekranlarının ortak içeriği: üstte `primaryContainer` zeminli tabak görseli (`RecipePlate`), `fontScale >= 1.5` veya kısa ekranda küçülür; içerik 28dp üst köşeli sayfa. |
+| Çipler | Mutfak `secondaryContainer`, diyet etiketleri `primaryContainer` — mor `tertiaryContainer` çip kalktı (tek vurgu ilkesi). Porsiyon/süre çipleri yerine 3 sütunlu özet kartı: porsiyon / toplam süre / elinizdeki malzeme (X / Y); her sütun TalkBack'te tek durak; "X / Y" doğal cümleyle okunur (TR "Elinizde Y malzemeden X tanesi var", EN "X of Y ingredients on hand"). |
+| Malzeme, adım ve başlıklar | Elinizdeki/eksik malzemeler onay/artı rozetli `BrandCard`'larda; satır (ad + miktar) TalkBack'te tek durak. Adımlar primary numara rozetli. Alerjen kartı uyarı ikonlu `errorContainer`. Tarif başlığı ve bölüm başlıkları `heading()`; başlık görsel sıra değişmeden çiplerden önce okunur (`traversalIndex`; `focusProperties` kullanılmadı). |
+| Korunanlar | #233 deterministik alerjen davranışı ve alerjen hatırlatma kartı, #10 feragat kartı (koşulsuz), "Eksikleri alışveriş listesine ekle" yalnız Tarif önerisi ekranında (Kayıtlı/Geçmiş'te görünmez — eskisi gibi), kaydet/paylaş/Pişirmeye başla konumları (sabit alt çubuğa taşıma kapsam dışı bırakıldı). |
+| Faz 5 kalıntıları | "Senin sürümün" rozeti mor yerine `secondaryContainer`; Kayıtlı/Geçmiş seçicisinin seçili hâli `primaryContainer`. |
+| Yeni string'ler (TR/EN) | `recipe_summary_servings_label` (plurals), `recipe_summary_time_value` (plurals), `recipe_summary_time_label`, `recipe_summary_ingredients_value`, `recipe_summary_ingredients_label` ve özet okuma cümlesi. |
+| Altınlar | `screenshot-record.yml` (Linux, run 44949778297) 48 görüntü (commit 44aba04). |
+
+**Nasıl doğrulandı (`feature/241-ui-yenileme-faz4b-tarif`)**
+
+| Kapsam | Sonuç |
+|---|---|
+| `gradlew.bat :app:testDebugUnitTest lintDebug assembleRelease` (Windows, son kod) | ✅ 1222 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut, ilgisiz); `lintDebug` ✅; `assembleRelease` ✅. |
+| Yeni/güncellenen testler | `RecipeContentTest` (özet kartı TR/EN okuma, birleşik malzeme satırı, başlık `heading()`), `TraversalOrderTest.tarifEkraniBasligiCiplerdenOnceOkunur`. |
+| Görsel kontrol | Yerel render (açık/koyu, %200 font) ve CI altınları gözle incelendi. |
+| Çapraz inceleme | Claude Sonnet (kodu Gemini Argon yazdı) — yüksek önemli bulgu yok; #233 ve #10 korunmuş, odak döngüsü yok; üç düşük önemli erişilebilirlik bulgusu (malzeme satırı iki durak, "2 slash 3" okunuşu, başlıktan önce okunan çipler) düzeltildi. |
+
+**Koşulmayanlar**
+
+| Koşulmayan | Neden |
+|---|---|
+| `verifyRoborazziDebug` | Windows'ta koşulmadı; PR'ın `build-test-lint` koşusunda. |
+| Device Tests | Koşulmadı; TalkBack ile cihazda elle okuma yapılmadı (JVM semantik testleri var). |
+| Mockup'tan bilinçli sapmalar (ayrı karar gerektirir, davranış değiştirir) | "Pişirmeye başla" ve kaydet düğmesinin sabit alt çubuğa taşınması; Kayıtlı kartında silmenin ⋮ menüsüne taşınması. |
+
 ### 21 Kasım 2026 (dokuzuncu giriş) — #241 UI yenileme Faz 5: tabak illüstrasyonları ve Kayıtlı tarifler kart ızgarası (dal feature/241-ui-yenileme-faz5-tabak)
 
 **Ne değişti**
