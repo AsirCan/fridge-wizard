@@ -137,6 +137,8 @@
     <string name="recipe_summary_time_label">total time</string>
     <string name="recipe_summary_ingredients_value" tools:ignore="PluralsCandidate">%1$d / %2$d</string>
     <string name="recipe_summary_ingredients_label">on hand</string>
+    <!-- İki sayı birlikte yer aldığından çoğul kalıp sabittir (ADR-0004). -->
+    <string name="recipe_summary_ingredients_content_desc" tools:ignore="PluralsCandidate">%1$d of %2$d ingredients on hand</string>
     <string name="recipe_used_ingredients_header">Ingredients you have</string>
     <string name="recipe_missing_ingredients_header">Missing ingredients</string>
     <string name="recipe_steps_header">Steps</string>

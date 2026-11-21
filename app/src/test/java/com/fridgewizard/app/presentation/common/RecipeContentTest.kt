@@ -439,18 +439,21 @@ class RecipeContentTest {
 
             onNodeWithTag("recipe_cuisine_badge").assertIsDisplayed()
             onNodeWithText("Vejetaryen").assertIsDisplayed()
+            onNodeWithText("2 / 3", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
             val summaryChildren = onNodeWithTag("recipe_summary_card")
                 .performScrollTo()
                 .assertIsDisplayed()
                 .fetchSemanticsNode()
                 .children
             val columnTexts = summaryChildren.map { child ->
-                child.config.getOrNull(SemanticsProperties.Text)
+                val descriptions = child.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                val texts = child.config.getOrNull(SemanticsProperties.Text)
                     .orEmpty()
-                    .joinToString(" ") { it.text }
+                    .map { it.text }
+                (descriptions + texts).joinToString(" ")
             }.filter { it.isNotBlank() }
             assertEquals(
-                listOf("4 porsiyon", "50 dk toplam süre", "2 / 3 malzeme elinizde"),
+                listOf("4 porsiyon", "50 dk toplam süre", "Elinizde 3 malzemeden 2 tanesi var"),
                 columnTexts,
             )
             onNodeWithTag("recipe_disclaimer").performScrollTo().assertIsDisplayed()
@@ -468,20 +471,62 @@ class RecipeContentTest {
                 }
             }
 
+            onNodeWithText("2 / 3", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
             val summaryChildren = onNodeWithTag("recipe_summary_card")
                 .performScrollTo()
                 .assertIsDisplayed()
                 .fetchSemanticsNode()
                 .children
             val columnTexts = summaryChildren.map { child ->
-                child.config.getOrNull(SemanticsProperties.Text)
+                val descriptions = child.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                val texts = child.config.getOrNull(SemanticsProperties.Text)
                     .orEmpty()
-                    .joinToString(" ") { it.text }
+                    .map { it.text }
+                (descriptions + texts).joinToString(" ")
             }.filter { it.isNotBlank() }
             assertEquals(
-                listOf("4 servings", "50 min total time", "2 / 3 on hand"),
+                listOf("4 servings", "50 min total time", "2 of 3 ingredients on hand"),
                 columnTexts,
             )
         }
     }
+
+    @Test
+    fun `malzeme satirlari ad ve miktari tek semantik durakta birlestirir ve bolum basliklari heading tasir`() =
+        runComposeUiTest {
+            setContent {
+                FridgeWizardTheme {
+                    CompositionLocalProvider(LocalReduceMotion provides true) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            RecipeContent(recipe = ScreenshotFixtures.recipe)
+                        }
+                    }
+                }
+            }
+
+            val headings = listOf(
+                ScreenshotFixtures.recipe.title,
+                "Elinizdeki malzemeler",
+                "Eksik malzemeler",
+                "Adımlar",
+                "Alerjen uyarıları",
+                "Gıda güvenliği",
+                "Önemli not",
+            )
+            headings.forEach { headingText ->
+                val node = onNodeWithText(headingText).performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+                assertNotNull("$headingText başlığı heading() semantiği taşımalı", node.config.getOrNull(SemanticsProperties.Heading))
+            }
+
+            val expectedMergedRows = listOf(
+                "Domates" to "3 adet",
+                "Kaşar peyniri" to "200 g",
+                "Kekik" to "1 çay kaşığı",
+            )
+            expectedMergedRows.forEach { (name, quantity) ->
+                val rowNode = onNodeWithText(name).performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+                val mergedTexts = rowNode.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+                assertEquals(listOf(name, quantity), mergedTexts)
+            }
+        }
 }

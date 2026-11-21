@@ -128,6 +128,7 @@
     <string name="recipe_summary_time_label">toplam süre</string>
     <string name="recipe_summary_ingredients_value" tools:ignore="PluralsCandidate">%1$d / %2$d</string>
     <string name="recipe_summary_ingredients_label">malzeme elinizde</string>
+    <string name="recipe_summary_ingredients_content_desc">Elinizde %2$d malzemeden %1$d tanesi var</string>
     <string name="recipe_used_ingredients_header">Elinizdeki malzemeler</string>
     <string name="recipe_missing_ingredients_header">Eksik malzemeler</string>
     <string name="recipe_steps_header">Adımlar</string>

@@ -211,6 +211,10 @@ internal fun SavedRecipesContent(
                 }
             }
 
+            val segmentColors = SegmentedButtonDefaults.colors(
+                activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
             SingleChoiceSegmentedButtonRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -220,6 +224,7 @@ internal fun SavedRecipesContent(
                     selected = state.section == SavedSection.SAVED,
                     onClick = { onAction(SavedRecipesAction.SelectSection(SavedSection.SAVED)) },
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    colors = segmentColors,
                     modifier = Modifier.testTag("saved_section_saved"),
                 ) {
                     Text(text = stringResource(R.string.saved_section_saved))
@@ -228,6 +233,7 @@ internal fun SavedRecipesContent(
                     selected = state.section == SavedSection.HISTORY,
                     onClick = { onAction(SavedRecipesAction.SelectSection(SavedSection.HISTORY)) },
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    colors = segmentColors,
                     modifier = Modifier.testTag("saved_section_history"),
                 ) {
                     Text(text = stringResource(R.string.saved_section_history))

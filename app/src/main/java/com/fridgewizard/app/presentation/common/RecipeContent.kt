@@ -43,8 +43,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.fridgewizard.app.R
@@ -156,7 +159,13 @@ fun RecipeContent(
                 .padding(top = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Görselde mutfak/diyet çipleri başlığın üstündedir; TalkBack okuma
+            // sırasında başlığın çiplerden önce duyulması için kap + traversalIndex
+            // kullanılır (odak sırası focusProperties ile değiştirilmez).
+            Column(
+                modifier = Modifier.semantics { isTraversalGroup = true },
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 if (recipe.cuisine.isNotBlank() || recipe.dietTags.isNotEmpty()) {
                     // `FlowRow`, `Row` değil (issue #15): rozetler ağırlıksızdır;
                     // %200 yazı ölçeğinde sığmayan alt satıra taşınır.
@@ -178,6 +187,10 @@ fun RecipeContent(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.semantics {
+                        heading()
+                        traversalIndex = -1f
+                    },
                 )
                 headerBadge?.invoke()
                 Text(
@@ -258,6 +271,7 @@ fun RecipeContent(
                 Text(
                     text = stringResource(R.string.recipe_steps_header),
                     style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.semantics { heading() },
                 )
                 recipe.steps.forEach { step ->
                     Row(
@@ -488,6 +502,11 @@ private fun RecipeSummaryCard(recipe: Recipe) {
                     totalCount,
                 ),
                 label = stringResource(R.string.recipe_summary_ingredients_label),
+                contentDescription = stringResource(
+                    R.string.recipe_summary_ingredients_content_desc,
+                    usedCount,
+                    totalCount,
+                ),
                 icon = {
                     Icon(
                         imageVector = Icons.Filled.CheckCircle,
@@ -508,11 +527,19 @@ private fun SummaryMetricColumn(
     label: String,
     icon: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    contentDescription: String? = null,
 ) {
+    val semanticsModifier = if (contentDescription != null) {
+        Modifier.clearAndSetSemantics {
+            this.contentDescription = contentDescription
+        }
+    } else {
+        Modifier.semantics(mergeDescendants = true) { }
+    }
     Column(
         modifier = modifier
             .padding(horizontal = 2.dp)
-            .semantics(mergeDescendants = true) { },
+            .then(semanticsModifier),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -563,6 +590,7 @@ private fun IngredientSection(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.semantics { heading() },
             )
             ingredients.forEach { ingredient ->
                 IngredientRow(
@@ -588,7 +616,9 @@ private fun IngredientRow(
 ) {
     val quantityText = ingredientQuantityLabel(ingredient)
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) { },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
