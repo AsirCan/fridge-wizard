@@ -26,52 +26,92 @@ enum class RecipePlate(@param:DrawableRes val drawable: Int) {
 
 private val TURKISH_LOCALE: Locale = Locale.forLanguageTag("tr")
 
-private val KEK_PATTERN = Regex("kek(?!ik)")
-private val EGG_PATTERN = Regex("(?<!v)egg(?!plant)")
+private fun trPrefix(pattern: String): Regex =
+    Regex("""(?<![\p{L}\p{N}])$pattern""")
 
-private val SOUP_KEYWORDS = listOf("çorba", "soup")
-private val DESSERT_COMMON_KEYWORDS = listOf(
-    "tatlı",
-    "kek",
-    "sütlaç",
-    "muhallebi",
-    "kurabiye",
-    "dessert",
-    "cake",
-    "cookie",
-    "pudding",
+private fun enWord(pattern: String): Regex =
+    Regex("""(?<![\p{L}\p{N}])$pattern(?![\p{L}\p{N}])""")
+
+private val SOUP_PATTERNS = listOf(
+    trPrefix("çorba"),
+    enWord("soups?"),
 )
-private val DESSERT_TURKISH_KEYWORDS = DESSERT_COMMON_KEYWORDS + "pasta"
-private val SALAD_KEYWORDS = listOf("salata", "salad")
-private val PASTA_COMMON_KEYWORDS = listOf("makarna", "erişte", "mantı", "spaghetti", "noodle")
-private val PASTA_ENGLISH_KEYWORDS = PASTA_COMMON_KEYWORDS + "pasta"
-private val RICE_KEYWORDS = listOf("pilav", "risotto", "rice", "bulgur")
-private val EGG_KEYWORDS = listOf(
-    "menemen",
-    "omlet",
-    "yumurta",
-    "egg",
-    "omelet",
-    "frittata",
-    "shakshuka",
+private val DESSERT_COMMON_PATTERNS = listOf(
+    // "tatlı patates", "acı tatlı soslu", "tatlı ekşi" gibi sıfat tamlamalarını dışla;
+    // yalnız başlık sonundaki "tatlı" ile isimleşmiş "tatlısı"/"tatlılar(ı)" eşleşir.
+    Regex("""(?<![\p{L}\p{N}])tatlı(?:(?:sı|lar[ıi]?)(?![\p{L}\p{N}])|[^\p{L}\p{N}]*$)"""),
+    // "kekik", "kekikli", "kekiği" ve "keklik" tatlı değildir; "keşkek" kelime başından elenir.
+    Regex("""(?<![\p{L}\p{N}])kek(?!i[kğ]|lik)"""),
+    trPrefix("sütla[çc]"),
+    trPrefix("muhallebi"),
+    trPrefix("kurabiye"),
+    trPrefix("revani"),
+    trPrefix("baklava"),
+    trPrefix("helva"),
+    trPrefix("puding"),
+    trPrefix("künefe"),
+    trPrefix("kadayıf"),
+    trPrefix("gülla[çc]"),
+    trPrefix("kazandibi"),
+    trPrefix("aşure"),
+    trPrefix("trileçe"),
+    trPrefix("keşkül"),
+    trPrefix("profiterol"),
+    trPrefix("sufle"),
+    trPrefix("tiramisu"),
+    enWord("desserts?"),
+    enWord("(?:cheese|cup)?cakes?"),
+    enWord("cookies?"),
+    enWord("puddings?"),
+    enWord("brownies?"),
 )
-private val VEGETABLE_KEYWORDS = listOf(
-    "zeytinyağlı",
-    "fasulye",
-    "bamya",
-    "dolma",
-    "sarma",
-    "vegetable",
-    "beans",
+private val DESSERT_TURKISH_PATTERNS = DESSERT_COMMON_PATTERNS + trPrefix("pasta")
+private val SALAD_PATTERNS = listOf(
+    // "salatalık" ("salatalığı", "salatalıklı"...) salata değildir.
+    Regex("""(?<![\p{L}\p{N}])salata(?!lık|lığ)"""),
+    enWord("salads?"),
 )
-private val STEW_KEYWORDS = listOf(
-    "güveç",
-    "yahni",
-    "kavurma",
-    "tencere",
-    "stew",
-    "casserole",
-    "curry",
+private val PASTA_COMMON_PATTERNS = listOf(
+    trPrefix("makarna"),
+    trPrefix("erişte"),
+    Regex("""(?<![\p{L}\p{N}])mantı(?!k)"""),
+    enWord("spaghetti"),
+    enWord("noodles?"),
+)
+private val PASTA_ENGLISH_PATTERNS = PASTA_COMMON_PATTERNS + enWord("pasta")
+private val RICE_PATTERNS = listOf(
+    trPrefix("pilav"),
+    trPrefix("bulgur"),
+    enWord("risottos?"),
+    enWord("rice"),
+)
+private val EGG_PATTERNS = listOf(
+    trPrefix("menemen"),
+    trPrefix("omlet"),
+    trPrefix("yumurta"),
+    enWord("eggs?"),
+    enWord("omelettes?"),
+    enWord("omelets?"),
+    enWord("frittatas?"),
+    enWord("shakshuka"),
+)
+private val VEGETABLE_PATTERNS = listOf(
+    trPrefix("zeytinyağlı"),
+    trPrefix("fasulye"),
+    trPrefix("bamya"),
+    trPrefix("dolma"),
+    trPrefix("sarma"),
+    enWord("vegetables?"),
+    enWord("beans?"),
+)
+private val STEW_PATTERNS = listOf(
+    trPrefix("güve[çc]"),
+    trPrefix("yahni"),
+    trPrefix("kavurma"),
+    trPrefix("tencere"),
+    enWord("stews?"),
+    enWord("casseroles?"),
+    enWord("curr(?:y|ies)"),
 )
 
 private val FALLBACK_PLATES = listOf(RecipePlate.STEW, RecipePlate.VEGETABLE)
@@ -79,11 +119,12 @@ private val FALLBACK_PLATES = listOf(RecipePlate.STEW, RecipePlate.VEGETABLE)
 /**
  * Tarifin orijinal başlığı ve diline göre uygun tabak illüstrasyonunu seçer.
  *
- * Türkçe ekleri tolere etmek için anahtar kelimeler kelime parçası olarak
- * aranır; belirsizlikte `SOUP > DESSERT > SALAD > PASTA > RICE > EGG >
- * VEGETABLE > STEW` önceliği uygulanır. Eşleşme yoksa [stableKey] üzerinden
- * [RecipePlate.STEW] ve [RecipePlate.VEGETABLE] arasından deterministik seçim
- * yapılır.
+ * Türkçe ekleri tolere etmek için Türkçe anahtar kelimeler kelime başı
+ * sınırıyla (yanlış pozitif veren tamlamalar hariç), İngilizce anahtar
+ * kelimeler tam kelime sınırıyla aranır; belirsizlikte `SOUP > DESSERT >
+ * SALAD > PASTA > RICE > EGG > VEGETABLE > STEW` önceliği uygulanır. Eşleşme
+ * yoksa [stableKey] üzerinden [RecipePlate.STEW] ve [RecipePlate.VEGETABLE]
+ * arasından deterministik seçim yapılır.
  */
 fun recipePlateFor(
     title: String,
@@ -96,44 +137,34 @@ fun recipePlateFor(
     }
     val normalized = title.lowercase(locale)
 
-    val dessertKeywords = if (language == RecipeLanguage.TURKISH) {
-        DESSERT_TURKISH_KEYWORDS
+    val dessertPatterns = if (language == RecipeLanguage.TURKISH) {
+        DESSERT_TURKISH_PATTERNS
     } else {
-        DESSERT_COMMON_KEYWORDS
+        DESSERT_COMMON_PATTERNS
     }
-    val pastaKeywords = if (language == RecipeLanguage.ENGLISH) {
-        PASTA_ENGLISH_KEYWORDS
+    val pastaPatterns = if (language == RecipeLanguage.ENGLISH) {
+        PASTA_ENGLISH_PATTERNS
     } else {
-        PASTA_COMMON_KEYWORDS
+        PASTA_COMMON_PATTERNS
     }
 
     val rules = listOf(
-        RecipePlate.SOUP to SOUP_KEYWORDS,
-        RecipePlate.DESSERT to dessertKeywords,
-        RecipePlate.SALAD to SALAD_KEYWORDS,
-        RecipePlate.PASTA to pastaKeywords,
-        RecipePlate.RICE to RICE_KEYWORDS,
-        RecipePlate.EGG to EGG_KEYWORDS,
-        RecipePlate.VEGETABLE to VEGETABLE_KEYWORDS,
-        RecipePlate.STEW to STEW_KEYWORDS,
+        RecipePlate.SOUP to SOUP_PATTERNS,
+        RecipePlate.DESSERT to dessertPatterns,
+        RecipePlate.SALAD to SALAD_PATTERNS,
+        RecipePlate.PASTA to pastaPatterns,
+        RecipePlate.RICE to RICE_PATTERNS,
+        RecipePlate.EGG to EGG_PATTERNS,
+        RecipePlate.VEGETABLE to VEGETABLE_PATTERNS,
+        RecipePlate.STEW to STEW_PATTERNS,
     )
 
-    rules.firstOrNull { (_, keywords) -> normalized.containsAnyKeyword(keywords) }
+    rules.firstOrNull { (_, patterns) -> patterns.any { it.containsMatchIn(normalized) } }
         ?.let { (plate, _) -> return plate }
 
     val fallbackIndex = Math.floorMod(stableKey.hashCode(), FALLBACK_PLATES.size)
     return FALLBACK_PLATES[fallbackIndex]
 }
-
-private fun String.containsAnyKeyword(keywords: List<String>): Boolean =
-    keywords.any { keyword ->
-        when (keyword) {
-            // "kekikli güveç" tatlı değildir; "eggplant"/"veggie" yumurta değildir.
-            "kek" -> KEK_PATTERN.containsMatchIn(this)
-            "egg" -> EGG_PATTERN.containsMatchIn(this)
-            else -> contains(keyword)
-        }
-    }
 
 /**
  * Dekoratif tabak illüstrasyonu. Tarif adı zaten kartta okunduğu için

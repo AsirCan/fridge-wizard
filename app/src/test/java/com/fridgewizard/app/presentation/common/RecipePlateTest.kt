@@ -2,6 +2,7 @@ package com.fridgewizard.app.presentation.common
 
 import com.fridgewizard.app.core.model.RecipeLanguage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -159,5 +160,93 @@ class RecipePlateTest {
         }.toSet()
 
         assertEquals("Farklı anahtarlarla her iki yedek tabak da üretilmeli", allowed, results)
+    }
+
+    @Test
+    fun `salatalik iceren ama salata gecmeyen basliklar SALAD donmez`() {
+        val nonSalads = listOf(
+            "Salatalıklı yoğurt",
+            "Salatalık turşusu",
+            "Salatalığı bol cacık",
+        )
+        nonSalads.forEach { title ->
+            val plate = recipePlateFor(title, RecipeLanguage.TURKISH, "rcp-1")
+            assertNotEquals("Başlık '$title' SALAD olmamalı", RecipePlate.SALAD, plate)
+        }
+
+        assertEquals(
+            RecipePlate.SALAD,
+            recipePlateFor("Salatalık salatası", RecipeLanguage.TURKISH, "rcp-1"),
+        )
+        assertEquals(
+            RecipePlate.SALAD,
+            recipePlateFor("Salatalıklı çoban salatası", RecipeLanguage.TURKISH, "rcp-1"),
+        )
+    }
+
+    @Test
+    fun `tatli sifat tamlamalarinda DESSERT donmez gercek tatlilarda DESSERT doner`() {
+        val savoryTitles = listOf(
+            "Tatlı patates püresi",
+            "Acı tatlı soslu tavuk",
+            "Tatlı ekşi soslu tavuk",
+            "Taze kekiği soslu tavuk",
+            "Keşkek",
+        )
+        savoryTitles.forEach { title ->
+            val plate = recipePlateFor(title, RecipeLanguage.TURKISH, "rcp-1")
+            assertNotEquals("Başlık '$title' DESSERT olmamalı", RecipePlate.DESSERT, plate)
+        }
+
+        assertEquals(
+            RecipePlate.VEGETABLE,
+            recipePlateFor("Tatlı biber dolması", RecipeLanguage.TURKISH, "rcp-1"),
+        )
+        assertEquals(
+            RecipePlate.SALAD,
+            recipePlateFor("Tatlı patates salatası", RecipeLanguage.TURKISH, "rcp-1"),
+        )
+
+        val dessertTitles = listOf(
+            "Ayva tatlısı",
+            "Fırında kabak tatlısı (cevizli)",
+            "Sütlü tatlı",
+            "Haşhaşlı revani",
+            "Fıstıklı baklava",
+            "İrmik helvası",
+            "Çikolatalı puding",
+        )
+        dessertTitles.forEach { title ->
+            assertEquals(
+                "Başlık '$title' DESSERT olmalı",
+                RecipePlate.DESSERT,
+                recipePlateFor(title, RecipeLanguage.TURKISH, "rcp-1"),
+            )
+        }
+    }
+
+    @Test
+    fun `Ingilizce kelimeler kelime siniriyla eslenir Turkce ek toleransi bozulmaz`() {
+        val falsePositiveRice = listOf(
+            "Low price dinner",
+            "Licorice glazed chicken",
+        )
+        falsePositiveRice.forEach { title ->
+            val plate = recipePlateFor(title, RecipeLanguage.ENGLISH, "rcp-1")
+            assertNotEquals("Başlık '$title' RICE olmamalı", RecipePlate.RICE, plate)
+        }
+
+        assertEquals(
+            RecipePlate.RICE,
+            recipePlateFor("Garlic rice bowl", RecipeLanguage.ENGLISH, "rcp-1"),
+        )
+        assertEquals(
+            RecipePlate.SOUP,
+            recipePlateFor("Domates çorbası", RecipeLanguage.TURKISH, "rcp-1"),
+        )
+        assertEquals(
+            RecipePlate.RICE,
+            recipePlateFor("Şehriyeli pirinç pilavı", RecipeLanguage.TURKISH, "rcp-1"),
+        )
     }
 }

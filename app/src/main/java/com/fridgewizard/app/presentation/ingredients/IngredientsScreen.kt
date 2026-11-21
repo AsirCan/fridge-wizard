@@ -335,7 +335,7 @@ private fun HeroHeader() {
                 Text(
                     text = stringResource(R.string.ingredients_intro),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
+                    color = colors.onPrimaryContainer,
                 )
             }
             if (showPlate) {
