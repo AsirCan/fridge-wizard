@@ -6,12 +6,14 @@ import androidx.navigation.toRoute
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.common.EpochClock
 import com.fridgewizard.app.core.model.KitchenReadinessStep
+import com.fridgewizard.app.core.model.Recipe
 import com.fridgewizard.app.core.model.RecipeScaler
 import com.fridgewizard.app.core.model.StepDurationParser
 import com.fridgewizard.app.domain.repository.CookingTimerNotifier
 import com.fridgewizard.app.domain.repository.CookingTimerSession
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
+import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.domain.usecase.MarkKitchenReadinessStepUseCase
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import com.fridgewizard.app.presentation.navigation.CookingModeRoute
@@ -19,6 +21,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -57,6 +60,7 @@ import kotlinx.coroutines.launch
 class CookingModeViewModel @Inject constructor(
     private val savedRecipeRepository: SavedRecipeRepository,
     private val historyRepository: RecipeHistoryRepository,
+    private val userPreferences: UserPreferencesRepository,
     private val dispatchers: DispatcherProvider,
     private val clock: EpochClock,
     private val notifier: CookingTimerNotifier,
@@ -113,6 +117,13 @@ class CookingModeViewModel @Inject constructor(
         // gönderilirdi (issue #164).
         if (restoredTimer?.isRunning == true) tickUntilDeadline()
         observeRecipe()
+        viewModelScope.launch(dispatchers.io) {
+            userPreferences.allergens
+                .catch { /* DataStore okuma hatası pişirme modunu bozmaz. */ }
+                .collect { allergens ->
+                    setState { copy(userAllergens = allergens) }
+                }
+        }
         // "Pişirme Modu'nu dene" adımının gerçek kaynağı budur (issue #200):
         // ekranın kalıcı bir kaydı yok, ekranın açılmış olması kanıtın kendisi.
         // Mandal birleşimli yazar; adım zaten işaretliyse tekrar yazmak zararsız.
@@ -144,10 +155,20 @@ class CookingModeViewModel @Inject constructor(
         }
     }
 
+    private data class ResolvedCookingRecipe(
+        val recipe: Recipe,
+        val displayTitle: String?,
+        val personalNote: String?,
+    )
+
     /**
      * Tarif iki kaynaktan birleşik olarak gözlenir; kullanıcı pişirme
      * modundayken tarifi kaydederse (ya da kaydını silerse) kaynak sessizce
      * değişir ve ekran çizilmeye devam eder.
+     *
+     * Kayıtlı tarifin özelleştirilmiş başlığı (`displayTitle`) ve kişisel notu
+     * (`userNote`) da durumla birlikte taşınır ki ilk adımdaki alerjen taraması
+     * kayıtlı tarif detayıyla aynı alanları tarasın (issue #233, ADR-0024).
      */
     private fun observeRecipe() {
         viewModelScope.launch(dispatchers.io) {
@@ -155,18 +176,33 @@ class CookingModeViewModel @Inject constructor(
                 savedRecipeRepository.observeSavedRecipe(route.recipeId),
                 historyRepository.observeHistory(),
             ) { saved, history ->
-                saved?.recipe ?: history.firstOrNull { it.recipe.id == route.recipeId }?.recipe
+                when {
+                    saved != null -> ResolvedCookingRecipe(
+                        recipe = saved.recipe,
+                        displayTitle = saved.displayTitle,
+                        personalNote = saved.userNote?.takeIf { it.isNotBlank() },
+                    )
+                    else -> history.firstOrNull { it.recipe.id == route.recipeId }?.let { entry ->
+                        ResolvedCookingRecipe(
+                            recipe = entry.recipe,
+                            displayTitle = null,
+                            personalNote = null,
+                        )
+                    }
+                }
             }.collect { found ->
                 // Miktarlar hedef porsiyona ölçeklenir; süreler ve adım metni
                 // değişmez (RecipeScaler). Adım kartındaki malzeme rozetleri
                 // bu ölçekli listeden türediği için porsiyon değişikliği
                 // rozetlere de yansır (issue #149 kabul ölçütü).
-                val scaled = found?.let { RecipeScaler.scale(it, route.servings) }
+                val scaled = found?.recipe?.let { RecipeScaler.scale(it, route.servings) }
                 val lastIndex = (scaled?.steps?.size ?: 0) - 1
                 setState {
                     copy(
                         isLoading = false,
                         recipe = scaled,
+                        displayTitle = found?.displayTitle,
+                        personalNote = found?.personalNote,
                         // Tarif değişip kısaldıysa (kayıt güncellendi) imleç
                         // var olmayan bir adımda kalmasın.
                         currentStepIndex = currentStepIndex.coerceIn(0, maxOf(0, lastIndex)),

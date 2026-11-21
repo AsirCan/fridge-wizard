@@ -18,6 +18,8 @@ data class HistoryRecipeDetailUiState(
     val isSaved: Boolean = false,
     /** Kaydetme öncesi isteğe bağlı ad/not alt sayfası açık mı (issue #202). */
     val showSaveSheet: Boolean = false,
+    /** Kullanıcının ayarlarda eklediği alerjenler; doluysa alerjen bölümü her tarifte çizilir (issue #233). */
+    val userAllergens: List<String> = emptyList(),
 ) : UiState
 
 sealed interface HistoryRecipeDetailAction : UiAction {

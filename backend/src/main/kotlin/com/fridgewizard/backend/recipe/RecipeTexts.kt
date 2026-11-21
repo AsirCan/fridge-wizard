@@ -11,6 +11,8 @@ import com.fridgewizard.backend.contract.UsedIngredient
  */
 internal sealed class RecipeTexts(
     val defaultCuisine: String,
+    val defaultIngredientName: String,
+    val defaultMissingIngredientName: String,
     val missing: List<UsedIngredient>,
     val safetyNotes: List<String>,
     val disclaimer: String,
@@ -18,10 +20,11 @@ internal sealed class RecipeTexts(
     abstract fun title(main: String): String
     abstract fun description(main: String): String
     abstract fun steps(main: String): List<String>
-    abstract fun allergenWarning(allergen: String): String
 
     object Turkish : RecipeTexts(
         defaultCuisine = "Türk mutfağı",
+        defaultIngredientName = "Malzeme",
+        defaultMissingIngredientName = "Eksik Malzeme",
         missing = listOf(UsedIngredient(id = "ing-olive-oil", name = "zeytinyağı", quantity = 2.0, unit = "tbsp")),
         safetyNotes = listOf("Tavuk ve yumurtanın servis öncesi iyice piştiğinden emin olun."),
         disclaimer = "Bu uygulama tıbbi veya diyetetik tavsiye vermez.",
@@ -37,13 +40,12 @@ internal sealed class RecipeTexts(
             "Kalan malzemeleri ekleyin ve damak zevkinize göre baharatlayın.",
             "5 dakika daha pişirip sıcak servis edin.",
         )
-
-        override fun allergenWarning(allergen: String) =
-            "Bu tarif '$allergen' alerjeni açısından filtrelendi; yine de etiketleri kontrol edin."
     }
 
     object English : RecipeTexts(
         defaultCuisine = "International",
+        defaultIngredientName = "Ingredient",
+        defaultMissingIngredientName = "Missing Ingredient",
         missing = listOf(UsedIngredient(id = "ing-olive-oil", name = "olive oil", quantity = 2.0, unit = "tbsp")),
         safetyNotes = listOf("Ensure poultry and eggs are cooked through before serving."),
         disclaimer = "This app does not provide medical or dietary advice.",
@@ -59,12 +61,10 @@ internal sealed class RecipeTexts(
             "Add remaining ingredients and season to taste.",
             "Cook for another 5 minutes and serve warm.",
         )
-
-        override fun allergenWarning(allergen: String) =
-            "This recipe was filtered for the allergen '$allergen'; please still check labels."
     }
 
     companion object {
-        fun forLanguage(language: String): RecipeTexts = if (language == "tr") Turkish else English
+        fun forLanguage(language: String): RecipeTexts =
+            if (language.trim().lowercase().startsWith("tr")) Turkish else English
     }
 }

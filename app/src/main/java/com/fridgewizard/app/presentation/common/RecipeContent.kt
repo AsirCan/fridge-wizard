@@ -12,16 +12,23 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.fridgewizard.app.R
 import com.fridgewizard.app.core.model.Recipe
@@ -32,10 +39,17 @@ import com.fridgewizard.app.core.model.RecipeIngredient
  * sonucu hem kayıtlı tarif detayı ekranlarında kullanılır (Faz 5b).
  *
  * @param title Gösterilecek başlık; varsayılan tarifin kendi başlığıdır.
- *   Kayıtlı tariflerde kullanıcı başlığı (`displayTitle`) buradan verilir.
+ *   Kayıtlı tariflerde kullanıcı başlığı (`displayTitle`) buradan verilir ve
+ *   alerjen taramasına dahil edilir.
  * @param headerBadge Başlığın hemen altına çizilecek isteğe bağlı rozet satırı.
+ * @param personalNote Kullanıcının kayıtlı tarife eklediği kişisel not metni;
+ *   doluysa alerjen taramasına dahil edilir.
  * @param personalNoteSection Kullanıcıya özel kişisel not bölümü; yalnız kayıtlı
  *   tarif detayında verilir.
+ * @param userAllergens Kullanıcının ayarlarda eklediği güncel alerjen listesi;
+ *   tarif istemci tarafında `:shared` `AllergenMatcher` ile yeniden taranır,
+ *   sunucu uyarılarıyla birleştirilip tekilleştirilir ve eşleşmeyen alerjenler
+ *   için manuel kontrol hatırlatması çizilir (issue #233, ADR-0024).
  * @param onStartCooking verilirse rozetlerin hemen altına "Pişirmeye başla"
  *   düğmesi çizilir (issue #149). Varsayılan `null`, çünkü bileşen tarifi
  *   yalnız **göstermek** için de kullanılıyor (paylaşım metni denetimi,
@@ -49,9 +63,25 @@ fun RecipeContent(
     modifier: Modifier = Modifier,
     title: String = recipe.title,
     headerBadge: (@Composable () -> Unit)? = null,
+    personalNote: String? = null,
     personalNoteSection: (@Composable () -> Unit)? = null,
+    userAllergens: List<String> = emptyList(),
     onStartCooking: (() -> Unit)? = null,
 ) {
+    val locales = LocalConfiguration.current.locales
+    val warningLanguage = (if (!locales.isEmpty) locales[0]?.language else null)
+        ?.takeIf { it.isNotBlank() }
+        ?: recipe.language.code
+    val allergenEvaluation = remember(recipe, title, personalNote, userAllergens, warningLanguage) {
+        RecipeAllergenScanner.evaluate(
+            recipe = recipe,
+            userAllergens = userAllergens,
+            language = warningLanguage,
+            displayTitle = title,
+            personalNote = personalNote,
+        )
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -167,13 +197,66 @@ fun RecipeContent(
             }
         }
 
-        if (recipe.allergenWarnings.isNotEmpty()) {
+        if (allergenEvaluation.warnings.isNotEmpty()) {
             NoteCard(
                 title = stringResource(R.string.recipe_allergen_header),
-                lines = recipe.allergenWarnings,
+                lines = allergenEvaluation.warnings,
                 containerColor = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.testTag("recipe_allergen_section"),
             )
+        }
+        if (allergenEvaluation.unmatchedAllergens.isNotEmpty()) {
+            // Kullanıcının güncel alerjen listesinde eşleşme üretmeyen girdiler
+            // için manuel kontrol hatırlatılır (issue #233, ADR-0024): başka bir
+            // alerjen için uyarı olsa bile kalan alerjenler sessiz bırakılmaz.
+            // Eşleşmeli tehlike kartından yalnızca arka plan rengiyle değil
+            // ayrı başlık metni ve bilgi ikonuyla da ayrışır.
+            val reminderText = stringResource(
+                R.string.recipe_allergen_check_reminder,
+                allergenEvaluation.unmatchedAllergens.joinToString(", "),
+            )
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(
+                        if (allergenEvaluation.warnings.isEmpty()) {
+                            "recipe_allergen_section"
+                        } else {
+                            "recipe_allergen_reminder"
+                        },
+                    ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.recipe_allergen_reminder_header),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                    }
+                    Text(
+                        text = reminderText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
         }
 
         if (recipe.safetyNotes.isNotEmpty()) {
@@ -289,6 +372,7 @@ private fun NoteCard(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = contentColor,
+                modifier = Modifier.semantics { heading() },
             )
             lines.forEach { line ->
                 Text(

@@ -73,6 +73,7 @@ class RecipesContentTest {
         showSignInOffer: Boolean = false,
         showSaveSheet: Boolean = false,
         isUnsavedNoticeDismissed: Boolean = false,
+        userAllergens: List<String> = emptyList(),
     ) = RecipesUiState(
         recipe = ScreenshotFixtures.recipe,
         isSaving = isSaving,
@@ -82,6 +83,7 @@ class RecipesContentTest {
         showSignInOffer = showSignInOffer,
         showSaveSheet = showSaveSheet,
         isUnsavedNoticeDismissed = isUnsavedNoticeDismissed,
+        userAllergens = userAllergens,
     )
 
     // ── Yükleme aşaması ─────────────────────────────────────────────────────
@@ -283,6 +285,20 @@ class RecipesContentTest {
 
         onNodeWithTag("save_button").performScrollTo().assertIsDisplayed()
         onNodeWithTag("add_to_shopping_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun `kullanicinin alerjeni varken uyari bos olsa da alerjen bolumu gorunur`() = runComposeUiTest {
+        setContent(
+            content(
+                RecipesUiState(
+                    recipe = ScreenshotFixtures.recipe.copy(allergenWarnings = emptyList()),
+                    userAllergens = listOf("yer fıstığı"),
+                ),
+            ),
+        )
+
+        onNodeWithTag("recipe_allergen_section").performScrollTo().assertIsDisplayed()
     }
 
     // ── İlk kayıt sonrası Google ile giriş teklifi (issue #201) ─────────────
