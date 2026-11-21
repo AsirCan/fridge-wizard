@@ -2,11 +2,10 @@ package com.fridgewizard.app.presentation.quota
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,6 +20,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.fridgewizard.app.R
 import com.fridgewizard.app.domain.model.RecipeQuota
+import com.fridgewizard.app.presentation.common.BrandCard
 
 /**
  * Aylık tarif üretim kotasını gösteren kart (issue #204).
@@ -40,10 +40,12 @@ fun QuotaIndicator(
     val label = stringResource(R.string.quota_indicator_label, quota.used, quota.limit)
     val seeOptionsAction = onSeeOptions?.takeIf { quota.isExhausted }
 
-    Card(
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    BrandCard(
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 12.dp,
+            bottom = if (seeOptionsAction != null) 4.dp else 12.dp,
         ),
         modifier = modifier
             .fillMaxWidth()
@@ -52,42 +54,32 @@ fun QuotaIndicator(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 12.dp,
-                    bottom = if (seeOptionsAction != null) 4.dp else 12.dp,
-                ),
+                .clearAndSetSemantics {
+                    contentDescription = label
+                },
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            LinearProgressIndicator(
+                progress = { quota.progress },
+                // Nötr iz: açık/koyu temada kart zeminiyle yeterli kontrast.
+                trackColor = MaterialTheme.colorScheme.outlineVariant,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (seeOptionsAction != null) {
+            TextButton(
+                onClick = seeOptionsAction,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clearAndSetSemantics {
-                        contentDescription = label
-                    },
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 48.dp)
+                    .testTag("quota_indicator_see_options"),
             ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                LinearProgressIndicator(
-                    progress = { quota.progress },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (seeOptionsAction != null) {
-                TextButton(
-                    onClick = seeOptionsAction,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .heightIn(min = 48.dp)
-                        .testTag("quota_indicator_see_options"),
-                ) {
-                    Text(text = stringResource(R.string.quota_indicator_see_options))
-                }
+                Text(text = stringResource(R.string.quota_indicator_see_options))
             }
         }
     }
