@@ -33,6 +33,36 @@
 
 ## Son Durum
 
+### 21 Kasım 2026 (dokuzuncu giriş) — #241 UI yenileme Faz 5: tabak illüstrasyonları ve Kayıtlı tarifler kart ızgarası (dal feature/241-ui-yenileme-faz5-tabak)
+
+**Ne değişti**
+
+| Kapsam | Değişiklik |
+|---|---|
+| `res/drawable/ic_plate_*.xml` | Sekiz vektör tabak (güveç, çorba, yumurta, sebze, salata, makarna, pilav, tatlı); ilk beşi onaylı mockup SVG'lerinden, son üçü aynı üslupta; proje için çizildi (proje lisansı, `docs/licenses.md`). |
+| `RecipePlate.kt` | `recipePlateFor(title, language, stableKey)` — başlığı tarifin diliyle küçültür (TR'de İ/ı doğru), anahtar kelimeyle kategori seçer; "pasta" TR'de tatlı, EN'de makarna; eşleşme yoksa tarif kimliğinin hashCode'una göre (`floorMod`) STEW/VEGETABLE. Kullanıcının verdiği ad değil AI başlığı kullanılır. |
+| `SavedRecipesScreen` | Kayıtlı sekmesi `LazyVerticalGrid(GridCells.Adaptive(160dp))` — telefonda 2 sütun, dar ekranda 1, büyük ekranda daha fazla; tabak görselli kart, favori düğmesi görselin üstünde; sil düğmesi kartta kaldı (davranış ve onay akışı değişmedi; mockup'taki ⋮ menüsü bilinçli olarak uygulanmadı). Geçmiş sekmesi değişmedi. |
+| `IngredientsScreen` | Hero karta salata tabağı (dekoratif); fontScale >= 1.5 veya kart < 320dp ise gizlenir. Hero açıklama metni `onPrimaryContainer` rolüne geçti (#246 sonrası Neon denetimi). |
+| Süreç | İlk deneme (OpenCode big-pickle) ürün sahibinin güvenmemesi üzerine durdurulup atıldı; iş Gemini 4 Hydrogen ile baştan yapıldı. #248 ile `BrandComponents.kt` çakışması Gemini Neon ile çözüldü (koyu tema gölgesi + Kayıtlı kart `onClickLabel` dalı birlikte korundu). |
+| Altınlar | `screenshot-record.yml` (Linux, run 44942331800, `record-goldens: success`) 72 görüntü; dal develop'ın #247/#249/#250 sonrası hâline (0e32ac4) rebase edildikten sonra kaydedildi. |
+
+**Nasıl doğrulandı (`feature/241-ui-yenileme-faz5-tabak`)**
+
+| Kapsam | Sonuç |
+|---|---|
+| `gradlew.bat :app:testDebugUnitTest lintDebug assembleRelease` (Windows, rebase sonrası son kod) | ✅ 1219 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut, ilgisiz); `lintDebug` ✅; `assembleRelease` ✅. |
+| Yeni/genişleyen testler | `RecipePlateTest` (8: TR/EN kategoriler, pasta ayrımı, İ/ı/Ç, öncelik, determinizm, ve çapraz incelemenin bulduğu üç yanlış pozitif — "salatalık"≠salata, "tatlı patates"≠tatlı, "price"≠rice; bu üçü düzeltme öncesi kırmızıydı), `SavedRecipesContentTest` (+2: ızgara yerleşimi, okuma sırası), `IngredientsContentTest` (+1: %200 ölçekte hero okunurluğu). |
+| Görsel kontrol | Yerel render ve CI altınları açık/koyu temada gözle incelendi; kullanıcı adı verilmiş tariflerde de tabak doğru kategoride. |
+| Çapraz inceleme | Claude Sonnet (kod Gemini'den) — davranış/erişilebilirlik gerilemesi yok; üç eşleme yanlış pozitifi düzeltildi. |
+
+**Koşulmayanlar**
+
+| Koşulmayan | Neden |
+|---|---|
+| `verifyRoborazziDebug` | Windows'ta koşulmadı; PR'ın `build-test-lint` koşusunda. |
+| Device Tests | Koşulmadı; düzen değişti, davranış ve testTag'ler aynı. Büyük ekranda (tablet) çok sütunlu ızgara cihazda elle görülmedi (`AdaptiveLayoutTest` JVM'de yeşil). |
+| Bilinen görsel kalıntılar (Faz 4b'de ele alınacak) | Kayıtlı kartlardaki "Senin sürümün" rozeti hâlâ mor (`tertiaryContainer`); Kayıtlı/Geçmiş segment düğmesinin seçili hâli amber. |
+
 ### 21 Kasım 2026 (sekizinci giriş) — #233 Deterministik alerjen kontrolü; "her tarifte vurgulanır" vaadi yumuşatıldı (dal fix/233-alerjen-deterministik)
 
 **Ne değişti**
