@@ -156,6 +156,14 @@ Ortama özgü tüm secret ve variable çiftleri adıma `_PROD` / `_STAGING` olar
 göre yapılır: production'da bir `*_PROD` kaynağı boşsa değer `""` kalır, **asla**
 `*_STAGING` değerine düşmez (fail-closed).
 
+> [!IMPORTANT]
+> `_PROD` / `_STAGING` son ekli bu Actions variable ve secret'ları GitHub'da
+> **depo düzeyinde** (Settings → Secrets and variables → Actions → Repository)
+> tanımlanmalıdır, ortam (Environment) düzeyinde değil; `verify` işi
+> `environment:` tanımlamadığı için ortam düzeyindeki değerleri göremez.
+> Production'da `LLM_DAILY_REQUEST_LIMIT_PROD` ortam düzeyinde tanımlanırsa
+> `verify` onu eksik sayıp dağıtımı durdurur.
+
 | `env.json` anahtarı | GitHub Actions kaynağı (Staging / Production) | Tür | Boş / eksik olduğunda davranış |
 |---|---|---|---|
 | `ANDROID_PACKAGE_NAME` | `DEPLOY_ENV`'den otomatik (`com.fridgewizard.app.staging` / `com.fridgewizard.app`) | Türetilmiş | Boş olamaz (`AUTH_MODE=integrity-token` açılışta zorunlu kılar). Staging APK'sının `.staging` sonekiyle birebir eşleşir. |
