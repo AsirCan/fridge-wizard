@@ -247,14 +247,17 @@ private fun FridgeWizardNavHostContent(
             }
             composable<RecognitionRoute> { backStackEntry ->
                 val viewModel: com.fridgewizard.app.presentation.recognition.RecognitionViewModel = hiltViewModel()
-                val capturedUri by backStackEntry.savedStateHandle
-                    .getStateFlow<String?>("camera_captured_uri", null)
+                val capturedPhotoToken by backStackEntry.savedStateHandle
+                    .getStateFlow<String?>(KEY_CAMERA_PHOTO_TOKEN, null)
                     .collectAsStateWithLifecycle()
 
-                LaunchedEffect(capturedUri) {
-                    capturedUri?.let { uri ->
-                        viewModel.onAction(com.fridgewizard.app.presentation.recognition.RecognitionAction.ImagePicked(uri))
-                        backStackEntry.savedStateHandle.remove<String>("camera_captured_uri")
+                LaunchedEffect(capturedPhotoToken) {
+                    val token = capturedPhotoToken
+                    if (token != null) {
+                        backStackEntry.savedStateHandle.remove<String>(KEY_CAMERA_PHOTO_TOKEN)
+                        viewModel.onAction(
+                            com.fridgewizard.app.presentation.recognition.RecognitionAction.CapturedPhotoReady(token),
+                        )
                     }
                 }
 
@@ -264,14 +267,18 @@ private fun FridgeWizardNavHostContent(
                     viewModel = viewModel,
                 )
             }
-            composable<CameraRoute> {
+            composable<CameraRoute> { cameraEntry ->
                 com.fridgewizard.app.presentation.camera.CameraScreen(
-                    onNavigateBack = { navController.popBackStack() },
-                    onPhotoCaptured = { uriString ->
-                        navController.previousBackStackEntry
-                            ?.savedStateHandle
-                            ?.set("camera_captured_uri", uriString)
-                        navController.popBackStack()
+                    onNavigateBack = {
+                        if (navController.currentBackStackEntry?.id == cameraEntry.id) {
+                            navController.popBackStack()
+                        }
+                    },
+                    onPhotoCaptured = { photoToken ->
+                        navController.deliverCapturedPhotoAndPop(
+                            cameraEntryId = cameraEntry.id,
+                            photoToken = photoToken,
+                        )
                     },
                 )
             }
@@ -474,3 +481,30 @@ internal fun ConsumeIncomingShareEffect(
         )
     }
 }
+
+/**
+ * Çekilen fotoğraf jetonunu bir önceki ekrana (`RecognitionRoute`) tek seferlik
+ * aktarır ve yalnızca [cameraEntryId] hâlâ yığının en üstündeyse geri çıkar (issue #234).
+ *
+ * Çift dokunuş veya pop animasyonu sırasında ikinci bir çağrı gelirse `false`
+ * döner; böylece alttaki tanıma ekranı yanlışlıkla kapatılmaz.
+ */
+internal fun NavHostController.deliverCapturedPhotoAndPop(
+    cameraEntryId: String,
+    photoToken: String,
+): Boolean {
+    if (currentBackStackEntry?.id != cameraEntryId) return false
+    val targetEntry = previousBackStackEntry
+    return if (targetEntry != null) {
+        // Yalnızca hafif bir jeton taşınır; fotoğraf baytları gezinme argümanına
+        // veya diske yazılmaz (issue #234).
+        targetEntry.savedStateHandle[KEY_CAMERA_PHOTO_TOKEN] = photoToken
+        popBackStack()
+        true
+    } else {
+        popBackStack()
+        false
+    }
+}
+
+internal const val KEY_CAMERA_PHOTO_TOKEN = "camera_photo_token"

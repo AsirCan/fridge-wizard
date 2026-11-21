@@ -10,6 +10,7 @@ import androidx.exifinterface.media.ExifInterface
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.AppResult
 import com.fridgewizard.app.domain.repository.ImageEncoder
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CancellationException
 
@@ -29,9 +30,10 @@ class AndroidImageEncoder(
             val bounds = decodeBounds(uri) ?: return AppResult.failure(AppError.ImageUnreadable)
             val sampleSize = computeInSampleSize(bounds.first, bounds.second, MAX_DIMENSION_PX)
             val bitmap = decodeSampled(uri, sampleSize) ?: return AppResult.failure(AppError.ImageUnreadable)
-            val rotated = applyExifRotation(uri, bitmap)
-            val jpegBytes = compress(rotated)
-            if (rotated !== bitmap) bitmap.recycle()
+            val jpegBytes = encodeDecodedBitmap(
+                bitmap = bitmap,
+                resolveDegrees = { readExifRotationDegrees(uri) },
+            )
             AppResult.success(Base64.encodeToString(jpegBytes, Base64.NO_WRAP))
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -52,11 +54,73 @@ class AndroidImageEncoder(
         }
     }
 
+    override suspend fun encodeBytesForUpload(
+        jpegBytes: ByteArray,
+        rotationDegrees: Int,
+    ): AppResult<String> {
+        if (jpegBytes.isEmpty()) return AppResult.failure(AppError.ImageUnreadable)
+        return try {
+            val bounds = decodeBounds(jpegBytes) ?: return AppResult.failure(AppError.ImageUnreadable)
+            val sampleSize = computeInSampleSize(bounds.first, bounds.second, MAX_DIMENSION_PX)
+            val bitmap = decodeSampled(jpegBytes, sampleSize)
+                ?: return AppResult.failure(AppError.ImageUnreadable)
+            val compressed = encodeDecodedBitmap(
+                bitmap = bitmap,
+                resolveDegrees = {
+                    if (rotationDegrees != 0) {
+                        rotationDegrees.toFloat()
+                    } else {
+                        readExifRotationDegrees(jpegBytes)
+                    }
+                },
+            )
+            AppResult.success(Base64.encodeToString(compressed, Base64.NO_WRAP))
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: OutOfMemoryError) {
+            AppResult.failure(AppError.ImageUnreadable)
+        } catch (_: Exception) {
+            AppResult.failure(AppError.ImageUnreadable)
+        }
+    }
+
+    /**
+     * Çözülmüş [bitmap]'i döndürüp sıkıştırır; istisna veya OOM durumunda dahi
+     * hem kaynak hem döndürülmüş bitmap'in `recycle()` edilmesini `finally` ile
+     * garanti eder (issue #234).
+     */
+    internal fun encodeDecodedBitmap(
+        bitmap: Bitmap,
+        resolveDegrees: () -> Float,
+        compressor: (Bitmap) -> ByteArray = ::compress,
+    ): ByteArray {
+        var rotated: Bitmap? = null
+        return try {
+            val degrees = resolveDegrees()
+            rotated = rotateBitmap(bitmap, degrees)
+            compressor(rotated)
+        } finally {
+            if (rotated != null && rotated !== bitmap && !rotated.isRecycled) {
+                rotated.recycle()
+            }
+            if (!bitmap.isRecycled) {
+                bitmap.recycle()
+            }
+        }
+    }
+
     private fun decodeBounds(uri: Uri): Pair<Int, Int>? {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use { stream ->
             BitmapFactory.decodeStream(stream, null, options)
         } ?: return null
+        if (options.outWidth <= 0 || options.outHeight <= 0) return null
+        return options.outWidth to options.outHeight
+    }
+
+    private fun decodeBounds(jpegBytes: ByteArray): Pair<Int, Int>? {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size, options)
         if (options.outWidth <= 0 || options.outHeight <= 0) return null
         return options.outWidth to options.outHeight
     }
@@ -70,7 +134,15 @@ class AndroidImageEncoder(
             )
         }
 
-    private fun applyExifRotation(uri: Uri, bitmap: Bitmap): Bitmap {
+    private fun decodeSampled(jpegBytes: ByteArray, sampleSize: Int): Bitmap? =
+        BitmapFactory.decodeByteArray(
+            jpegBytes,
+            0,
+            jpegBytes.size,
+            BitmapFactory.Options().apply { inSampleSize = sampleSize },
+        )
+
+    private fun readExifRotationDegrees(uri: Uri): Float {
         val orientation = context.contentResolver.openInputStream(uri)?.use { stream ->
             ExifInterface(stream).getAttributeInt(
                 ExifInterface.TAG_ORIENTATION,
@@ -78,12 +150,29 @@ class AndroidImageEncoder(
             )
         } ?: ExifInterface.ORIENTATION_NORMAL
 
-        val degrees = when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-            else -> return bitmap
-        }
+        return orientationToDegrees(orientation)
+    }
+
+    private fun readExifRotationDegrees(jpegBytes: ByteArray): Float =
+        runCatching {
+            ByteArrayInputStream(jpegBytes).use { stream ->
+                val orientation = ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL,
+                )
+                orientationToDegrees(orientation)
+            }
+        }.getOrDefault(0f)
+
+    private fun orientationToDegrees(orientation: Int): Float = when (orientation) {
+        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+        else -> 0f
+    }
+
+    private fun rotateBitmap(bitmap: Bitmap, degrees: Float): Bitmap {
+        if (degrees == 0f) return bitmap
         val matrix = Matrix().apply { postRotate(degrees) }
         return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }
