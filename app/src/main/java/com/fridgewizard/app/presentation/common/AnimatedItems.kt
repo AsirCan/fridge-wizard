@@ -10,6 +10,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -41,11 +42,35 @@ import com.fridgewizard.app.ui.theme.motionTween
 fun LazyItemScope.listItemMotion(): Modifier {
     if (LocalReduceMotion.current) return Modifier
     return Modifier.animateItem(
-        fadeInSpec = motionTween(MotionTokens.DURATION_MEDIUM_MILLIS),
-        placementSpec = motionSpring(visibilityThreshold = IntOffset.VisibilityThreshold),
-        fadeOutSpec = motionTween(MotionTokens.DURATION_SHORT_MILLIS),
+        fadeInSpec = listFadeInSpec(),
+        placementSpec = listPlacementSpec(),
+        fadeOutSpec = listFadeOutSpec(),
     )
 }
+
+/**
+ * `LazyVerticalGrid` kalemlerinin ekleme/silme/yer değiştirme animasyonu
+ * (issue #241, Faz 5). [LazyItemScope.listItemMotion] ile aynı hareket
+ * token'larını paylaşır.
+ */
+@Composable
+fun LazyGridItemScope.listItemMotion(): Modifier {
+    if (LocalReduceMotion.current) return Modifier
+    return Modifier.animateItem(
+        fadeInSpec = listFadeInSpec(),
+        placementSpec = listPlacementSpec(),
+        fadeOutSpec = listFadeOutSpec(),
+    )
+}
+
+@Composable
+private fun listFadeInSpec() = motionTween<Float>(MotionTokens.DURATION_MEDIUM_MILLIS)
+
+@Composable
+private fun listPlacementSpec() = motionSpring<IntOffset>(visibilityThreshold = IntOffset.VisibilityThreshold)
+
+@Composable
+private fun listFadeOutSpec() = motionTween<Float>(MotionTokens.DURATION_SHORT_MILLIS)
 
 /**
  * Kaydırılabilir bir `Column` içindeki listelerde ekleme/silme animasyonu.

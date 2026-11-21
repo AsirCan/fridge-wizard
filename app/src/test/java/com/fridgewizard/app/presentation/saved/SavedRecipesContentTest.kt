@@ -2,6 +2,7 @@ package com.fridgewizard.app.presentation.saved
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -9,13 +10,16 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.fridgewizard.app.accessibility.accessibilityTraversalOrder
 import com.fridgewizard.app.accessibility.assertNoViolations
 import com.fridgewizard.app.accessibility.auditScreen
 import com.fridgewizard.app.adaptive.assertNoViolations
@@ -30,6 +34,7 @@ import com.fridgewizard.app.ui.theme.LocalReduceMotion
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
@@ -55,6 +60,7 @@ class SavedRecipesContentTest {
         recipes: List<SavedRecipe> = ScreenshotFixtures.savedRecipes,
         savedRecipeIds: Set<String> = emptySet(),
         onAction: (SavedRecipesAction) -> Unit = {},
+        onOpenRecipe: (String) -> Unit = {},
     ): @Composable () -> Unit = {
         FridgeWizardTheme {
             CompositionLocalProvider(LocalReduceMotion provides true) {
@@ -63,7 +69,7 @@ class SavedRecipesContentTest {
                     recipes = pagingItemsOf(recipes),
                     savedRecipeIds = savedRecipeIds,
                     onAction = onAction,
-                    onOpenRecipe = {},
+                    onOpenRecipe = onOpenRecipe,
                     onOpenHistoryRecipe = {},
                 )
             }
@@ -521,4 +527,79 @@ class SavedRecipesContentTest {
             Locale.setDefault(originalLocale)
         }
     }
+
+    // ── Kart ızgarası, tıklama semantiği ve odak sırası (issue #241, Faz 5) ─
+
+    @Test
+    fun `kayitli kartlar iki sutunlu izgarada yan yana yerlesir ve aksiyonlari korur`() =
+        runComposeUiTest {
+            val openedIds = mutableListOf<String>()
+            val actions = mutableListOf<SavedRecipesAction>()
+            val items = ScreenshotFixtures.savedRecipes
+            setContent(
+                content(
+                    state = saved(),
+                    recipes = items,
+                    onAction = actions::add,
+                    onOpenRecipe = openedIds::add,
+                ),
+            )
+
+            val firstCard = onNodeWithText(items[0].displayTitle).fetchSemanticsNode()
+            val secondCard = onNodeWithText(items[1].displayTitle).fetchSemanticsNode()
+
+            // Telefonda (411dp) GridCells.Adaptive(160dp) iki sütun üretir.
+            assertTrue(
+                "İkinci kart birinci kartın sağında olmalı (${secondCard.boundsInRoot.left} > ${firstCard.boundsInRoot.right})",
+                secondCard.boundsInRoot.left >= firstCard.boundsInRoot.right,
+            )
+            assertEquals(firstCard.boundsInRoot.top, secondCard.boundsInRoot.top, 2f)
+
+            // Kartın tıklama semantiği ve eylemi korunur.
+            assertEquals(
+                "${items[0].displayTitle} tarifini aç",
+                firstCard.config.getOrNull(SemanticsActions.OnClick)?.label,
+            )
+            onNodeWithText(items[0].displayTitle).performClick()
+            assertEquals(listOf(items[0].recipe.id), openedIds)
+
+            // Sil düğmesi mevcut contentDescription ve doğrudan silme akışını korur.
+            onNodeWithContentDescription("${items[1].displayTitle} malzemesini sil").performClick()
+            assertEquals(listOf(SavedRecipesAction.Delete(items[1].recipe.id)), actions)
+        }
+
+    @Test
+    fun `kayitli kart TalkBack sirasi once baslik ve metayi sonra favori ve sil dugmelerini okur`() =
+        runComposeUiTest {
+            val item = ScreenshotFixtures.savedRecipes.first()
+            setContent(
+                content(
+                    state = SavedRecipesUiState(isLoading = false, savedCount = 1),
+                    recipes = listOf(item),
+                ),
+            )
+
+            val order = onRoot().fetchSemanticsNode().accessibilityTraversalOrder()
+            val descriptions = order.map { node ->
+                val tag = node.config.getOrNull(SemanticsProperties.TestTag)
+                val desc = node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                val text = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+                Triple(tag, desc, text)
+            }
+
+            val cardIndex = descriptions.indexOfFirst { (_, _, texts) ->
+                texts.any { it == item.displayTitle } &&
+                    texts.any { it.contains("Toplam süre") }
+            }
+            val favIndex = descriptions.indexOfFirst { (tag, _, _) ->
+                tag == "favorite_toggle_${item.recipe.id}"
+            }
+            val deleteIndex = descriptions.indexOfFirst { (_, desc, _) ->
+                desc.any { it == "${item.displayTitle} malzemesini sil" }
+            }
+
+            assertTrue("Kart, favori ve sil düğmeleri sırada bulunmalı: $descriptions", cardIndex >= 0 && favIndex >= 0 && deleteIndex >= 0)
+            assertTrue("Kart ($cardIndex) favoriden ($favIndex) önce okunmalı: $descriptions", cardIndex < favIndex)
+            assertTrue("Favori ($favIndex) sil düğmesinden ($deleteIndex) önce okunmalı: $descriptions", favIndex < deleteIndex)
+        }
 }

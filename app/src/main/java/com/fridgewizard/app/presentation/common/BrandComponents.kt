@@ -1,5 +1,7 @@
 package com.fridgewizard.app.presentation.common
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -13,12 +15,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.contentColorFor
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
@@ -70,19 +78,45 @@ fun BrandCard(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     shape: Shape = RoundedCornerShape(20.dp),
     contentPadding: PaddingValues = PaddingValues(16.dp),
+    onClickLabel: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    // Tıklamayı Surface'in kendi aşırı yüklemesi verir: ripple ve odak
-    // göstergesi kartın köşe yarıçapına göre kırpılır. Rolü Material3
-    // kendisi koymadığı için burada açıkça bildiriyoruz.
-    Surface(
-        onClick = onClick,
-        modifier = modifier.semantics { role = Role.Button },
-        shape = shape,
-        color = containerColor,
-        shadowElevation = brandCardShadowElevation(),
-    ) {
-        Column(modifier = Modifier.padding(contentPadding), content = content)
+    val shadowElevation = brandCardShadowElevation()
+    if (onClickLabel == null) {
+        // Tıklamayı Surface'in kendi aşırı yüklemesi verir: ripple ve odak
+        // göstergesi kartın köşe yarıçapına göre kırpılır. Rolü Material3
+        // kendisi koymadığı için burada açıkça bildiriyoruz.
+        Surface(
+            onClick = onClick,
+            modifier = modifier.semantics { role = Role.Button },
+            shape = shape,
+            color = containerColor,
+            shadowElevation = shadowElevation,
+        ) {
+            Column(modifier = Modifier.padding(contentPadding), content = content)
+        }
+    } else {
+        // Material3 Surface(onClick) `onClickLabel` parametresi açmadığı için
+        // aynı görsel ve erişilebilirlik katmanını (tema gölgesi, 48dp minimum
+        // dokunma alanı, köşe kırpma, LocalContentColor) doğrudan
+        // `clickable(onClickLabel = ...)` ile kurarız.
+        Box(
+            modifier = modifier
+                .minimumInteractiveComponentSize()
+                .shadow(elevation = shadowElevation, shape = shape, clip = false)
+                .background(color = containerColor, shape = shape)
+                .clip(shape)
+                .clickable(
+                    onClickLabel = onClickLabel,
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
+            propagateMinConstraints = true,
+        ) {
+            CompositionLocalProvider(LocalContentColor provides contentColorFor(containerColor)) {
+                Column(modifier = Modifier.padding(contentPadding), content = content)
+            }
+        }
     }
 }
 
