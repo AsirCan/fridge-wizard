@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Proje için çizildi (issue #241), proje lisansı -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Tabak tabanı -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#EBDDCC"
+        android:strokeWidth="2"
+        android:pathData="M2,60 A58,58 0 1,1 118,60 A58,58 0 1,1 2,60 Z" />
+    <path
+        android:fillColor="#F6EEE4"
+        android:pathData="M15,60 A45,45 0 1,1 105,60 A45,45 0 1,1 15,60 Z" />
+
+    <!-- Kek diliminin yan yüzleri ve krema katı -->
+    <path
+        android:fillColor="#C97A40"
+        android:pathData="M36,46 L52,82 L52,93 L36,57 Z" />
+    <path
+        android:fillColor="#E8B878"
+        android:pathData="M52,82 L86,54 L86,65 L52,93 Z" />
+    <path
+        android:fillColor="#FFF8EC"
+        android:pathData="M52,86.5 L86,58.5 L86,61.5 L52,89.5 Z" />
+
+    <!-- Üst çikolata sosu -->
+    <path
+        android:fillColor="#6D3B24"
+        android:pathData="M36,46 L86,54 L52,82 Z" />
+    <path
+        android:strokeColor="#F4D7B0"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M46,53 q10,2 22,5" />
+
+    <!-- Krema ve meyve süsü -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M45,58 A8,7 0 1,1 61,58 A8,7 0 1,1 45,58 Z" />
+    <path
+        android:fillColor="#D9472B"
+        android:pathData="M48,55 A5,5 0 1,1 58,55 A5,5 0 1,1 48,55 Z" />
+    <group
+        android:rotation="-30"
+        android:pivotX="60"
+        android:pivotY="50">
+        <path
+            android:fillColor="#5E9E3A"
+            android:pathData="M55,50 A5,2.6 0 1,1 65,50 A5,2.6 0 1,1 55,50 Z" />
+    </group>
+</vector>

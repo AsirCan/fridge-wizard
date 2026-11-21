@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Proje için çizildi (issue #241), proje lisansı -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Tabak tabanı -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#EBDDCC"
+        android:strokeWidth="2"
+        android:pathData="M2,60 A58,58 0 1,1 118,60 A58,58 0 1,1 2,60 Z" />
+    <path
+        android:fillColor="#F6EEE4"
+        android:pathData="M15,60 A45,45 0 1,1 105,60 A45,45 0 1,1 15,60 Z" />
+
+    <!-- Domates sosu ve yumurtalar -->
+    <path
+        android:fillColor="#D9472B"
+        android:pathData="M22,60 A38,38 0 1,1 98,60 A38,38 0 1,1 22,60 Z" />
+    <path
+        android:fillColor="#F7D35C"
+        android:pathData="M36,48c1,-7 8,-10 15,-8 6,2 9,7 6,12 -3,5 -10,7 -16,4 -4,-2 -6,-5 -5,-8z" />
+    <path
+        android:fillColor="#F2B632"
+        android:pathData="M42,48 A5,5 0 1,1 52,48 A5,5 0 1,1 42,48 Z" />
+    <path
+        android:fillColor="#F7D35C"
+        android:pathData="M64,52c2,-6 9,-9 15,-6 6,3 8,9 5,14 -3,5 -11,6 -16,2 -4,-3 -5,-6 -4,-10z" />
+    <path
+        android:fillColor="#F2B632"
+        android:pathData="M69.2,55 A4.8,4.8 0 1,1 78.8,55 A4.8,4.8 0 1,1 69.2,55 Z" />
+    <path
+        android:fillColor="#F7D35C"
+        android:pathData="M44,74c2,-6 10,-8 16,-6 6,2 10,7 7,12 -3,5 -11,7 -17,4 -5,-2 -8,-6 -6,-10z" />
+    <path
+        android:fillColor="#F2B632"
+        android:pathData="M51,76 A5,5 0 1,1 61,76 A5,5 0 1,1 51,76 Z" />
+
+    <!-- Sivri biber parçaları -->
+    <path
+        android:strokeColor="#5E9E3A"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M55,37 q7,3 11,0" />
+    <path
+        android:strokeColor="#5E9E3A"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M35,62 q5,6 10,8" />
+    <path
+        android:strokeColor="#5E9E3A"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M71,72 q6,-4 10,-1" />
+    <path
+        android:strokeColor="#5E9E3A"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M58,58 q4,4 8,2" />
+</vector>

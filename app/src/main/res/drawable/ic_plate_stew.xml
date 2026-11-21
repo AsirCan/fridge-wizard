@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Proje için çizildi (issue #241), proje lisansı -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Tabak tabanı -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#EBDDCC"
+        android:strokeWidth="2"
+        android:pathData="M2,60 A58,58 0 1,1 118,60 A58,58 0 1,1 2,60 Z" />
+    <path
+        android:fillColor="#F6EEE4"
+        android:pathData="M15,60 A45,45 0 1,1 105,60 A45,45 0 1,1 15,60 Z" />
+
+    <!-- Güveç sosu ve sebze parçaları -->
+    <path
+        android:fillColor="#E8833A"
+        android:pathData="M23,60 A37,37 0 1,1 97,60 A37,37 0 1,1 23,60 Z" />
+    <path
+        android:fillColor="#D9472B"
+        android:pathData="M38,50 A9,9 0 1,1 56,50 A9,9 0 1,1 38,50 Z" />
+    <path
+        android:fillColor="#D9472B"
+        android:pathData="M64,66 A8,8 0 1,1 80,66 A8,8 0 1,1 64,66 Z" />
+    <path
+        android:fillColor="#C93D24"
+        android:pathData="M60,44 A6,6 0 1,1 72,44 A6,6 0 1,1 60,44 Z" />
+
+    <!-- Kaşar şeritleri -->
+    <path
+        android:strokeColor="#F7D35C"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:pathData="M40,66 q8,-7 16,0 q8,7 16,0" />
+    <path
+        android:strokeColor="#F7D35C"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:pathData="M46,78 q7,-5 14,0" />
+
+    <!-- Yeşillik yaprakları -->
+    <group
+        android:rotation="-30"
+        android:pivotX="74"
+        android:pivotY="50">
+        <path
+            android:fillColor="#5E9E3A"
+            android:pathData="M67,50 A7,3.5 0 1,1 81,50 A7,3.5 0 1,1 67,50 Z" />
+    </group>
+    <group
+        android:rotation="25"
+        android:pivotX="52"
+        android:pivotY="72">
+        <path
+            android:fillColor="#5E9E3A"
+            android:pathData="M46,72 A6,3.2 0 1,1 58,72 A6,3.2 0 1,1 46,72 Z" />
+    </group>
+    <group
+        android:rotation="60"
+        android:pivotX="40"
+        android:pivotY="54">
+        <path
+            android:fillColor="#4E8B32"
+            android:pathData="M35,54 A5,2.8 0 1,1 45,54 A5,2.8 0 1,1 35,54 Z" />
+    </group>
+</vector>

@@ -5,8 +5,10 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -56,6 +59,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -281,23 +285,37 @@ internal fun IngredientsContent(
 
 /**
  * Marka satırı + günün sorusu + açıklama; onaylı "B · Yeşil" düzeninde
- * tek bir `primaryContainer` kart içinde (issue #241, Faz 4a).
+ * tek bir `primaryContainer` kart içinde (issue #241, Faz 4a & Faz 5).
  *
- * Eski dikey gradyan kalktı. Faz 5'te gelecek tabak illüstrasyonu için
- * üstte şeffaf bir yer tutucu var; metin şimdilik tüm genişliği kullanır
- * ki %200 yazı ölçeğinde kelime ortasından bölünme olsun.
+ * Genişlik yeterliyken ve normal yazı ölçeğinde (`fontScale < 1.5`) sağ
+ * kenardan taşan dekoratif salata tabağı çizilir; dar ekranda veya %200 yazı
+ * ölçeğinde metnin kelime ortasından bölünmemesi için tabak gizlenir ve metin
+ * tüm kart genişliğini kullanır.
  */
 @Composable
 private fun HeroHeader() {
     val colors = MaterialTheme.colorScheme
+    val fontScale = LocalDensity.current.fontScale
     BrandCard(
         containerColor = colors.primaryContainer,
         shape = RoundedCornerShape(28.dp),
-        contentPadding = PaddingValues(20.dp),
+        contentPadding = PaddingValues(0.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val showPlate = maxWidth >= HERO_PLATE_MIN_CARD_WIDTH &&
+                fontScale < HERO_PLATE_MAX_FONT_SCALE
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = 20.dp,
+                        top = 20.dp,
+                        bottom = 20.dp,
+                        end = if (showPlate) HERO_TEXT_END_PADDING_WITH_PLATE else 20.dp,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -320,15 +338,31 @@ private fun HeroHeader() {
                     color = colors.onSurfaceVariant,
                 )
             }
-            // Faz 5 illüstrasyonu bu alana overlay olarak çizilecek.
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clearAndSetSemantics { },
-            )
+            if (showPlate) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clearAndSetSemantics { },
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_plate_salad),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .offset(x = HERO_PLATE_OVERHANG)
+                            .size(HERO_PLATE_SIZE),
+                    )
+                }
+            }
         }
     }
 }
+
+private val HERO_PLATE_SIZE = 164.dp
+private val HERO_PLATE_OVERHANG = 34.dp
+private val HERO_TEXT_END_PADDING_WITH_PLATE = 142.dp
+private val HERO_PLATE_MIN_CARD_WIDTH = 320.dp
+private const val HERO_PLATE_MAX_FONT_SCALE = 1.5f
 
 /** Malzeme giriş formu: tek kart içinde ad + miktar/birim + eylemler. */
 @Composable

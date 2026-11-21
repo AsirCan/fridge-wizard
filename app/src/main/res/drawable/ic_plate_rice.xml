@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Proje için çizildi (issue #241), proje lisansı -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Tabak tabanı -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#EBDDCC"
+        android:strokeWidth="2"
+        android:pathData="M2,60 A58,58 0 1,1 118,60 A58,58 0 1,1 2,60 Z" />
+    <path
+        android:fillColor="#F6EEE4"
+        android:pathData="M15,60 A45,45 0 1,1 105,60 A45,45 0 1,1 15,60 Z" />
+
+    <!-- Pilav kümesi ve hafif gölge -->
+    <path
+        android:fillColor="#EADCC8"
+        android:pathData="M24,62 A36,36 0 1,1 96,62 A36,36 0 1,1 24,62 Z" />
+    <path
+        android:fillColor="#FFFDF7"
+        android:strokeColor="#E8DEC8"
+        android:strokeWidth="1.5"
+        android:pathData="M26,60 A34,34 0 1,1 94,60 A34,34 0 1,1 26,60 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,56 A23,23 0 1,1 80,56 A23,23 0 1,1 34,56 Z" />
+
+    <!-- Kızarmış şehriye taneleri -->
+    <group
+        android:rotation="-30"
+        android:pivotX="44"
+        android:pivotY="48">
+        <path
+            android:fillColor="#E9A13B"
+            android:pathData="M40,48 A4,1.7 0 1,1 48,48 A4,1.7 0 1,1 40,48 Z" />
+    </group>
+    <group
+        android:rotation="25"
+        android:pivotX="74"
+        android:pivotY="46">
+        <path
+            android:fillColor="#D4882A"
+            android:pathData="M70,46 A4,1.7 0 1,1 78,46 A4,1.7 0 1,1 70,46 Z" />
+    </group>
+    <group
+        android:rotation="15"
+        android:pivotX="42"
+        android:pivotY="68">
+        <path
+            android:fillColor="#E9A13B"
+            android:pathData="M38,68 A4,1.7 0 1,1 46,68 A4,1.7 0 1,1 38,68 Z" />
+    </group>
+    <group
+        android:rotation="-40"
+        android:pivotX="72"
+        android:pivotY="74">
+        <path
+            android:fillColor="#D4882A"
+            android:pathData="M68,74 A4,1.7 0 1,1 76,74 A4,1.7 0 1,1 68,74 Z" />
+    </group>
+    <group
+        android:rotation="50"
+        android:pivotX="58"
+        android:pivotY="80">
+        <path
+            android:fillColor="#E9A13B"
+            android:pathData="M54,80 A3.8,1.6 0 1,1 62,80 A3.8,1.6 0 1,1 54,80 Z" />
+    </group>
+    <group
+        android:rotation="-10"
+        android:pivotX="80"
+        android:pivotY="62">
+        <path
+            android:fillColor="#E9A13B"
+            android:pathData="M76.5,62 A3.5,1.6 0 1,1 83.5,62 A3.5,1.6 0 1,1 76.5,62 Z" />
+    </group>
+
+    <!-- Tereyağı dokunuşu ve yeşillik -->
+    <path
+        android:fillColor="#F7D35C"
+        android:pathData="M53,60 A7,6 0 1,1 67,60 A7,6 0 1,1 53,60 Z" />
+    <group
+        android:rotation="-25"
+        android:pivotX="61"
+        android:pivotY="58">
+        <path
+            android:fillColor="#5E9E3A"
+            android:pathData="M55,58 A6,2.8 0 1,1 67,58 A6,2.8 0 1,1 55,58 Z" />
+    </group>
+    <group
+        android:rotation="35"
+        android:pivotX="55"
+        android:pivotY="40">
+        <path
+            android:fillColor="#6DAA45"
+            android:pathData="M51.5,40 A3.5,1.8 0 1,1 58.5,40 A3.5,1.8 0 1,1 51.5,40 Z" />
+    </group>
+</vector>

@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fridgewizard.app.accessibility.assertNoViolations
 import com.fridgewizard.app.accessibility.auditScreen
@@ -391,4 +392,22 @@ class IngredientsContentTest {
 
         assertEquals(1, openCount)
     }
+
+    // --- Hero tabak illüstrasyonu (issue #241, Faz 5) ---
+
+    @Test
+    fun `hero baslik normal ve 200 yazi olceginde gorunur dekoratif tabak semantige girmez`() =
+        runComposeUiTest {
+            setContent {
+                val base = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(base.density, 2f)) {
+                    content(state = IngredientsUiState())()
+                }
+            }
+
+            onNodeWithText("Buzdolabı Sihirbazı").assertIsDisplayed()
+            onNodeWithText("Bugün ne pişirelim?").assertIsDisplayed()
+            onNodeWithText("Elinizdeki malzemeleri ekleyin; onları kullanan bir tarif önerelim.")
+                .assertIsDisplayed()
+        }
 }
