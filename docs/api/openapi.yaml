@@ -279,7 +279,17 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorBody" }
     RateLimited:
-      description: Kota aşıldı (`RATE_LIMITED`)
+      description: |
+        Kota veya servis kapasitesi aşıldı.
+        Kodlar: `RATE_LIMITED`, `SERVICE_CAPACITY_EXHAUSTED`.
+
+        `RATE_LIMITED` çağıran/adres hız sınırı veya uzun pencereli hesap kotası
+        dolduğunda döner; `SERVICE_CAPACITY_EXHAUSTED` ise servis genelindeki
+        günlük model çağrısı tavanı (`LLM_DAILY_REQUEST_LIMIT`, issue #232)
+        dolduğunda `/api/v1/recipes/generate` ve `/api/v1/ingredients/recognize`
+        uç noktalarından döner. İkisi de 429 ve `Retry-After` taşır; güncel
+        istemci `SERVICE_CAPACITY_EXHAUSTED` kodunda otomatik yeniden deneme
+        yapmaz.
       headers:
         Retry-After:
           description: Kaç saniye sonra tekrar denenebileceği

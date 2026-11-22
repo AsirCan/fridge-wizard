@@ -48,6 +48,19 @@ enum class ApiErrorCode(val status: HttpStatusCode) {
     CONTENT_BLOCKED(HttpStatusCode.UnprocessableEntity),
     AI_GENERATION_FAILED(HttpStatusCode.BadGateway),
     RATE_LIMITED(HttpStatusCode.TooManyRequests),
+
+    /**
+     * Servis genelindeki günlük model çağrısı tavanı (`LLM_DAILY_REQUEST_LIMIT`)
+     * doldu (issue #232).
+     *
+     * Çağıranın kendi hız sınırı veya hesap kotası ([RATE_LIMITED]) değil,
+     * servisin toplam günlük bütçesi tükenmiştir. Durum kodu bilerek 429
+     * (`TooManyRequests`): kodu tanımayan eski istemciler durum kodu üzerinden
+     * `AppError.RateLimited`'a düşmeye devam eder; güncel istemciler ise
+     * `error.code` alanına bakarak otomatik yeniden denemeyi atlar ve
+     * kullanıcıya servise özgü mesaj gösterir.
+     */
+    SERVICE_CAPACITY_EXHAUSTED(HttpStatusCode.TooManyRequests),
     UPSTREAM_TIMEOUT(HttpStatusCode.GatewayTimeout),
     INTERNAL_ERROR(HttpStatusCode.InternalServerError),
 }

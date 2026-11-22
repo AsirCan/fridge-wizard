@@ -233,6 +233,25 @@ class ResilientRecipeRepositoryTest {
         assertEquals(1, delegate.callCount)
     }
 
+    /**
+     * Küresel günlük LLM tavanı (`SERVICE_CAPACITY_EXHAUSTED`, issue #232)
+     * kişi başı hız sınırı değildir; yeniden deneme yapmadan tek istekte
+     * kullanıcıya döndürülür.
+     */
+    @Test
+    fun `service capacity exhausted is not retried`() = runTest {
+        val delegate = ScriptedRecipeRepository(
+            AppResult.failure(AppError.ServiceCapacityExhausted),
+        )
+        val repository = resilient(delegate)
+
+        val result = repository.generateRecipe(request)
+
+        assertEquals(AppResult.failure(AppError.ServiceCapacityExhausted), result)
+        assertEquals(1, delegate.callCount)
+        assertEquals(0L, currentTime)
+    }
+
     @Test
     fun `request is passed to the delegate unchanged`() = runTest {
         val delegate = ScriptedRecipeRepository(AppResult.success(recipe))

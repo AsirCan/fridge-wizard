@@ -131,6 +131,28 @@ class RemoteRecipeRepositoryTest {
     }
 
     @Test
+    fun `429 SERVICE_CAPACITY_EXHAUSTED maps to ServiceCapacityExhausted`() = runTest {
+        enqueue(
+            429,
+            """{"error":{"code":"SERVICE_CAPACITY_EXHAUSTED","message":"Daily service capacity exhausted."}}""",
+            headers = mapOf("Retry-After" to "3600"),
+        )
+        assertEquals(
+            AppError.ServiceCapacityExhausted,
+            (repository.generateRecipe(request()) as AppResult.Failure).error,
+        )
+    }
+
+    @Test
+    fun `429 with unknown code still falls back to RateLimited`() = runTest {
+        enqueue(429, """{"error":{"code":"FUTURE_LIMIT_CODE","message":"m"}}""", headers = mapOf("Retry-After" to "15"))
+        assertEquals(
+            AppError.RateLimited(retryAfterSeconds = 15),
+            (repository.generateRecipe(request()) as AppResult.Failure).error,
+        )
+    }
+
+    @Test
     fun `500 maps to Unknown`() = runTest {
         enqueue(500, """{"error":{"code":"INTERNAL","message":"m"}}""")
         assertTrue((repository.generateRecipe(request()) as AppResult.Failure).error is AppError.Unknown)

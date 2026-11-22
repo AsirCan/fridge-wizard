@@ -24,6 +24,7 @@ fun AppError.toMessageRes(): Int = when (this) {
     AppError.InsecureConnection -> R.string.error_insecure_connection
     AppError.Timeout -> R.string.error_timeout
     is AppError.RateLimited -> R.string.error_rate_limited
+    AppError.ServiceCapacityExhausted -> R.string.error_service_capacity_exhausted
     AppError.Unauthorized -> R.string.error_unauthorized
     AppError.InvalidResponse -> R.string.error_invalid_response
     AppError.ContentBlocked -> R.string.error_content_blocked

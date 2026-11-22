@@ -17,9 +17,24 @@ class ApiErrorMapper(private val json: Json) {
         400 -> parseValidationError(response)
         401, 403 -> AppError.Unauthorized
         422 -> parseUnprocessable(response)
-        429 -> AppError.RateLimited(response.headers()["Retry-After"]?.toIntOrNull())
+        429 -> parseTooManyRequests(response)
         else -> AppError.Unknown()
     }
+
+    /**
+     * 429'un iki ayrı anlamı vardır (issue #232):
+     * - `SERVICE_CAPACITY_EXHAUSTED`: servis genelindeki günlük LLM tavanı
+     *   doldu; otomatik yeniden deneme yapılmaz ve kullanıcıya servisin
+     *   bugünlük yoğun olduğu söylenir.
+     * - `RATE_LIMITED` (veya gövdesiz/bilinmeyen 429): çağıran bazlı hız sınırı
+     *   ya da hesap kotası; `Retry-After` başlığıyla [AppError.RateLimited]'a
+     *   düşer.
+     */
+    private fun parseTooManyRequests(response: Response<*>): AppError =
+        when (errorCode(response)) {
+            "SERVICE_CAPACITY_EXHAUSTED" -> AppError.ServiceCapacityExhausted
+            else -> AppError.RateLimited(response.headers()["Retry-After"]?.toIntOrNull())
+        }
 
     /**
      * 422'nin **iki ayrı anlamı** var ve ikisi kullanıcıya farklı şey söyler:

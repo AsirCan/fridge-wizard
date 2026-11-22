@@ -210,7 +210,7 @@ fun Application.configureRouting(
             val validated = RecipeRequestValidator.validate(body)
             // 400'ler 422'den önce: hata kodu önceliği kontratın parçası.
             RecipeRequestValidator.assertContentAllowed(validated)
-            llmBudget?.enforce(LLM_BUDGET_KEY)
+            llmBudget?.enforceLlmBudget()
             call.respond(recipeGenerator.generate(validated))
         }
 
@@ -309,7 +309,7 @@ fun Application.configureRouting(
                 throw ApiException(ApiErrorCode.PAYLOAD_TOO_LARGE, "Decoded image exceeds the 4 MB limit.")
             }
             val language = if (body.language == "tr") "tr" else "en"
-            llmBudget?.enforce(LLM_BUDGET_KEY)
+            llmBudget?.enforceLlmBudget()
             val response =
                 ingredientRecognizer.recognize(RecognitionRequest(imageBase64 = image, language = language))
             // Sonuç dağılımı ölçülmeden cihaz üstü ön kapı kararı verilemez
@@ -382,6 +382,27 @@ internal suspend fun RateLimiter.enforce(clientId: String) {
         throw ApiException(
             ApiErrorCode.RATE_LIMITED,
             "Rate limit exceeded. Retry after $retryAfter seconds.",
+            retryAfterSeconds = retryAfter,
+        )
+    }
+}
+
+/**
+ * Servis genelindeki günlük model çağrısı tavanını uygular (issue #232).
+ *
+ * Çağıran bazlı hız sınırından ([enforce]) ve hesap kotasından
+ * ([AccountQuota.enforce]) ayrı bir hata kodu
+ * ([ApiErrorCode.SERVICE_CAPACITY_EXHAUSTED]) döner: tavan kişi başı değil
+ * servis genelidir ve gün sonuna kadar doludur; istemci bu kodda otomatik
+ * yeniden deneme yapmaz ve kullanıcıya "çok hızlı gidiyorsun" yerine servisin
+ * bugünlük yoğun olduğunu söyler. HTTP 429 ve `Retry-After` başlığı geriye
+ * uyumluluk için korunur.
+ */
+internal suspend fun RateLimiter.enforceLlmBudget() {
+    checkRetryAfterSeconds(LLM_BUDGET_KEY)?.let { retryAfter ->
+        throw ApiException(
+            ApiErrorCode.SERVICE_CAPACITY_EXHAUSTED,
+            "Daily service capacity exhausted. Retry after $retryAfter seconds.",
             retryAfterSeconds = retryAfter,
         )
     }

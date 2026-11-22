@@ -79,5 +79,9 @@ class OpenApiContractTest {
     fun `gizlilik ve kota beyanlari belgede`() {
         assertTrue("imageRetention beyanı eksik", spec.contains("not-stored"))
         assertTrue("Retry-After başlığı belgelenmeli", spec.contains("Retry-After"))
+        assertTrue(
+            "Küresel servis kapasitesi hata kodu belgelenmeli",
+            spec.contains(ApiErrorCode.SERVICE_CAPACITY_EXHAUSTED.name),
+        )
     }
 }

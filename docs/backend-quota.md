@@ -150,9 +150,14 @@ toparlanmada uyarı seviyesinde tek satır yazılır. Tekrarlayan satırlarla lo
 - **Anonim çağırana uzun pencereli kota uygulanmıyor.** Uygulanamıyor: kimliği
   15 dakikada bir dönüyor. Kötüye kullanım yüzeyi kısa pencereli sınır, `ip:`
   üst sınırı ve bütünlük doğrulamasının maliyetiyle sınırlı (ADR-0022).
-- **Uzun pencereli red ayrı bir hata kodu taşımıyor.** 429 ve `RATE_LIMITED`
-  dönüyor; yalnız mesaj ayrışıyor. Kullanıcıya "günlük kotan doldu" demek
-  gerektiğinde kod #107 ile ayrılır.
+- **Hesap bazlı uzun pencereli red ayrı bir hata kodu taşımıyor; küresel LLM
+  tavanı ise ayrışıyor.** Kişi başı uzun pencereli hesap kotası
+  (`ACCOUNT_QUOTA_REQUESTS`) aşıldığında 429 ve `RATE_LIMITED` döner
+  (kullanıcıya "günlük kotan doldu" demek gerektiğinde kod #107 ile ayrılır).
+  Servis genelindeki günlük model çağrısı tavanı (`LLM_DAILY_REQUEST_LIMIT`,
+  issue #232) dolduğunda ise yine 429 ve `Retry-After` ile
+  **`SERVICE_CAPACITY_EXHAUSTED`** döner; istemci bu kodu kullanıcı hız
+  sınırından ayırt eder ve otomatik yeniden deneme yapmaz.
 - **Degrade modda uzun pencere için `Retry-After` orantısız olabilir.** Bellek
   içi yedek sayaç, izlediği çağıran tablosu (10 000) dolduğunda yeni kimliğe bir
   pencere dolusu bekleme döner — uzun pencerede bu 24 saattir. Yalnız depo

@@ -151,6 +151,40 @@ class RemoteIngredientRecognitionRepositoryTest {
     }
 
     @Test
+    fun `429 SERVICE_CAPACITY_EXHAUSTED maps to ServiceCapacityExhausted without retry`() = runTest {
+        server.enqueue(
+            MockResponse.Builder()
+                .code(429)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Retry-After", "1")
+                .body("""{"error":{"code":"SERVICE_CAPACITY_EXHAUSTED","message":"Daily capacity exhausted"}}""")
+                .build(),
+        )
+
+        val result = repository.recognize("aGVsbG8=", RecipeLanguage.TURKISH)
+
+        assertEquals(AppResult.failure(AppError.ServiceCapacityExhausted), result)
+        assertEquals("küresel tavan aşımında tek istek atılmalı", 1, server.requestCount)
+    }
+
+    @Test
+    fun `429 RATE_LIMITED continues to map to RateLimited`() = runTest {
+        server.enqueue(
+            MockResponse.Builder()
+                .code(429)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Retry-After", "12")
+                .body("""{"error":{"code":"RATE_LIMITED","message":"Too many requests"}}""")
+                .build(),
+        )
+
+        val result = repository.recognize("aGVsbG8=", RecipeLanguage.TURKISH)
+
+        assertEquals(AppResult.failure(AppError.RateLimited(12)), result)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
     fun `malformed body maps to invalid response`() = runTest {
         enqueue(200, """{"candidates": [ {"displayName": """)
 
