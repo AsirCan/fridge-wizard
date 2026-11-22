@@ -33,6 +33,9 @@ interface RecipeHistoryDao {
     @Query("SELECT * FROM recipe_history ORDER BY generatedAtEpochMillis DESC, id DESC")
     fun observeAll(): Flow<List<RecipeHistoryEntity>>
 
+    @Query("DELETE FROM recipe_history WHERE id = :recipeId")
+    suspend fun deleteById(recipeId: String)
+
     @Query("DELETE FROM recipe_history")
     suspend fun clear()
 }

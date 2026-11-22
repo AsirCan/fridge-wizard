@@ -16,6 +16,7 @@ class ApiErrorMapper(private val json: Json) {
     fun map(response: Response<*>): AppError = when (response.code()) {
         400 -> parseValidationError(response)
         401, 403 -> AppError.Unauthorized
+        413 -> AppError.PayloadTooLarge
         422 -> parseUnprocessable(response)
         429 -> parseTooManyRequests(response)
         else -> AppError.Unknown()

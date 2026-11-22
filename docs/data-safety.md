@@ -16,10 +16,11 @@ cevaplanmasın.
 
 ## Özet cevap
 
-**Uygulama kullanıcı verisi toplamıyor ve paylaşmıyor.**
+**Uygulama yalnızca tek bir isteğe bağlı veri türünü toplar: kullanıcı bir yapay zekâ tarifini bildirmeyi seçtiğinde "Uygulama etkinliği → Diğer kullanıcı tarafından oluşturulan içerik" (bildirim nedeni, isteğe bağlı yorum ve bildirilen tarif metni). Hiçbir veri üçüncü taraflarla paylaşılmaz.**
 
-Bu cümle bugün doğrudur ve üç yerde birden denetlenir: gizlilik politikası
-metni, `PrivacyPolicyClaimsTest` ve bu belge.
+Diğer tüm veri türleri toplanmamaktadır. Bu beyan bugün doğrudur ve üç yerde
+birden denetlenir: gizlilik politikası metni, `PrivacyPolicyClaimsTest` ve bu
+belge (`DataSafetyConsistencyTest`).
 
 ## Veri türü tablosu
 
@@ -34,12 +35,13 @@ zorunlu mu.*
 | Kişiler, takvim, SMS, telefon kaydı | **Hayır** | İlgili izinlerin hiçbiri yok |
 | Fotoğraflar ve videolar | **Hayır** — işleniyor ama toplanmıyor | Aşağıda ayrı bölüm |
 | Uygulama içi arama geçmişi | **Hayır** | Arama sorgusu yalnız bellekte; loglanmıyor (`RequestContext` MDC alanları: requestId/method/path/status/durationMs) |
+| Uygulama etkinliği → Diğer kullanıcı tarafından oluşturulan içerik | **Evet** — isteğe bağlı, paylaşılmıyor | Aşağıda ayrı bölüm (§ 5): kullanıcı AI tarifini bildirmeyi seçerse bildirim nedeni, isteğe bağlı yorum (en fazla 500 karakter) ve bildirilen tarif metni sunucuda 90 gün saklanır; kimlikle ilişkilendirilmez |
 | Kurulu uygulamalar, cihaz kimliği, reklam kimliği | **Hayır** | Reklam SDK'sı yok; cihaz kimliği yalnız **opak** biçimde (Play Integrity belirtecinin SHA-256'sı) sunucuya gidiyor ve kalıcı saklanmıyor |
 | Satın alma geçmişi | **Hayır** | Uygulama içi satın alma yok (#105 ile gelecek) |
 | Çökme günlükleri, tanılama | **Hayır** — uygulama toplamıyor | Aşağıda ayrı bölüm |
 | Sağlık ve fitness | **Hayır** | Beslenme tercihi kullanıcı tarafından girilir ve **cihazda kalır**; sunucuya yalnız tarif üretimi anında gider, saklanmaz |
 
-## Ayrı açıklama gereken dört kalem
+## Ayrı açıklama gereken beş kalem
 
 ### 1. Fotoğraf — "işleniyor" ile "toplanıyor" farkı
 
@@ -82,7 +84,9 @@ backend'de kullanıcı tablosu yoktur, Redis yalnız kota sayacı tutar ve o da
 
 Log satırlarına gövde yazılmaz; bu `RequestLoggingTest` ile sabitlenmiştir.
 
-**Form açısından:** "Uygulama etkinliği" altında toplanan bir veri yok.
+**Form açısından:** Malzeme listesi ve tarif tercihleri toplanmıyor; "Uygulama
+etkinliği" altında toplanan tek kalem, kullanıcının isteğe bağlı olarak
+gönderdiği AI içerik bildirimidir (§ 5).
 
 ### 4. Bildirim ve alarm izinleri — veri toplamıyor (issue #164)
 
@@ -104,12 +108,49 @@ girmiyor ve beyan edilmesi politika ihlali riski taşırdı. Beyan edilen
 `SCHEDULE_EXACT_ALARM` ise kullanıcının Ayarlar'dan verdiği, Play tarafında
 kısıtlı olmayan izindir.
 
+### 5. AI içerik bildirimi — isteğe bağlı toplanan tek veri (issue #235, ADR-0025)
+
+Play'in AI içerik politikası gereği kullanıcı sorunlu bir yapay zekâ tarifini
+uygulamadan çıkmadan (`POST /api/v1/reports`) bildirebilir. Bildirimde:
+
+- **Gönderilen ve saklanan:** bildirim kategorisi (`reason`), isteğe bağlı kısa
+  açıklama (en fazla **500 karakter**, kırpılır), bildirilen AI tarifinin metni
+  (başlık, açıklama, tarif malzemeleri, adımlar, alerjen uyarıları) ile dil,
+  prompt ve şema sürümü.
+- **Gönderilmeyen ve saklanmayan:** kullanıcının buzdolabı malzemeleri (girdi
+  listesi), alerjen profili, diyet/mutfak tercihleri, Google hesap/cihaz
+  kimliği (`subject`) ve IP adresi. Kimlik doğrulama ile saatlik kötüye kullanım
+  sınırları (kurulum başına saatte en fazla **10 bildirim** ve ek olarak IP
+  başına saatte en fazla **30 bildirim**) yalnız istek anında, HMAC-SHA256
+  özetli sayaç anahtarlarıyla uygulanır; kimlik ve IP adresi bildirim kaydına
+  **yazılmaz**.
+- **Saklama ve amaç:** Yalnızca AI güvenliği ve kalite incelemesi için Redis'te
+  en fazla **90 gün** tutulur, süre dolunca TTL ile otomatik silinir.
+  `PrivacyPolicyClaimsTest` hem istemci `ReportRequestDto` hem sunucu
+  `ReportRequest` sözleşmesinde kimlik/kullanıcı girdisi alanı bulunmadığını
+  sabitler.
+
+**Form açısından:** Google Play Veri Güvenliği kurallarında **toplama**
+istisnaları yalnızca **geçici işleme** (*ephemeral processing*) ve **uçtan uca
+şifreleme**dir; anonimleştirme istisnası yalnızca **paylaşım** beyanı için
+geçerlidir. Bildirim kaydı ve isteğe bağlı serbest metin yorumu cihaz dışına
+çıkıp sunucuda 90 gün saklandığı için **toplanan veri** olarak beyan edilir:
+
+- **Veri türü:** `Uygulama etkinliği → Diğer kullanıcı tarafından oluşturulan içerik` (bildirim nedeni + isteğe bağlı yorum + bildirilen tarif metni)
+- **Toplanıyor:** **Evet**
+- **Paylaşılıyor:** **Hayır** (üçüncü taraflarla paylaşılmaz)
+- **İsteğe bağlı:** **Evet** (yalnızca kullanıcı bir AI tarifini bildirmeyi seçerse toplanır)
+- **Geçici işleme:** **Hayır** (90 gün saklanır)
+- **Amaç:** **Uygulama işlevi** (*App functionality*) ve **Dolandırıcılık önleme, güvenlik ve uyumluluk** (*Fraud prevention, security, and compliance* — AI içerik güvenliği)
+- **Kullanıcıyla ilişkilendirme:** Kayıt kullanıcı veya cihaz kimliğiyle ilişkilendirilmez ve kimlik saklanmaz; bu bilgi veri minimizasyonu açıklamasıdır, beyanı "toplanmıyor"a çevirmek için gerekçe yapılmaz. İsteğe bağlı serbest metin notunda kullanıcıya kişisel bilgi yazmaması açıkça belirtilir.
+- **Silme talebi:** Bildirim kaydı hesap veya cihaz kimliğiyle ilişkilendirilmediği için kullanıcı bazında tekil silme yapılamaz; kayıt **90 gün** sonunda otomatik olarak silinir.
+
 ## Güvenlik uygulamaları bölümü
 
 | Soru | Cevap | Dayanak |
 |---|---|---|
 | Veri aktarımda şifreleniyor mu? | **Evet** | Yalnız `https://` adres kabul edilir; cleartext release'te kapalı; sertifika pinlemesi (ADR-0016) |
-| Kullanıcı verisinin silinmesini isteyebilir mi? | **Evet** — uygulama içinden | Ayarlar → "Tüm verilerimi sil"; `UserDataDeletionCoverageTest` her deponun silme akışında çağrıldığını denetliyor |
+| Kullanıcı verisinin silinmesini isteyebilir mi? | **Cihaz verisi: Evet (uygulama içi); toplanan AI içerik bildirimi: tekil silme yok, 90 günde otomatik silinir** | Cihazdaki veriler Ayarlar → "Tüm verilerimi sil" ile silinir (`UserDataDeletionCoverageTest` her deponun silme akışında çağrıldığını denetliyor). Sunucuda toplanan tek veri olan AI içerik bildirimi ise kullanıcı/cihaz kimliğiyle ilişkilendirilmediği için tekil silme yapılamaz ve 90 günde otomatik silinir (§ 5) |
 | Veri silme URL'si | **ZORUNLU — henüz yok (issue #106)** | #103 ile isteğe bağlı Google girişi eklendi; Play, hesap açan uygulamalardan uygulama içi **ve** web üzerinden silme yolu istiyor. Uygulama içi ayak var (Ayarlar → "Tüm verilerimi sil" + çıkış), **web ayağı yok**. ADR-0021 Karar 7: #106 kapanmadan production kanalına çıkılmaz |
 | Bağımsız güvenlik denetimi | Hayır | Yapılmadı; beyan edilmeyecek |
 
@@ -117,13 +158,13 @@ kısıtlı olmayan izindir.
 
 > [!IMPORTANT]
 > Aşağıdakiler **bugünün cevabı değildir.** #103, #104 ve #105 yayına
-> girdiğinde bu formun yeniden doldurulması gerekir; bugünkü "veri toplanmıyor"
-> beyanı o gün **geçersiz** olur.
+> girdiğinde bu formun yeniden doldurulması gerekir; bugünkü "yalnızca isteğe
+> bağlı AI içerik bildirimi toplanır" beyanı o gün **geçersiz** olur.
 
 | Alan | Yeni durum |
 |---|---|
 | Kişisel bilgi | e-posta ve hesap kimliği **toplanır** (#103) |
-| Uygulama etkinliği | senkronlanan tarif, kiler ve liste **toplanır** (#104) |
+| Uygulama etkinliği | senkronlanan tarif, kiler ve liste **toplanır** (#104 — mevcut isteğe bağlı AI içerik bildirimine ek olarak) |
 | Satın alma geçmişi | abonelik durumu **toplanır** (#105) |
 | Veri paylaşımı | Play Billing tarafında Google ile ilişkilendirme |
 | Durağan halde şifreleme | Sunucuda düz metin mi, uçtan uca mı — **#104'te ADR'ye bağlanacak**; karar verilmeden form doldurulamaz |
@@ -144,8 +185,8 @@ durumlarını kontrol edin (`gh issue view 9`, `gh issue view 106`):
 
 | Tıkanma | Etkisi |
 |---|---|
-| **#9** — gizlilik politikasının herkese açık URL'si | Politika URL'si, *"veri toplamıyorum"* diyen uygulamalar için bile **formu tamamlamanın ön koşulu**. Depoda politika iki dilde markdown olarak var, yayımlanmış URL yok. |
-| **#106** — web üzerinden veri silme | Yukarıdaki güvenlik tablosunda "ZORUNLU — henüz yok" diye işaretli. Formun kendi silme sorusu uygulama içi yolla cevaplanabiliyor; Play'in **hesap silme** gereksinimi ise ayrıca web ayağı istiyor ve ADR-0021 Karar 7 production'ı ona bağlıyor. |
+| **#9** — gizlilik politikasının herkese açık URL'si | Politika URL'si **formu tamamlamanın ön koşulu**. Depoda politika iki dilde markdown olarak var, yayımlanmış URL yok. |
+| **#106** — web üzerinden veri silme | Yukarıdaki güvenlik tablosunda "ZORUNLU — henüz yok" diye işaretli. Cihazdaki veriler için uygulama içi silme yolu var (Ayarlar → "Tüm verilerimi sil" + çıkış); Play'in **hesap silme** gereksinimi ise ayrıca web ayağı istiyor ve ADR-0021 Karar 7 production'ı ona bağlıyor. |
 
 Yani: #9 kapanmadan form **gönderilemez**, #106 kapanmadan **production'a
 çıkılmaz**. İkisi de bu belgeyi değil, formun dışındaki işi bekletiyor.
@@ -163,17 +204,17 @@ Bilgilendirme ekranı; cevaplanacak bir şey yok.
 
 | Console sorusu | Cevap | Nereden |
 |---|---|---|
-| Uygulama gerekli veri türlerinden herhangi birini topluyor veya paylaşıyor mu? | **Hayır** | § Özet cevap |
+| Uygulama gerekli veri türlerinden herhangi birini topluyor veya paylaşıyor mu? | **Evet** (yalnızca isteğe bağlı AI içerik bildirimi toplanır; paylaşım yok) | § Özet cevap, § 5 |
 | Toplanan veri aktarımda şifreleniyor mu? | **Evet** | § Güvenlik uygulamaları bölümü |
-| Kullanıcı verisinin silinmesini talep edebiliyor mu? | **Evet** (uygulama içi) | § Güvenlik uygulamaları bölümü |
+| Kullanıcı verisinin silinmesini talep edebiliyor mu? | **Toplanan AI içerik bildirimi için tekil silme yok** (kimlikle ilişkisiz, 90 günde otomatik silinir); cihaz verileri için uygulama içi silme var | § 5 ve § Güvenlik uygulamaları bölümü |
 
 ### 4. Data types
 
-Önceki adımda "Hayır" dendiği için Console bu adımı atlar. Atlamazsa
-§ Veri türü tablosundaki **her satır "Hayır"** işaretlenir.
+Yalnızca **Uygulama etkinliği → Diğer kullanıcı tarafından oluşturulan içerik**
+seçilir; § Veri türü tablosundaki **diğer tüm satırlar "Hayır"** bırakılır.
 
 Formu doldururken en kolay yanlış yapılan üç satır bunlar ve üçünün de doğru
-cevabı **Hayır**. Gerekçeleri § Ayrı açıklama gereken dört kalem'de:
+cevabı **Hayır**. Gerekçeleri § Ayrı açıklama gereken beş kalem'de:
 
 | Satır | Neden "Hayır" |
 |---|---|
@@ -183,12 +224,22 @@ cevabı **Hayır**. Gerekçeleri § Ayrı açıklama gereken dört kalem'de:
 
 ### 5. Data usage and handling
 
-Toplama beyan edilmediği için içerik çıkmaz.
+Seçilen tek veri türü (**Uygulama etkinliği → Diğer kullanıcı tarafından
+oluşturulan içerik**) için şu cevaplar girilir (§ 5):
+
+| Console sorusu | Cevap |
+|---|---|
+| Toplanıyor mu, paylaşılıyor mu? | **Toplanıyor** (Paylaşılmıyor) |
+| Geçici olarak mı işleniyor (ephemeral)? | **Hayır** (90 gün saklanır) |
+| Zorunlu mu, isteğe bağlı mı? | **İsteğe bağlı** (kullanıcı bildirim yapmayı seçerse) |
+| Amaçlar | **Uygulama işlevi** ve **Dolandırıcılık önleme, güvenlik ve uyumluluk** |
 
 ### 6. Store listing preview
 
-Kullanıcıya görünecek metni **okuyun**. Beklenen cümle: uygulamanın veri
-toplamadığı ve paylaşmadığı. Bu adımda § Kontrol listesindeki çapraz okuma
+Kullanıcıya görünecek metni **okuyun**. Beklenen özet: uygulamanın üçüncü
+taraflarla veri paylaşmadığı, yalnızca isteğe bağlı olarak **Uygulama
+etkinliği / Diğer kullanıcı tarafından oluşturulan içerik** toplayabileceği ve
+verinin aktarımda şifrelendiği. Bu adımda § Kontrol listesindeki çapraz okuma
 yapılır: form ↔ gizlilik politikası ↔ uygulamanın gerçek davranışı ↔
 [store-listing.md](store-listing.md).
 

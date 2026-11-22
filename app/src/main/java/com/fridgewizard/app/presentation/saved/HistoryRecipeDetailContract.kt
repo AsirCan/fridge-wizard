@@ -33,9 +33,14 @@ sealed interface HistoryRecipeDetailAction : UiAction {
         val recipeId: String,
         val personalization: RecipePersonalization? = null,
     ) : HistoryRecipeDetailAction
+
+    /** Onay sonrası tek bir geçmiş tarifini siler (issue #235). */
+    data class DeleteRecipe(val recipeId: String) : HistoryRecipeDetailAction
 }
 
 sealed interface HistoryRecipeDetailEffect : UiEffect {
     data object RecipeSaved : HistoryRecipeDetailEffect
     data object SaveFailed : HistoryRecipeDetailEffect
+    data object RecipeDeleted : HistoryRecipeDetailEffect
+    data object DeleteFailed : HistoryRecipeDetailEffect
 }

@@ -186,4 +186,22 @@ class HistoryRecipeDetailViewModelTest {
 
         assertEquals(listOf("yer fıstığı", "süt"), viewModel.state.value.userAllergens)
     }
+
+    @Test
+    fun `gecmisten tarif silme hedef kaydi kaldirir ve RecipeDeleted yayar`() = runTest(testDispatcher) {
+        history.seed(
+            listOf(
+                RecipeHistoryEntry(sampleRecipe("rcp-1"), 1L),
+                RecipeHistoryEntry(sampleRecipe("rcp-2"), 2L),
+            ),
+        )
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.onAction(HistoryRecipeDetailAction.DeleteRecipe("rcp-1"))
+        advanceUntilIdle()
+
+        assertEquals(listOf("rcp-2"), history.entries.map { it.recipe.id })
+        assertEquals(HistoryRecipeDetailEffect.RecipeDeleted, viewModel.effects.first())
+    }
 }

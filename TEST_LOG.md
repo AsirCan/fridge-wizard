@@ -43,6 +43,20 @@
 
 > Son 15 giriş burada; daha eskileri ay ay [`docs/test-log-arsiv/`](docs/test-log-arsiv/) altında. Giriş eklenince en alttaki giriş ilgili ay dosyasının en üstüne taşınır.
 
+### 22 Kasım 2026 (yedinci giriş) — #235 AI içeriğini uygulama içinden bildirme (dal feature/235-ai-icerik-bildirme)
+
+- **Değişti:**
+  - ADR-0025: bildirim BFF'deki `POST /api/v1/reports` ucuyla yapılır. Önceden doldurulmuş e-posta seçeneği reddedildi; "uygulamadan çıkmadan" beklentisini karşılamıyor ve kullanıcının adresini ifşa ediyor.
+  - Yükte yalnız neden, isteğe bağlı 500 karakterlik yorum, bildirilen tarif metni, dil ve prompt/şema sürümü var. Kullanıcının malzeme girdisi, alerjen profili, tercihleri, kişisel notu ve özel başlığı gönderilmez. Kimlik ve IP yalnız saatlik hız sınırında kullanılır (kurulum başına 10, IP başına 30; HMAC'li sayaç), kayda yazılmaz. Kayıt Redis'te 90 gün TTL ile tutulur.
+  - Data Safety: "Uygulama etkinliği → Diğer kullanıcı içeriği" kalemi **toplanan, isteğe bağlı, paylaşılmayan** veri olarak beyan edildi. Gizlilik politikası (TR/EN) ve `store-listing.md` buna göre güncellendi. `DataSafetyConsistencyTest` ve `PrivacyPolicyClaimsTest` beyanı ve yük alanlarını sabitliyor.
+  - İstemci: tarif önerisi, Geçmiş ve Kayıtlı ekranlarında "Bu tarifi bildir" eylemi var; içe aktarılan tariflerde gizli. Akış bottom sheet'te: neden seçimi, yorum, yükleniyor durumu, çift gönderim engeli, 429/413/ağ hataları, teşekkür ve onaylı "Tarifi gizle" (geçmiş/kayıtlı kaydı siler). Durum tarif kimliğine bağlı ve süreç ölümünden korunur. `promptVersion`/`schemaVersion` yanıtın `ai` nesnesinden okunur.
+  - Çapraz incelemeler: DeepSeek (kotası dolmadan önce 1 orta bulgu) ve Gemini 4 Hydrogen (1 yüksek, 4 orta, 3 düşük). Hepsi bu değişiklikle geldi ve hepsi düzeltildi. Yönetici bulguları: Data Safety'de "anonim veri beyan gerektirmez" gerekçesi çürüktü; arayüzdeki "kimliğiniz gönderilmez" doğru değildi, "kaydedilmez" olarak düzeltildi. Kodu Gemini 4 Neon yazdı; Antigravity Claude ve Argon kotaları doluydu.
+- **Koşuldu:** `gradlew.bat :shared:test :backend:test :app:testDebugUnitTest lintDebug compileDebugAndroidTestKotlin assembleRelease --rerun-tasks --continue` (Windows) → shared 40 test, 0 hata; backend 613 test, 0 hata, 13 atlanan (canlı eval ve Redis entegrasyonu, ortama bağlı, mevcut); app 1337 test, 0 hata, 6 atlanan (`Store*Generator`, mevcut); lint ✅; `assembleRelease` ✅.
+- **Koşuldu:** Device Tests (run 45044638486, head `a626617`, yeniden yazım sonrası `d30a7ef`) → `gmd-android-test` ✅ 84 test, 0 hata, 0 atlanan; `release-build` ✅.
+- **Koşuldu:** Altınlar (`screenshot-record.yml`, Linux; run 45044600516 ve metin düzeltmesinden sonra 45045299208) → yalnız 8 yeni `report_recipe_sheet` görüntüsü. Mevcut tarif ekranı altınları değişmedi, çünkü eylem görünen alanın altında kalıyor.
+- **Koşulmadı:** Device Tests son metin düzeltmesinden (`4887dce`) sonra yeniden koşulmadı. Yalnız iki dize değişti, cihaz davranışı değişmedi.
+- **Koşulmadı:** Bildirimin canlı backend'e uçtan uca gönderimi. Backend henüz dağıtılmadı (#178); uç birim/rota testleriyle doğrulandı.
+
 ### 22 Kasım 2026 (altıncı giriş) — #232 BFF LLM bütçesi: süre zinciri, iptal, görselsiz onarım, küresel tavan kodu (dal fix/232-llm-butce)
 
 - **Değişti:**
@@ -394,37 +408,6 @@
 | Device Tests | Koşulmadı; uygulama davranışı değişmedi. |
 | Kabul ölçütü "#11 / PR #229 eval raporu p95'i yeni eşikle karşılaştırıyor" | Bu PR'ın kapsamında değil, PR #229'da yapılacak. |
 | Çapraz-aile kod incelemesi | Yalnız doküman PR'ı olduğu için atlandı. |
-
-### 21 Kasım 2026 — #241 UI yenileme Faz 2: Plus Jakarta Sans tipografisi (dal feature/241-ui-yenileme-faz2-tipografi)
-
-**Ne değişti**
-
-| Kapsam | Değişiklik |
-|---|---|
-| Font | Plus Jakarta Sans (OFL-1.1, github.com/tokotype/PlusJakartaSans), 5 statik TTF (Regular, Medium, SemiBold, Bold, ExtraBold; toplam ~645 KB) `app/src/main/res/font` altına. minSdk 24 nedeniyle değişken font yerine statik dosyalar (API 24–25'te değişken fontun ağırlık ekseni uygulanmaz). Ürün sahibi indirmeyi onayladı. |
-| `Theme.kt` | Tüm 15 M3 stili marka ailesini kullanır; display/headline ExtraBold + -0.02em harf aralığı, `titleLarge` Bold, title/label SemiBold, body Regular; boyut/satır yüksekliği M3 varsayılanı. |
-| `CookingModeScreen` | Sayaç düğmeleri Row → FlowRow. Erişilebilirlik kapısı (`ScreenA11yTest.cookingModeTimerRunning`) daha geniş fontla "Sayacı kapat"ın 2x ölçekte kelime ortasından bölündüğünü yakaladı; test gevşetilmeden düzen düzeltildi. |
-| `LayerDependencyTest` | ui katmanına yalnız `com.fridgewizard.app.R` için dar istisna. İlk deneme kök paketin tamamını açmıştı; daraltıldı ve negatif doğrulandı (ui'ye MainActivity importu eklenince test kırmızı). |
-| `GoogleSignInButton` | Google kılavuzu gereği `FontFamily.Default` (Roboto); marka fontu uygulanmaz. |
-| `ThemeTypographyTest` (yeni) | Aile/ağırlık kuralları ve `FridgeWizardTheme`'in `BrandTypography`'yi sağladığı. |
-| `docs/licenses.md` | Font satırı; uygulama içi lisans ekranı (`OssLicensesScreen`) yalnız Maven bağımlılıklarını listelediği için font orada görünmüyor — açık olarak not edildi (OFL bildirimi TTF'nin name tablosunda da gömülü). |
-| Altınlar | `screenshot-record.yml` (Linux, run 44885346113, `record-goldens: success`) 298 görüntüyü yeniledi (commit 910f2c3). |
-
-**Nasıl doğrulandı (`feature/241-ui-yenileme-faz2-tipografi`)**
-
-| Kapsam | Sonuç |
-|---|---|
-| `gradlew.bat :app:testDebugUnitTest lintDebug assembleRelease` (Windows, son kod) | ✅ 1109 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut, ilgisiz); `lintDebug` ✅; `assembleRelease` ✅ (R8 + `lintVitalRelease`). |
-| Çapraz inceleme | Antigravity Claude ve Gemini Argon kotaları dolu olduğundan DeepSeek V4.1 (farklı model ailesi) yaptı. Düzeltilen: Google butonunun fontu, tema bağlantısının test edilmemesi, sabit sp harf aralığı (em'e çevrildi). Reddedilen: "FlowRow'un regresyon testi yok" — kapı 411dp@2x'te zaten kırmızı vermişti. |
-
-**Koşulmayanlar**
-
-| Koşulmayan | Neden |
-|---|---|
-| `verifyRoborazziDebug` | Windows'ta koşulmadı (altınlar Linux'ta üretilir); doğrulama PR'ın `build-test-lint` koşusunda. |
-| Device Tests | Koşulmadı; davranış değişmedi, yalnız font ve bir düğme satırının sarma düzeni. |
-| `ThemeTypographyTest` tema bağlantı testinin negatif doğrulaması (typography satırı silinince kırmızı) | Ajan kota sınırında kesildiği için koşulduğu kanıtlanmadı; test eşitlik karşılaştırması yaptığı için kırılması beklenir ama çalıştırılmamış doğrulama başarılı sayılmaz. |
-| M3 *Emphasized tipografi stilleri | Marka fontuna geçirilmedi (bu sürümde hiçbir bileşen okumuyor); Faz 3–4'te bakılacak. |
 
 ## Coverage Geçmişi
 

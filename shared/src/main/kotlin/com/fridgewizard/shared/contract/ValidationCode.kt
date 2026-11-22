@@ -77,4 +77,10 @@ enum class ValidationCode {
      * kullanıcının gözünde bozuk gösterirdi.
      */
     IMPORT_SITE_ERROR,
+
+    /** AI içerik bildirimi nedeni eksik veya [ReportReason] dışında (issue #235). */
+    INVALID_REPORT_REASON,
+
+    /** AI içerik bildirimi gövdesi eksik veya boyut sınırlarını aşıyor (issue #235). */
+    INVALID_REPORT_PAYLOAD,
 }

@@ -25,6 +25,14 @@ data class RequestIngredientDto(
 )
 
 @Serializable
+data class AiMetadataDto(
+    val provider: String? = null,
+    val promptVersion: String? = null,
+    val schemaVersion: String? = null,
+    val generatedAt: String? = null,
+)
+
+@Serializable
 data class RecipeDto(
     val id: String,
     val title: String,
@@ -42,6 +50,7 @@ data class RecipeDto(
     val dietTags: List<String> = emptyList(),
     val allergenWarnings: List<String> = emptyList(),
     val safetyNotes: List<String> = emptyList(),
+    val ai: AiMetadataDto? = null,
 )
 
 @Serializable

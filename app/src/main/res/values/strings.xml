@@ -528,6 +528,7 @@
     <string name="error_service_capacity_exhausted">The service is busy for today. Please try again later.</string>
     <string name="error_unauthorized">Session problem. Please restart the app.</string>
     <string name="error_invalid_response">We received an unexpected response. Please try again.</string>
+    <string name="error_payload_too_large">The request is too large to send. Try shortening the text and try again.</string>
     <string name="error_suspicious_ingredient">Ingredient names should be plain food names. Please remove instruction-like text and try again.</string>
     <string name="error_content_blocked">This request could not be processed for safety reasons. Please try again with different ingredients.</string>
     <string name="error_unknown">Something went wrong. Please try again.</string>
@@ -722,4 +723,38 @@
     <string name="quota_limit_unavailable_billing">Google Play billing is not available on this device.</string>
     <string name="quota_limit_unavailable_error">Plans can\'t be loaded right now.</string>
     <string name="quota_limit_retry">Try again</string>
+
+    <!-- AI content reporting (issue #235, ADR-0025) -->
+    <string name="error_invalid_report">The report could not be sent. Please select a reason and try again.</string>
+    <string name="report_recipe_action">Report this recipe</string>
+    <string name="report_sheet_title">Report this recipe</string>
+    <string name="report_sheet_subtitle">Tell us what is wrong with this AI-generated recipe. Only the recipe text and your feedback are sent; your ingredients and allergen profile are not sent, and your identity is not stored with the report.</string>
+    <string name="report_reason_harmful">Harmful or dangerous</string>
+    <string name="report_reason_wrong_allergen">Wrong allergen information</string>
+    <string name="report_reason_inappropriate">Inappropriate content</string>
+    <string name="report_reason_incorrect">Recipe is inconsistent or wrong</string>
+    <string name="report_reason_other">Other</string>
+    <string name="report_reason_group_heading">Report reason</string>
+    <string name="report_reason_selected_state">Selected</string>
+    <string name="report_reason_not_selected_state">Not selected</string>
+    <string name="report_comment_label">Comment (optional)</string>
+    <string name="report_comment_placeholder">Briefly describe the issue (do not include personal information)</string>
+    <string name="report_comment_counter" tools:ignore="PluralsCandidate">%1$d / %2$d</string>
+    <string name="report_comment_counter_content_desc" tools:ignore="PluralsCandidate">%1$d of %2$d characters</string>
+    <string name="report_submit_button">Submit</string>
+    <string name="report_submitting_button">Sending&#8230;</string>
+    <string name="report_retry_button">Try again</string>
+    <string name="report_cancel_button">Cancel</string>
+    <string name="report_error_rate_limited">You have sent too many reports recently. Please wait a while and try again.</string>
+    <string name="report_success_title">Thank you for your report</string>
+    <string name="report_success_body">Your feedback helps us improve recipe quality and safety. If you like, you can hide this recipe now.</string>
+    <string name="report_hide_recipe_button">Hide recipe</string>
+    <string name="report_done_button">Close</string>
+    <string name="report_hide_history_dialog_title">Remove from history?</string>
+    <string name="report_hide_history_dialog_message">This recipe will be removed from your history on this device.</string>
+    <string name="report_hide_saved_dialog_title">Delete saved recipe?</string>
+    <string name="report_hide_saved_dialog_message">This recipe will be deleted from your saved recipes on this device.</string>
+    <string name="report_hide_dialog_confirm">Delete</string>
+    <string name="report_hide_dialog_cancel">Cancel</string>
+    <string name="history_delete_failed_snackbar">The recipe could not be removed from history. Please try again.</string>
 </resources>

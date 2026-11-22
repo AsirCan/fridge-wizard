@@ -1,8 +1,12 @@
 package com.fridgewizard.app.architecture
 
 import com.fridgewizard.app.data.image.AndroidImageEncoder
+import com.fridgewizard.app.data.remote.dto.ReportRequestDto
+import com.fridgewizard.app.data.remote.dto.ReportedRecipeDto
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
+import com.fridgewizard.shared.contract.ReportRequestLimits
 import java.io.File
+import kotlinx.serialization.descriptors.SerialDescriptor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -435,6 +439,145 @@ class PrivacyPolicyClaimsTest {
         )
     }
 
+    /**
+     * AI içerik bildirimi (`POST /api/v1/reports`, issue #235, ADR-0025) gizlilik
+     * kapısı:
+     * 1. İstemci [ReportRequestDto] ve sunucu `ReportRequest` tel sözleşmesi
+     *    yalnızca izinli anonim alanları taşır (`ingredients`, `allergens`,
+     *    `dietTags`, `userId`, `subject`, `accountId`, `deviceId` bulunmaz).
+     * 2. Saklama süresi (`90` gün), yorum sınırı (`500` karakter) ve saatlik
+     *    hız sınırı (`10`) TR/EN gizlilik politikaları ile `docs/data-safety.md`
+     *    içinde kod sabitleriyle birebir örtüşür.
+     */
+    @Test
+    fun `ai icerik bildirimi anonimlik ve saklama iddialari kodla uyumlu`() {
+        val allowedTopLevelFields = setOf(
+            "reason",
+            "comment",
+            "promptVersion",
+            "schemaVersion",
+            "language",
+            "recipe",
+        )
+        val forbiddenIdentityOrInputFields = setOf(
+            "ingredients",
+            "userIngredients",
+            "fridgeIngredients",
+            "allergens",
+            "dietTags",
+            "cuisine",
+            "userId",
+            "subject",
+            "sub",
+            "accountId",
+            "deviceId",
+            "email",
+            "ip",
+            "ipAddress",
+        )
+
+        val clientTopLevelFields = descriptorFieldNames(ReportRequestDto.serializer().descriptor)
+        assertEquals(
+            "ReportRequestDto yalnızca anonim bildirim alanlarını taşımalı (issue #235). " +
+                "Yeni alan eklendiyse önce gizlilik politikası ve ADR-0025 güncellenmeli.",
+            allowedTopLevelFields,
+            clientTopLevelFields,
+        )
+        assertEquals(
+            "ReportRequestDto kullanıcı girdisi veya kimlik alanı taşıyamaz",
+            emptySet<String>(),
+            clientTopLevelFields intersect forbiddenIdentityOrInputFields,
+        )
+
+        val allowedRecipeFields = setOf(
+            "title",
+            "description",
+            "ingredients",
+            "steps",
+            "allergenWarnings",
+        )
+        assertEquals(
+            "ReportedRecipeDto yalnızca bildirilen AI tarif metnini taşımalı (issue #235).",
+            allowedRecipeFields,
+            descriptorFieldNames(ReportedRecipeDto.serializer().descriptor),
+        )
+
+        val backendReportDtos = repoRoot.resolve(
+            "backend/src/main/kotlin/com/fridgewizard/backend/contract/ReportDtos.kt",
+        )
+        assertTrue("Sunucu ReportDtos.kt bulunamadı: ${backendReportDtos.absolutePath}", backendReportDtos.isFile)
+        val backendDtoCode = stripKotlinComments(backendReportDtos.readText())
+        val backendReportRequestBody = backendDtoCode
+            .substringAfter("data class ReportRequest(", missingDelimiterValue = "")
+            .substringBefore(")", missingDelimiterValue = "")
+        val backendTopLevelFields = Regex("""val\s+(\w+)\s*:""")
+            .findAll(backendReportRequestBody)
+            .map { it.groupValues[1] }
+            .toSet()
+        assertEquals(
+            "Sunucu ReportRequest alanları istemci ReportRequestDto ile birebir aynı olmalı (issue #235).",
+            allowedTopLevelFields,
+            backendTopLevelFields,
+        )
+
+        val reportClaims = mapOf(
+            "bildirim saklama süresi (gün)" to ReportRequestLimits.RETENTION_DAYS.toString(),
+            "bildirim yorum sınırı (karakter)" to ReportRequestLimits.MAX_COMMENT_LENGTH.toString(),
+            "bildirim saatlik hız sınırı" to ReportRequestLimits.MAX_REPORTS_PER_HOUR.toString(),
+        )
+        val dataSafetyText = repoRoot.resolve("docs/data-safety.md").readText()
+        val docs = policies + listOf("docs/data-safety.md" to dataSafetyText)
+        docs.forEach { (path, text) ->
+            reportClaims.forEach { (label, value) ->
+                assertTrue(
+                    "$path içinde '$label' için $value geçmiyor (issue #235).",
+                    text.contains(value),
+                )
+            }
+        }
+
+        // 90 gün sunucuda saklanan AI içerik bildirimi varken politikalar
+        // "sunucuda hiçbir kayıt tutulmaz" gibi mutlak cümleler taşıyamaz.
+        val policyTrNormalized = normalizeWhitespace(repoRoot.resolve("docs/gizlilik-politikasi.md").readText())
+        FORBIDDEN_ZERO_SERVER_STORAGE_CLAIMS_TR.forEach { claim ->
+            assertFalse(
+                "docs/gizlilik-politikasi.md hâlâ \"$claim\" diyor ama AI içerik " +
+                    "bildirimleri sunucuda 90 gün saklanıyor (issue #235). Bildirim " +
+                    "istisnası açıkça anılmalı.",
+                policyTrNormalized.contains(claim, ignoreCase = true),
+            )
+        }
+        val policyEnNormalized = normalizeWhitespace(repoRoot.resolve("docs/privacy-policy.md").readText())
+        FORBIDDEN_ZERO_SERVER_STORAGE_CLAIMS_EN.forEach { claim ->
+            assertFalse(
+                "docs/privacy-policy.md hâlâ \"$claim\" diyor ama AI içerik " +
+                    "bildirimleri sunucuda 90 gün saklanıyor (issue #235). Bildirim " +
+                    "istisnası açıkça anılmalı.",
+                policyEnNormalized.contains(claim, ignoreCase = true),
+            )
+        }
+
+        // Play Veri Güvenliği'nde anonimleştirme istisnası yalnızca paylaşım içindir;
+        // 90 gün saklanan bildirim kaydı toplanan veri olarak beyan edilmelidir.
+        val dataSafetyNormalized = normalizeWhitespace(dataSafetyText)
+        FORBIDDEN_ANONYMITY_EXEMPTION_CLAIMS.forEach { claim ->
+            assertFalse(
+                "docs/data-safety.md savunulamaz anonimlik istisnası taşıyor: \"$claim\" (issue #235).",
+                dataSafetyNormalized.contains(claim, ignoreCase = true),
+            )
+        }
+        assertTrue(
+            "docs/data-safety.md AI içerik bildirimini 'Uygulama etkinliği → Diğer kullanıcı " +
+                "tarafından oluşturulan içerik' olarak beyan etmeli (issue #235).",
+            dataSafetyNormalized.contains(
+                "Uygulama etkinliği → Diğer kullanıcı tarafından oluşturulan içerik",
+            ),
+        )
+    }
+
+    private fun descriptorFieldNames(descriptor: SerialDescriptor): Set<String> =
+        (0 until descriptor.elementsCount).map(descriptor::getElementName).toSet()
+
     /** Kaynaktaki `const val <ad> = <sayı>` değerini okur. */
     private fun constantFromSource(path: String, name: String): String {
         val file = repoRoot.resolve(path)
@@ -621,6 +764,37 @@ class PrivacyPolicyClaimsTest {
             "No account needed",
             "Hesap açmanız gerekmez",
             "hesap kavramı yok",
+        )
+
+        /**
+         * 90 gün sunucuda saklanan AI içerik bildirimi (issue #235, ADR-0025)
+         * varken Türkçe gizlilik politikasında bulunamayacak mutlak "sunucuda
+         * hiçbir veri saklanmaz" iddiaları.
+         */
+        val FORBIDDEN_ZERO_SERVER_STORAGE_CLAIMS_TR = listOf(
+            "Sunucuda kalıcı kullanıcı verisi tutulmaz.",
+            "Silinecek kalıcı bir kaydınız yoktur",
+            "Sunucuda kalıcı kullanıcı verisi tutulmadığı için",
+        )
+
+        /**
+         * 90 gün sunucuda saklanan AI içerik bildirimi (issue #235, ADR-0025)
+         * varken İngilizce gizlilik politikasında bulunamayacak mutlak iddialar.
+         */
+        val FORBIDDEN_ZERO_SERVER_STORAGE_CLAIMS_EN = listOf(
+            "No persistent user data is kept on the server.",
+            "there is no persistent record to delete",
+            "Because no persistent user data is kept on the server",
+        )
+
+        /**
+         * Google Play Veri Güvenliği'nde anonimleştirme istisnası yalnızca
+         * paylaşım beyanı içindir; toplama beyanını kaldırmak için kullanılamaz.
+         */
+        val FORBIDDEN_ANONYMITY_EXEMPTION_CLAIMS = listOf(
+            "anonim veriler \"veri toplama\" beyanı gerektirmez",
+            "bu nedenle özet cevap değişmez",
+            "Uygulama kullanıcı verisi toplamıyor ve paylaşmıyor.",
         )
 
         val PERMISSION = Regex("""<uses-permission android:name="([^"]+)"""")

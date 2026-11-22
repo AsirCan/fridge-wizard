@@ -51,6 +51,7 @@ tags:
   - name: auth
   - name: recipes
   - name: ingredients
+  - name: reports
 
 paths:
   /health:
@@ -217,6 +218,45 @@ paths:
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "429": { $ref: "#/components/responses/LlmRateLimited" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "405": { $ref: "#/components/responses/MethodNotAllowed" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/reports:
+    post:
+      tags: [reports]
+      summary: AI ile üretilen bir tarifi bildirir (issue #235, ADR-0025)
+      description: |
+        Kullanıcı uygulamadan çıkmadan hatalı, uygunsuz, zararlı veya yanlış
+        alerjen uyarılı bir AI tarifini bildirir.
+
+        **Gizlilik:** Yalnız AI çıktısı (`recipe`), bildirim nedeni (`reason`),
+        isteğe bağlı kısa açıklama (`comment`, en fazla 500 karakter, kırpılır)
+        ve sürüm metaverisi gönderilir ve anonim olarak en fazla **90 gün**
+        saklanır. Kullanıcının buzdolabı malzemeleri, alerjen profili, diyet
+        tercihleri ve kimliği/subject gönderilmez ve kayda yazılmaz.
+
+        Kimlik doğrulama mevcut `SharedKey` / `AccessToken` akışıyla yapılır;
+        kurulum başına saatte en fazla 10 bildirim kabul edilir (`429 RATE_LIMITED`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportRequest"
+      responses:
+        "202":
+          description: Bildirim kabul edildi
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         "404": { $ref: "#/components/responses/NotFound" }
         "405": { $ref: "#/components/responses/MethodNotAllowed" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -521,6 +561,64 @@ components:
 
             Sunucu, model `ok` dese bile aday üretilmediyse `ok` **döndürmez**;
             iki sinyal çeliştiğinde gerçekte ne olduğu kazanır.
+
+    ReportReason:
+      type: string
+      enum: [HARMFUL, WRONG_ALLERGEN, INAPPROPRIATE, INCORRECT, OTHER]
+      description: AI içerik bildirimi kategorisi (`:shared` `ReportReason`).
+
+    ReportedRecipeIngredient:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 120 }
+        quantity: { type: number, minimum: 0, nullable: true }
+        unit: { type: string, maxLength: 40, nullable: true }
+
+    ReportedRecipe:
+      type: object
+      description: Bildirilen AI tarifinin metni (kullanıcının buzdolabı girdisi değil).
+      required: [title]
+      properties:
+        title: { type: string, maxLength: 200 }
+        description: { type: string, maxLength: 1000 }
+        ingredients:
+          type: array
+          maxItems: 60
+          items: { $ref: "#/components/schemas/ReportedRecipeIngredient" }
+        steps:
+          type: array
+          maxItems: 40
+          items: { type: string, maxLength: 1000 }
+        allergenWarnings:
+          type: array
+          maxItems: 30
+          items: { type: string, maxLength: 300 }
+
+    ReportRequest:
+      type: object
+      description: |
+        Anonim AI içerik bildirimi gövdesi. Kullanıcı kimliği, buzdolabı
+        malzemeleri, alerjen profili ve diyet tercihleri bu şemada bulunmaz.
+      required: [reason, promptVersion, schemaVersion, language, recipe]
+      properties:
+        reason: { $ref: "#/components/schemas/ReportReason" }
+        comment:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: İsteğe bağlı kullanıcı notu; 500 karakteri aşarsa kırpılır.
+        promptVersion: { type: string, maxLength: 64 }
+        schemaVersion: { type: string, maxLength: 64 }
+        language: { type: string, enum: [tr, en] }
+        recipe: { $ref: "#/components/schemas/ReportedRecipe" }
+
+    ReportResponse:
+      type: object
+      required: [reportId, status]
+      properties:
+        reportId: { type: string }
+        status: { type: string, const: "accepted" }
 
 # Varsayılan güvenlik: iki şemadan biri. Hangisinin geçerli olduğunu
 # `AUTH_MODE` belirler; ikisi aynı anda kabul edilmez (ADR-0008 Karar 1).

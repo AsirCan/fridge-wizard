@@ -86,6 +86,12 @@ import com.fridgewizard.app.presentation.common.rememberRecipeShareText
 import com.fridgewizard.app.presentation.common.rememberSkeletonVisible
 import com.fridgewizard.app.presentation.common.shareRecipeText
 import com.fridgewizard.app.presentation.common.toMessageRes
+import com.fridgewizard.app.presentation.report.HideReportedRecipeConfirmDialog
+import com.fridgewizard.app.presentation.report.RecipeReportAction
+import com.fridgewizard.app.presentation.report.RecipeReportUiState
+import com.fridgewizard.app.presentation.report.RecipeReportViewModel
+import com.fridgewizard.app.presentation.report.ReportRecipeButton
+import com.fridgewizard.app.presentation.report.ReportRecipeSheet
 import com.fridgewizard.app.ui.theme.MotionTokens
 import com.fridgewizard.app.ui.theme.motionTween
 
@@ -98,13 +104,23 @@ fun RecipesScreen(
     onNavigateToAccount: () -> Unit,
     onNavigateToSavedRecipes: () -> Unit,
     viewModel: RecipesViewModel = hiltViewModel(),
+    reportViewModel: RecipeReportViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val reportState by reportViewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val savedMessage = stringResource(R.string.recipe_saved_snackbar)
     val saveFailedMessage = stringResource(R.string.recipe_save_failed_snackbar)
     val addedToListMessage = stringResource(R.string.shopping_added_snackbar)
     val addToListFailedMessage = stringResource(R.string.shopping_add_failed_snackbar)
+    val deleteFailedMessage = stringResource(R.string.history_delete_failed_snackbar)
+
+    val activeRecipeId = state.recipe?.id
+    LaunchedEffect(activeRecipeId) {
+        if (activeRecipeId != null) {
+            reportViewModel.onAction(RecipeReportAction.BindRecipe(activeRecipeId))
+        }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
@@ -116,6 +132,8 @@ fun RecipesScreen(
                 // İptal sonrası Malzemeler'e dön (NavHost'taki mevcut geri çağrısı).
                 RecipesEffect.Cancelled -> onNavigateBack()
                 RecipesEffect.OpenAccount -> onNavigateToAccount()
+                RecipesEffect.ReportedRecipeHidden -> onNavigateBack()
+                RecipesEffect.HideReportedRecipeFailed -> snackbarHostState.showSnackbar(deleteFailedMessage)
             }
         }
     }
@@ -126,6 +144,8 @@ fun RecipesScreen(
         onNavigateBack = onNavigateBack,
         onStartCooking = onStartCooking,
         onNavigateToSavedRecipes = onNavigateToSavedRecipes,
+        reportState = reportState,
+        onReportAction = reportViewModel::onAction,
         snackbarHostState = snackbarHostState,
     )
 }
@@ -146,6 +166,8 @@ internal fun RecipesContent(
     // Varsayılan yalnız durumsuz gövdede (kapı testleri gezinmeyi denemez);
     // durumlu `RecipesScreen`'de zorunlu tutularak ölü bağlantı önlenir.
     onNavigateToSavedRecipes: () -> Unit = {},
+    reportState: RecipeReportUiState = RecipeReportUiState(),
+    onReportAction: (RecipeReportAction) -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     /**
      * İskelet eşiğini (bkz. `SkeletonTiming`) atlar: yükleme durumu ilk
@@ -204,6 +226,29 @@ internal fun RecipesContent(
         SignInOfferBottomSheet(
             onAccept = { onAction(RecipesAction.SignInOfferAccepted) },
             onDismiss = { onAction(RecipesAction.SignInOfferDismissed) },
+        )
+    }
+
+    if (reportState.isSheetOpen && currentRecipe != null && reportState.matchesRecipe(currentRecipe.id)) {
+        ReportRecipeSheet(
+            state = reportState,
+            onSelectReason = { onReportAction(RecipeReportAction.SelectReason(it)) },
+            onCommentChange = { onReportAction(RecipeReportAction.CommentChanged(it)) },
+            onSubmit = { onReportAction(RecipeReportAction.Submit(currentRecipe)) },
+            onDismiss = { onReportAction(RecipeReportAction.Dismiss) },
+            onHideRecipe = { onReportAction(RecipeReportAction.RequestHideConfirmation) },
+        )
+    }
+
+    if (reportState.showHideConfirmDialog && currentRecipe != null && reportState.matchesRecipe(currentRecipe.id)) {
+        HideReportedRecipeConfirmDialog(
+            titleRes = R.string.report_hide_history_dialog_title,
+            messageRes = R.string.report_hide_history_dialog_message,
+            onConfirm = {
+                onReportAction(RecipeReportAction.Dismiss)
+                onAction(RecipesAction.HideReportedRecipe)
+            },
+            onDismiss = { onReportAction(RecipeReportAction.DismissHideConfirmation) },
         )
     }
 
@@ -288,6 +333,7 @@ internal fun RecipesContent(
                             onDismissUnsavedNotice = { onAction(RecipesAction.DismissUnsavedNotice) },
                             onAddMissing = { onAction(RecipesAction.AddMissingToShoppingList) },
                             onStartCooking = onStartCooking,
+                            onReport = { onReportAction(RecipeReportAction.Open) },
                         )
                     }
                 }
@@ -551,6 +597,7 @@ private fun ReadyStage(
     onDismissUnsavedNotice: () -> Unit,
     onAddMissing: () -> Unit,
     onStartCooking: (recipeId: String, servings: Int) -> Unit,
+    onReport: () -> Unit,
 ) {
     RecipeContent(
         recipe = recipe,
@@ -587,6 +634,7 @@ private fun ReadyStage(
             onDismiss = onDismissUnsavedNotice,
         )
     }
+    ReportRecipeButton(onClick = onReport)
 }
 
 /**

@@ -21,6 +21,9 @@ class RecipeHistoryMapperTest {
             missingIngredients = listOf(
                 RecipeIngredient(id = "ing-9", name = "zeytinyağı", quantity = 2.0, unit = MeasurementUnit.TABLESPOON),
             ),
+        ).copy(
+            promptVersion = "recipe-prompt-v3",
+            schemaVersion = "1.2",
         )
 
         val entity = mapper.toEntity(recipe, generatedAtEpochMillis = 5_000L)
@@ -36,6 +39,8 @@ class RecipeHistoryMapperTest {
         assertEquals(recipe.usedIngredients, entry.recipe.usedIngredients)
         assertEquals(recipe.missingIngredients, entry.recipe.missingIngredients)
         assertEquals(recipe.steps, entry.recipe.steps)
+        assertEquals("recipe-prompt-v3", entry.recipe.promptVersion)
+        assertEquals("1.2", entry.recipe.schemaVersion)
     }
 
     @Test

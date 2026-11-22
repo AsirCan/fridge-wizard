@@ -43,6 +43,17 @@ class HistoryRecipeDetailViewModel @Inject constructor(
             HistoryRecipeDetailAction.OpenSaveSheet -> openSaveSheet()
             HistoryRecipeDetailAction.DismissSaveSheet -> setState { copy(showSaveSheet = false) }
             is HistoryRecipeDetailAction.SaveRecipe -> save(action.recipeId, action.personalization)
+            is HistoryRecipeDetailAction.DeleteRecipe -> delete(action.recipeId)
+        }
+    }
+
+    private fun delete(recipeId: String) {
+        launchCatching(
+            dispatchers.io,
+            onError = { sendEffect(HistoryRecipeDetailEffect.DeleteFailed) },
+        ) {
+            historyRepository.delete(recipeId)
+            sendEffect(HistoryRecipeDetailEffect.RecipeDeleted)
         }
     }
 

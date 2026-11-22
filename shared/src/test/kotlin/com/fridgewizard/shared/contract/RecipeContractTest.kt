@@ -39,9 +39,22 @@ class RecipeContractTest {
             "IMPORT_REFUSED_BY_SITE",
             "IMPORT_PAGE_NOT_FOUND",
             "IMPORT_SITE_ERROR",
+            "INVALID_REPORT_REASON",
+            "INVALID_REPORT_PAYLOAD",
         )
 
         assertEquals(expected, ValidationCode.entries.map { it.name })
+    }
+
+    @Test
+    fun `bildirim nedeni vokabuleri ve sinirlari sabittir`() {
+        assertEquals(
+            listOf("HARMFUL", "WRONG_ALLERGEN", "INAPPROPRIATE", "INCORRECT", "OTHER"),
+            ReportReason.entries.map { it.name },
+        )
+        assertEquals(500, ReportRequestLimits.MAX_COMMENT_LENGTH)
+        assertEquals(10, ReportRequestLimits.MAX_REPORTS_PER_HOUR)
+        assertEquals(90, ReportRequestLimits.RETENTION_DAYS)
     }
 
     @Test

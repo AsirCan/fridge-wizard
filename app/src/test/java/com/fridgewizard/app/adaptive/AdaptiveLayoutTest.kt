@@ -27,6 +27,7 @@ import com.fridgewizard.app.presentation.recipes.LoadingPhase
 import com.fridgewizard.app.presentation.recipes.RecipesContent
 import com.fridgewizard.app.presentation.recipes.RecipesUiState
 import com.fridgewizard.app.presentation.recognition.RecognitionContent
+import com.fridgewizard.app.presentation.report.ReportRecipeSheetContent
 import com.fridgewizard.app.presentation.saved.SavedRecipesContent
 import com.fridgewizard.app.presentation.saved.SavedRecipesUiState
 import com.fridgewizard.app.presentation.saved.SavedSection
@@ -721,6 +722,36 @@ class AdaptiveLayoutTest {
             onCaptureClick = {},
         )
     }.assertNoViolations("Kamera — kalıcı izin reddi")
+
+    // -- AI içerik bildirimi (issue #235) ------------------------------------
+
+    @Test
+    fun reportRecipeSheet() = auditAdaptive(
+        requiredTags = listOf(
+            "report_sheet",
+            "report_sheet_title",
+            "report_reason_group",
+            "report_reason_harmful",
+            "report_reason_wrong_allergen",
+            "report_reason_inappropriate",
+            "report_reason_incorrect",
+            "report_reason_other",
+            "report_comment_field",
+            "report_comment_counter",
+            "report_submit_button",
+            "report_cancel_button",
+        ),
+        topLevel = false,
+    ) {
+        ReportRecipeSheetContent(
+            state = ScreenshotFixtures.reportRecipeSheetState,
+            onSelectReason = {},
+            onCommentChange = {},
+            onSubmit = {},
+            onDismiss = {},
+            onHideRecipe = {},
+        )
+    }.assertNoViolations("AI içerik bildirimi sayfası")
 }
 
 /** Malzeme girişinin her pencerede ayakta kalması gereken çekirdeği. */

@@ -26,12 +26,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +61,12 @@ import com.fridgewizard.app.presentation.common.RecipeShareHelper
 import com.fridgewizard.app.presentation.common.rememberRecipeShareText
 import com.fridgewizard.app.presentation.common.shareRecipeText
 import com.fridgewizard.app.presentation.common.shareableNote
+import com.fridgewizard.app.presentation.report.HideReportedRecipeConfirmDialog
+import com.fridgewizard.app.presentation.report.RecipeReportAction
+import com.fridgewizard.app.presentation.report.RecipeReportUiState
+import com.fridgewizard.app.presentation.report.RecipeReportViewModel
+import com.fridgewizard.app.presentation.report.ReportRecipeButton
+import com.fridgewizard.app.presentation.report.ReportRecipeSheet
 import com.fridgewizard.shared.contract.RecipeRequestLimits
 
 /**
@@ -73,17 +82,38 @@ fun SavedRecipeDetailScreen(
     onNavigateBack: () -> Unit,
     onStartCooking: (recipeId: String, servings: Int) -> Unit,
     viewModel: SavedRecipeDetailViewModel = hiltViewModel(),
+    reportViewModel: RecipeReportViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val reportState by reportViewModel.state.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val deleteFailedMessage = stringResource(R.string.saved_delete_failed_snackbar)
     val context = LocalContext.current
+
+    LaunchedEffect(recipeId) {
+        reportViewModel.onAction(RecipeReportAction.BindRecipe(recipeId))
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                SavedRecipeDetailEffect.RecipeDeleted -> onNavigateBack()
+                SavedRecipeDetailEffect.DeleteFailed -> snackbarHostState.showSnackbar(deleteFailedMessage)
+            }
+        }
+    }
 
     SavedRecipeDetailContent(
         recipeId = recipeId,
         state = state,
         onNavigateBack = onNavigateBack,
         onStartCooking = onStartCooking,
+        onAction = viewModel::onAction,
+        reportState = reportState,
+        onReportAction = reportViewModel::onAction,
         onShareImage = { recipe -> RecipeShareHelper.shareRecipeImage(context, recipe) },
         onShareText = { subject, text -> shareRecipeText(context, subject, text) },
+        snackbarHostState = snackbarHostState,
     )
 }
 
@@ -100,8 +130,12 @@ internal fun SavedRecipeDetailContent(
     state: SavedRecipeDetailUiState,
     onNavigateBack: () -> Unit,
     onStartCooking: (recipeId: String, servings: Int) -> Unit,
+    onAction: (SavedRecipeDetailAction) -> Unit = {},
+    reportState: RecipeReportUiState = RecipeReportUiState(),
+    onReportAction: (RecipeReportAction) -> Unit = {},
     onShareImage: (Recipe) -> Unit = {},
     onShareText: (subject: String, text: String) -> Unit = { _, _ -> },
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     // Tarif kimliğiyle tek satır okunur; liste pencerelendiği için (issue #34)
     // eskisi gibi tam listeden seçilemez.
@@ -172,7 +206,35 @@ internal fun SavedRecipeDetailContent(
         )
     }
 
+    // ADR-0025 Karar 4: yalnızca AI ile üretilmiş (içe aktarılmamış) kayıtlı tarifler bildirilebilir.
+    val canReport = saved != null && saved.sourceUrl == null
+
+    if (reportState.isSheetOpen && canReport && recipe != null && reportState.matchesRecipe(recipeId)) {
+        ReportRecipeSheet(
+            state = reportState,
+            onSelectReason = { onReportAction(RecipeReportAction.SelectReason(it)) },
+            onCommentChange = { onReportAction(RecipeReportAction.CommentChanged(it)) },
+            // Kişisel başlık/not veya ölçeklenmiş kopya değil, özgün AI çıktısı gönderilir.
+            onSubmit = { onReportAction(RecipeReportAction.Submit(recipe)) },
+            onDismiss = { onReportAction(RecipeReportAction.Dismiss) },
+            onHideRecipe = { onReportAction(RecipeReportAction.RequestHideConfirmation) },
+        )
+    }
+
+    if (reportState.showHideConfirmDialog && canReport && reportState.matchesRecipe(recipeId)) {
+        HideReportedRecipeConfirmDialog(
+            titleRes = R.string.report_hide_saved_dialog_title,
+            messageRes = R.string.report_hide_saved_dialog_message,
+            onConfirm = {
+                onReportAction(RecipeReportAction.Dismiss)
+                onAction(SavedRecipeDetailAction.DeleteRecipe)
+            },
+            onDismiss = { onReportAction(RecipeReportAction.DismissHideConfirmation) },
+        )
+    }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text(text = stringResource(R.string.title_recipe_detail)) },
@@ -264,6 +326,11 @@ internal fun SavedRecipeDetailContent(
                         userAllergens = state.userAllergens,
                         onStartCooking = { onStartCooking(displayRecipe.id, displayRecipe.servings) },
                     )
+                    if (canReport) {
+                        ReportRecipeButton(
+                            onClick = { onReportAction(RecipeReportAction.Open) },
+                        )
+                    }
                 }
             }
         }

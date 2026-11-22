@@ -6,6 +6,8 @@ import com.fridgewizard.app.data.remote.dto.RecipeDto
 import com.fridgewizard.app.data.remote.dto.RecipeRequestDto
 import com.fridgewizard.app.data.remote.dto.RecognitionResponseDto
 import com.fridgewizard.app.data.remote.dto.RecognizeRequestDto
+import com.fridgewizard.app.data.remote.dto.ReportRequestDto
+import com.fridgewizard.app.data.remote.dto.ReportResponseDto
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.POST
@@ -29,4 +31,12 @@ interface RecipeApiService {
      */
     @POST("api/v1/recipes/import")
     suspend fun importRecipe(@Body request: ImportRecipeRequestDto): Response<ImportedRecipeDto>
+
+    /**
+     * Yapay zekâ ile üretilen bir tarifi bildirir (issue #235, ADR-0025).
+     *
+     * Başarı yanıtı `202 Accepted` ve `{ reportId, status: "accepted" }` döner.
+     */
+    @POST("api/v1/reports")
+    suspend fun submitContentReport(@Body request: ReportRequestDto): Response<ReportResponseDto>
 }

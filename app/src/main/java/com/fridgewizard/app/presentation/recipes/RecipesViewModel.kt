@@ -142,6 +142,7 @@ class RecipesViewModel @Inject constructor(
                 setState { copy(showSignInOffer = false) }
             }
             RecipesAction.DismissUnsavedNotice -> dismissUnsavedNotice()
+            RecipesAction.HideReportedRecipe -> hideReportedRecipe()
         }
     }
 
@@ -307,6 +308,21 @@ class RecipesViewModel @Inject constructor(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * Bildirilen tarifi cihazdaki geçmişten siler ve önceki ekrana döndürür
+     * (issue #235). Kayıtlı tariflere ([savedRecipeRepository]) dokunulmaz.
+     */
+    private fun hideReportedRecipe() {
+        val recipeId = state.value.recipe?.id ?: return
+        launchCatching(
+            dispatchers.io,
+            onError = { sendEffect(RecipesEffect.HideReportedRecipeFailed) },
+        ) {
+            historyRepository.delete(recipeId)
+            sendEffect(RecipesEffect.ReportedRecipeHidden)
         }
     }
 

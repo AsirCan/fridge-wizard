@@ -10,6 +10,8 @@ import com.fridgewizard.backend.contract.HealthResponse
 import com.fridgewizard.backend.contract.RecognizeRequest
 import com.fridgewizard.backend.contract.ImportRecipeRequest
 import com.fridgewizard.backend.contract.ImportedRecipeResponse
+import com.fridgewizard.backend.contract.ReportRequest
+import com.fridgewizard.backend.contract.ReportResponse
 import com.fridgewizard.backend.importer.RecipeImporter
 import com.fridgewizard.backend.recipe.DeterministicRecipeGenerator
 import com.fridgewizard.backend.recipe.RecipeGenerator
@@ -17,15 +19,21 @@ import com.fridgewizard.backend.recognition.IngredientRecognizer
 import com.fridgewizard.backend.recognition.RecognitionOutcome
 import com.fridgewizard.backend.recognition.RecognitionOutcomeReporter
 import com.fridgewizard.backend.recognition.RecognitionRequest
+import com.fridgewizard.backend.report.ContentReportRecorder
+import com.fridgewizard.backend.report.ContentReportStore
+import com.fridgewizard.backend.report.InMemoryContentReportStore
 import com.fridgewizard.backend.security.AccountQuota
 import com.fridgewizard.backend.security.AuthCredentials
 import com.fridgewizard.backend.security.AuthNonceService
 import com.fridgewizard.backend.security.ClientAddressResolver
 import com.fridgewizard.backend.security.ClientAuthenticator
 import com.fridgewizard.backend.security.ClientIdentity
+import com.fridgewizard.backend.security.InMemoryRateLimiter
 import com.fridgewizard.backend.security.RateLimiter
 import com.fridgewizard.backend.security.TokenIssuer
 import com.fridgewizard.backend.validation.RecipeRequestValidator
+import com.fridgewizard.backend.validation.ReportRequestValidator
+import com.fridgewizard.shared.contract.ReportRequestLimits
 import com.fridgewizard.shared.contract.ValidationCode
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
@@ -44,8 +52,28 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.time.Duration
 
 private const val MAX_JSON_BODY_BYTES = 100 * 1024
+
+/**
+ * [ReportRequestLimits] metin tavanlarının toplam karakter sayısı.
+ * Türkçe (2 bayt) ve çok baytlı (en fazla 3 bayt / UTF-16 birim) UTF-8
+ * içerik + JSON anahtar/biçimlendirme yükü 413'e düşmesin diye
+ * [MAX_REPORT_BODY_BYTES] doğrudan bu tavandan türetilir.
+ */
+private const val MAX_REPORT_TEXT_CHARS =
+    ReportRequestLimits.MAX_COMMENT_LENGTH +
+        (ReportRequestLimits.MAX_VERSION_LENGTH * 2) +
+        ReportRequestLimits.MAX_RECIPE_TITLE_LENGTH +
+        ReportRequestLimits.MAX_RECIPE_DESCRIPTION_LENGTH +
+        ReportRequestLimits.MAX_RECIPE_INGREDIENTS * (
+            ReportRequestLimits.MAX_RECIPE_INGREDIENT_NAME_LENGTH +
+                ReportRequestLimits.MAX_RECIPE_UNIT_LENGTH
+            ) +
+        (ReportRequestLimits.MAX_RECIPE_STEPS * ReportRequestLimits.MAX_RECIPE_STEP_LENGTH) +
+        (ReportRequestLimits.MAX_ALLERGEN_WARNINGS * ReportRequestLimits.MAX_ALLERGEN_WARNING_LENGTH)
+private const val MAX_REPORT_BODY_BYTES = MAX_REPORT_TEXT_CHARS * 3 + 8 * 1024
 private const val MAX_IMAGE_BYTES = 4 * 1024 * 1024
 
 /** Gövde okuma parça boyutu. */
@@ -117,7 +145,30 @@ fun Application.configureRouting(
      * yayımlanmaz; mevcut testler ve paylaşılan anahtar modu kırılmadan koşar.
      */
     integrityNonceService: AuthNonceService? = null,
+    /**
+     * AI içerik bildirimlerinin kısa ömürlü anonim deposu (issue #235, ADR-0025).
+     */
+    contentReportStore: ContentReportStore = InMemoryContentReportStore(),
+    /**
+     * Bildirim uç noktası için kurulum başına saatlik kötüye kullanım sınırı
+     * (varsayılan 10 istek / saat, issue #235).
+     */
+    reportRateLimiter: RateLimiter = InMemoryRateLimiter(
+        ReportRequestLimits.MAX_REPORTS_PER_HOUR,
+        Duration.ofHours(1),
+    ),
+    /**
+     * Bildirim uç noktası için IP başına saatlik ek kötüye kullanım sınırı
+     * (varsayılan 30 istek / saat, issue #235). Oturumsuz istemcilerin her
+     * belirteç takasında yeni kimlik alarak kurulum sınırını aşmasını engeller;
+     * IP yalnız istek anında HMAC'li sayaç anahtarı olarak kullanılır, kayda yazılmaz.
+     */
+    reportIpRateLimiter: RateLimiter = InMemoryRateLimiter(
+        ReportRequestLimits.MAX_REPORTS_PER_HOUR_PER_IP,
+        Duration.ofHours(1),
+    ),
 ) {
+    val contentReportRecorder = ContentReportRecorder(contentReportStore)
     routing {
         get("/health") {
             call.respond(
@@ -321,11 +372,45 @@ fun Application.configureRouting(
             )
             call.respond(response)
         }
+
+        /**
+         * AI ile üretilen bir tarifi uygulamadan çıkmadan bildirme ucu
+         * (issue #235, ADR-0025).
+         *
+         * Mevcut kimlik doğrulamadan geçer; kurulum başına (saatte 10) ve ek
+         * olarak IP başına (saatte 30) bildirim sınırını uygular. [ClientIdentity]
+         * ve IP adresi yalnızca istek anında HMAC'li hız sınırı anahtarı için
+         * kullanılır, bildirim kaydına **yazılmaz**. Günlük tarif kotası
+         * ([accountQuota]) ve LLM bütçesi bu uca uygulanmaz: kotasını dolduran
+         * kullanıcı az önce ürettiği sorunlu tarifi yine bildirebilmeli.
+         */
+        post("/api/v1/reports") {
+            val identity = call.guard(
+                authenticator = authenticator,
+                rateLimiter = rateLimiter,
+                accountQuota = null,
+                ipRateLimiter = ipRateLimiter,
+                clientAddressResolver = clientAddressResolver,
+            )
+            reportRateLimiter.enforce("$REPORT_RATE_LIMIT_PREFIX${identity.id}")
+            reportIpRateLimiter.enforce("$REPORT_IP_RATE_LIMIT_PREFIX${call.addressKey(clientAddressResolver)}")
+            val body = call.receiveJson<ReportRequest>(MAX_REPORT_BODY_BYTES)
+            val validated = ReportRequestValidator.validate(body)
+            val reportId = contentReportRecorder.record(validated)
+            call.respond(
+                HttpStatusCode.Accepted,
+                ReportResponse(reportId = reportId, status = ReportResponse.STATUS_ACCEPTED),
+            )
+        }
     }
 }
 
 /** Günlük tavanın tek sayacı: tavan kişi başı değil, servis geneli. */
 private const val LLM_BUDGET_KEY = "global:llm-daily"
+
+/** Bildirim hız sınırının paylaşılan depodaki anahtar ad alanları. */
+private const val REPORT_RATE_LIMIT_PREFIX = "report:"
+private const val REPORT_IP_RATE_LIMIT_PREFIX = "report-ip:"
 
 private val BASE64_PATTERN = Regex("""[A-Za-z0-9+/=\r\n]+""")
 

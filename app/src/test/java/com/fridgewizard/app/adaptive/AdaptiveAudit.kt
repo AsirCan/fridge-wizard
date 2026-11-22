@@ -187,8 +187,14 @@ internal fun auditAdaptive(
             found += node.violations(profile, root.size.width.toFloat(), densityPx)
         }
 
+        // Material 3 `OutlinedTextField` gibi birleştirici kapsayıcılar alt
+        // düğümlerin (`supportingText` vb.) `TestTag`'ini üst düğüme taşımaz;
+        // bu nedenle etiketin pencerede bestelenip bestelenmediği ayrık ağaçta
+        // da kontrol edilir.
         requiredTags.forEach { tag ->
-            if (onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()) {
+            val composed = onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() ||
+                onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            if (!composed) {
                 found += AdaptiveViolation(
                     rule = AdaptiveRule.MISSING_ACTION,
                     profile = profile.label,

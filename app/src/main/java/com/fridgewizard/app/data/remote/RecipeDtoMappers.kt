@@ -1,5 +1,6 @@
 package com.fridgewizard.app.data.remote
 
+import com.fridgewizard.app.data.remote.dto.AiMetadataDto
 import com.fridgewizard.app.data.remote.dto.RecipeDto
 import com.fridgewizard.app.data.remote.dto.RecipeIngredientDto
 import com.fridgewizard.app.data.remote.dto.RecipeRequestDto
@@ -42,6 +43,14 @@ fun Recipe.toDto(): RecipeDto = RecipeDto(
     dietTags = dietTags,
     allergenWarnings = allergenWarnings,
     safetyNotes = safetyNotes,
+    ai = if (promptVersion != null || schemaVersion != null) {
+        AiMetadataDto(
+            promptVersion = promptVersion,
+            schemaVersion = schemaVersion,
+        )
+    } else {
+        null
+    },
 )
 
 private fun RecipeIngredient.toDto(): RecipeIngredientDto = RecipeIngredientDto(
@@ -75,6 +84,8 @@ fun RecipeDto.toDomain(): Recipe {
         dietTags = dietTags,
         allergenWarnings = allergenWarnings,
         safetyNotes = safetyNotes,
+        promptVersion = ai?.promptVersion?.trim()?.takeIf { it.isNotEmpty() },
+        schemaVersion = ai?.schemaVersion?.trim()?.takeIf { it.isNotEmpty() },
     )
 }
 

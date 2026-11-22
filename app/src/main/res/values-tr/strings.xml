@@ -518,6 +518,7 @@
     <string name="error_service_capacity_exhausted">Servis bugünlük yoğun. Lütfen daha sonra yeniden deneyin.</string>
     <string name="error_unauthorized">Oturum sorunu oluştu. Lütfen uygulamayı yeniden başlatın.</string>
     <string name="error_invalid_response">Beklenmeyen bir yanıt alındı. Lütfen yeniden deneyin.</string>
+    <string name="error_payload_too_large">Gönderilen içerik izin verilen boyut sınırını aşıyor. Metni kısaltıp yeniden deneyin.</string>
     <string name="error_suspicious_ingredient">Malzeme adları yalnız gıda adı olmalıdır. Talimat benzeri metni kaldırıp yeniden deneyin.</string>
     <string name="error_content_blocked">Bu istek güvenlik nedeniyle işlenemedi. Lütfen farklı malzemelerle yeniden deneyin.</string>
     <string name="error_unknown">Bir şeyler ters gitti. Lütfen yeniden deneyin.</string>
@@ -706,4 +707,38 @@
     <string name="quota_limit_unavailable_billing">Bu cihazda Google Play faturalandırması kullanılamıyor.</string>
     <string name="quota_limit_unavailable_error">Planlar şu an yüklenemiyor.</string>
     <string name="quota_limit_retry">Tekrar dene</string>
+
+    <!-- AI içerik bildirimi (issue #235, ADR-0025) -->
+    <string name="error_invalid_report">Bildirim gönderilemedi. Lütfen bir neden seçip yeniden deneyin.</string>
+    <string name="report_recipe_action">Bu tarifi bildir</string>
+    <string name="report_sheet_title">Bu tarifi bildir</string>
+    <string name="report_sheet_subtitle">Yapay zekânın ürettiği bu tarifte neyin yanlış olduğunu bildirin. Yalnızca tarif metni ve geri bildiriminiz gönderilir; malzemeleriniz ve alerjen profiliniz gönderilmez, kimliğiniz bildirimle birlikte kaydedilmez.</string>
+    <string name="report_reason_harmful">Zararlı / tehlikeli</string>
+    <string name="report_reason_wrong_allergen">Yanlış alerjen bilgisi</string>
+    <string name="report_reason_inappropriate">Uygunsuz içerik</string>
+    <string name="report_reason_incorrect">Tarif tutarsız / yanlış</string>
+    <string name="report_reason_other">Diğer</string>
+    <string name="report_reason_group_heading">Bildirim nedeni</string>
+    <string name="report_reason_selected_state">Seçili</string>
+    <string name="report_reason_not_selected_state">Seçili değil</string>
+    <string name="report_comment_label">Yorum (isteğe bağlı)</string>
+    <string name="report_comment_placeholder">Sorunu kısaca açıklayın (kişisel bilgi yazmayın)</string>
+    <string name="report_comment_counter" tools:ignore="PluralsCandidate">%1$d / %2$d</string>
+    <string name="report_comment_counter_content_desc" tools:ignore="PluralsCandidate">%2$d karakterden %1$d karakter yazıldı</string>
+    <string name="report_submit_button">Gönder</string>
+    <string name="report_submitting_button">Gönderiliyor&#8230;</string>
+    <string name="report_retry_button">Yeniden dene</string>
+    <string name="report_cancel_button">Vazgeç</string>
+    <string name="report_error_rate_limited">Kısa sürede çok fazla bildirim gönderdiniz. Lütfen bir süre bekleyip yeniden deneyin.</string>
+    <string name="report_success_title">Bildiriminiz için teşekkürler</string>
+    <string name="report_success_body">Geri bildiriminiz tarif kalitesini ve güvenliğini iyileştirmemize yardımcı olur. İsterseniz bu tarifi şimdi gizleyebilirsiniz.</string>
+    <string name="report_hide_recipe_button">Tarifi gizle</string>
+    <string name="report_done_button">Kapat</string>
+    <string name="report_hide_history_dialog_title">Tarif geçmişten silinsin mi?</string>
+    <string name="report_hide_history_dialog_message">Bu tarif cihazınızdaki geçmişten silinecek.</string>
+    <string name="report_hide_saved_dialog_title">Kayıtlı tarif silinsin mi?</string>
+    <string name="report_hide_saved_dialog_message">Bu tarif cihazınızdaki kayıtlı tariflerden silinecek.</string>
+    <string name="report_hide_dialog_confirm">Sil</string>
+    <string name="report_hide_dialog_cancel">Vazgeç</string>
+    <string name="history_delete_failed_snackbar">Tarif geçmişten silinemedi. Lütfen yeniden deneyin.</string>
 </resources>
