@@ -28,6 +28,15 @@ sealed interface QuotaLimitUiState : UiState {
         val offer: UpgradeOffer,
         val selectedPeriod: BillingPeriod = BillingPeriod.YEARLY,
         val isSignedIn: Boolean = false,
+
+        /**
+         * Bu derlemede Google ile giriş kullanılabilir mi (issue #239).
+         *
+         * Kapalıyken (`-PsignInEnabled=false` veya debug `AUTH_MODE=shared-key`)
+         * oturum yoksa bile "giriş yaparsan kotan hesabına bağlanır" notu
+         * çizilmez; kullanıcıya yapamayacağı bir eylem vaat edilmez.
+         */
+        val isSignInAvailable: Boolean = true,
     ) : QuotaLimitUiState {
         /** Seçili dönemin Play Billing ürün kimliği (#105 satın alma akışı için). */
         val selectedProductId: String

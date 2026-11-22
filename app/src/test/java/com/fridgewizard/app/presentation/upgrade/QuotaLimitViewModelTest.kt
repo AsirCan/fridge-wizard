@@ -73,6 +73,7 @@ class QuotaLimitViewModelTest {
         catalogSource: FakeSubscriptionCatalogRepository = catalog,
         accountSource: FakeAccountRepository = FakeAccountRepository(),
         savedState: SavedStateHandle = SavedStateHandle(),
+        signInAvailable: Boolean = true,
     ) = QuotaLimitViewModel(
         featureFlags = flagRepository,
         quotaRepository = quotaSource,
@@ -80,6 +81,7 @@ class QuotaLimitViewModelTest {
         calculateUpgradeOffer = CalculateUpgradeOfferUseCase(),
         accountRepository = accountSource,
         savedState = savedState,
+        signInAvailability = { signInAvailable },
     )
 
     @Before
@@ -287,6 +289,30 @@ class QuotaLimitViewModelTest {
         advanceUntilIdle()
 
         assertTrue((viewModel.state.value as QuotaLimitUiState.Ready).isSignedIn)
+    }
+
+    // ── Giriş kullanılabilirliği (issue #239) ──────────────────────────────
+
+    @Test
+    fun `giris kapaliyken durum bunu yansitir`() = runTest(testDispatcher) {
+        val viewModel = createViewModel(signInAvailable = false)
+        advanceUntilIdle()
+
+        assertFalse((viewModel.state.value as QuotaLimitUiState.Ready).isSignInAvailable)
+    }
+
+    @Test
+    fun `giris kapaliyken kota guncellenince de kapali kalir`() = runTest(testDispatcher) {
+        val quotaSource = FakeRecipeQuotaRepository(initialQuota = quota(used = 30, limit = 30))
+        val viewModel = createViewModel(quotaSource = quotaSource, signInAvailable = false)
+        advanceUntilIdle()
+        assertFalse((viewModel.state.value as QuotaLimitUiState.Ready).isSignInAvailable)
+
+        // Limit aynı kaldığında hazır durum kopyalanır; alan kopyada kaybolmamalı.
+        quotaSource.setQuota(quota(used = 35, limit = 30))
+        advanceUntilIdle()
+
+        assertFalse((viewModel.state.value as QuotaLimitUiState.Ready).isSignInAvailable)
     }
 
     @Test

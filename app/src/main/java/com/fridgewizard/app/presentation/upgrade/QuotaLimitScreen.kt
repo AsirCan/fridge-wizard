@@ -271,7 +271,8 @@ private fun QuotaLimitReadyBody(
                 .testTag("quota_limit_play_policy_note"),
         )
 
-        if (!state.isSignedIn) {
+        // Giriş bu derlemede kapalıysa not, yapılamayacak bir eylem vaat etmemeli (issue #239).
+        if (!state.isSignedIn && state.isSignInAvailable) {
             Text(
                 text = stringResource(R.string.quota_limit_signed_out_note),
                 style = MaterialTheme.typography.bodySmall,

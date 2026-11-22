@@ -444,6 +444,38 @@ class QuotaLimitContentTest {
     }
 
     @Test
+    fun `giris kapaliyken girissiz notu cizilmez giris acikken cizilir`() {
+        runComposeUiTest {
+            setContent(
+                content(
+                    state = ScreenshotFixtures.quotaLimitReady.copy(
+                        isSignedIn = false,
+                        isSignInAvailable = false,
+                    ),
+                ),
+            )
+
+            onNodeWithTag("quota_limit_signed_out_note").assertDoesNotExist()
+            onNodeWithText("Giriş yaparsan", substring = true).assertDoesNotExist()
+        }
+
+        runComposeUiTest {
+            setContent(
+                content(
+                    state = ScreenshotFixtures.quotaLimitReady.copy(
+                        isSignedIn = false,
+                        isSignInAvailable = true,
+                    ),
+                ),
+            )
+
+            onNodeWithTag("quota_limit_signed_out_note")
+                .performScrollTo()
+                .assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun `Hidden durumunda hicbir sey cizilmez`() = runComposeUiTest {
         setContent(content(state = QuotaLimitUiState.Hidden))
 
