@@ -5,6 +5,7 @@ import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.presentation.ingredients.IngredientInputError
 import com.fridgewizard.shared.contract.ValidationCode
 import com.fridgewizard.shared.measurement.MeasurementUnit
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -22,6 +23,7 @@ class AppErrorMessagesTest {
         AppError.InsecureConnection,
         AppError.Timeout,
         AppError.RateLimited(retryAfterSeconds = 30),
+        AppError.ServiceCapacityExhausted,
         AppError.Unauthorized,
         AppError.InvalidResponse,
         AppError.ContentBlocked,
@@ -29,6 +31,26 @@ class AppErrorMessagesTest {
         AppError.CameraUnavailable,
         AppError.Unknown(),
     )
+
+    @Test
+    fun `kuresel servis kapasitesi hatasi hiz sinirindan ayri mesaja ve TR EN kaynaklara sahiptir`() {
+        val capacityRes = AppError.ServiceCapacityExhausted.toMessageRes()
+        val rateLimitedRes = AppError.RateLimited(retryAfterSeconds = 30).toMessageRes()
+
+        assertEquals(R.string.error_service_capacity_exhausted, capacityRes)
+        assertNotEquals("küresel kapasite mesajı hız sınırı mesajından ayrışmalı", rateLimitedRes, capacityRes)
+
+        val enStrings = File("src/main/res/values/strings.xml").readText()
+        val trStrings = File("src/main/res/values-tr/strings.xml").readText()
+        val entryPattern = Regex("""<string\s+name="error_service_capacity_exhausted"\s*>([^<]+)</string>""")
+
+        val enMatch = entryPattern.find(enStrings)
+        val trMatch = entryPattern.find(trStrings)
+        assertTrue("EN strings.xml içinde error_service_capacity_exhausted tanımlı olmalı", enMatch != null)
+        assertTrue("TR strings.xml içinde error_service_capacity_exhausted tanımlı olmalı", trMatch != null)
+        assertTrue("EN mesaj metni boş olmamalı", enMatch!!.groupValues[1].isNotBlank())
+        assertTrue("TR mesaj metni boş olmamalı", trMatch!!.groupValues[1].isNotBlank())
+    }
 
     @Test
     fun `her hata bir kaynak kimligine eslenir`() {

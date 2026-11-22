@@ -43,6 +43,27 @@
 
 > Son 15 giriş burada; daha eskileri ay ay [`docs/test-log-arsiv/`](docs/test-log-arsiv/) altında. Giriş eklenince en alttaki giriş ilgili ay dosyasının en üstüne taşınır.
 
+### 22 Kasım 2026 (altıncı giriş) — #232 BFF LLM bütçesi: süre zinciri, iptal, görselsiz onarım, küresel tavan kodu (dal fix/232-llm-butce)
+
+- **Değişti:**
+  1. `LlmTimeoutBudget` tek kaynak: Cloud Run 60 sn, istek başına toplam LLM son tarihi 50 sn (denemeler ve onarım dahil), tek deneme en çok 30 sn (kalan süreyle sınırlı), yeni deneme ya da onarım için en az 5 sn. 120 sn'lik `HttpTimeout` kalktı. Değerler ölçüye değil zincir hizalamasına dayanıyor; tek ölçüm (eski formülle p95 27,5 sn) güvenilir değil, #11'deki ücretli eval ile yeniden ayarlanacak.
+  2. İptal yayılımı: dış iptalde yeniden deneme ve onarım başlamıyor; `CancellationException` hiçbir katmanda hataya çevrilmiyor. Genel `catch` dalları `ensureActive()` ile başlıyor, iptal `IOException` olarak gelse de maliyet "başarısız" yazılmıyor. Kendi son tarihimiz `UPSTREAM_TIMEOUT` (504).
+  3. Tanıma onarım isteği artık görsel taşımıyor (KDoc'un tarif ettiği davranış). Onarım konuşması `RecognitionPromptBuilder.buildRepairContents`'te; talimat "aynı fotoğraf için yeniden üret" değil "önceki yanıtını şemaya uygun düzelt".
+  4. Küresel günlük tavan `SERVICE_CAPACITY_EXHAUSTED` dönüyor (429 + `Retry-After` geriye uyum için korunuyor); kullanıcı/IP hız sınırı ve hesap kotası `RATE_LIMITED`'de. OpenAPI'de ayrı `LlmRateLimited` yanıtı yalnız LLM uçlarında. İstemcide `AppError.ServiceCapacityExhausted`: yeniden deneme yok, önbelleğe yazılmıyor, TR/EN ayrı mesaj, tarif hata ekranında birincil eylem "Kayıtlı tariflere bak".
+- **Koşuldu:**
+  - `gradlew.bat :backend:check :core:common:test :core:model:test testDebugUnitTest lintDebug assembleRelease --rerun-tasks` → backend 602 test, 0 hata, 13 atlanan; app 1285 test, 0 hata, 6 atlanan; core 143 test, 0 hata; lint 0 hata; `minifyReleaseWithR8` ve `lintVitalRelease` başarılı.
+  - develop (#229) merge sonrası: `gradlew.bat :backend:test --rerun` → 602 test, 0 hata, 13 atlanan; `testDebugUnitTest` → 1285 test, 0 hata, 6 atlanan.
+  - Device Tests (run 45030673135, bu dal) → `gmd-android-test` ve `release-build` success; 84 test, 0 hata, 0 atlanan.
+- **Koşulmadı:**
+  - Atlanan 13 backend testi: 3 canlı test (`Assume`, anahtar/dizin yok), 10 `RedisQuotaStoreIntegrationTest` (yerelde Redis yok). Atlanan 6 app testi: `Store*Generator` (yalnız elle koşulan mağaza görseli üreticileri).
+  - Canlı eval ve p95 ölçümü (#232 öneri 5) — ücretli anahtar gerekiyor; #11'de açık.
+  - Gerçek Cloud Run'da istemci kopuşunun Ktor çağrı coroutine'ini iptal ettiği — yalnız birim testinde dış `Job.cancel` ile sınandı. 50 sn son tarih bu varsayımdan bağımsız olarak üst sınır koyuyor.
+  - Roborazzi altın kaydı — mevcut ekran dalları değişmedi; yeni hata dalı Robolectric UI testiyle (`RecipesContentTest`) bağlandı.
+- **Not:**
+  - Çapraz review: Neon, Argon'un madde 4 kodunu; Argon, Neon'un madde 1–3 kodunu inceledi (AGY Claude kotası 25 Kas'a kadar dolu). Düzeltilen: tavan ekranındaki "Yeniden dene" CTA'sı, IP sınırını ölçen hız sınırı testi, önbellek testi, totolojik OpenAPI kontrolü ve auth uçlarına sızan yanıt; iptalde `IOException` yutulması; `HttpTimeout` kurulmamış zaman aşımı testleri ve onarımın paylaşılan son tarihini sınamayan test.
+  - Reddedilen: gövde çözümlemenin son tarih dışında kalması (Ktor 3 gövdeyi `post()` içinde belleğe alıyor; kalan iş CPU'da JSON çözümleme ve 10 sn pay içinde); üç 503 sonrası 502 dönmesi (anlam doğru: upstream hatası).
+  - Kapsam dışı, önceden var: kişisel kota küresel tavandan önce tüketiliyor (tavan doluyken bile kullanıcı hakkı düşüyor; bilinçli sıra, hız sınırına takılan istek küresel bütçeyi yakmıyor). `LlmRecipeGenerator` genel hata dalında `${e.message}` istemciye gidiyor (develop'ta da var).
+
 ### 22 Kasım 2026 (beşinci giriş) — #11 (+ #3) düşünme bütçesi, vaka bazlı maliyet/gecikme raporu ve tanıma değerlendirmesi (dal feat/11-ai-eval-and-thinking-budget)
 
 - **Değişti:**
@@ -404,34 +425,6 @@
 | Device Tests | Koşulmadı; davranış değişmedi, yalnız font ve bir düğme satırının sarma düzeni. |
 | `ThemeTypographyTest` tema bağlantı testinin negatif doğrulaması (typography satırı silinince kırmızı) | Ajan kota sınırında kesildiği için koşulduğu kanıtlanmadı; test eşitlik karşılaştırması yaptığı için kırılması beklenir ama çalıştırılmamış doğrulama başarılı sayılmaz. |
 | M3 *Emphasized tipografi stilleri | Marka fontuna geçirilmedi (bu sürümde hiçbir bileşen okumuyor); Faz 3–4'te bakılacak. |
-
-### 20 Kasım 2026 — #241 UI yenileme Faz 1: "B · Yeşil" tema token'ları (dal feature/241-ui-yenileme-tema-token)
-
-**Ne değişti**
-
-| Kapsam | Değişiklik |
-|---|---|
-| Tasarım kararı | Ürün sahibi HTML mockup üzerinden iki varyant (A turuncu, B yeşil) arasından B'yi seçti (#31 iş akışının pilotu). Mockup kanvası issue #241'de bağlı. |
-| `Color.kt` — açık tema | Zemin/surface `#F8F6EE` (sıcak krem), `surfaceContainerLow` ve `surfaceContainerLowest` `#FFFFFF` (kartlar zeminden ayrışır), `surfaceContainer` `#F3F1E8`, `surfaceContainerHigh` `#EBE8DD`, `surfaceContainerHighest` `#E5E2D6`; `primaryContainer` `#E2F0DC` / on `#1E5222`; `secondaryContainer` `#FDEBD3` / on `#6B3A00`; `onSurface` `#1C2118`, `onSurfaceVariant` `#565E50`. Koyu tema eşlendi (zemin `#12160F`, kart `#1B2118`). `primary` `#2A6E2E`; `tertiary` ve `error` değişmedi. |
-| Çapraz inceleme düzeltmeleri (Gemini 4 Neon; Antigravity Claude kotası dolu olduğu için yerine) | Açık `outlineVariant` `#E4E1D5` → `#C9C5B5` (1,21:1'de çip/`OutlinedCard` kenarları kayboluyordu; şimdi 1,60:1); açık `outline` `#72796F` → `#60665B` (gövde metni olarak kullanıldığı yerlerde 4,15:1 idi; şimdi en koyu yüzeyde 4,56:1); koyu `onSurfaceVariant` `#BAC3B0` → `#C2C9BD` (%60 alfalı aşama metni 4,36:1'e düşmüştü; şimdi 4,64:1). |
-| Altınlar | `screenshot-record.yml` (Linux, run 44788085218, `record-goldens: success`) 298 altın görüntüyü yeniledi (commit 62630d1). Düzenler değişmedi; yalnız renkler. |
-
-**Nasıl doğrulandı (`feature/241-ui-yenileme-tema-token`)**
-
-| Kapsam | Sonuç |
-|---|---|
-| `gradlew.bat :app:testDebugUnitTest lintDebug` (Windows, son kod) | ✅ 1102 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut, bu işle ilgisiz); `lintDebug` ✅. |
-| `ThemeColorSchemeTest` + accessibility paketi (`--rerun-tasks`) | ✅ 58/58 (`ThemeColorSchemeTest` 6, `ScreenA11yTest` 37, `A11yAuditSelfTest` 11, `ColorIsNotTheOnlySignalTest` 3, `TraversalOrderTest` 1). |
-| `gradlew.bat assembleRelease` (Windows) | ✅ (`minifyReleaseWithR8` + `lintVitalRelease`). |
-| Altınların görsel incelemesi | Altınlar ürün sahibine görsel inceleme için sunuldu (`ingredients_filled`, `recipe_ready`, `saved_list` koyu). |
-
-**Koşulmayanlar**
-
-| Koşulmayan | Neden |
-|---|---|
-| `verifyRoborazziDebug` | Windows'ta koşulmadı (altınlar Linux'ta üretilir, ortam farkı); doğrulama PR'ın `build-test-lint` koşusunda. |
-| Device Tests | Koşulmadı; yalnız renk token'ı değişti, davranış/düzen değişmedi. Nightly sonucuna bakılacak. |
-| Önceden var olan kontrast bulguları | Bu fazda düzeltilmedi; issue #241 yorumunda (`RecipeShareBottomSheet` kart sınırı 1,00:1; `RecipesScreen.kt:431` %60 alfalı metin açık temada 2,62:1 — develop'ta da 3,12, AA altı; `LinearProgressIndicator` izi ~1,1:1; `outline` rolünün gövde metni olarak kullanımı) — Faz 3–4'e bırakıldı. |
 
 ## Coverage Geçmişi
 

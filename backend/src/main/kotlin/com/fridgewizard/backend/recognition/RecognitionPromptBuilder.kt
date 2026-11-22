@@ -139,26 +139,57 @@ object RecognitionPromptBuilder {
     }
 
     /**
-     * Onarım istemi. Görsel **tekrar gönderilmez** — ilk istekteki parça
-     * konuşma bağlamında zaten var ve görseli ikinci kez göndermek, en pahalı
-     * girdiyi (görsel token'ları) iki katına çıkarırdı.
+     * Metin-yalnız onarım konuşmasını kurar; görsel (`inlineData`) ikinci
+     * istekte **tekrar gönderilmez**.
+     *
+     * Onarım yalnız şema düzeltmesidir: görseli yeniden göndermek en pahalı
+     * girdiyi (görsel token'ları) ikiye katlardı. Sıra:
+     * 1. İlk kullanıcı mesajının metin parçaları (dil beklentisi korunur,
+     *    görsel çıkarılır),
+     * 2. Modelin önceki ham yanıtı (`model` rolünde),
+     * 3. Şema hatasını bildirip önceki yanıtı düzeltmesini isteyen onarım
+     *    talimatı (`user` rolünde).
      */
-    fun buildRepairContent(previousResponse: String, reason: String): LlmContent = LlmContent(
-        role = "user",
-        parts = listOf(
-            LlmPart(
-                text = """
-                Önceki yanıtın şemaya uymadı. Sebep: $reason
+    fun buildRepairContents(
+        userContent: LlmContent,
+        previousResponse: String,
+        reason: String,
+    ): List<LlmContent> {
+        val textOnlyUserParts = userContent.parts.mapNotNull { part ->
+            part.text?.takeIf { it.isNotBlank() }?.let { LlmPart(text = it) }
+        }
+        return buildList {
+            if (textOnlyUserParts.isNotEmpty()) {
+                add(
+                    LlmContent(
+                        role = userContent.role ?: "user",
+                        parts = textOnlyUserParts,
+                    ),
+                )
+            }
+            add(
+                LlmContent(
+                    role = "model",
+                    parts = listOf(LlmPart(text = previousResponse)),
+                ),
+            )
+            add(
+                LlmContent(
+                    role = "user",
+                    parts = listOf(
+                        LlmPart(
+                            text = """
+                            Önceki yanıtın şemaya uymadı. Sebep: $reason
 
-                Önceki yanıt:
-                $previousResponse
-
-                Aynı fotoğraf için yanıtı şemaya uygun biçimde YENİDEN üret.
-                Açıklama ekleme, yalnız JSON döndür.
-                """.trimIndent(),
-            ),
-        ),
-    )
+                            Önceki yanıtını yalnız şemaya uygun geçerli JSON olacak şekilde düzelt.
+                            Açıklama ekleme, yalnız JSON döndür.
+                            """.trimIndent(),
+                        ),
+                    ),
+                ),
+            )
+        }
+    }
 
     private const val JPEG_MIME_TYPE = "image/jpeg"
 }

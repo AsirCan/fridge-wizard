@@ -36,6 +36,10 @@ class ResilientRecipeRepository(
      * [AppError.InsecureConnection] bilinçli olarak listede **yok** (issue #37):
      * pin uyuşmazlığı geçici bir aksaklık değil deterministik bir rettir;
      * tekrar denemek yalnız araya giren tarafa ikinci bir el sıkışma sunar.
+     *
+     * [AppError.ServiceCapacityExhausted] da listede **yok** (issue #232):
+     * servis genelindeki günlük model tavanı dolduğunda yeniden denemek yalnız
+     * reddedilecek ikinci bir istek üretir.
      */
     private fun retryDelayMillis(error: AppError): Long? = when (error) {
         AppError.Network,
@@ -47,6 +51,8 @@ class ResilientRecipeRepository(
             error.retryAfterSeconds
                 ?.let { it * MILLIS_PER_SECOND }
                 ?.takeIf { it in 0..maxRetryDelayMillis }
+
+        AppError.ServiceCapacityExhausted -> null
 
         else -> null
     }

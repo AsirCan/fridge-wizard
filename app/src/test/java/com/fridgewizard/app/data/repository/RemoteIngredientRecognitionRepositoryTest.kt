@@ -151,6 +151,39 @@ class RemoteIngredientRecognitionRepositoryTest {
     }
 
     @Test
+    fun `429 SERVICE_CAPACITY_EXHAUSTED maps to ServiceCapacityExhausted`() = runTest {
+        server.enqueue(
+            MockResponse.Builder()
+                .code(429)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Retry-After", "1")
+                .body("""{"error":{"code":"SERVICE_CAPACITY_EXHAUSTED","message":"Daily capacity exhausted"}}""")
+                .build(),
+        )
+
+        val result = repository.recognize("aGVsbG8=", RecipeLanguage.TURKISH)
+
+        assertEquals(AppResult.failure(AppError.ServiceCapacityExhausted), result)
+    }
+
+    @Test
+    fun `429 RATE_LIMITED continues to map to RateLimited`() = runTest {
+        server.enqueue(
+            MockResponse.Builder()
+                .code(429)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Retry-After", "12")
+                .body("""{"error":{"code":"RATE_LIMITED","message":"Too many requests"}}""")
+                .build(),
+        )
+
+        val result = repository.recognize("aGVsbG8=", RecipeLanguage.TURKISH)
+
+        assertEquals(AppResult.failure(AppError.RateLimited(12)), result)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
     fun `malformed body maps to invalid response`() = runTest {
         enqueue(200, """{"candidates": [ {"displayName": """)
 
@@ -249,6 +282,30 @@ class RemoteIngredientRecognitionRepositoryTest {
         assertTrue(failed is AppResult.Failure)
         assertTrue(retried is AppResult.Success)
         assertEquals(2, server.requestCount)
+    }
+
+    /**
+     * 429 `SERVICE_CAPACITY_EXHAUSTED` sonucu oturum içi önbelleğe yazılmaz:
+     * aynı görselle sonraki çağrı sunucuya yeniden gider (issue #232).
+     */
+    @Test
+    fun `429 SERVICE_CAPACITY_EXHAUSTED is not cached`() = runTest {
+        server.enqueue(
+            MockResponse.Builder()
+                .code(429)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Retry-After", "60")
+                .body("""{"error":{"code":"SERVICE_CAPACITY_EXHAUSTED","message":"Daily capacity exhausted"}}""")
+                .build(),
+        )
+        enqueue(200, singleCandidateBody())
+
+        val failed = repository.recognize("aGVsbG8=", RecipeLanguage.TURKISH)
+        val retried = repository.recognize("aGVsbG8=", RecipeLanguage.TURKISH)
+
+        assertEquals(AppResult.failure(AppError.ServiceCapacityExhausted), failed)
+        assertTrue(retried is AppResult.Success)
+        assertEquals("429 SERVICE_CAPACITY_EXHAUSTED önbelleğe yazılmamalı", 2, server.requestCount)
     }
 
     /** Boş sonuç da önbelleğe girer: aynı duvar fotoğrafı ikinci kez para harcamamalı. */

@@ -525,6 +525,7 @@
     <string name="error_insecure_connection">The secure connection to the server could not be verified. If you are on a public or company network, switch networks and try again.</string>
     <string name="error_timeout">The request took too long. Please try again.</string>
     <string name="error_rate_limited">Too many requests. Please wait a moment and try again.</string>
+    <string name="error_service_capacity_exhausted">The service is busy for today. Please try again later.</string>
     <string name="error_unauthorized">Session problem. Please restart the app.</string>
     <string name="error_invalid_response">We received an unexpected response. Please try again.</string>
     <string name="error_suspicious_ingredient">Ingredient names should be plain food names. Please remove instruction-like text and try again.</string>

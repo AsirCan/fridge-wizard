@@ -30,6 +30,16 @@ sealed interface AppError {
     /** Sunucu 429 döndürdü; [retryAfterSeconds] varsa kullanıcıya geri sayım gösterilebilir. */
     data class RateLimited(val retryAfterSeconds: Int?) : AppError
 
+    /**
+     * Servis genelindeki günlük model çağrısı tavanı doldu (429
+     * `SERVICE_CAPACITY_EXHAUSTED` — issue #232).
+     *
+     * [RateLimited]'tan ayrıdır çünkü sınır çağıranın kendi hızıyla ilgili
+     * değildir ve kısa bir `Retry-After` beklemesiyle açılmaz. İstemci otomatik
+     * yeniden deneme yapmaz ve kullanıcıyı suçlamayan ayrı bir mesaj gösterir.
+     */
+    data object ServiceCapacityExhausted : AppError
+
     data object Unauthorized : AppError
 
     /** Şemaya uymayan/bozuk sunucu yanıtı (ROADMAP 10.4). */

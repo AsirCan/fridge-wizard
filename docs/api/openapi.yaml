@@ -173,7 +173,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorBody" }
-        "429": { $ref: "#/components/responses/RateLimited" }
+        "429": { $ref: "#/components/responses/LlmRateLimited" }
         "404": { $ref: "#/components/responses/NotFound" }
         "405": { $ref: "#/components/responses/MethodNotAllowed" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -216,7 +216,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
-        "429": { $ref: "#/components/responses/RateLimited" }
+        "429": { $ref: "#/components/responses/LlmRateLimited" }
         "404": { $ref: "#/components/responses/NotFound" }
         "405": { $ref: "#/components/responses/MethodNotAllowed" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -279,7 +279,25 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorBody" }
     RateLimited:
-      description: Kota aşıldı (`RATE_LIMITED`)
+      description: |
+        Çağıran/adres hız sınırı veya uzun pencereli hesap kotası aşıldı (`RATE_LIMITED`).
+      headers:
+        Retry-After:
+          description: Kaç saniye sonra tekrar denenebileceği
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorBody" }
+    LlmRateLimited:
+      description: |
+        LLM uç noktalarında kota veya servis kapasitesi aşıldı.
+        Kodlar: `RATE_LIMITED`, `SERVICE_CAPACITY_EXHAUSTED`.
+
+        `RATE_LIMITED` çağıran/adres hız sınırı veya uzun pencereli hesap kotası
+        dolduğunda döner; `SERVICE_CAPACITY_EXHAUSTED` ise servis genelindeki
+        günlük model çağrısı tavanı (`LLM_DAILY_REQUEST_LIMIT`, issue #232)
+        dolduğunda döner. İkisi de 429 ve `Retry-After` taşır; güncel istemci
+        `SERVICE_CAPACITY_EXHAUSTED` kodunda otomatik yeniden deneme yapmaz.
       headers:
         Retry-After:
           description: Kaç saniye sonra tekrar denenebileceği

@@ -515,6 +515,7 @@
     <string name="error_insecure_connection">Sunucuyla güvenli bağlantı doğrulanamadı. Halka açık ya da kurumsal bir ağdaysanız ağı değiştirip yeniden deneyin.</string>
     <string name="error_timeout">İstek çok uzun sürdü. Lütfen yeniden deneyin.</string>
     <string name="error_rate_limited">Çok fazla istek gönderildi. Lütfen biraz bekleyip yeniden deneyin.</string>
+    <string name="error_service_capacity_exhausted">Servis bugünlük yoğun. Lütfen daha sonra yeniden deneyin.</string>
     <string name="error_unauthorized">Oturum sorunu oluştu. Lütfen uygulamayı yeniden başlatın.</string>
     <string name="error_invalid_response">Beklenmeyen bir yanıt alındı. Lütfen yeniden deneyin.</string>
     <string name="error_suspicious_ingredient">Malzeme adları yalnız gıda adı olmalıdır. Talimat benzeri metni kaldırıp yeniden deneyin.</string>

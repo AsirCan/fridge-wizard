@@ -5,6 +5,7 @@ import com.fridgewizard.backend.recipe.LlmRecipeGenerator
 import com.fridgewizard.backend.importer.RecipeImporter
 import com.fridgewizard.backend.llm.LlmJson
 import com.fridgewizard.backend.llm.LlmThinkingBudget
+import com.fridgewizard.backend.llm.LlmTimeoutBudget
 import com.fridgewizard.backend.recipe.RecipeGenerator
 import com.fridgewizard.backend.recognition.DeterministicIngredientRecognizer
 import com.fridgewizard.backend.recognition.IngredientRecognizer
@@ -388,13 +389,6 @@ data class ServerConfig(
     }
 }
 
-/**
- * LLM isteği için zaman aşımı. Düşünen modeller tek bir tarif için 15 saniyeyi
- * rahatça aşıyor; Ktor CIO'nun varsayılanı ise tam olarak 15 saniye.
- */
-private const val LLM_REQUEST_TIMEOUT_MILLIS = 120_000L
-private const val LLM_CONNECT_TIMEOUT_MILLIS = 15_000L
-
 fun main() {
     val logger = LoggerFactory.getLogger("ApplicationMain")
     val config = ServerConfig.fromEnvironment()
@@ -424,21 +418,17 @@ fun main() {
     )
 
     val httpClient = HttpClient(CIO) {
-        // Ktor CIO'nun varsayılan istek zaman aşımı **15 saniyedir** ve bu
-        // depoda hiç yapılandırılmamıştı. Düşünen bir model (gemini-3.x) tek
-        // bir tarif için bundan uzun sürüyor: canlı koşuda sekiz vakanın
-        // sekizi de 15,2 sn'de "Request timeout has expired" ile düştü
-        // (issue #11, 3 Eylül 2026). Yani üretimde her tarif isteği zaman
-        // aşımına uğrardı.
-        //
-        // Süre cömert tutuldu: buradaki sınırın işi modelin yavaşlığını
-        // kesmek değil, bir isteğin sonsuza kadar asılı kalmasını önlemek.
-        // Kullanıcıya görünen gecikme hedefi ayrı bir konu ve
-        // docs/backend-monitoring.md'deki p95 alarmıyla izleniyor.
+        // Ktor CIO'nun varsayılan istek zaman aşımı 15 saniyedir ve düşünen
+        // modeller bunu rahatça aşar (issue #11). Eski 120 sn tavanı ise Cloud
+        // Run (60 sn) ve istemci OkHttp (60 sn) sınırının iki katıydı; tek
+        // istekte yeniden denemeler ve onarım turuyla kontrolsüz LLM trafiği
+        // üretiyordu (issue #232). Zaman aşımı sabitleri tek kaynakta
+        // (`LlmTimeoutBudget`) tutulur; `LlmHttp` her denemede sınırı kalan
+        // istek bütçesine daraltır.
         install(HttpTimeout) {
-            requestTimeoutMillis = LLM_REQUEST_TIMEOUT_MILLIS
-            socketTimeoutMillis = LLM_REQUEST_TIMEOUT_MILLIS
-            connectTimeoutMillis = LLM_CONNECT_TIMEOUT_MILLIS
+            requestTimeoutMillis = LlmTimeoutBudget.SINGLE_ATTEMPT_MAX_TIMEOUT_MILLIS
+            socketTimeoutMillis = LlmTimeoutBudget.SINGLE_ATTEMPT_MAX_TIMEOUT_MILLIS
+            connectTimeoutMillis = LlmTimeoutBudget.CONNECT_TIMEOUT_MILLIS
         }
         install(ContentNegotiation) {
             json(LlmJson)

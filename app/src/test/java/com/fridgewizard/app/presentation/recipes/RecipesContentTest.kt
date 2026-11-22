@@ -232,6 +232,30 @@ class RecipesContentTest {
         onNodeWithTag("retry_button").assertDoesNotExist()
     }
 
+    /**
+     * Günlük servis kapasitesi dolduğunda mesaj "bugünlük yoğun" dediği için
+     * kullanıcıyı boşa yeniden denemeye itmek yerine tek birincil CTA olarak
+     * "Kayıtlı tariflere bak" sunulur (issue #232).
+     */
+    @Test
+    fun `servis kapasitesi doldugunda birincil CTA kayitli tariflere bak olur ve yeniden dene gosterilmez`() =
+        runComposeUiTest {
+            var browsedSaved = 0
+            setContent(
+                content(
+                    state = RecipesUiState(error = AppError.ServiceCapacityExhausted),
+                    onNavigateToSavedRecipes = { browsedSaved++ },
+                ),
+            )
+
+            onNodeWithTag("error_text").assertIsDisplayed()
+            onNodeWithTag("recipes_error_saved_cta").assertIsDisplayed().performClick()
+            onNodeWithTag("retry_button").assertDoesNotExist()
+            onNodeWithTag("edit_ingredients_button").assertDoesNotExist()
+
+            assertEquals(1, browsedSaved)
+        }
+
     // ── Hazır aşama: kaydetme ───────────────────────────────────────────────
 
     @Test
