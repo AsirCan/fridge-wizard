@@ -157,7 +157,7 @@ sunucumuza gönderilir:
 | Uygulama bütünlük belirteci (Google Play Integrity) | İsteğin gerçekten bu uygulamadan geldiğini doğrulamak | Doğrulama anında kullanılır, saklanmaz |
 | Belirteçten türetilen **opak** cihaz kimliği | Kota takibi | Yalnızca istek sırasında; kalıcı kayıt yok |
 | Erişim belirteci | Oturum doğrulaması | **Yalnızca telefon belleğinde**, 15 dakika. Diske yazılmaz |
-| Kota sayacı anahtarı | Aşırı kullanımı sınırlamak | Anahtar HMAC-SHA256 ile geri döndürülemez biçime çevrilir; genel sayaç **60 saniyelik**, bildirim hız sınırı **1 saatlik pencere** kadar yaşar ve kendiliğinden düşer |
+| Kota sayacı anahtarı | Aşırı kullanımı sınırlamak | Anahtar HMAC-SHA256 ile geri döndürülemez biçime çevrilir; genel istek sayacı **60 saniyelik**, bildirim hız sınırı **1 saatlik**, yalnızca Google ile giriş ve ilgili katman etkinleştirildiğinde çalışan uzun pencereli hesap kotası ise varsayılan **24 saatlik** (yapılandırmaya göre daha uzun olabilen) pencere kadar yaşar ve kendiliğinden düşer |
 
 Kota sayacında IP adresiniz veya cihaz kimliğiniz **düz hâliyle tutulmaz**;
 yalnızca gizli bir anahtarla üretilmiş, geri çevrilemeyen bir özet tutulur ve
@@ -171,6 +171,10 @@ yalnızca bildirim kimliği, nedeni, dil ve prompt/şema sürümü yazılır.
 
 Kaydedilmeyenler: malzeme adlarınız, fotoğraflarınız, tarif içerikleri, bildirim
 açıklamanız, yapay zekâya gönderilen metinler ve yapay zekâdan gelen yanıtlar.
+
+Barındırma platformunun (Google Cloud Run / Cloud Logging) kendi istek kayıtları
+IP adresi ve tarayıcı/cihaz bilgisi (user-agent) içerebilir ve sağlayıcının
+saklama süresi sonunda otomatik silinir; bu kayıtlar kişiye göre aranıp silinmez.
 
 ## 4. Toplamadığımız veriler
 
@@ -220,6 +224,9 @@ Tarifler bir yapay zekâ modeli tarafından üretilir. Bu şu anlama gelir:
 
 ## 7. Verilerinizi silme
 
+Adım adım silme talimatları ve veri saklama özeti için bağımsız silme sayfamıza
+da bakabilirsiniz: [Hesap ve veri silme](hesap-silme.md).
+
 **Uygulama içinden:** Ayarlar → **"Tüm verilerimi sil"**. Bu işlem kaydettiğiniz
 tarifleri, tarif geçmişini, alışveriş listesini, kileri ve tercihlerinizi siler.
 İşlem **geri alınamaz**.
@@ -231,15 +238,23 @@ sunucuda tutulmaz; hesap tablosu bulunmaz. İstisna: isteğe bağlı olarak
 gönderdiğiniz yapay zekâ içerik bildirimleri sunucuda (Redis) en fazla **90
 gün** saklanır; ancak bu kayıtlar hesap veya cihaz kimliğinizle
 ilişkilendirilmediği için tekil olarak bulunup silinemez, süre sonunda otomatik
-olarak silinir (§ 3.4). Google ile giriş yaptıysanız sunucu yalnızca Google
-hesap kimliğinizin **tuzlanmış, geri çevrilemez bir özetini** kısa ömürlü erişim
-belirtecinin içinde taşır; hiçbir veritabanına yazılmaz. Kota sayacı kayıtları
-en geç bir dakika (bildirim hız sınırı sayacı bir saat) içinde kendiliğinden
-düşer.
+olarak silinir (§ 3.4). Google ile girişin etkin olduğu sürümlerde giriş
+yaptıysanız sunucu yalnızca Google hesap kimliğinizin **tuzlanmış, geri
+çevrilemez bir özetini** kısa ömürlü erişim belirtecinin içinde taşır; hiçbir
+veritabanına yazılmaz. Hız sınırı ve kota sayacı kayıtları pencere sonunda
+kendiliğinden düşer: genel istek hız sınırı **60 saniye**, bildirim hız sınırı
+**1 saat**, yalnızca Google ile giriş ve ilgili sunucu katmanı etkinleştirildiğinde
+devreye giren uzun pencereli hesap kotası ise varsayılan **24 saat**
+(yapılandırmaya göre daha uzun olabilir; v1.0'da giriş kapalı olduğundan
+oluşmaz).
 
-**Hesabınızı silerek:** Hesap → **"Hesabımı sil"**. Bu, bu cihazdaki oturumunuzu
-kapatır ve yukarıdaki "tüm verilerimi sil" ile aynı silmeyi yapar. Google
-hesabınızı silmez — o sizin ve Google'ın arasındadır.
+**Hesabınızı silerek (yalnızca Google ile girişin etkin olduğu sürümlerde):**
+v1.0 sürümünde Google ile giriş kapalı olduğundan Hesap bölümü uygulamada
+görünmez ve cihazdaki tüm veriler yukarıdaki Ayarlar → **"Tüm verilerimi sil"**
+yoluyla silinir. İsteğe bağlı Google ile giriş ileride (v1.1) etkinleştirildiğinde
+Ayarlar altındaki Hesap ekranında sunulacak **"Hesabımı sil"** seçeneği bu
+cihazdaki oturumunuzu kapatıp aynı yerel silmeyi yapacaktır. Google hesabınızı
+silmez — o sizin ve Google'ın arasındadır.
 
 ### 7.1 Ne silinir, ne saklanır
 
@@ -248,10 +263,10 @@ hesabınızı silmez — o sizin ve Google'ın arasındadır.
 | Kayıtlı tarifler, geçmiş, alışveriş listesi, kiler | Cihaz (Room) | **Silinir** — anında ve geri alınamaz |
 | Tercihler (dil, tema, diyet, alerjen, mutfak) | Cihaz (DataStore) | **Silinir** |
 | Oturum içi malzeme listesi ve tarif isteği | Cihaz (bellek) | **Silinir** — kalıcı olmaması silinmemesini haklı çıkarmaz |
-| Google hesap e-postası | Cihaz (DataStore) | **Silinir** |
+| Google hesap e-postası (yalnızca Google ile giriş etkinse) | Cihaz (DataStore) | **Silinir** |
 | Erişim belirteci | Cihaz (yalnız bellek) | **Silinir**; zaten en çok 15 dakika yaşar |
 | Kullanıcı hesabı kaydı | **Yok** | Sunucuda kullanıcı tablosu bulunmuyor; silinecek kayıt yok |
-| Kota sayacı anahtarı | Sunucu (Redis) | Talep gerekmez: HMAC'lı ve **60 saniyelik pencere** kadar yaşar, kendiliğinden düşer |
+| Kota sayacı anahtarı | Sunucu (Redis) | Talep gerekmez: HMAC'lıdır; genel hız sınırı **60 saniye**, bildirim hız sınırı **1 saat**, yalnızca Google ile giriş ve ilgili katman etkinken çalışan uzun pencereli hesap kotası ise varsayılan **24 saat** (yapılandırmaya göre daha uzun olabilir) sonra kendiliğinden düşer |
 | Sunucu erişim kayıtları (log) | Sunucu | İstek gövdesi loglanmaz; kayıtlarda sizi tanımlayan bir alan yoktur |
 | AI içerik bildirimleri | Sunucu (Redis) | **Tekil silme yapılamaz** (hesap, cihaz kimliği veya kullanıcı girdisiyle ilişkilendirilmez); en fazla **90 gün** saklanır ve süre sonunda kendiliğinden silinir |
 | Fotoğraflar | Hiçbir yerde saklanmaz | Tanıma isteği bitince bellekten düşer; silinecek bir kopya oluşmaz |

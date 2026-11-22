@@ -3,7 +3,9 @@
 > Kuruluş: 3 Eylül 2026 (issue #8).
 > Gizlilik politikası: [gizlilik-politikasi.md](gizlilik-politikasi.md) ·
 > [privacy-policy.md](privacy-policy.md).
-> Silme akışı: issue #106. Çökme izleme kararı: [ADR-0020](adr/0020-cokme-anr-izleme-araci.md).
+> Hesap ve veri silme sayfası: [hesap-silme.md](hesap-silme.md) ·
+> [account-deletion.md](account-deletion.md) (issue #106).
+> Çökme izleme kararı: [ADR-0020](adr/0020-cokme-anr-izleme-araci.md).
 
 Bu belge formun **bugünkü** doğru cevaplarını, her biri hangi koda dayandığıyla
 birlikte tutar. Amaç tek: form doldurulurken hiçbir satır hatırlanarak
@@ -150,8 +152,8 @@ geçerlidir. Bildirim kaydı ve isteğe bağlı serbest metin yorumu cihaz dış
 | Soru | Cevap | Dayanak |
 |---|---|---|
 | Veri aktarımda şifreleniyor mu? | **Evet** | Yalnız `https://` adres kabul edilir; cleartext release'te kapalı; sertifika pinlemesi (ADR-0016) |
-| Kullanıcı verisinin silinmesini isteyebilir mi? | **Cihaz verisi: Evet (uygulama içi); toplanan AI içerik bildirimi: tekil silme yok, 90 günde otomatik silinir** | Cihazdaki veriler Ayarlar → "Tüm verilerimi sil" ile silinir (`UserDataDeletionCoverageTest` her deponun silme akışında çağrıldığını denetliyor). Sunucuda toplanan tek veri olan AI içerik bildirimi ise kullanıcı/cihaz kimliğiyle ilişkilendirilmediği için tekil silme yapılamaz ve 90 günde otomatik silinir (§ 5) |
-| Veri silme URL'si | **ZORUNLU — henüz yok (issue #106)** | #103 ile isteğe bağlı Google girişi eklendi; Play, hesap açan uygulamalardan uygulama içi **ve** web üzerinden silme yolu istiyor. Uygulama içi ayak var (Ayarlar → "Tüm verilerimi sil" + çıkış), **web ayağı yok**. ADR-0021 Karar 7: #106 kapanmadan production kanalına çıkılmaz |
+| Kullanıcı verisinin silinmesini isteyebilir mi? | **Cihaz verisi: Evet (uygulama içi ve web silme sayfasındaki e-posta yoluyla); toplanan AI içerik bildirimi: tekil silme yok, 90 günde otomatik silinir** | Cihazdaki veriler Ayarlar → "Tüm verilerimi sil" ile silinir (`UserDataDeletionCoverageTest` her deponun silme akışında çağrıldığını denetliyor); uygulamayı kaldırmış kullanıcılar için web silme sayfasında ([hesap-silme.md](hesap-silme.md) · [account-deletion.md](account-deletion.md)) e-postayla talep yolu açıklanır. Sunucuda toplanan tek veri olan AI içerik bildirimi ise kullanıcı/cihaz kimliğiyle ilişkilendirilmediği için tekil silme yapılamaz ve 90 günde otomatik silinir (§ 5) |
+| Hesap silme URL'si | **Depoda hazır — yayın adresi (#9 ile aynı yerde) girilecek (issue #106); v1.0'da zorunluluğu form doldurulurken doğrulanacak** | Statik web silme sayfaları hazırlandı ([hesap-silme.md](hesap-silme.md) · [account-deletion.md](account-deletion.md)) ve #9'daki gizlilik politikasıyla aynı herkese açık barındırma yerinde yayınlandığında adresi Play Console'daki "hesap silme URL'si" alanına girilecek. v1.0'da Google girişi kapalı olduğu (`GOOGLE_WEB_CLIENT_ID` boş, #236) ve uygulama hesap oluşturmadığı için alanın zorunlu olup olmadığı form doldurulurken doğrulanır; alan görünüyorsa yayınlanan URL yine de girilir. v1.1'de Google girişi açıldığında alan kesin olarak zorunludur (ADR-0021 Karar 7) |
 | Bağımsız güvenlik denetimi | Hayır | Yapılmadı; beyan edilmeyecek |
 
 ## Hesap, senkron ve abonelik geldiğinde ne değişir
@@ -186,10 +188,11 @@ durumlarını kontrol edin (`gh issue view 9`, `gh issue view 106`):
 | Tıkanma | Etkisi |
 |---|---|
 | **#9** — gizlilik politikasının herkese açık URL'si | Politika URL'si **formu tamamlamanın ön koşulu**. Depoda politika iki dilde markdown olarak var, yayımlanmış URL yok. |
-| **#106** — web üzerinden veri silme | Yukarıdaki güvenlik tablosunda "ZORUNLU — henüz yok" diye işaretli. Cihazdaki veriler için uygulama içi silme yolu var (Ayarlar → "Tüm verilerimi sil" + çıkış); Play'in **hesap silme** gereksinimi ise ayrıca web ayağı istiyor ve ADR-0021 Karar 7 production'ı ona bağlıyor. |
+| **#106** — web üzerinden veri/hesap silme sayfasının yayınlanması | Statik silme sayfaları depoda hazır ([hesap-silme.md](hesap-silme.md) · [account-deletion.md](account-deletion.md)); #9 ile aynı herkese açık barındırma yerinde yayınlandığında URL'si Play Console'daki "hesap silme URL'si" alanına girilecek. v1.0'da Google girişi kapalı (#236) olduğundan hesap oluşturmayan uygulama için bu alanın zorunlu olup olmadığı form doldurulurken doğrulanır; v1.1'de Google girişi açıldığında kesin olarak zorunludur (ADR-0021 Karar 7). |
 
-Yani: #9 kapanmadan form **gönderilemez**, #106 kapanmadan **production'a
-çıkılmaz**. İkisi de bu belgeyi değil, formun dışındaki işi bekletiyor.
+Yani: #9 kapanmadan form **gönderilemez**; silme sayfası da #9 ile aynı yerde
+yayınlanarak Play Console'daki ilgili URL alanına girilir. İkisi de bu belgeyi
+değil, yayınlama adımını bekletiyor.
 
 ### 1. Navigasyon
 
@@ -206,7 +209,8 @@ Bilgilendirme ekranı; cevaplanacak bir şey yok.
 |---|---|---|
 | Uygulama gerekli veri türlerinden herhangi birini topluyor veya paylaşıyor mu? | **Evet** (yalnızca isteğe bağlı AI içerik bildirimi toplanır; paylaşım yok) | § Özet cevap, § 5 |
 | Toplanan veri aktarımda şifreleniyor mu? | **Evet** | § Güvenlik uygulamaları bölümü |
-| Kullanıcı verisinin silinmesini talep edebiliyor mu? | **Toplanan AI içerik bildirimi için tekil silme yok** (kimlikle ilişkisiz, 90 günde otomatik silinir); cihaz verileri için uygulama içi silme var | § 5 ve § Güvenlik uygulamaları bölümü |
+| Kullanıcı verisinin silinmesini talep edebiliyor mu? | **Toplanan AI içerik bildirimi için tekil silme yok** (kimlikle ilişkisiz, 90 günde otomatik silinir); cihaz verileri için uygulama içi silme ve web silme sayfası ([hesap-silme.md](hesap-silme.md) · [account-deletion.md](account-deletion.md)) var | § 5 ve § Güvenlik uygulamaları bölümü |
+| Hesap silme URL'si (formda soruluyorsa) | #9 ile aynı yerde yayınlanan silme sayfasının genel URL'si girilir; hesap oluşturmayan v1.0'da alanın zorunlu olup olmadığı form doldurulurken doğrulanır | § Güvenlik uygulamaları bölümü, #106, #236 |
 
 ### 4. Data types
 
@@ -264,8 +268,11 @@ sorusunun cevabı.
 
 - [ ] **#9 kapandı** — gizlilik politikasının herkese açık URL'si var
       (bu olmadan form gönderilemez)
-- [ ] **#106 kapandı** — web üzerinden veri silme yolu var
-      (bu olmadan production'a çıkılmaz; ADR-0021 Karar 7)
+- [ ] **#106 yayınlandı** — [hesap-silme.md](hesap-silme.md) /
+      [account-deletion.md](account-deletion.md) #9 ile aynı yerde yayınlandı;
+      hesap oluşturmayan v1.0'da Play Console'daki "hesap silme URL'si" alanının
+      zorunlu olup olmadığı form doldurulurken doğrulandı ve alan görünüyorsa
+      yayın adresi girildi (v1.1'de Google girişi açıldığında zorunlu; ADR-0021 Karar 7)
 
 Sonra form:
 
