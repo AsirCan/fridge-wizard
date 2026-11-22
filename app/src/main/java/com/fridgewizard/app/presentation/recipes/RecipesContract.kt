@@ -67,6 +67,9 @@ sealed interface RecipesAction : UiAction {
 
     /** Kayıtsız tarif bilgi şeridini bu tarif için kalıcı olarak kapatır (issue #203). */
     data object DismissUnsavedNotice : RecipesAction
+
+    /** Bildirilen tarifi geçmişten silip önceki ekrana döner (issue #235). */
+    data object HideReportedRecipe : RecipesAction
 }
 
 sealed interface RecipesEffect : UiEffect {
@@ -80,4 +83,10 @@ sealed interface RecipesEffect : UiEffect {
 
     /** Giriş teklifi kabul edildi; Hesap ekranı açılmalı (issue #201). */
     data object OpenAccount : RecipesEffect
+
+    /** Bildirilen tarif geçmişten silindi; önceki ekrana dönülmeli (issue #235). */
+    data object ReportedRecipeHidden : RecipesEffect
+
+    /** Bildirilen tarif geçmişten silinemedi (issue #235). */
+    data object HideReportedRecipeFailed : RecipesEffect
 }

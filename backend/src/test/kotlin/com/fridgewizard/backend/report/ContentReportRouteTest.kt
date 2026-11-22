@@ -9,6 +9,7 @@ import com.fridgewizard.backend.contract.ApiErrorCode
 import com.fridgewizard.backend.recipe.DeterministicRecipeGenerator
 import com.fridgewizard.backend.security.AccessTokenAuthenticator
 import com.fridgewizard.backend.security.AccessTokenService
+import com.fridgewizard.backend.security.ClientAddressResolver
 import com.fridgewizard.backend.security.ClientAuthenticator
 import com.fridgewizard.backend.security.InMemoryRateLimiter
 import com.fridgewizard.backend.security.RateLimiter
@@ -95,15 +96,22 @@ class ContentReportRouteTest {
         authenticator: ClientAuthenticator = SharedKeyAuthenticator("test-key"),
         store: ContentReportStore = InMemoryContentReportStore(),
         reportRateLimiter: RateLimiter = InMemoryRateLimiter(10, Duration.ofHours(1)) { now },
+        reportIpRateLimiter: RateLimiter = InMemoryRateLimiter(
+            ReportRequestLimits.MAX_REPORTS_PER_HOUR_PER_IP,
+            Duration.ofHours(1),
+        ) { now },
         rateLimiter: RateLimiter = InMemoryRateLimiter(100, Duration.ofMinutes(1)) { now },
+        clientAddressResolver: ClientAddressResolver = ClientAddressResolver.DIRECT,
     ) {
         application {
             bffModule(
                 authenticator = authenticator,
                 rateLimiter = rateLimiter,
                 recipeGenerator = DeterministicRecipeGenerator(),
+                clientAddressResolver = clientAddressResolver,
                 contentReportStore = store,
                 reportRateLimiter = reportRateLimiter,
+                reportIpRateLimiter = reportIpRateLimiter,
             )
         }
     }
@@ -376,4 +384,130 @@ class ContentReportRouteTest {
             appender.stop()
         }
     }
+
+    @Test
+    fun `farkli belirteclerle ayni IP uzerinden yapilan bildirimler IP sinirinda 429 doner ve IP kayda yazilmaz`() =
+        testApplication {
+            val tokenService = AccessTokenService(
+                secret = "s".repeat(AccessTokenService.MIN_SECRET_LENGTH),
+                timeToLive = Duration.ofMinutes(15),
+                clock = { now },
+            )
+            val store = InMemoryContentReportStore()
+            install(
+                authenticator = AccessTokenAuthenticator(tokenService),
+                store = store,
+                reportRateLimiter = InMemoryRateLimiter(maxRequests = 10, window = Duration.ofHours(1)) { now },
+                reportIpRateLimiter = InMemoryRateLimiter(maxRequests = 3, window = Duration.ofHours(1)) { now },
+                clientAddressResolver = ClientAddressResolver(trustedProxyHops = 1),
+            )
+
+            // Her istek yeni bir oturumsuz cihaz belirteci alır ama aynı IP'den gelir.
+            val sharedIp = "203.0.113.42"
+            repeat(3) { idx ->
+                val bearer = tokenService.issue(deviceId = "anon-device-$idx").token
+                val ok = client.post("/api/v1/reports") {
+                    header("Authorization", "Bearer $bearer")
+                    header("X-Forwarded-For", sharedIp)
+                    contentType(ContentType.Application.Json)
+                    setBody(validBody())
+                }
+                assertEquals(HttpStatusCode.Accepted, ok.status)
+            }
+
+            // 4. istek farklı belirteçle gelse de aynı IP sınırına takılıp 429 dönmeli.
+            val fourthToken = tokenService.issue(deviceId = "anon-device-3").token
+            val limited = client.post("/api/v1/reports") {
+                header("Authorization", "Bearer $fourthToken")
+                header("X-Forwarded-For", sharedIp)
+                contentType(ContentType.Application.Json)
+                setBody(validBody())
+            }
+            assertEquals(HttpStatusCode.TooManyRequests, limited.status)
+            assertEquals(ApiErrorCode.RATE_LIMITED.name, limited.errorCode())
+            assertNotNull("Retry-After başlığı dönmeli", limited.headers["Retry-After"])
+            assertEquals(3, store.snapshot().size)
+
+            // Başka bir IP'den gelen istek hâlâ kabul edilmeli (sınır küresel değil, IP bazlı).
+            val otherIp = "198.51.100.7"
+            val otherIpToken = tokenService.issue(deviceId = "anon-device-4").token
+            val otherIpResponse = client.post("/api/v1/reports") {
+                header("Authorization", "Bearer $otherIpToken")
+                header("X-Forwarded-For", otherIp)
+                contentType(ContentType.Application.Json)
+                setBody(validBody())
+            }
+            assertEquals(HttpStatusCode.Accepted, otherIpResponse.status)
+            assertEquals(4, store.snapshot().size)
+
+            // Gizlilik: IP adresleri saklanan kayıtlara hiç yazılmamalı.
+            val allSerialized = store.snapshot().joinToString("\n") {
+                RedisContentReportStore.reportJson.encodeToString(it)
+            }
+            assertFalse("IP adresi kayda yazılmamalı", allSerialized.contains(sharedIp))
+            assertFalse("Diğer IP adresi kayda yazılmamalı", allSerialized.contains(otherIp))
+        }
+
+    @Test
+    fun `ReportRequestLimits tavanlarinin tam dolulugundaki Turkce UTF-8 bildirim 202 ile kabul edilir`() =
+        testApplication {
+            val store = InMemoryContentReportStore()
+            install(store = store)
+
+            // Her karakteri 2 bayt UTF-8 olan Türkçe harflerle tüm tavanları doldur.
+            val maxIngredientsJson = (1..ReportRequestLimits.MAX_RECIPE_INGREDIENTS).joinToString(
+                prefix = "[",
+                postfix = "]",
+            ) {
+                val name = "ş".repeat(ReportRequestLimits.MAX_RECIPE_INGREDIENT_NAME_LENGTH)
+                val unit = "ğ".repeat(ReportRequestLimits.MAX_RECIPE_UNIT_LENGTH)
+                """{"name":${Json.encodeToString(name)},"quantity":125.5,"unit":${Json.encodeToString(unit)}}"""
+            }
+            val maxStepsJson = (1..ReportRequestLimits.MAX_RECIPE_STEPS).joinToString(
+                prefix = "[",
+                postfix = "]",
+            ) {
+                Json.encodeToString("ü".repeat(ReportRequestLimits.MAX_RECIPE_STEP_LENGTH))
+            }
+            val maxWarningsJson = (1..ReportRequestLimits.MAX_ALLERGEN_WARNINGS).joinToString(
+                prefix = "[",
+                postfix = "]",
+            ) {
+                Json.encodeToString("ç".repeat(ReportRequestLimits.MAX_ALLERGEN_WARNING_LENGTH))
+            }
+            val maxBody = validBody(
+                comment = "ö".repeat(ReportRequestLimits.MAX_COMMENT_LENGTH),
+                promptVersion = "v".repeat(ReportRequestLimits.MAX_VERSION_LENGTH),
+                schemaVersion = "s".repeat(ReportRequestLimits.MAX_VERSION_LENGTH),
+                title = "ı".repeat(ReportRequestLimits.MAX_RECIPE_TITLE_LENGTH),
+                description = "ğ".repeat(ReportRequestLimits.MAX_RECIPE_DESCRIPTION_LENGTH),
+                ingredientsJson = maxIngredientsJson,
+                stepsJson = maxStepsJson,
+                warningsJson = maxWarningsJson,
+            )
+
+            // Eski 64 KB sabit sınırını kesinlikle aşan geçerli UTF-8 yük.
+            val bodyByteSize = maxBody.toByteArray(Charsets.UTF_8).size
+            assertTrue(
+                "Tavanlarla dolu Türkçe gövde 64 KB'ı aşmalı (ölçülen: $bodyByteSize bayt)",
+                bodyByteSize > 64 * 1024,
+            )
+
+            val accepted = client.post("/api/v1/reports") {
+                header("X-API-Key", "test-key")
+                contentType(ContentType.Application.Json)
+                setBody(maxBody)
+            }
+            assertEquals(HttpStatusCode.Accepted, accepted.status)
+            assertEquals(1, store.snapshot().size)
+
+            // Hesaplanan tavanın ötesindeki aşırı büyük gövde hâlâ 413 ile reddedilmeli.
+            val oversized = client.post("/api/v1/reports") {
+                header("X-API-Key", "test-key")
+                contentType(ContentType.Application.Json)
+                setBody(validBody(description = "ğ".repeat(200_000)))
+            }
+            assertEquals(HttpStatusCode.PayloadTooLarge, oversized.status)
+            assertEquals(ApiErrorCode.PAYLOAD_TOO_LARGE.name, oversized.errorCode())
+        }
 }

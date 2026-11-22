@@ -40,6 +40,10 @@ data class Recipe(
     val dietTags: List<String>,
     val allergenWarnings: List<String>,
     val safetyNotes: List<String>,
+    /** Üretimde kullanılan prompt sürümü; eski yerel kayıtlarda veya mock yanıtlarda `null` olabilir (issue #235). */
+    val promptVersion: String? = null,
+    /** Üretimde kullanılan yanıt şema sürümü; eski yerel kayıtlarda `null` olabilir (issue #235). */
+    val schemaVersion: String? = null,
 ) {
     val totalTimeMinutes: Int
         get() = prepTimeMinutes + cookTimeMinutes

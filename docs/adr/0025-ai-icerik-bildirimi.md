@@ -12,11 +12,11 @@ Kullanıcılar AI ile üretilen bir tarifi uygulama içinden doğrudan BFF'teki 
 - Gerekçe:
   - Kullanıcı uygulamadan ayrılmadan tek akışta bildirim gönderebilir; Google Play'in in-app reporting beklentisini doğrudan karşılar.
   - Yapılandırılmış sözleşme (`reason`, `promptVersion`, `schemaVersion`, `language`, `recipe`) sayesinde bildirimler prompt/şema sürümüne göre gruplanabilir ve güvenlik/alerjen regresyonları izlenebilir.
-  - Mevcut `SharedKey` / `AccessToken` kimlik doğrulaması ve Redis hız sınırlama altyapısı (kurulum başına saatte en fazla 10 bildirim) doğrudan yeniden kullanılır.
+  - Mevcut `SharedKey` / `AccessToken` kimlik doğrulaması ve Redis hız sınırlama altyapısı (kurulum başına saatte en fazla 10 bildirim ve oturumsuz istemcilerin belirteç yenileyerek sınırı aşmasını önlemek için ek olarak IP başına saatte en fazla 30 bildirim) doğrudan yeniden kullanılır.
 - Reddedilen seçenek(ler):
   - **(b) E-posta taslağı (`mailto:` / `ACTION_SENDTO`):** Kullanıcıyı harici bir e-posta uygulamasına yönlendirdiği için "uygulamadan çıkmadan" beklentisini zayıf karşılar, e-posta istemcisi kurulu olmayan cihazlarda çalışmaz, kullanıcının kişisel e-posta adresini geliştiriciye ifşa ederek veri minimizasyonu ilkesini bozar ve yapılandırılmış şema (`reason`, `promptVersion`, `schemaVersion`) garanti edilemez.
   - **Üçüncü taraf geri bildirim/izleme SDK'sı veya Cloud Firestore:** ADR-0006 Karar 5 (hosting'e özgü SDK yok) ve ADR-0020 (SDK'sız gizlilik duruşu) ile çelişir.
-- Sonuç: `:shared` modülüne ortak `ReportReason` enum'u, `ReportRequestLimits` sabitleri ve `INVALID_REPORT_REASON` / `INVALID_REPORT_PAYLOAD` doğrulama kodları eklendi; `:backend` ve `:app` aynı tel sözleşmesini paylaşır.
+- Sonuç: `:shared` modülüne ortak `ReportReason` enum'u, `ReportRequestLimits` sabitleri (ve ortak `stripControlChars` yardımcısı) ile `INVALID_REPORT_REASON` / `INVALID_REPORT_PAYLOAD` doğrulama kodları eklendi; `:backend` ve `:app` aynı tel sözleşmesini paylaşır. İstemci `promptVersion` ve `schemaVersion` değerlerini yanıtın `ai` nesnesinden okur ve geçmiş (`RecipeHistoryEntity` / JSON payload) üzerinden korur; `SavedRecipeEntity` Room şeması değiştirilmediği için kalıcı kaydedilmiş tarifler üzerinden yapılan bildirimlerde sürüm alanlarının `"unknown"` yer tutucusuna düşmesi kabul edilir.
 
 ## Karar 2 — Yalnız AI çıktısı ve bildirim metaverisi alınır; kullanıcı kimliği ve kullanıcı girdisi gönderilmez/saklanmaz
 
@@ -24,7 +24,7 @@ Kullanıcılar AI ile üretilen bir tarifi uygulama içinden doğrudan BFF'teki 
 
 - Gerekçe:
   - Bildirimin amacı hatalı AI çıktısını ve prompt sürümünü incelemektir; kullanıcının kimliği veya kişisel profili bu amaç için gerekli değildir.
-  - Kimlik doğrulama ve saatlik kötüye kullanım sınırı (`report:<identity.id>` anahtarıyla HMAC-SHA256 özetli Redis sayacı) yalnızca istek anında uygulanır; `ClientIdentity` bildirim deposuna hiç geçirilmez.
+  - Kimlik doğrulama ve saatlik kötüye kullanım sınırları (`report:<identity.id>` için saatte 10, ek olarak `report-ip:ip:<adres>` için saatte 30; her ikisi de `QuotaKeyBuilder` ile HMAC-SHA256 özetli Redis sayacı) yalnızca istek anında uygulanır; `ClientIdentity` ve IP adresi bildirim kaydına ve deposuna hiç geçirilmez.
   - Böylece kayıt kullanıcıyla ilişkilendirilmez; KVKK/GDPR ve kimlik verisi yüzeyi gereksiz yere büyümez. (Not: Play Veri Güvenliği'nde toplama istisnaları yalnızca geçici işleme ve uçtan uca şifrelemedir; anonimleştirme istisnası yalnızca paylaşım içindir. 90 gün saklanan bildirim kaydı bu nedenle `docs/data-safety.md`'de **Uygulama etkinliği → Diğer kullanıcı tarafından oluşturulan içerik** olarak — toplanıyor: Evet, paylaşılıyor: Hayır, isteğe bağlı: Evet, geçici işleme: Hayır — beyan edilir.)
 - Reddedilen seçenek(ler):
   - `accountId` veya cihaz kimliğini bildirim kaydına eklemek (gereksiz kişisel veri toplama ve silme talebi yüzeyi doğurur).
@@ -53,3 +53,15 @@ Bildirimler yeni bir veritabanı veya SDK eklemeden mevcut RESP2 `RedisClient` (
     ```
 
     (TLS kullanmayan yerel Redis için `--tls` bayrağı çıkarılır; tek bir kaydı okumak için `redis-cli -u "$QUOTA_REDIS_URL" GET "fw:report:<reportId>"` yeterlidir.)
+
+## Karar 4 — Bildirim eylemi yalnız AI ile üretilen tariflerde görünür; içe aktarılan tariflerde gizlenir
+
+"Bu tarifi bildir" eylemi yalnızca yapay zekâ tarafından üretilen tariflerin gösterildiği ekranlarda (`RecipesScreen`, `HistoryRecipeDetailScreen` ve `sourceUrl == null` olan `SavedRecipeDetailScreen`) sunulur. Web bağlantısından içe aktarılan tariflerde (`ImportPreviewScreen` ve `sourceUrl != null` olan kayıtlı tarifler) eylem gösterilmez.
+
+- Gerekçe:
+  - İçe aktarılan tariflerin içeriği yapay zekâ tarafından üretilmemiştir; içerik ve sorumluluk kullanıcının kendi seçtiği harici web sitesine aittir.
+  - Google Play'in AI-Generated Content politikası yapay zekâ çıktılarının bildirilmesini hedefler; harici site tariflerinin aynı bildirim kuyruğuna düşmesi prompt/şema regresyon verisini kirletir ve kullanıcıya yanlış beklenti (harici bir web sitesini düzenleyebileceğimiz izlenimi) verir.
+- Reddedilen seçenek(ler):
+  - **Tüm tarif detaylarında ayrım yapmadan bildirim düğmesi göstermek:** İçe aktarılan içerik için sunucuya anlamsız bildirimler üretir ve kullanıcıyı yanıltır.
+- Sonuç: `SavedRecipe.sourceUrl == null` koşulu AI kökeninin istemci tarafındaki tek ayrım noktasıdır; ek kalıcı veritabanı sütunu veya Room migration gerektirmez.
+

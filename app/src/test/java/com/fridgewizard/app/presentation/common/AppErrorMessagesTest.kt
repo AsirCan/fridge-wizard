@@ -26,6 +26,7 @@ class AppErrorMessagesTest {
         AppError.ServiceCapacityExhausted,
         AppError.Unauthorized,
         AppError.InvalidResponse,
+        AppError.PayloadTooLarge,
         AppError.ContentBlocked,
         AppError.ImageUnreadable,
         AppError.CameraUnavailable,
@@ -104,5 +105,52 @@ class AppErrorMessagesTest {
 
         assertTrue("eşlenmemiş birim var", labels.none { it == 0 })
         assertEquals("birim etiketleri birbirinden ayrışmalı", labels.size, labels.distinct().size)
+    }
+
+    @Test
+    fun `413 PayloadTooLarge hatasi kendi mesajina ve TR EN kaynaklara sahiptir`() {
+        val res = AppError.PayloadTooLarge.toMessageRes()
+
+        assertEquals(R.string.error_payload_too_large, res)
+        assertNotEquals(
+            "413 mesajı genel bilinmeyen hata mesajından ayrışmalı",
+            R.string.error_unknown,
+            res,
+        )
+
+        val enStrings = File("src/main/res/values/strings.xml").readText()
+        val trStrings = File("src/main/res/values-tr/strings.xml").readText()
+        val entryPattern = Regex("""<string\s+name="error_payload_too_large"\s*>([^<]+)</string>""")
+
+        val enMatch = entryPattern.find(enStrings)
+        val trMatch = entryPattern.find(trStrings)
+        assertTrue("EN strings.xml içinde error_payload_too_large tanımlı olmalı", enMatch != null)
+        assertTrue("TR strings.xml içinde error_payload_too_large tanımlı olmalı", trMatch != null)
+        assertTrue("EN mesaj metni boş olmamalı", enMatch!!.groupValues[1].isNotBlank())
+        assertTrue("TR mesaj metni boş olmamalı", trMatch!!.groupValues[1].isNotBlank())
+    }
+
+    @Test
+    fun `bildirim akisi hatalari toReportMessageRes ile kendi mesajlarina eslenir`() {
+        assertEquals(
+            R.string.report_error_rate_limited,
+            AppError.RateLimited(retryAfterSeconds = 60).toReportMessageRes(),
+        )
+        assertEquals(
+            R.string.error_invalid_report,
+            AppError.Validation(ValidationCode.INVALID_REPORT_REASON).toReportMessageRes(),
+        )
+        assertEquals(
+            R.string.error_invalid_report,
+            AppError.Validation(ValidationCode.INVALID_REPORT_PAYLOAD).toReportMessageRes(),
+        )
+        assertEquals(
+            R.string.error_payload_too_large,
+            AppError.PayloadTooLarge.toReportMessageRes(),
+        )
+        assertEquals(
+            R.string.error_network,
+            AppError.Network.toReportMessageRes(),
+        )
     }
 }

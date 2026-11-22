@@ -393,6 +393,9 @@ data class ServerConfig(
 
         /** Bildirim ucu için kurulum başına saatlik kötüye kullanım sınırı (issue #235). */
         const val DEFAULT_REPORT_RATE_LIMIT_REQUESTS = ReportRequestLimits.MAX_REPORTS_PER_HOUR
+
+        /** Bildirim ucu için IP başına saatlik ek kötüye kullanım sınırı (issue #235). */
+        const val DEFAULT_REPORT_IP_RATE_LIMIT_REQUESTS = ReportRequestLimits.MAX_REPORTS_PER_HOUR_PER_IP
         val DEFAULT_REPORT_RATE_LIMIT_WINDOW: Duration = Duration.ofHours(1)
     }
 }
@@ -584,6 +587,7 @@ fun main() {
             integrityNonceService = integrityNonceService,
             contentReportStore = contentReportStore,
             reportRateLimiter = quota.reportLimiter,
+            reportIpRateLimiter = quota.reportIpLimiter,
         )
     }.start(wait = true)
 }
@@ -622,6 +626,10 @@ private fun buildQuotaLayers(config: ServerConfig, logger: org.slf4j.Logger): Qu
                 ServerConfig.DEFAULT_REPORT_RATE_LIMIT_REQUESTS,
                 ServerConfig.DEFAULT_REPORT_RATE_LIMIT_WINDOW,
             ),
+            reportIpLimiter = InMemoryRateLimiter(
+                ServerConfig.DEFAULT_REPORT_IP_RATE_LIMIT_REQUESTS,
+                ServerConfig.DEFAULT_REPORT_RATE_LIMIT_WINDOW,
+            ),
         )
     }
 
@@ -650,6 +658,12 @@ private fun buildQuotaLayers(config: ServerConfig, logger: org.slf4j.Logger): Qu
             ServerConfig.DEFAULT_REPORT_RATE_LIMIT_REQUESTS,
             ServerConfig.DEFAULT_REPORT_RATE_LIMIT_WINDOW,
         ),
+        reportIpLimiter = sharedLimiter(
+            config,
+            store,
+            ServerConfig.DEFAULT_REPORT_IP_RATE_LIMIT_REQUESTS,
+            ServerConfig.DEFAULT_REPORT_RATE_LIMIT_WINDOW,
+        ),
     )
 }
 
@@ -659,7 +673,7 @@ private val LLM_BUDGET_WINDOW: Duration = Duration.ofDays(1)
 /**
  * Kotanın katmanları: adres başına kaba fren, kısa pencereli çağıran kotası,
  * uzun pencereli hesap kotası (yalnız giriş yapmış çağıran) ve bildirim ucu
- * saatlik kötüye kullanım sınırı.
+ * saatlik kötüye kullanım sınırları (kurulum + IP).
  */
 private class QuotaLayers(
     val requestLimiter: RateLimiter,
@@ -669,6 +683,8 @@ private class QuotaLayers(
     val llmBudget: RateLimiter?,
     /** AI içerik bildirimi için kurulum başına saatlik hız sınırı (issue #235). */
     val reportLimiter: RateLimiter,
+    /** AI içerik bildirimi için IP başına saatlik ek hız sınırı (issue #235). */
+    val reportIpLimiter: RateLimiter,
 )
 
 private fun sharedLimiter(
@@ -913,6 +929,11 @@ fun Application.bffModule(
         ServerConfig.DEFAULT_REPORT_RATE_LIMIT_REQUESTS,
         ServerConfig.DEFAULT_REPORT_RATE_LIMIT_WINDOW,
     ),
+    /** Bildirim ucu için IP başına saatlik ek kötüye kullanım sınırı (issue #235). */
+    reportIpRateLimiter: RateLimiter = InMemoryRateLimiter(
+        ServerConfig.DEFAULT_REPORT_IP_RATE_LIMIT_REQUESTS,
+        ServerConfig.DEFAULT_REPORT_RATE_LIMIT_WINDOW,
+    ),
 ) {
     // İstek kimliği, gecikme ve erişim satırı bu eklentide (bkz. Plugins.kt).
     install(RequestContext)
@@ -933,5 +954,6 @@ fun Application.bffModule(
         integrityNonceService = integrityNonceService,
         contentReportStore = contentReportStore,
         reportRateLimiter = reportRateLimiter,
+        reportIpRateLimiter = reportIpRateLimiter,
     )
 }

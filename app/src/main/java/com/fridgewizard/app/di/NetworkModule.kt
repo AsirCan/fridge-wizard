@@ -15,8 +15,10 @@ import com.fridgewizard.app.data.remote.auth.IntegrityTokenProvider
 import com.fridgewizard.app.data.remote.auth.PlayIntegrityTokenProvider
 import com.fridgewizard.app.data.repository.RemoteIngredientRecognitionRepository
 import com.fridgewizard.app.data.repository.RemoteRecipeImportRepository
+import com.fridgewizard.app.data.repository.RemoteRecipeReportRepository
 import com.fridgewizard.app.domain.repository.IngredientRecognitionRepository
 import com.fridgewizard.app.domain.repository.RecipeImportRepository
+import com.fridgewizard.app.domain.repository.RecipeReportRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -208,6 +210,14 @@ object NetworkModule {
         api: RecipeApiService,
         errorMapper: ApiErrorMapper,
     ): RecipeImportRepository = RemoteRecipeImportRepository(api, errorMapper)
+
+    /** AI içerik bildirimi (issue #235, ADR-0025). */
+    @Provides
+    @Singleton
+    fun provideRecipeReportRepository(
+        api: RecipeApiService,
+        errorMapper: ApiErrorMapper,
+    ): RecipeReportRepository = RemoteRecipeReportRepository(api, errorMapper)
 
     /**
      * Sertifika pinlemesi (issue #37). Pin yapılandırılmamış derlemelerde —

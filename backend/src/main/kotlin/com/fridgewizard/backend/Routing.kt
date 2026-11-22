@@ -55,7 +55,25 @@ import java.io.InputStream
 import java.time.Duration
 
 private const val MAX_JSON_BODY_BYTES = 100 * 1024
-private const val MAX_REPORT_BODY_BYTES = 64 * 1024
+
+/**
+ * [ReportRequestLimits] metin tavanlarının toplam karakter sayısı.
+ * Türkçe (2 bayt) ve çok baytlı (en fazla 3 bayt / UTF-16 birim) UTF-8
+ * içerik + JSON anahtar/biçimlendirme yükü 413'e düşmesin diye
+ * [MAX_REPORT_BODY_BYTES] doğrudan bu tavandan türetilir.
+ */
+private const val MAX_REPORT_TEXT_CHARS =
+    ReportRequestLimits.MAX_COMMENT_LENGTH +
+        (ReportRequestLimits.MAX_VERSION_LENGTH * 2) +
+        ReportRequestLimits.MAX_RECIPE_TITLE_LENGTH +
+        ReportRequestLimits.MAX_RECIPE_DESCRIPTION_LENGTH +
+        ReportRequestLimits.MAX_RECIPE_INGREDIENTS * (
+            ReportRequestLimits.MAX_RECIPE_INGREDIENT_NAME_LENGTH +
+                ReportRequestLimits.MAX_RECIPE_UNIT_LENGTH
+            ) +
+        (ReportRequestLimits.MAX_RECIPE_STEPS * ReportRequestLimits.MAX_RECIPE_STEP_LENGTH) +
+        (ReportRequestLimits.MAX_ALLERGEN_WARNINGS * ReportRequestLimits.MAX_ALLERGEN_WARNING_LENGTH)
+private const val MAX_REPORT_BODY_BYTES = MAX_REPORT_TEXT_CHARS * 3 + 8 * 1024
 private const val MAX_IMAGE_BYTES = 4 * 1024 * 1024
 
 /** Gövde okuma parça boyutu. */
@@ -137,6 +155,16 @@ fun Application.configureRouting(
      */
     reportRateLimiter: RateLimiter = InMemoryRateLimiter(
         ReportRequestLimits.MAX_REPORTS_PER_HOUR,
+        Duration.ofHours(1),
+    ),
+    /**
+     * Bildirim uç noktası için IP başına saatlik ek kötüye kullanım sınırı
+     * (varsayılan 30 istek / saat, issue #235). Oturumsuz istemcilerin her
+     * belirteç takasında yeni kimlik alarak kurulum sınırını aşmasını engeller;
+     * IP yalnız istek anında HMAC'li sayaç anahtarı olarak kullanılır, kayda yazılmaz.
+     */
+    reportIpRateLimiter: RateLimiter = InMemoryRateLimiter(
+        ReportRequestLimits.MAX_REPORTS_PER_HOUR_PER_IP,
         Duration.ofHours(1),
     ),
 ) {
@@ -349,11 +377,12 @@ fun Application.configureRouting(
          * AI ile üretilen bir tarifi uygulamadan çıkmadan bildirme ucu
          * (issue #235, ADR-0025).
          *
-         * Mevcut kimlik doğrulamadan geçer ve kurulum başına saatlik bildirim
-         * sınırını uygular; ancak [ClientIdentity] yalnız hız sınırı anahtarı
-         * için geçici kullanılır, bildirim kaydına **yazılmaz**. Günlük tarif
-         * kotası ([accountQuota]) ve LLM bütçesi bu uca uygulanmaz: kotasını
-         * dolduran kullanıcı az önce ürettiği sorunlu tarifi yine bildirebilmeli.
+         * Mevcut kimlik doğrulamadan geçer; kurulum başına (saatte 10) ve ek
+         * olarak IP başına (saatte 30) bildirim sınırını uygular. [ClientIdentity]
+         * ve IP adresi yalnızca istek anında HMAC'li hız sınırı anahtarı için
+         * kullanılır, bildirim kaydına **yazılmaz**. Günlük tarif kotası
+         * ([accountQuota]) ve LLM bütçesi bu uca uygulanmaz: kotasını dolduran
+         * kullanıcı az önce ürettiği sorunlu tarifi yine bildirebilmeli.
          */
         post("/api/v1/reports") {
             val identity = call.guard(
@@ -364,6 +393,7 @@ fun Application.configureRouting(
                 clientAddressResolver = clientAddressResolver,
             )
             reportRateLimiter.enforce("$REPORT_RATE_LIMIT_PREFIX${identity.id}")
+            reportIpRateLimiter.enforce("$REPORT_IP_RATE_LIMIT_PREFIX${call.addressKey(clientAddressResolver)}")
             val body = call.receiveJson<ReportRequest>(MAX_REPORT_BODY_BYTES)
             val validated = ReportRequestValidator.validate(body)
             val reportId = contentReportRecorder.record(validated)
@@ -378,8 +408,9 @@ fun Application.configureRouting(
 /** Günlük tavanın tek sayacı: tavan kişi başı değil, servis geneli. */
 private const val LLM_BUDGET_KEY = "global:llm-daily"
 
-/** Bildirim hız sınırının paylaşılan depodaki anahtar ad alanı. */
+/** Bildirim hız sınırının paylaşılan depodaki anahtar ad alanları. */
 private const val REPORT_RATE_LIMIT_PREFIX = "report:"
+private const val REPORT_IP_RATE_LIMIT_PREFIX = "report-ip:"
 
 private val BASE64_PATTERN = Regex("""[A-Za-z0-9+/=\r\n]+""")
 

@@ -24,6 +24,10 @@ class RoomRecipeHistoryRepository(
         )
     }
 
+    override suspend fun delete(recipeId: String) {
+        dao.deleteById(recipeId)
+    }
+
     override suspend fun clear() {
         dao.clear()
     }

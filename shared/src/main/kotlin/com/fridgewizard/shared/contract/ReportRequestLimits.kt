@@ -45,6 +45,26 @@ object ReportRequestLimits {
     /** Kurulum başına saatlik bildirim hız sınırı. */
     const val MAX_REPORTS_PER_HOUR = 10
 
+    /**
+     * IP adresi başına saatlik ek bildirim hız sınırı (issue #235).
+     *
+     * Oturumsuz istemciler her `/api/v1/auth/token` çağrısında yeni bir cihaz
+     * kimliği alabildiği için [MAX_REPORTS_PER_HOUR] sınırına ek olarak
+     * uygulanır; operatör NAT'ı arkasındaki meşru kullanıcıları engellemeyecek
+     * kadar geniş tutulur. IP yalnız istek anında HMAC'li sayaç anahtarı
+     * olarak kullanılır, bildirim kaydına yazılmaz.
+     */
+    const val MAX_REPORTS_PER_HOUR_PER_IP = 30
+
     /** Sunucuda (Redis) anonim bildirim kaydının azami saklama süresi (gün). */
     const val RETENTION_DAYS = 90
+
+    /**
+     * Yeni satır (`\n`) ve sekme (`\t`) dışındaki ASCII kontrol karakterlerini
+     * temizler. İstemci ve sunucu aynı temizliği paylaşır ki yalnız kontrol
+     * karakterlerinden oluşan bir satır istemci tarafından gönderilip 400'e
+     * düşmesin (issue #235).
+     */
+    fun stripControlChars(value: String): String =
+        value.filter { ch -> ch == '\n' || ch == '\t' || (ch.code >= 0x20 && ch.code != 0x7F) }
 }

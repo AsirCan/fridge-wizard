@@ -35,6 +35,7 @@ import com.fridgewizard.app.presentation.recipes.LoadingPhase
 import com.fridgewizard.app.presentation.recipes.RecipesContent
 import com.fridgewizard.app.presentation.recipes.RecipesUiState
 import com.fridgewizard.app.presentation.recognition.RecognitionContent
+import com.fridgewizard.app.presentation.report.ReportRecipeSheetContent
 import com.fridgewizard.app.presentation.saved.SavedRecipesContent
 import com.fridgewizard.app.presentation.saved.SavedRecipesUiState
 import com.fridgewizard.app.presentation.saved.SavedSection
@@ -47,6 +48,7 @@ import com.fridgewizard.app.screenshot.ScreenshotFixtures
 import com.fridgewizard.app.screenshot.pagingItemsOf
 import com.fridgewizard.app.ui.theme.FridgeWizardTheme
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
+import com.fridgewizard.shared.contract.ReportReason
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -624,6 +626,38 @@ class ScreenA11yTest {
             onCaptureClick = {},
         )
     }.assertNoViolations("Kamera — kalıcı izin reddi")
+
+    // -- AI içerik bildirimi (issue #235) ------------------------------------
+
+    @Test
+    fun reportRecipeSheet() {
+        val state = ScreenshotFixtures.reportRecipeSheetState
+        auditScreen {
+            ReportRecipeSheetContent(
+                state = state,
+                onSelectReason = {},
+                onCommentChange = {},
+                onSubmit = {},
+                onDismiss = {},
+                onHideRecipe = {},
+            )
+        }.assertNoViolations("AI içerik bildirimi sayfası")
+
+        assertSelectionSemantics(
+            expectedSelections = ReportReason.entries.map { reason ->
+                "report_reason_${reason.name.lowercase(Locale.ROOT)}" to (state.selectedReason == reason)
+            },
+        ) {
+            ReportRecipeSheetContent(
+                state = state,
+                onSelectReason = {},
+                onCommentChange = {},
+                onSubmit = {},
+                onDismiss = {},
+                onHideRecipe = {},
+            )
+        }
+    }
 
     @OptIn(ExperimentalTestApi::class)
     private fun assertSelectionSemantics(

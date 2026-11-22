@@ -119,9 +119,11 @@ uygulamadan çıkmadan (`POST /api/v1/reports`) bildirebilir. Bildirimde:
   prompt ve şema sürümü.
 - **Gönderilmeyen ve saklanmayan:** kullanıcının buzdolabı malzemeleri (girdi
   listesi), alerjen profili, diyet/mutfak tercihleri, Google hesap/cihaz
-  kimliği (`subject`) ve IP adresi. Kimlik doğrulama ve saatlik kötüye kullanım
-  sınırı (kurulum başına saatte en fazla **10 bildirim**) yalnız istek anında
-  uygulanır, bildirim kaydına **yazılmaz**.
+  kimliği (`subject`) ve IP adresi. Kimlik doğrulama ile saatlik kötüye kullanım
+  sınırları (kurulum başına saatte en fazla **10 bildirim** ve ek olarak IP
+  başına saatte en fazla **30 bildirim**) yalnız istek anında, HMAC-SHA256
+  özetli sayaç anahtarlarıyla uygulanır; kimlik ve IP adresi bildirim kaydına
+  **yazılmaz**.
 - **Saklama ve amaç:** Yalnızca AI güvenliği ve kalite incelemesi için Redis'te
   en fazla **90 gün** tutulur, süre dolunca TTL ile otomatik silinir.
   `PrivacyPolicyClaimsTest` hem istemci `ReportRequestDto` hem sunucu

@@ -17,6 +17,9 @@ interface RecipeHistoryRepository {
     /** Aynı tarif kimliği yeniden üretilirse giriş güncellenir (mükerrer oluşmaz). */
     suspend fun record(recipe: Recipe)
 
+    /** Tek bir geçmiş girişini kimliğiyle siler (issue #235). */
+    suspend fun delete(recipeId: String)
+
     suspend fun clear()
 
     companion object {

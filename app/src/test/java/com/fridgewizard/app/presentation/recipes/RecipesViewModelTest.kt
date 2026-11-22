@@ -1053,4 +1053,45 @@ class RecipesViewModelTest {
             assertNull(viewModel2.state.value.error)
             assertTrue(viewModel2.state.value.showUnsavedNotice)
         }
+
+    // ── Bildirilen tarifi gizleme (issue #235) ──────────────────────────────
+
+    @Test
+    fun `bildirilen tarifi gizleme gecmis kaydini siler kayitli tarife dokunmaz ve ReportedRecipeHidden yayar`() =
+        runTest(testDispatcher) {
+            seedSession()
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            val recipe = viewModel.state.value.recipe
+            assertNotNull(recipe)
+            assertEquals(1, history.entries.size)
+
+            // Aynı tarif ayrıca kalıcı kayıtlarda bulunsa bile gizleme yalnız geçmişi silmeli.
+            savedRecipes.save(recipe!!)
+            assertEquals(1, savedRecipes.recipes.size)
+
+            viewModel.onAction(RecipesAction.HideReportedRecipe)
+            advanceUntilIdle()
+
+            assertTrue("bildirilen tarif geçmişten silinmeli", history.entries.isEmpty())
+            assertEquals("kayıtlı tariflere dokunulmamalı", 1, savedRecipes.recipes.size)
+            assertEquals(RecipesEffect.ReportedRecipeHidden, viewModel.effects.first())
+        }
+
+    @Test
+    fun `bildirilen tarifi gizlemede gecmis silme hatasi HideReportedRecipeFailed yayar`() =
+        runTest(testDispatcher) {
+            seedSession()
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+            assertEquals(1, history.entries.size)
+
+            history.failOnWrite = true
+            viewModel.onAction(RecipesAction.HideReportedRecipe)
+            advanceUntilIdle()
+
+            assertEquals(1, history.entries.size)
+            assertEquals(RecipesEffect.HideReportedRecipeFailed, viewModel.effects.first())
+        }
 }

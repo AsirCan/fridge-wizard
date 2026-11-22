@@ -35,8 +35,10 @@ import com.fridgewizard.app.presentation.onboarding.OnboardingUiState
 import com.fridgewizard.app.presentation.onboarding.PantryStaple
 import com.fridgewizard.app.presentation.pantry.PantryUiState
 import com.fridgewizard.app.presentation.recognition.RecognitionUiState
+import com.fridgewizard.app.presentation.report.RecipeReportUiState
 import com.fridgewizard.app.presentation.upgrade.CatalogUnavailableReason
 import com.fridgewizard.app.presentation.upgrade.QuotaLimitUiState
+import com.fridgewizard.shared.contract.ReportReason
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import kotlinx.coroutines.flow.flowOf
 
@@ -456,6 +458,17 @@ internal object ScreenshotFixtures {
     val cameraPermissionDenied = CameraUiState(
         isCameraAvailable = true,
         permissionState = CameraPermissionState.PERMANENTLY_DENIED,
+    )
+
+    /**
+     * AI içerik bildirimi alt sayfası fikstürü (issue #235, ADR-0025):
+     * seçili neden ve dolu yorum alanı içerir ki radyo satırları, karakter
+     * sayacı ve etkin Gönder düğmesi üç ekran kapısında birden denetlensin.
+     */
+    val reportRecipeSheetState = RecipeReportUiState(
+        isSheetOpen = true,
+        selectedReason = ReportReason.WRONG_ALLERGEN,
+        comment = "Tarifte süt ürünü var ancak alerjen uyarısında eksik görünüyor.",
     )
 }
 

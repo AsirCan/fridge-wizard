@@ -29,9 +29,15 @@ data class SavedRecipeDetailUiState(
     val userAllergens: List<String> = emptyList(),
 ) : UiState
 
-sealed interface SavedRecipeDetailAction : UiAction
+sealed interface SavedRecipeDetailAction : UiAction {
+    /** Onay sonrası kayıtlı tarifi mevcut silme yoluyla siler (issue #235). */
+    data object DeleteRecipe : SavedRecipeDetailAction
+}
 
-sealed interface SavedRecipeDetailEffect : UiEffect
+sealed interface SavedRecipeDetailEffect : UiEffect {
+    data object RecipeDeleted : SavedRecipeDetailEffect
+    data object DeleteFailed : SavedRecipeDetailEffect
+}
 
 /**
  * Detay ekranı kendi tek satırlık kaynağını gözlemler.
@@ -44,9 +50,9 @@ sealed interface SavedRecipeDetailEffect : UiEffect
  */
 @HiltViewModel
 class SavedRecipeDetailViewModel @Inject constructor(
-    savedRecipeRepository: SavedRecipeRepository,
+    private val savedRecipeRepository: SavedRecipeRepository,
     userPreferences: UserPreferencesRepository,
-    dispatchers: DispatcherProvider,
+    private val dispatchers: DispatcherProvider,
     savedStateHandle: SavedStateHandle,
 ) : MviViewModel<SavedRecipeDetailUiState, SavedRecipeDetailAction, SavedRecipeDetailEffect>(
     SavedRecipeDetailUiState(),
@@ -70,5 +76,19 @@ class SavedRecipeDetailViewModel @Inject constructor(
         }
     }
 
-    override fun onAction(action: SavedRecipeDetailAction) = Unit
+    override fun onAction(action: SavedRecipeDetailAction) {
+        when (action) {
+            SavedRecipeDetailAction.DeleteRecipe -> delete()
+        }
+    }
+
+    private fun delete() {
+        launchCatching(
+            dispatchers.io,
+            onError = { sendEffect(SavedRecipeDetailEffect.DeleteFailed) },
+        ) {
+            savedRecipeRepository.delete(recipeId)
+            sendEffect(SavedRecipeDetailEffect.RecipeDeleted)
+        }
+    }
 }

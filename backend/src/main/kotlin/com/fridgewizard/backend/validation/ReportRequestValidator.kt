@@ -68,7 +68,7 @@ object ReportRequestValidator {
         )
 
         val comment = body.comment
-            ?.let(::stripControlChars)
+            ?.let(ReportRequestLimits::stripControlChars)
             ?.trim()
             ?.take(ReportRequestLimits.MAX_COMMENT_LENGTH)
             ?.trimEnd()
@@ -84,7 +84,7 @@ object ReportRequestValidator {
         )
 
         val description = rawRecipe.description
-            ?.let(::stripControlChars)
+            ?.let(ReportRequestLimits::stripControlChars)
             ?.trim()
             .orEmpty()
         if (description.length > ReportRequestLimits.MAX_RECIPE_DESCRIPTION_LENGTH) {
@@ -114,7 +114,7 @@ object ReportRequestValidator {
                     "recipe.ingredients[].quantity must be a non-negative finite number.",
                 )
             }
-            val unit = item.unit?.let(::stripControlChars)?.trim()?.ifBlank { null }
+            val unit = item.unit?.let(ReportRequestLimits::stripControlChars)?.trim()?.ifBlank { null }
             if (unit != null && unit.length > ReportRequestLimits.MAX_RECIPE_UNIT_LENGTH) {
                 fail(
                     ValidationCode.INVALID_REPORT_PAYLOAD,
@@ -171,7 +171,7 @@ object ReportRequestValidator {
     }
 
     private fun validateRequiredText(raw: String?, maxLength: Int, field: String): String {
-        val cleaned = raw?.let(::stripControlChars)?.trim()
+        val cleaned = raw?.let(ReportRequestLimits::stripControlChars)?.trim()
         if (cleaned.isNullOrEmpty() || cleaned.length > maxLength) {
             fail(
                 ValidationCode.INVALID_REPORT_PAYLOAD,
@@ -180,10 +180,6 @@ object ReportRequestValidator {
         }
         return cleaned
     }
-
-    /** Yeni satır ve sekme dışındaki ASCII kontrol karakterlerini temizler. */
-    private fun stripControlChars(value: String): String =
-        value.filter { ch -> ch == '\n' || ch == '\t' || (ch.code >= 0x20 && ch.code != 0x7F) }
 
     private fun fail(code: ValidationCode, message: String): Nothing =
         throw ApiException(code.name, HttpStatusCode.BadRequest, message)

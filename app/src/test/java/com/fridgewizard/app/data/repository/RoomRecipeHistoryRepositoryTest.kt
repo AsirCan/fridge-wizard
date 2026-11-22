@@ -35,6 +35,10 @@ class RoomRecipeHistoryRepositoryTest {
 
         override fun observeAll(): Flow<List<RecipeHistoryEntity>> = rows
 
+        override suspend fun deleteById(recipeId: String) {
+            rows.value = rows.value.filterNot { it.id == recipeId }
+        }
+
         override suspend fun clear() {
             rows.value = emptyList()
         }
@@ -108,6 +112,18 @@ class RoomRecipeHistoryRepositoryTest {
 
         val history = repository.observeHistory().first()
         assertEquals(listOf("rcp-ok"), history.map { it.recipe.id })
+    }
+
+    @Test
+    fun `delete removes only the targeted entry`() = runTest {
+        now = 1L
+        repository.record(sampleRecipe(id = "rcp-1"))
+        now = 2L
+        repository.record(sampleRecipe(id = "rcp-2"))
+
+        repository.delete("rcp-1")
+
+        assertEquals(listOf("rcp-2"), repository.observeHistory().first().map { it.recipe.id })
     }
 
     @Test

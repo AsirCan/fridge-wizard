@@ -35,6 +35,11 @@ class FakeRecipeHistoryRepository(
             .take(RecipeHistoryRepository.MAX_ENTRIES)
     }
 
+    override suspend fun delete(recipeId: String) {
+        if (failOnWrite) throw IOException("simulated history persistence failure")
+        _entries.value = _entries.value.filterNot { it.recipe.id == recipeId }
+    }
+
     override suspend fun clear() {
         if (failOnWrite) throw IOException("simulated history persistence failure")
         _entries.value = emptyList()

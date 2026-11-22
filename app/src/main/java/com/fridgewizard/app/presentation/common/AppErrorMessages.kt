@@ -27,6 +27,7 @@ fun AppError.toMessageRes(): Int = when (this) {
     AppError.ServiceCapacityExhausted -> R.string.error_service_capacity_exhausted
     AppError.Unauthorized -> R.string.error_unauthorized
     AppError.InvalidResponse -> R.string.error_invalid_response
+    AppError.PayloadTooLarge -> R.string.error_payload_too_large
     AppError.ContentBlocked -> R.string.error_content_blocked
     AppError.ImageUnreadable -> R.string.error_image_unreadable
     // Tanıma sonucu boş geldiğinde nedeni ayrı ayrı söylenir (issue #3):
@@ -41,6 +42,24 @@ fun AppError.toMessageRes(): Int = when (this) {
     AppError.ImportPageNotFound -> R.string.error_import_page_not_found
     AppError.ImportSiteError -> R.string.error_import_site_error
     is AppError.Unknown -> R.string.error_unknown
+}
+
+/**
+ * AI içerik bildirimi akışına özel hata metni eşlemesi (issue #235):
+ * saatlik bildirim hız sınırında (429) ve bildirim doğrulama kodlarında
+ * bildirim bağlamına özgü mesaj gösterir, diğer hatalarda ortak
+ * [toMessageRes] eşlemesini kullanır.
+ */
+@StringRes
+fun AppError.toReportMessageRes(): Int = when (this) {
+    is AppError.RateLimited -> R.string.report_error_rate_limited
+    is AppError.Validation -> when (code) {
+        ValidationCode.INVALID_REPORT_REASON,
+        ValidationCode.INVALID_REPORT_PAYLOAD,
+        -> R.string.error_invalid_report
+        else -> toMessageRes()
+    }
+    else -> toMessageRes()
 }
 
 /** Form girdi hatasını yerelleştirilmiş metne eşler. */

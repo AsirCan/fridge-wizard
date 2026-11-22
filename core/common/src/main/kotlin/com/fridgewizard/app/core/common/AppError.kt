@@ -46,6 +46,12 @@ sealed interface AppError {
     data object InvalidResponse : AppError
 
     /**
+     * Gönderilen istek gövdesi sunucunun kabul ettiği boyut sınırını aştı
+     * (413 `PAYLOAD_TOO_LARGE`, issue #235).
+     */
+    data object PayloadTooLarge : AppError
+
+    /**
      * Sunucu isteği içerik güvenliği nedeniyle reddetti (422 CONTENT_BLOCKED —
      * issue #10): gıda dışı/zararlı istek veya model safety reddi. Kullanıcıya
      * kontrollü, yerelleştirilmiş metin gösterilir; ham sunucu/model metni

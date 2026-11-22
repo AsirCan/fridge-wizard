@@ -37,52 +37,92 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
+import com.fridgewizard.app.core.model.Recipe
 import com.fridgewizard.app.presentation.common.RecipeContent
 import com.fridgewizard.app.presentation.common.RecipeShareBottomSheet
 import com.fridgewizard.app.presentation.common.RecipeShareHelper
 import com.fridgewizard.app.presentation.common.SaveRecipeSheet
 import com.fridgewizard.app.presentation.common.rememberRecipeShareText
 import com.fridgewizard.app.presentation.common.shareRecipeText
+import com.fridgewizard.app.presentation.report.HideReportedRecipeConfirmDialog
+import com.fridgewizard.app.presentation.report.RecipeReportAction
+import com.fridgewizard.app.presentation.report.RecipeReportUiState
+import com.fridgewizard.app.presentation.report.RecipeReportViewModel
+import com.fridgewizard.app.presentation.report.ReportRecipeButton
+import com.fridgewizard.app.presentation.report.ReportRecipeSheet
 
 /**
  * Geçmişten açılan tarif detayı (Faz 6b F2): içerik salt okunur gösterilir,
- * kullanıcı isterse tarifi kalıcı kayıtlara devreder.
+ * kullanıcı isterse tarifi kalıcı kayıtlara devreder veya AI içeriğini bildirir.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryRecipeDetailScreen(
     recipeId: String,
     onNavigateBack: () -> Unit,
     onStartCooking: (recipeId: String, servings: Int) -> Unit,
     viewModel: HistoryRecipeDetailViewModel = hiltViewModel(),
+    reportViewModel: RecipeReportViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val reportState by reportViewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val savedMessage = stringResource(R.string.recipe_saved_snackbar)
     val saveFailedMessage = stringResource(R.string.recipe_save_failed_snackbar)
+    val deleteFailedMessage = stringResource(R.string.history_delete_failed_snackbar)
+    val context = LocalContext.current
+
+    LaunchedEffect(recipeId) {
+        reportViewModel.onAction(RecipeReportAction.BindRecipe(recipeId))
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
                 HistoryRecipeDetailEffect.RecipeSaved -> snackbarHostState.showSnackbar(savedMessage)
                 HistoryRecipeDetailEffect.SaveFailed -> snackbarHostState.showSnackbar(saveFailedMessage)
+                HistoryRecipeDetailEffect.RecipeDeleted -> onNavigateBack()
+                HistoryRecipeDetailEffect.DeleteFailed -> snackbarHostState.showSnackbar(deleteFailedMessage)
             }
         }
     }
 
-    val context = LocalContext.current
+    HistoryRecipeDetailContent(
+        recipeId = recipeId,
+        state = state,
+        onAction = viewModel::onAction,
+        onNavigateBack = onNavigateBack,
+        onStartCooking = onStartCooking,
+        reportState = reportState,
+        onReportAction = reportViewModel::onAction,
+        onShareImage = { recipe -> RecipeShareHelper.shareRecipeImage(context, recipe) },
+        onShareText = { subject, text -> shareRecipeText(context, subject, text) },
+        snackbarHostState = snackbarHostState,
+    )
+}
+
+/** Geçmiş tarif detayının durumsuz gövdesi (Compose UI testleri için ayrı). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun HistoryRecipeDetailContent(
+    recipeId: String,
+    state: HistoryRecipeDetailUiState,
+    onAction: (HistoryRecipeDetailAction) -> Unit,
+    onNavigateBack: () -> Unit,
+    onStartCooking: (recipeId: String, servings: Int) -> Unit,
+    reportState: RecipeReportUiState = RecipeReportUiState(),
+    onReportAction: (RecipeReportAction) -> Unit = {},
+    onShareImage: (Recipe) -> Unit = {},
+    onShareText: (subject: String, text: String) -> Unit = { _, _ -> },
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+) {
     val entry = state.history.firstOrNull { it.recipe.id == recipeId }
     val shareText = entry?.let { rememberRecipeShareText(it.recipe) }
     var showShareSheet by remember { mutableStateOf(false) }
 
     if (showShareSheet && entry != null && shareText != null) {
         RecipeShareBottomSheet(
-            onShareAsImage = {
-                RecipeShareHelper.shareRecipeImage(context, entry.recipe)
-            },
-            onShareAsText = {
-                shareRecipeText(context, entry.recipe.title, shareText)
-            },
+            onShareAsImage = { onShareImage(entry.recipe) },
+            onShareAsText = { onShareText(entry.recipe.title, shareText) },
             onDismiss = { showShareSheet = false },
         )
     }
@@ -90,9 +130,32 @@ fun HistoryRecipeDetailScreen(
     if (state.showSaveSheet && entry != null && !state.isSaved) {
         SaveRecipeSheet(
             onSave = { personalization ->
-                viewModel.onAction(HistoryRecipeDetailAction.SaveRecipe(recipeId, personalization))
+                onAction(HistoryRecipeDetailAction.SaveRecipe(recipeId, personalization))
             },
-            onDismiss = { viewModel.onAction(HistoryRecipeDetailAction.DismissSaveSheet) },
+            onDismiss = { onAction(HistoryRecipeDetailAction.DismissSaveSheet) },
+        )
+    }
+
+    if (reportState.isSheetOpen && entry != null && reportState.matchesRecipe(recipeId)) {
+        ReportRecipeSheet(
+            state = reportState,
+            onSelectReason = { onReportAction(RecipeReportAction.SelectReason(it)) },
+            onCommentChange = { onReportAction(RecipeReportAction.CommentChanged(it)) },
+            onSubmit = { onReportAction(RecipeReportAction.Submit(entry.recipe)) },
+            onDismiss = { onReportAction(RecipeReportAction.Dismiss) },
+            onHideRecipe = { onReportAction(RecipeReportAction.RequestHideConfirmation) },
+        )
+    }
+
+    if (reportState.showHideConfirmDialog && entry != null && reportState.matchesRecipe(recipeId)) {
+        HideReportedRecipeConfirmDialog(
+            titleRes = R.string.report_hide_history_dialog_title,
+            messageRes = R.string.report_hide_history_dialog_message,
+            onConfirm = {
+                onReportAction(RecipeReportAction.Dismiss)
+                onAction(HistoryRecipeDetailAction.DeleteRecipe(recipeId))
+            },
+            onDismiss = { onReportAction(RecipeReportAction.DismissHideConfirmation) },
         )
     }
 
@@ -155,7 +218,7 @@ fun HistoryRecipeDetailScreen(
                         )
                         Button(
                             onClick = {
-                                viewModel.onAction(HistoryRecipeDetailAction.OpenSaveSheet)
+                                onAction(HistoryRecipeDetailAction.OpenSaveSheet)
                             },
                             enabled = !state.isSaving && !state.isSaved,
                             modifier = Modifier
@@ -169,6 +232,9 @@ fun HistoryRecipeDetailScreen(
                                 ),
                             )
                         }
+                        ReportRecipeButton(
+                            onClick = { onReportAction(RecipeReportAction.Open) },
+                        )
                     }
                 }
             }

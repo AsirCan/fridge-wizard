@@ -22,6 +22,7 @@ import com.fridgewizard.app.presentation.recipes.LoadingPhase
 import com.fridgewizard.app.presentation.recipes.RecipesContent
 import com.fridgewizard.app.presentation.recipes.RecipesUiState
 import com.fridgewizard.app.presentation.recognition.RecognitionContent
+import com.fridgewizard.app.presentation.report.ReportRecipeSheetContent
 import com.fridgewizard.app.presentation.saved.SavedRecipesContent
 import com.fridgewizard.app.presentation.saved.SavedRecipesUiState
 import com.fridgewizard.app.presentation.saved.SavedSection
@@ -578,6 +579,22 @@ class ScreenScreenshotTest {
             onBindError = {},
             onCaptureClick = {},
         )
+    }
+
+    // -- AI içerik bildirimi (issue #235) ------------------------------------
+
+    @Test
+    fun reportRecipeSheet() = captureScreenshotMatrix("report_recipe_sheet") {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            ReportRecipeSheetContent(
+                state = ScreenshotFixtures.reportRecipeSheetState,
+                onSelectReason = {},
+                onCommentChange = {},
+                onSubmit = {},
+                onDismiss = {},
+                onHideRecipe = {},
+            )
+        }
     }
 }
 

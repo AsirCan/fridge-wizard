@@ -3,6 +3,7 @@ package com.fridgewizard.app.adaptive
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -93,6 +94,31 @@ class AdaptiveAuditSelfTest {
             "Var olmayan etiket her pencerede eksik bildirilmeliydi. Bulunan: $violations",
             AdaptiveMatrix.PROFILES.size,
             violations.count { it.rule == AdaptiveRule.MISSING_ACTION },
+        )
+    }
+
+    @Test
+    fun `birlesik kapsayici icindeki supportingText etiketi bestelenmis sayilir`() {
+        val violations = auditAdaptive(
+            requiredTags = listOf("yorum_alani", "yorum_sayaci"),
+            topLevel = false,
+        ) {
+            OutlinedTextField(
+                value = "",
+                onValueChange = {},
+                supportingText = {
+                    Text(
+                        text = "0 / 500",
+                        modifier = Modifier.testTag("yorum_sayaci"),
+                    )
+                },
+                modifier = Modifier.testTag("yorum_alani"),
+            )
+        }
+
+        assertTrue(
+            "Birleştirilmiş supportingText etiketi eksik bildirilmemeliydi. Bulunan: $violations",
+            violations.none { it.rule == AdaptiveRule.MISSING_ACTION },
         )
     }
 
