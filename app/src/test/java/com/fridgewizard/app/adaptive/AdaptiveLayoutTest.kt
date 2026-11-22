@@ -10,6 +10,8 @@ import com.fridgewizard.app.presentation.importrecipe.ImportPreviewContent
 import com.fridgewizard.app.presentation.importrecipe.ImportPreviewUiState
 import com.fridgewizard.app.presentation.aisles.AisleSettingsContent
 import com.fridgewizard.app.presentation.aisles.AisleSettingsUiState
+import com.fridgewizard.app.presentation.camera.CameraContent
+import com.fridgewizard.app.presentation.camera.CameraPermissionRationaleContent
 import com.fridgewizard.app.presentation.common.KitchenDefaultsOptions
 import com.fridgewizard.app.presentation.common.SaveRecipeSheetContent
 import com.fridgewizard.app.presentation.common.kitchenDefaultMaxTimeTagSuffix
@@ -676,6 +678,47 @@ class AdaptiveLayoutTest {
             onNavigateBack = {},
         )
     }.assertNoViolations("Kota sınırı — çevrimdışı")
+
+    // -- Kamera ve izin gerekçesi (issue #239) -------------------------------
+
+    @Test
+    fun cameraPermissionRationale() = auditAdaptive(
+        requiredTags = listOf(
+            "camera_rationale_deny_button",
+            "camera_rationale_grant_button",
+        ),
+        topLevel = false,
+    ) {
+        CameraPermissionRationaleContent(
+            onGrantClick = {},
+            onDismissClick = {},
+        )
+    }.assertNoViolations("Kamera — izin gerekçesi")
+
+    /**
+     * Robolectric JVM ortamında CameraX (`ProcessCameraProvider` / `PreviewView`)
+     * çalışmadığı için canlı önizleme (`GRANTED`) durumu kapıya konmaz; önizleme
+     * dışı izin reddi durumu denetlenir.
+     */
+    @Test
+    fun cameraPermissionDenied() = auditAdaptive(
+        requiredTags = listOf(
+            "back_button",
+            "open_settings_button",
+        ),
+        topLevel = false,
+    ) {
+        CameraContent(
+            state = ScreenshotFixtures.cameraPermissionDenied,
+            onNavigateBack = {},
+            onRequestPermission = {},
+            onDismissRationale = {},
+            onOpenSettings = {},
+            onImageCaptureReady = {},
+            onBindError = {},
+            onCaptureClick = {},
+        )
+    }.assertNoViolations("Kamera — kalıcı izin reddi")
 }
 
 /** Malzeme girişinin her pencerede ayakta kalması gereken çekirdeği. */
