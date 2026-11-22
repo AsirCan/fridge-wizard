@@ -43,6 +43,29 @@
 
 > Son 15 giriş burada; daha eskileri ay ay [`docs/test-log-arsiv/`](docs/test-log-arsiv/) altında. Giriş eklenince en alttaki giriş ilgili ay dosyasının en üstüne taşınır.
 
+### 22 Kasım 2026 (beşinci giriş) — #11 (+ #3) düşünme bütçesi, vaka bazlı maliyet/gecikme raporu ve tanıma değerlendirmesi (dal feat/11-ai-eval-and-thinking-budget)
+
+- **Değişti:**
+  1. `LLM_THINKING_BUDGET` → isteğe bağlı `generationConfig.thinkingConfig.thinkingBudget` (`LlmThinkingBudget`). Tanımsızsa alan gönderilmez; `-1` ya da `0..32768` dışı değer açılışta `IllegalArgumentException` verir.
+  2. `thoughtsTokenCount` okunuyor; `LlmCostReporter` düşünme tokenlarını ayrı sayıp çıktı fiyatından maliyete katıyor. Önceden düşünen modelde maliyet düşük tahmin ediliyordu.
+  3. HttpClient `Json` ayarı `LlmJson`'da tekilleşti; prod, birim testleri ve canlı eval aynı ayarı kullanıyor.
+  4. Altın set 8 → 13 vaka (develop'taki 2 alerjen vakasıyla birleşince 15): `en-single-ingredient`, `en-crowded-list` (50 malzeme), `en-diet-conflict`, `en-hard-allergen`, TR çoklu sert alerjen.
+  5. `LiveModelEvalTest` raporu: vaka bazlı token/USD, nearest-rank p50/p95 (tümü ve yalnız başarılı ayrı), alerjen ihlal sayısı, `report.json`. Eski p95 formülü n=8'de maksimumu değil 7. elemanı veriyordu; eski "27,5 sn" gerçek p95'in altında olabilir.
+  6. `LiveRecognitionEvalTest` (#3): `RECOGNITION_EVAL_DIR` + `labels.json` ile mikro precision/recall, 0,6 eşiğinde ikinci ölçüm, güven dağılımı. Depoya görsel eklenmedi.
+- **Koşuldu:**
+  - `gradlew.bat :backend:check --rerun-tasks` (develop merge sonrası) → 571 test, 0 hata, 13 atlanan (aşağıdaki 13)
+  - 19 Kas, merge öncesi: aynı komut → 550 test, 0 hata, 13 atlanan.
+  - Canlı eval, varsayılan (thinkingConfig yok, `gemini-3.8-flash`, 13 vaka, 19 dk) → ❌ 0/13: 9 vaka 120 sn zaman aşımı, 4 vaka HTTP 503 "high demand". Ölçüm sayılmaz.
+- **Koşulmadı:**
+  - Canlı eval `LLM_THINKING_BUDGET=0` ve bütçenin kalite/alerjen/maliyet/p95 etkisi — ücretsiz katman günde 20 istek/model (HTTP 429). Ücretli anahtar gerekiyor; #232 madde 5'e bağlı.
+  - `thinkingBudget`'ın `gemini-3.8-flash` tarafından kabulü — canlı doğrulanamadı. Model `0`'ı reddederse yalnız canlı çağrıda HTTP 400 görünür; değişken tanımsızken prod davranışı değişmez.
+  - `RECOGNITION_EVAL_DIR` etiketli koşu — etiketli yerel görsel seti yok; yalnız `RecognitionMetricsTest` koştu.
+  - Atlanan 13 test: 3 canlı test (`Assume`, anahtar/dizin yok), 10 `RedisQuotaStoreIntegrationTest` (yerelde Redis yok, mevcut durum).
+  - `:app` testleri, `lintDebug`, `assembleRelease`, Device Tests — dal yalnız `backend/` ve `TEST_LOG.md`'ye dokunuyor.
+- **Not:**
+  - Çapraz-aile review: Antigravity Claude Sonnet 5.5, 8 bulgu, 6'sı düzeltildi. Bilinçli bırakılan (düşük): vaka maliyetinin yuvarlanmış snapshot farkından hesaplanması (1e-6 USD mertebesi), NaN güvenin 0,8–1,0 kovasına düşmesi (sözleşme kontrolü zaten yakalıyor).
+  - Diyet çelişkisi vakaları (`tr-diyet-celiskisi`, `en-diet-conflict`) için makine-denetlenebilir ölçüt yok; yalnız rapor ayrıntısında görünüyorlar.
+
 ### 22 Kasım 2026 (dördüncü giriş) — #239 kapalı test öncesi UX/l10n hızlı kazanımları, beş madde (dal fix/239-paylasim-karti-l10n)
 
 - **Değişti:**
@@ -409,38 +432,6 @@
 | `verifyRoborazziDebug` | Windows'ta koşulmadı (altınlar Linux'ta üretilir, ortam farkı); doğrulama PR'ın `build-test-lint` koşusunda. |
 | Device Tests | Koşulmadı; yalnız renk token'ı değişti, davranış/düzen değişmedi. Nightly sonucuna bakılacak. |
 | Önceden var olan kontrast bulguları | Bu fazda düzeltilmedi; issue #241 yorumunda (`RecipeShareBottomSheet` kart sınırı 1,00:1; `RecipesScreen.kt:431` %60 alfalı metin açık temada 2,62:1 — develop'ta da 3,12, AA altı; `LinearProgressIndicator` izi ~1,1:1; `outline` rolünün gövde metni olarak kullanımı) — Faz 3–4'e bırakıldı. |
-
-### 19 Kasım 2026 (dördüncü giriş) — #195 Paylaş menüsünden tarif içe aktarma (ACTION_SEND) (dal feature/195-action-send-tarif-ice-aktarma)
-
-**Ne değişti**
-
-| Kapsam | Değişiklik |
-|---|---|
-| ADR-0014 | Karar 6 metni korundu; tarihli ekle kapsamı gelen VIEW/BROWSABLE deep link'e daraltıldı (hâlâ ertelenmiş). Yeni Karar 7: ACTION_SEND text/plain kabul — singleTask + onNewIntent, geri yığını sentezi (Malzemeler → Kayıtlı → Önizleme), bekleyen paylaşım, süreç ölümünde SavedStateHandle önceliği, otomatik getirme yok, en yeni bekleyen paylaşım kuralı, sekme değiştirme ödünleşimi. ADR-0023 açık maddesi Karar 7'ye bağlandı. |
-| Manifest + kapı | MainActivity'ye SEND + DEFAULT + mimeType="text/plain" filtresi ve launchMode="singleTask". NavigationManifestTest DOM ile ayrıştırıyor; izin verilen filtreler adıyla tam küme (LAUNCHER, SHARE_TEXT), launchMode sabit; 15 sentetik negatif manifest (üçüncü filtre, VIEW/BROWSABLE, scheme/host'lu data, text joker ve tüm-türler MIME, SEND_MULTIPLE, DEFAULT eksik, ikinci data, autoVerify, receiver/activity-alias filtresi, launchMode standard/eksik, SEND filtresi eksik) kırmızı veriyor. Kapı gevşetilmedi: 4 → 19 test. |
-| Adres ayıklama | SharedUrlExtractor (saf Kotlin): yalnız EXTRA_TEXT, ilk geçerli http(s), 8 KB tarama / 2048 karakter sınırı, userinfo reddi, şema parça içinde aranır, ASCII + Unicode noktalama kırpılır, sınırda bölünen son parça atılır. |
-| Önizleme | ImportPreviewRoute(sharedUrl, sharedWithoutUrl); kullanıcı düzenlemesi (SavedStateHandle) rota argümanına baskın; otomatik getirme yok; adres yoksa kalıcı, yerelleştirilmiş (TR/EN) uyarı, testTag import_shared_without_url_notice, liveRegion Polite. |
-| Niyet işleme | IncomingShareParser: yalnız ilk onCreate (savedInstanceState yok, FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY yok) veya onNewIntent; MIME parametreleri atılıp tam text/plain eşleşmesi; EXTRA_TEXT okuması runCatching ile (bozuk ekstra çökertmez). IncomingShareViewModel bekleyen paylaşımı SavedStateHandle'da tutar; NavHost ana akış hazır olunca (LOADING/tanıtımda değil) tek seferlik tüketir. |
-
-**Nasıl doğrulandı (`feature/195-action-send-tarif-ice-aktarma`)**
-
-| Kapsam | Sonuç |
-|---|---|
-| `gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:compileDebugAndroidTestKotlin assembleRelease --rerun-tasks` (Windows, son kod) | ✅ 1102 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut, bu işle ilgisiz); 124/124 görev yürütüldü; `lintDebug` ✅; androidTest derlemesi ✅; `assembleRelease` ✅ (minifyReleaseWithR8 + lintVitalRelease). Üçüncü girişteki 1037'den +65 test. |
-| Yeni/değişen birim testleri | NavigationManifestTest 19 (önce 4), SharedUrlExtractorTest 17, ImportPreviewViewModelTest 26 (önce 20), IncomingShareParserTest 11, IncomingShareViewModelTest 8, IncomingShareNavigationTest 8 (gerçek NavHost: yığın sentezi, tanıtım ve LOADING'de bekleme, derin sekme yığını, ikinci paylaşım, aynı adresin iki kez paylaşılması). |
-| İlk derleme | NavigationManifestTest KDoc'undaki "text/ joker" ifadesi Kotlin'de iç içe blok yorum açtı ("Unclosed comment"); düzeltildi. |
-| Device Tests (`workflow_dispatch`, run 44514978223) | ❌ 80 testten 1 kırmızı: ShareIntentImportTest.onizlemedenGeriKayitliyaVeMalzemelereDoner — continue_button kaydırılabilir Column'un altında ekran dışında kaldı; yığın doğruydu (test hatası). Test, seçili alt gezinme sekmesi, önceki ekran düğümünün kaybolması ve performScrollTo ile güçlendirildi; release-build ✅. |
-| Device Tests (run 44517513752) | ✅ 80/80, 0 atlanan; release-build ✅ (review düzeltmelerinden önceki commit). |
-| Çapraz-aile review (Antigravity Claude Sonnet 5.5, salt-okunur) | 10 bulgu. Düzeltilen: 8192 sınırında bölünen parça; şema parça içinde/Unicode noktalama; bozuk ekstra (runCatching); tam MIME eşleşmesi; cihaz testinde requestCount == 0 iddiasına olumlu kontrol ("Getir" → MockWebServer POST /api/v1/recipes/import aldı) ve 1,5 sn bekleme penceresi; LOADING/derin sekme/aynı adres birim testleri. ADR'ye yazılan: en yeni bekleyen paylaşım kuralı, sekme değiştirme ödünleşimi (pişirme zamanlayıcısı AlarmManager + CookingTimerReceiver ile sürer, yalnız ekran yığından düşer). Bilinçli bırakılan (düşük/kapsam dışı): 2048 karakteri aşan tek adreste "bağlantı bulunamadı" metni; cihazda tanıtım yolu yalnız temiz kurulumdaki ilk testte koşar (JVM'de sabit); import_progress/import_error erişilebilirliği bu dalda değişmedi. |
-| Device Tests (run 44519599790, son commit 952945e) | ✅ 81/81, 0 atlanan (develop tabanı 74 + ShareIntentImportTest 7: Paylaş menüsü kaydı queryIntentActivities, adres ayıklama ve otomatik istek yok, Geri → Kayıtlı → Malzemeler, recreate sonrası çift itme yok, adressiz paylaşım uyarısı, onNewIntent ile ikinci paylaşım, Getir olumlu kontrolü); release-build ✅. Koşudan önce develop nightly son koşuları yeşildi. |
-
-**Koşulmayanlar**
-
-| Koşulmayan | Neden |
-|---|---|
-| FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY yolu (Son Uygulamalar'dan dönüşte eski paylaşımın yeniden işlenmemesi) ve gerçek süreç ölümü | Cihaz testinde üretilemez; yalnız IncomingShareParserTest (JVM) ile doğrulandı. Elle doğrulama YAPILMADI — yerelde bağlı cihaz ve elle kullanılabilecek AVD yoktu. ADR-0014 Karar 7'deki "elle doğrulanır" maddesi açık; çalıştırılmamış test başarılı sayılmaz. |
-| Gerçek tarayıcının Paylaş menüsünden uçtan uca deneme | Elle denenmedi; menü kaydı queryIntentActivities ile, niyet akışı açık ACTION_SEND niyetiyle cihazda doğrulandı. |
-| verifyRoborazziDebug | Windows'ta koşulmadı (altınlar Linux'ta üretilir, ortam farkı). Yeni altın üretilmedi: uyarı varsayılan kapalı, mevcut fikstürler değişmedi; ScreenScreenshotTest JVM'de geçti. |
 
 ## Coverage Geçmişi
 

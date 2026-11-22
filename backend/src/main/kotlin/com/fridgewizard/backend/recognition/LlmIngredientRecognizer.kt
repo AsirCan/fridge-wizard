@@ -8,6 +8,7 @@ import com.fridgewizard.backend.llm.LlmCostReporter
 import com.fridgewizard.backend.llm.LlmGenerateRequest
 import com.fridgewizard.backend.llm.LlmGenerateResponse
 import com.fridgewizard.backend.llm.LlmGenerationConfig
+import com.fridgewizard.backend.llm.LlmThinkingConfig
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import org.slf4j.LoggerFactory
@@ -38,6 +39,7 @@ class LlmIngredientRecognizer(
     private val client: HttpClient,
     private val clock: () -> Instant = Instant::now,
     private val costReporter: LlmCostReporter = LlmCostReporter.fromEnvironment(modelName),
+    private val thinkingConfig: LlmThinkingConfig? = null,
 ) : IngredientRecognizer {
 
     private val logger = LoggerFactory.getLogger(LlmIngredientRecognizer::class.java)
@@ -52,6 +54,7 @@ class LlmIngredientRecognizer(
             // Tanıma bir yaratıcılık işi değil; düşük sıcaklık aynı fotoğrafa
             // aynı yanıtı verme olasılığını artırır.
             temperature = 0.1,
+            thinkingConfig = thinkingConfig,
         )
 
         val firstText = call(

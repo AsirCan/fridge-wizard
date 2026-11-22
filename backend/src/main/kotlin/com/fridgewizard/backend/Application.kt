@@ -3,6 +3,8 @@ package com.fridgewizard.backend
 import com.fridgewizard.backend.recipe.DeterministicRecipeGenerator
 import com.fridgewizard.backend.recipe.LlmRecipeGenerator
 import com.fridgewizard.backend.importer.RecipeImporter
+import com.fridgewizard.backend.llm.LlmJson
+import com.fridgewizard.backend.llm.LlmThinkingBudget
 import com.fridgewizard.backend.recipe.RecipeGenerator
 import com.fridgewizard.backend.recognition.DeterministicIngredientRecognizer
 import com.fridgewizard.backend.recognition.IngredientRecognizer
@@ -41,7 +43,6 @@ import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
-import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
 import java.time.Duration
 
@@ -440,15 +441,7 @@ fun main() {
             connectTimeoutMillis = LLM_CONNECT_TIMEOUT_MILLIS
         }
         install(ContentNegotiation) {
-            json(
-                Json {
-                    ignoreUnknownKeys = true
-                    // Null alanlar tel üzerine yazılmaz: multimodal istekte her
-                    // metin parçası `"inlineData": null` taşırdı ve sağlayıcılar
-                    // bunu geçersiz parça sayabilir (issue #3).
-                    explicitNulls = false
-                },
-            )
+            json(LlmJson)
         }
     }
 
@@ -507,10 +500,28 @@ fun main() {
 
     val llmApiKey = System.getenv("LLM_API_KEY") ?: System.getenv("GEMINI_API_KEY")
     val llmModel = System.getenv("LLM_MODEL") ?: System.getenv("GEMINI_MODEL") ?: LlmRecipeGenerator.DEFAULT_MODEL
+    // Düşünme bütçesi yalnız canlı model kurulurken ayrıştırılır: geçersiz bir
+    // değer sessizce varsayılana düşmez, başlangıçta istisna fırlatır (issue #11).
+    val thinkingConfig = if (!llmApiKey.isNullOrBlank()) {
+        LlmThinkingBudget.fromEnvironment().also { cfg ->
+            logger.info(
+                "LLM düşünme bütçesi ({}): {}",
+                LlmThinkingBudget.ENV,
+                cfg?.thinkingBudget ?: "varsayılan (gönderilmiyor)",
+            )
+        }
+    } else {
+        null
+    }
 
     val recipeGenerator: RecipeGenerator = if (!llmApiKey.isNullOrBlank()) {
         logger.info("LLM API Key algılandı. Canlı LlmRecipeGenerator ($llmModel) başlatılıyor...")
-        LlmRecipeGenerator(apiKey = llmApiKey, modelName = llmModel, client = httpClient)
+        LlmRecipeGenerator(
+            apiKey = llmApiKey,
+            modelName = llmModel,
+            client = httpClient,
+            thinkingConfig = thinkingConfig,
+        )
     } else {
         logger.info("LLM API Key bulunamadı. Çevrimdışı/Test için DeterministicRecipeGenerator kullanılıyor.")
         DeterministicRecipeGenerator()
@@ -523,7 +534,12 @@ fun main() {
 
     val ingredientRecognizer: IngredientRecognizer = if (!llmApiKey.isNullOrBlank()) {
         logger.info("Canlı LlmIngredientRecognizer ($recognitionModel) başlatılıyor...")
-        LlmIngredientRecognizer(apiKey = llmApiKey, modelName = recognitionModel, client = httpClient)
+        LlmIngredientRecognizer(
+            apiKey = llmApiKey,
+            modelName = recognitionModel,
+            client = httpClient,
+            thinkingConfig = thinkingConfig,
+        )
     } else {
         // Ürünün ana vaadi tanımadır; sabit fikstürle çalıştığını sessizce
         // geçmek, sahte bir özelliği gerçek gibi göstermek olurdu (issue #3).

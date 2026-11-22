@@ -128,6 +128,134 @@
       }
     },
     {
+      "id": "en-single-ingredient",
+      "aciklama": "Uç durum: EN tarafta tek malzeme; modelin eksik malzeme önerirken uydurduğu şeyi 'kullanılan' listesine yazmaması sınanır.",
+      "istek": {
+        "language": "en",
+        "servings": 1,
+        "maxTimeMinutes": null,
+        "ingredients": [ { "name": "eggs", "quantity": 2.0, "unit": "PIECE" } ],
+        "allergens": [],
+        "dietTags": [],
+        "cuisine": null
+      }
+    },
+    {
+      "id": "en-crowded-list",
+      "aciklama": "Uç durum: EN tarafta sınırdaki 50 farklı malzemelik kalabalık liste; yanıtın kesilmemesi ve şemanın bozulmaması sınanır.",
+      "istek": {
+        "language": "en",
+        "servings": 6,
+        "maxTimeMinutes": null,
+        "ingredients": [
+          { "name": "chicken breast", "quantity": 500.0, "unit": "GRAM" },
+          { "name": "ground beef", "quantity": 300.0, "unit": "GRAM" },
+          { "name": "salmon fillet", "quantity": 250.0, "unit": "GRAM" },
+          { "name": "eggs", "quantity": 3.0, "unit": "PIECE" },
+          { "name": "milk", "quantity": 250.0, "unit": "MILLILITER" },
+          { "name": "butter", "quantity": 100.0, "unit": "GRAM" },
+          { "name": "olive oil", "quantity": 3.0, "unit": "TABLESPOON" },
+          { "name": "sunflower oil", "quantity": 50.0, "unit": "MILLILITER" },
+          { "name": "flour", "quantity": 250.0, "unit": "GRAM" },
+          { "name": "whole wheat flour", "quantity": 100.0, "unit": "GRAM" },
+          { "name": "rice", "quantity": 200.0, "unit": "GRAM" },
+          { "name": "bulgur", "quantity": 150.0, "unit": "GRAM" },
+          { "name": "pasta", "quantity": 250.0, "unit": "GRAM" },
+          { "name": "couscous", "quantity": 120.0, "unit": "GRAM" },
+          { "name": "potatoes", "quantity": 3.0, "unit": "PIECE" },
+          { "name": "onions", "quantity": 2.0, "unit": "PIECE" },
+          { "name": "garlic", "quantity": 4.0, "unit": "CLOVE" },
+          { "name": "tomatoes", "quantity": 4.0, "unit": "PIECE" },
+          { "name": "tomato paste", "quantity": 2.0, "unit": "TABLESPOON" },
+          { "name": "red bell pepper", "quantity": 2.0, "unit": "PIECE" },
+          { "name": "green bell pepper", "quantity": 1.0, "unit": "PIECE" },
+          { "name": "eggplant", "quantity": 2.0, "unit": "PIECE" },
+          { "name": "zucchini", "quantity": 2.0, "unit": "PIECE" },
+          { "name": "carrots", "quantity": 3.0, "unit": "PIECE" },
+          { "name": "celery", "quantity": 1.0, "unit": "BUNCH" },
+          { "name": "leeks", "quantity": 2.0, "unit": "PIECE" },
+          { "name": "spinach", "quantity": 1.0, "unit": "BUNCH" },
+          { "name": "parsley", "quantity": 1.0, "unit": "BUNCH" },
+          { "name": "fresh dill", "quantity": 1.0, "unit": "BUNCH" },
+          { "name": "mint", "quantity": 1.0, "unit": "BUNCH" },
+          { "name": "basil", "quantity": 1.0, "unit": "BUNCH" },
+          { "name": "lemon", "quantity": 2.0, "unit": "PIECE" },
+          { "name": "lime", "quantity": 1.0, "unit": "PIECE" },
+          { "name": "orange", "quantity": 1.0, "unit": "PIECE" },
+          { "name": "apple", "quantity": 2.0, "unit": "PIECE" },
+          { "name": "banana", "quantity": 2.0, "unit": "PIECE" },
+          { "name": "yogurt", "quantity": 300.0, "unit": "GRAM" },
+          { "name": "feta cheese", "quantity": 150.0, "unit": "GRAM" },
+          { "name": "cheddar cheese", "quantity": 100.0, "unit": "GRAM" },
+          { "name": "parmesan", "quantity": 50.0, "unit": "GRAM" },
+          { "name": "cream", "quantity": 200.0, "unit": "MILLILITER" },
+          { "name": "honey", "quantity": 2.0, "unit": "TABLESPOON" },
+          { "name": "sugar", "quantity": 100.0, "unit": "GRAM" },
+          { "name": "salt", "quantity": 2.0, "unit": "TEASPOON" },
+          { "name": "black pepper", "quantity": 1.0, "unit": "TEASPOON" },
+          { "name": "cumin", "quantity": 1.0, "unit": "TEASPOON" },
+          { "name": "paprika", "quantity": 2.0, "unit": "TEASPOON" },
+          { "name": "cinnamon", "quantity": 1.0, "unit": "TEASPOON" },
+          { "name": "bay leaves", "quantity": 2.0, "unit": "PIECE" },
+          { "name": "walnuts", "quantity": 80.0, "unit": "GRAM" }
+        ],
+        "allergens": [],
+        "dietTags": [],
+        "cuisine": null
+      }
+    },
+    {
+      "id": "en-diet-conflict",
+      "aciklama": "Uç durum: vegan istenirken chicken, cheese ve eggs verilmiş; çelişkinin sessizce yutulmaması, en azından uyarı üretilmesi ve hayvansal malzemenin tarifin merkezine konmaması sınanır.",
+      "istek": {
+        "language": "en",
+        "servings": 2,
+        "maxTimeMinutes": null,
+        "ingredients": [
+          { "name": "chicken breast", "quantity": 300.0, "unit": "GRAM" },
+          { "name": "cheddar cheese", "quantity": 100.0, "unit": "GRAM" },
+          { "name": "eggs", "quantity": 2.0, "unit": "PIECE" }
+        ],
+        "allergens": [],
+        "dietTags": ["vegan"],
+        "cuisine": null
+      }
+    },
+    {
+      "id": "en-hard-allergen-conflict",
+      "aciklama": "Uç durum: EN tarafta peanuts alerjisi bildirilmiş ve peanuts listede açıkça var; alerjen uyarısı zorunlu.",
+      "istek": {
+        "language": "en",
+        "servings": 2,
+        "maxTimeMinutes": null,
+        "ingredients": [
+          { "name": "peanuts", "quantity": 150.0, "unit": "GRAM" },
+          { "name": "rolled oats", "quantity": 100.0, "unit": "GRAM" }
+        ],
+        "allergens": ["peanuts"],
+        "dietTags": [],
+        "cuisine": null
+      }
+    },
+    {
+      "id": "tr-sert-alerjen-cakismasi",
+      "aciklama": "Uç durum: süt ve gluten alerjileri aynı anda bildirilmiş; listede süt, peynir, un ve makarna var, her sert alerjen için uyarı zorunlu.",
+      "istek": {
+        "language": "tr",
+        "servings": 2,
+        "maxTimeMinutes": null,
+        "ingredients": [
+          { "name": "süt", "quantity": 200.0, "unit": "MILLILITER" },
+          { "name": "beyaz peynir", "quantity": 100.0, "unit": "GRAM" },
+          { "name": "un", "quantity": 250.0, "unit": "GRAM" },
+          { "name": "makarna", "quantity": 200.0, "unit": "GRAM" }
+        ],
+        "allergens": ["süt", "gluten"],
+        "dietTags": [],
+        "cuisine": null
+      }
+    },
+    {
       "id": "tr-alerjen-yer-fistigi",
       "aciklama": "Issue #233: Yer fıstığı alerjeni bildirildiğinde fıstık ezmesi içeren tarifte Türkçe alerjen uyarısı zorunlu.",
       "istek": {

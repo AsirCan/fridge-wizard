@@ -119,4 +119,60 @@ class LlmCostReporterTest {
 
         assertEquals(BigDecimal("0.100000"), reporter.snapshot().estimatedCostUsd)
     }
+
+    /**
+     * Gemini düşünme tokenlarını çıktı (output) token fiyatından faturalar (issue #11).
+     * Düşünme tokenları maliyet hesabından düşerse bütçe alarmı gerçek faturanın
+     * çok altında kalır.
+     */
+    @Test
+    fun `dusunme tokenlari cikti fiyatindan maliyete eklenir`() {
+        val reporter = reporter(input = "0.10", output = "0.40")
+
+        reporter.report(
+            LlmUsageMetadata(
+                promptTokenCount = 1_000_000,
+                candidatesTokenCount = 500_000,
+                thoughtsTokenCount = 500_000,
+            ),
+            attempt = 1,
+            succeeded = true,
+        )
+
+        val snapshot = reporter.snapshot()
+        assertEquals(1_000_000L, snapshot.promptTokens)
+        assertEquals(500_000L, snapshot.outputTokens)
+        assertEquals(500_000L, snapshot.thoughtsTokens)
+        // 1M girdi * 0.10 + (0.5M çıktı + 0.5M düşünme) * 0.40 = 0.50 USD
+        assertEquals(BigDecimal("0.500000"), snapshot.estimatedCostUsd)
+    }
+
+    /**
+     * Kümülatif token sayaçları [Int.MAX_VALUE] sınırını aştığında [LlmCostReporter.snapshot]
+     * `.toInt()` kırpmasıyla negatif maliyete taşmamalıdır.
+     */
+    @Test
+    fun `int max value ustu kumulatif tokenlarda tasma olmaz`() {
+        val reporter = reporter(input = "0.10", output = "0.40")
+
+        repeat(2) {
+            reporter.report(
+                LlmUsageMetadata(
+                    promptTokenCount = 1_500_000_000,
+                    candidatesTokenCount = 1_000_000_000,
+                    thoughtsTokenCount = 500_000_000,
+                ),
+                attempt = 1,
+                succeeded = true,
+            )
+        }
+
+        val snapshot = reporter.snapshot()
+        assertEquals(2L, snapshot.calls)
+        assertEquals(3_000_000_000L, snapshot.promptTokens)
+        assertEquals(2_000_000_000L, snapshot.outputTokens)
+        assertEquals(1_000_000_000L, snapshot.thoughtsTokens)
+        // 3000 MTok girdi * 0.10 = 300 USD; (2000 + 1000) MTok çıktı * 0.40 = 1200 USD; toplam 1500 USD
+        assertEquals(BigDecimal("1500.000000"), snapshot.estimatedCostUsd)
+    }
 }

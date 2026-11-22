@@ -60,6 +60,27 @@ data class LlmGenerationConfig(
     val responseMimeType: String?,
     val responseSchema: LlmJsonSchema?,
     val temperature: Double?,
+    /**
+     * Gemini düşünen modeller için akıl yürütme bütçesi (issue #11).
+     *
+     * Yalnız bu alanda `= null` varsayılanı vardır: ortam değişkeni
+     * tanımlanmadığında tel üzerine `"thinkingConfig": null` bile yazılmamalı,
+     * anahtar bütünüyle atlanmalıdır ki sağlayıcı modelin kendi varsayılanını
+     * uygulasın (`encodeDefaults = false` ve `explicitNulls = false`).
+     */
+    val thinkingConfig: LlmThinkingConfig? = null,
+)
+
+/**
+ * Gemini `generationConfig.thinkingConfig` karşılığı (issue #11).
+ *
+ * [thinkingBudget] için varsayılan değer bilinçli olarak yoktur: `0` (düşünmeyi
+ * kapat) geçerli ve en sık kullanılan değerdir; varsayılan `0` olsaydı
+ * `encodeDefaults = false` nedeniyle `"thinkingBudget": 0` tel üzerine yazılmazdı.
+ */
+@Serializable
+data class LlmThinkingConfig(
+    val thinkingBudget: Int,
 )
 
 @Serializable
@@ -98,6 +119,11 @@ data class LlmUsageMetadata(
     val promptTokenCount: Int? = null,
     val candidatesTokenCount: Int? = null,
     val totalTokenCount: Int? = null,
+    /**
+     * Gemini düşünen modellerin akıl yürütme tokenları (issue #11).
+     * Sağlayıcı tarafından çıktı (output) token fiyatından faturalanır.
+     */
+    val thoughtsTokenCount: Int? = null,
 )
 
 @Serializable

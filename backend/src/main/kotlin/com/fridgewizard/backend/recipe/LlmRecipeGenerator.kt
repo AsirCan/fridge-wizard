@@ -10,6 +10,7 @@ import com.fridgewizard.backend.llm.LlmGenerateResponse
 import com.fridgewizard.backend.llm.LlmGenerationConfig
 import com.fridgewizard.backend.llm.LlmPromptBuilder
 import com.fridgewizard.backend.llm.LlmRecipeSchema
+import com.fridgewizard.backend.llm.LlmThinkingConfig
 import com.fridgewizard.backend.validation.LlmResponseValidator
 import com.fridgewizard.backend.validation.ValidatedRecipeRequest
 import io.ktor.client.HttpClient
@@ -32,6 +33,11 @@ class LlmRecipeGenerator(
      * (issue #1 — istek başı maliyet kabul ölçütü).
      */
     private val costReporter: LlmCostReporter = LlmCostReporter.fromEnvironment(modelName),
+    /**
+     * Gemini düşünen modeller için akıl yürütme bütçesi (issue #11).
+     * `null` ise tel üzerine hiç yazılmaz ve model varsayılanı uygulanır.
+     */
+    private val thinkingConfig: LlmThinkingConfig? = null,
 ) : RecipeGenerator {
 
     private val logger = LoggerFactory.getLogger(LlmRecipeGenerator::class.java)
@@ -45,6 +51,7 @@ class LlmRecipeGenerator(
             responseMimeType = "application/json",
             responseSchema = schema,
             temperature = 0.2,
+            thinkingConfig = thinkingConfig,
         )
 
         val llmRequest = LlmGenerateRequest(
