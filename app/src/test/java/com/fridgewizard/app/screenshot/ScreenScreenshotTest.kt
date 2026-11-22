@@ -27,6 +27,8 @@ import com.fridgewizard.app.presentation.saved.SavedRecipesUiState
 import com.fridgewizard.app.presentation.saved.SavedSection
 import com.fridgewizard.app.presentation.aisles.AisleSettingsContent
 import com.fridgewizard.app.presentation.aisles.AisleSettingsUiState
+import com.fridgewizard.app.presentation.camera.CameraContent
+import com.fridgewizard.app.presentation.camera.CameraPermissionRationaleContent
 import com.fridgewizard.app.presentation.settings.SettingsContent
 import com.fridgewizard.app.presentation.settings.SettingsUiState
 import com.fridgewizard.app.presentation.shopping.ShoppingListContent
@@ -544,6 +546,37 @@ class ScreenScreenshotTest {
             state = ScreenshotFixtures.quotaLimitUnavailable,
             onAction = {},
             onNavigateBack = {},
+        )
+    }
+
+    // -- Kamera ve izin gerekçesi (issue #239) -------------------------------
+
+    @Test
+    fun cameraPermissionRationale() = captureScreenshotMatrix("camera_permission_rationale") {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            CameraPermissionRationaleContent(
+                onGrantClick = {},
+                onDismissClick = {},
+            )
+        }
+    }
+
+    /**
+     * Robolectric JVM ortamında CameraX (`ProcessCameraProvider` / `PreviewView`)
+     * çalışmadığı için canlı önizleme (`GRANTED`) durumu yakalanmaz; önizleme
+     * dışı izin reddi durumu üç kapı paritesi için çizilir.
+     */
+    @Test
+    fun cameraPermissionDenied() = captureScreenshotMatrix("camera_permission_denied") {
+        CameraContent(
+            state = ScreenshotFixtures.cameraPermissionDenied,
+            onNavigateBack = {},
+            onRequestPermission = {},
+            onDismissRationale = {},
+            onOpenSettings = {},
+            onImageCaptureReady = {},
+            onBindError = {},
+            onCaptureClick = {},
         )
     }
 }

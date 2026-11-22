@@ -24,6 +24,8 @@ import com.fridgewizard.app.domain.model.SubscriptionPlan
 import com.fridgewizard.app.domain.model.UpgradeOffer
 import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.domain.usecase.CalculateUpgradeOfferUseCase
+import com.fridgewizard.app.presentation.camera.CameraPermissionState
+import com.fridgewizard.app.presentation.camera.CameraUiState
 import com.fridgewizard.app.presentation.cooking.CookingModeUiState
 import com.fridgewizard.app.presentation.cooking.CookingTimerState
 import com.fridgewizard.app.presentation.importrecipe.EditableIngredientLine
@@ -442,6 +444,18 @@ internal object ScreenshotFixtures {
         servings = 4,
         maxTimeText = "45",
         quota = exhaustedQuota,
+    )
+
+    /**
+     * Kamera kalıcı izin reddi durumu (issue #239).
+     *
+     * CameraX önizlemesi Robolectric JVM ortamında çalışmadığından üç ekran
+     * kapısı kameranın önizleme dışı durumunu ve izin gerekçesini bu fikstürle
+     * tek kaynaktan çizer.
+     */
+    val cameraPermissionDenied = CameraUiState(
+        isCameraAvailable = true,
+        permissionState = CameraPermissionState.PERMANENTLY_DENIED,
     )
 }
 

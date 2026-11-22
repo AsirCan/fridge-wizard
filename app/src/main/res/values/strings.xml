@@ -119,6 +119,7 @@
     <string name="recipe_loading_long_note">This is taking a while — writing a good recipe takes time. You don\'t need to leave the page.</string>
     <string name="recipe_loading_cancel">Cancel</string>
     <string name="recipe_retry_button">Try again</string>
+    <string name="recipe_error_browse_saved_button">Browse saved recipes</string>
     <string name="recipe_edit_ingredients_button">Edit ingredients</string>
     <string name="recipe_save_button">Save recipe</string>
     <string name="recipe_saved_label">Saved</string>
@@ -151,6 +152,7 @@
 
     <!-- Saved recipes -->
     <string name="saved_empty">You have no saved recipes yet.</string>
+    <string name="saved_empty_cta">Find a recipe</string>
     <string name="saved_delete_failed_snackbar">The recipe could not be deleted. Please try again.</string>
     <string name="saved_recipe_not_found">This recipe is no longer available.</string>
 
@@ -233,6 +235,7 @@
     <string name="saved_section_saved">Saved</string>
     <string name="saved_section_history">History</string>
     <string name="history_empty">Recipes you generate will appear here automatically.</string>
+    <string name="history_empty_cta">Find a recipe</string>
     <string name="history_empty_emoji">🕘</string>
     <!-- MAX_ENTRIES sabiti (20) hiçbir zaman 1 olmadığından plurals gerekmez (ADR-0004). -->
     <string name="history_note" tools:ignore="PluralsCandidate">Your last %1$d generated recipes are kept on this device.</string>
@@ -283,6 +286,7 @@
     <string name="title_shopping_list">Shopping List</string>
     <string name="nav_shopping_content_desc">Open shopping list</string>
     <string name="shopping_empty">Your shopping list is empty.</string>
+    <string name="shopping_empty_cta">Add first item</string>
     <string name="shopping_add_missing_button">Add missing to shopping list</string>
     <string name="shopping_added_label">Added to list</string>
     <string name="shopping_added_snackbar">Missing ingredients were added to your shopping list.</string>
@@ -294,6 +298,20 @@
     <string name="shopping_clear_checked_dialog_confirm">Clear</string>
     <string name="shopping_clear_checked_dialog_cancel">Cancel</string>
     <string name="shopping_item_from_recipe">From: %1$s</string>
+    <string name="shopping_add_item_content_desc">Add item</string>
+    <string name="shopping_edit_item_content_desc">Edit %1$s</string>
+    <string name="shopping_add_dialog_title">Add item</string>
+    <string name="shopping_edit_dialog_title">Edit item</string>
+    <string name="shopping_item_name_label">Item name</string>
+    <string name="shopping_item_quantity_label">Amount (optional)</string>
+    <string name="shopping_item_unit_none">No unit</string>
+    <string name="shopping_item_unit_selected">Unit: %1$s</string>
+    <string name="shopping_item_save_button">Save</string>
+    <string name="shopping_item_cancel_button">Cancel</string>
+    <string name="shopping_item_error_name_required">Enter an item name.</string>
+    <string name="shopping_item_error_name_too_long">Item name is too long (max 80 characters).</string>
+    <string name="shopping_item_error_quantity_invalid">Enter a positive number (e.g. 1.5).</string>
+    <string name="shopping_item_error_quantity_out_of_range">Enter a number between 0.001 and 100000.</string>
 
     <!-- Grocery aisles (issue #151) -->
     <string name="aisle_produce">Produce</string>

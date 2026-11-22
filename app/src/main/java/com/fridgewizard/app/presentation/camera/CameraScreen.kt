@@ -19,7 +19,7 @@ import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -68,6 +68,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.fridgewizard.app.R
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.domain.model.CapturedPhoto
+import com.fridgewizard.app.presentation.common.ScrollableViewportColumn
 import com.fridgewizard.app.presentation.common.toMessageRes
 import java.nio.ByteBuffer
 import java.util.concurrent.Executor
@@ -155,6 +156,68 @@ fun CameraScreen(
         }
     }
 
+    CameraContent(
+        state = state,
+        onNavigateBack = onNavigateBack,
+        onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+        onDismissRationale = { viewModel.onAction(CameraAction.DismissRationale) },
+        onOpenSettings = {
+            val intent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.packageName, null),
+            )
+            context.startActivity(intent)
+        },
+        onImageCaptureReady = { capture -> imageCapture = capture },
+        onBindError = {
+            viewModel.onAction(CameraAction.PreviewFailed(AppError.CameraUnavailable))
+        },
+        onCaptureClick = {
+            val capture = imageCapture ?: return@CameraContent
+            if (!viewModel.tryBeginCapture()) return@CameraContent
+            takePhoto(
+                imageCapture = capture,
+                captureExecutor = viewModel.captureExecutor,
+                mainExecutor = ContextCompat.getMainExecutor(context),
+                isActive = viewModel::isActive,
+                onCaptured = { photo ->
+                    viewModel.onAction(CameraAction.PhotoCaptured(photo))
+                },
+                onCancelled = {
+                    viewModel.onAction(CameraAction.CaptureCancelled)
+                },
+                onError = { error ->
+                    viewModel.onAction(CameraAction.CaptureFailed(error))
+                },
+            )
+        },
+        snackbarHostState = snackbarHostState,
+    )
+}
+
+/**
+ * Kamera ekranının durumsuz gövdesi (issue #239).
+ *
+ * Görsel, erişilebilirlik ve adaptif kapıların önizleme dışı durumları
+ * (`PERMANENTLY_DENIED`, kamera yok) Hilt ve CameraX olmadan doğrudan
+ * çizebilmesi için ayrı tutulur.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun CameraContent(
+    state: CameraUiState,
+    onNavigateBack: () -> Unit,
+    onRequestPermission: () -> Unit,
+    onDismissRationale: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onImageCaptureReady: (ImageCapture) -> Unit,
+    onBindError: () -> Unit,
+    onCaptureClick: () -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
@@ -188,50 +251,20 @@ fun CameraScreen(
                         context = context,
                         lifecycleOwner = lifecycleOwner,
                         isCapturing = state.isCapturing,
-                        onImageCaptureReady = { capture -> imageCapture = capture },
-                        onBindError = {
-                            viewModel.onAction(CameraAction.PreviewFailed(AppError.CameraUnavailable))
-                        },
-                        onCaptureClick = {
-                            val capture = imageCapture ?: return@CameraPreviewContent
-                            if (!viewModel.tryBeginCapture()) return@CameraPreviewContent
-                            takePhoto(
-                                imageCapture = capture,
-                                captureExecutor = viewModel.captureExecutor,
-                                mainExecutor = ContextCompat.getMainExecutor(context),
-                                isActive = viewModel::isActive,
-                                onCaptured = { photo ->
-                                    viewModel.onAction(CameraAction.PhotoCaptured(photo))
-                                },
-                                onCancelled = {
-                                    viewModel.onAction(CameraAction.CaptureCancelled)
-                                },
-                                onError = { error ->
-                                    viewModel.onAction(CameraAction.CaptureFailed(error))
-                                },
-                            )
-                        },
+                        onImageCaptureReady = onImageCaptureReady,
+                        onBindError = onBindError,
+                        onCaptureClick = onCaptureClick,
                     )
                 }
                 state.permissionState == CameraPermissionState.SHOW_RATIONALE -> {
                     CameraPermissionRationaleSheet(
-                        onGrantClick = {
-                            permissionLauncher.launch(Manifest.permission.CAMERA)
-                        },
-                        onDismissClick = {
-                            viewModel.onAction(CameraAction.DismissRationale)
-                        },
+                        onGrantClick = onRequestPermission,
+                        onDismissClick = onDismissRationale,
                     )
                 }
                 state.permissionState == CameraPermissionState.PERMANENTLY_DENIED -> {
                     CameraPermissionDeniedContent(
-                        onOpenSettings = {
-                            val intent = Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.fromParts("package", context.packageName, null),
-                            )
-                            context.startActivity(intent)
-                        },
+                        onOpenSettings = onOpenSettings,
                     )
                 }
                 else -> Unit
@@ -292,6 +325,7 @@ private fun CameraPreviewContent(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        // Önizleme yüzeyi kaydırma kapsayıcısının dışında ve sabit kalır.
         AndroidView(
             factory = { previewView },
             modifier = Modifier
@@ -299,53 +333,57 @@ private fun CameraPreviewContent(
                 .testTag("camera_preview_view"),
         )
 
-        // Çekim rehberi ipucu
-        Surface(
-            shape = MaterialTheme.shapes.small,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-                .align(Alignment.TopCenter),
+        // Üst ipucu ve alt çekim alanı sığdığında SpaceBetween ile üstte ve altta
+        // konumlanır; %200 yazı ölçeği gibi taşma durumlarında kaydırılabilir.
+        ScrollableViewportColumn(
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                text = stringResource(R.string.camera_quality_tip),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            )
-        }
-
-        // Çekim butonu
-        val captureContentDesc = stringResource(R.string.camera_capture_content_desc)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 32.dp)
-                .align(Alignment.BottomCenter),
-            contentAlignment = Alignment.Center,
-        ) {
-            IconButton(
-                onClick = onCaptureClick,
-                enabled = !isCapturing,
+            // Çekim rehberi ipucu
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
                 modifier = Modifier
-                    .size(72.dp)
-                    .background(
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = CircleShape,
-                    )
-                    .padding(6.dp)
-                    .semantics { contentDescription = captureContentDesc }
-                    .testTag("camera_capture_button"),
+                    .fillMaxWidth()
+                    .padding(16.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            shape = CircleShape,
-                        ),
+                Text(
+                    text = stringResource(R.string.camera_quality_tip),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 )
+            }
+
+            // Çekim butonu
+            val captureContentDesc = stringResource(R.string.camera_capture_content_desc)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 32.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                IconButton(
+                    onClick = onCaptureClick,
+                    enabled = !isCapturing,
+                    modifier = Modifier
+                        .size(72.dp)
+                        .background(
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = CircleShape,
+                        )
+                        .padding(6.dp)
+                        .semantics { contentDescription = captureContentDesc }
+                        .testTag("camera_capture_button"),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                shape = CircleShape,
+                            ),
+                    )
+                }
             }
         }
     }
@@ -355,10 +393,8 @@ private fun CameraPreviewContent(
 private fun CameraPermissionDeniedContent(
     onOpenSettings: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
+    ScrollableViewportColumn(
+        contentPadding = PaddingValues(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -391,10 +427,8 @@ private fun CameraPermissionDeniedContent(
 private fun CameraUnavailableContent(
     onNavigateBack: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
+    ScrollableViewportColumn(
+        contentPadding = PaddingValues(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

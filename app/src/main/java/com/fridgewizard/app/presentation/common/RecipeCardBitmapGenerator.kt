@@ -1,6 +1,7 @@
 package com.fridgewizard.app.presentation.common
 
 import android.content.Context
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -16,6 +17,7 @@ import android.text.TextUtils
 import com.fridgewizard.app.R
 import com.fridgewizard.app.core.model.Recipe
 import com.fridgewizard.app.core.model.RecipeIngredient
+import java.util.Locale
 import kotlin.math.max
 
 /**
@@ -172,7 +174,7 @@ object RecipeCardBitmapGenerator {
 
         val pills = mutableListOf("⏱️ $timeText", "🍽️ $servingsText")
         val cuisine = recipe.cuisine
-        if (!cuisine.isNullOrBlank()) pills.add("🍳 $cuisine")
+        if (!cuisine.isNullOrBlank()) pills.add(cuisinePill(resources, cuisine))
 
         var pillX = cardMargin + PADDING
         pills.forEach { pillText ->
@@ -208,7 +210,7 @@ object RecipeCardBitmapGenerator {
 
         usedToDisplay.forEach { ing ->
             canvas.drawCircle(cardMargin + PADDING + 12f, currentY + 18f, 8f, bulletPaint)
-            canvas.drawText(formatIngredient(ing), cardMargin + PADDING + 36f, currentY + 28f, ingredientTextPaint)
+            canvas.drawText(formatIngredient(resources, ing), cardMargin + PADDING + 36f, currentY + 28f, ingredientTextPaint)
             currentY += 52f
         }
 
@@ -218,7 +220,7 @@ object RecipeCardBitmapGenerator {
             }
             missingToDisplay.forEach { ing ->
                 canvas.drawCircle(cardMargin + PADDING + 12f, currentY + 18f, 8f, missingBulletPaint)
-                canvas.drawText(formatIngredient(ing), cardMargin + PADDING + 36f, currentY + 28f, ingredientTextPaint)
+                canvas.drawText(formatIngredient(resources, ing), cardMargin + PADDING + 36f, currentY + 28f, ingredientTextPaint)
                 currentY += 52f
             }
         }
@@ -268,9 +270,25 @@ object RecipeCardBitmapGenerator {
         return bitmap
     }
 
-    private fun formatIngredient(ing: RecipeIngredient): String {
-        val qty = ing.quantity?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() } ?: ""
-        val unitStr = ing.unit?.name?.lowercase() ?: ""
+    /**
+     * Mutfak pilini yerelleştirilmiş etiketle üretir; bilinmeyen değer aynen kalır.
+     * Kartı üreten context'in dili (`resources.configuration.locales[0]`) kullanılır.
+     */
+    internal fun cuisinePill(resources: Resources, cuisine: String): String {
+        val label = cuisineLabelRes(cuisine)?.let(resources::getString) ?: cuisine
+        return "🍳 $label"
+    }
+
+    /**
+     * Malzeme satırını "ad — miktar birim" biçiminde üretir. Miktar locale'e göre
+     * (TR "1,5"), birim string kaynağından ("yemek kaşığı") yazılır; enum adı
+     * ekrana sızmaz (issue #239). Yapılandırma dili boşsa sistem varsayılanına
+     * düşülür.
+     */
+    internal fun formatIngredient(resources: Resources, ing: RecipeIngredient): String {
+        val locale = resources.configuration.locales[0] ?: Locale.getDefault()
+        val qty = ing.quantity?.let { formatQuantity(it, locale) } ?: ""
+        val unitStr = ing.unit?.let { resources.getString(it.toLabelRes()) } ?: ""
         val qtyWithUnit = if (qty.isNotBlank()) {
             if (unitStr.isNotBlank()) "$qty $unitStr" else qty
         } else ""

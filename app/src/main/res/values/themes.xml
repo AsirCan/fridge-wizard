@@ -18,4 +18,13 @@
         <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="s">@mipmap/ic_launcher_foreground</item>
         <item name="android:windowSplashScreenBackground" tools:targetApi="s">@color/neutral_background_light</item>
     </style>
+
+    <!-- Açılış teması (issue #239): MainActivity installSplashScreen() ile ilk kare
+         hazır olana kadar bunu gösterir, ardından postSplashScreenTheme ile ana temaya
+         geçer. Arka plan ve ikon mevcut launcher kaynaklarından gelir. -->
+    <style name="Theme.BuzdolabiSihirbazi.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/neutral_background_light</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.BuzdolabiSihirbazi</item>
+    </style>
 </resources>

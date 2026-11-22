@@ -15,4 +15,11 @@
         <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="s">@mipmap/ic_launcher_foreground</item>
         <item name="android:windowSplashScreenBackground" tools:targetApi="s">@color/neutral_background_dark</item>
     </style>
+
+    <!-- Koyu tema açılış ekranı (issue #239): mevcut launcher kaynaklarıyla uyumlu. -->
+    <style name="Theme.BuzdolabiSihirbazi.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/neutral_background_dark</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.BuzdolabiSihirbazi</item>
+    </style>
 </resources>

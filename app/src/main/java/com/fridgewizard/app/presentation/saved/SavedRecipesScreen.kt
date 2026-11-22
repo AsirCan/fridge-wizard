@@ -87,6 +87,7 @@ import com.fridgewizard.app.core.model.SavedRecipe
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.presentation.common.BrandCard
 import com.fridgewizard.app.presentation.common.EmptyState
+import com.fridgewizard.app.presentation.common.EmptyStateAction
 import com.fridgewizard.app.presentation.common.FavoriteToggleButton
 import com.fridgewizard.app.presentation.common.ListSkeleton
 import com.fridgewizard.app.presentation.common.RecipePlateImage
@@ -107,6 +108,7 @@ fun SavedRecipesScreen(
     onOpenHistoryRecipe: (String) -> Unit,
     onImportFromLink: () -> Unit,
     onNavigateToAccount: () -> Unit,
+    onNavigateToIngredients: () -> Unit,
     viewModel: SavedRecipesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -137,6 +139,7 @@ fun SavedRecipesScreen(
         onOpenRecipe = onOpenRecipe,
         onOpenHistoryRecipe = onOpenHistoryRecipe,
         onImportFromLink = onImportFromLink,
+        onNavigateToIngredients = onNavigateToIngredients,
         snackbarHostState = snackbarHostState,
     )
 }
@@ -163,6 +166,7 @@ internal fun SavedRecipesContent(
     // Durumlu `SavedRecipesScreen`'de varsayılan yok — orada unutulan bir
     // bağlantı, düğmeyi sessizce ölü bırakırdı.
     onImportFromLink: () -> Unit = {},
+    onNavigateToIngredients: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     // #104 kapısı kapalıyken yedekleme yüzeyi hiç oluşturulmaz (yalnız gizlenmez).
@@ -252,12 +256,14 @@ internal fun SavedRecipesContent(
                     onToggleFavorite = { id, isFavorite ->
                         onAction(SavedRecipesAction.ToggleFavorite(id, isFavorite))
                     },
+                    onNavigateToIngredients = onNavigateToIngredients,
                 )
                 else -> HistoryContent(
                     history = state.history,
                     savedRecipeIds = savedRecipeIds,
                     onOpenHistoryRecipe = onOpenHistoryRecipe,
                     onClearHistory = { onAction(SavedRecipesAction.ClearHistory) },
+                    onNavigateToIngredients = onNavigateToIngredients,
                 )
             }
         }
@@ -289,6 +295,7 @@ private fun SavedContent(
     onSearchQueryChange: (String) -> Unit,
     onToggleFavoritesOnly: () -> Unit,
     onToggleFavorite: (String, Boolean) -> Unit,
+    onNavigateToIngredients: () -> Unit,
 ) {
     // "Hiç kayıt yok" ile "aramaya sonuç yok" ayrımı toplam sayaçtan yapılır:
     // liste pencerelendiği için `itemCount` yalnız filtrelenmiş sonucu bilir
@@ -298,6 +305,11 @@ private fun SavedContent(
             emoji = stringResource(R.string.saved_header_emoji),
             message = stringResource(R.string.saved_empty),
             messageTestTag = "saved_empty",
+            action = EmptyStateAction(
+                label = stringResource(R.string.saved_empty_cta),
+                onClick = onNavigateToIngredients,
+                testTag = "saved_empty_cta",
+            ),
         )
         return
     }
@@ -401,12 +413,18 @@ private fun HistoryContent(
     savedRecipeIds: Set<String>,
     onOpenHistoryRecipe: (String) -> Unit,
     onClearHistory: () -> Unit,
+    onNavigateToIngredients: () -> Unit,
 ) {
     if (history.isEmpty()) {
         EmptyState(
             emoji = stringResource(R.string.history_empty_emoji),
             message = stringResource(R.string.history_empty),
             messageTestTag = "history_empty",
+            action = EmptyStateAction(
+                label = stringResource(R.string.history_empty_cta),
+                onClick = onNavigateToIngredients,
+                testTag = "history_empty_cta",
+            ),
         )
         return
     }

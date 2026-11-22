@@ -17,23 +17,34 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -52,8 +63,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -63,6 +77,7 @@ import com.fridgewizard.app.core.model.ShoppingAisle
 import com.fridgewizard.app.core.model.ShoppingListItem
 import com.fridgewizard.app.core.model.resolveAisleId
 import com.fridgewizard.app.presentation.common.EmptyState
+import com.fridgewizard.app.presentation.common.EmptyStateAction
 import com.fridgewizard.app.presentation.common.ListSkeleton
 import com.fridgewizard.app.presentation.common.TabHeader
 import com.fridgewizard.app.presentation.common.formatQuantity
@@ -72,6 +87,7 @@ import com.fridgewizard.app.presentation.common.displayName
 import com.fridgewizard.app.presentation.common.toLabelRes
 import com.fridgewizard.app.ui.theme.MotionTokens
 import com.fridgewizard.app.ui.theme.motionTween
+import com.fridgewizard.shared.measurement.MeasurementUnit
 
 /** Alışveriş listesi sekmesi: işaretleme, silme ve toplu temizlik (Faz 5b). */
 @Composable
@@ -122,9 +138,27 @@ internal fun ShoppingListContent(
         )
     }
 
+    state.editor?.let { editor ->
+        ShoppingItemEditorDialog(
+            editor = editor,
+            onAction = onAction,
+        )
+    }
+
     Scaffold(
         contentWindowInsets = WindowInsets.statusBars,
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { onAction(ShoppingListAction.OpenAddDialog) },
+                modifier = Modifier.testTag("shopping_add_item_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = stringResource(R.string.shopping_add_item_content_desc),
+                )
+            }
+        },
     ) { padding ->
         Column(
             modifier = Modifier
@@ -202,12 +236,17 @@ internal fun ShoppingListContent(
                     emoji = stringResource(R.string.shopping_header_emoji),
                     message = stringResource(R.string.shopping_empty),
                     messageTestTag = "shopping_empty",
+                    action = EmptyStateAction(
+                        label = stringResource(R.string.shopping_empty_cta),
+                        onClick = { onAction(ShoppingListAction.OpenAddDialog) },
+                        testTag = "shopping_empty_cta",
+                    ),
                 )
 
                 else -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
+                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 88.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (state.isGroupedByAisle) {
@@ -426,6 +465,21 @@ private fun ShoppingListCard(
                     )
                 }
             }
+            IconButton(
+                onClick = { onAction(ShoppingListAction.OpenEditDialog(item.id)) },
+                modifier = Modifier.testTag("shopping_edit_button_${item.id}"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Edit,
+                    // Her kalemin düzenleme eylemi kalem adını taşır: TalkBack
+                    // satırlar arasında hangi kalemi düzenlediğini ayırt eder.
+                    contentDescription = stringResource(
+                        R.string.shopping_edit_item_content_desc,
+                        item.name,
+                    ),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             AisleMenuButton(
                 item = item,
                 aisles = aisles,
@@ -509,4 +563,224 @@ private fun AisleMenuButton(
             }
         }
     }
+}
+
+/**
+ * Kalem ekleme veya düzenleme diyaloğu (issue #239).
+ *
+ * Pencere sarmalayıcısı ([BasicAlertDialog]) ile form gövdesi
+ * ([ShoppingItemEditorDialogContent]) ayrı tutulur: Robolectric JVM
+ * ortamında `Dialog` penceresi + `OutlinedTextField` bileşimi sonsuz
+ * yeniden ölçüm döngüsüne girer (bkz. `AisleSettingsContentTest`). Ayrım,
+ * üretimde standart Material 3 diyalog davranışını korurken gövdenin JVM
+ * bileşen testlerinde doğrudan sınanabilmesini sağlar (`SaveRecipeSheet`
+ * kalıbı).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ShoppingItemEditorDialog(
+    editor: ShoppingItemEditorState,
+    onAction: (ShoppingListAction) -> Unit,
+) {
+    BasicAlertDialog(
+        onDismissRequest = {
+            if (!editor.isSaving) onAction(ShoppingListAction.DismissEditor)
+        },
+    ) {
+        ShoppingItemEditorDialogContent(
+            editor = editor,
+            onAction = onAction,
+        )
+    }
+}
+
+/**
+ * Kalem ekleme veya düzenleme diyaloğunun durumsuz gövdesi (issue #239).
+ *
+ * Tüm alan durumu ViewModel'deki [ShoppingItemEditorState]'ten gelir; yalnız
+ * birim açılır menüsünün açık/kapalı hâli dokunma anına ait geçici bir UI
+ * durumudur. Alanlar %200 yazı ölçeğinde kelime ortasından bölünmesin diye
+ * dikey sütunda tam genişlikte dizilir ve kaydırılabilir.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ShoppingItemEditorDialogContent(
+    editor: ShoppingItemEditorState,
+    onAction: (ShoppingListAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var unitMenuExpanded by remember { mutableStateOf(false) }
+    val nameErrorText = editor.nameError?.let { stringResource(it.toMessageRes()) }
+    val quantityErrorText = editor.quantityError?.let { stringResource(it.toMessageRes()) }
+    val selectedUnitLabel = editor.unit?.let { stringResource(it.toLabelRes()) }
+        ?: stringResource(R.string.shopping_item_unit_none)
+
+    Surface(
+        shape = AlertDialogDefaults.shape,
+        color = AlertDialogDefaults.containerColor,
+        tonalElevation = AlertDialogDefaults.TonalElevation,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("shopping_editor_dialog"),
+    ) {
+        Column(
+            modifier = Modifier.padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                text = stringResource(
+                    if (editor.isEditing) {
+                        R.string.shopping_edit_dialog_title
+                    } else {
+                        R.string.shopping_add_dialog_title
+                    },
+                ),
+                style = MaterialTheme.typography.headlineSmall,
+                color = AlertDialogDefaults.titleContentColor,
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                OutlinedTextField(
+                    value = editor.nameDraft,
+                    onValueChange = { onAction(ShoppingListAction.EditorNameChanged(it)) },
+                    label = { Text(text = stringResource(R.string.shopping_item_name_label)) },
+                    singleLine = true,
+                    isError = nameErrorText != null,
+                    supportingText = nameErrorText?.let { message ->
+                        {
+                            Text(
+                                text = message,
+                                modifier = Modifier.testTag("shopping_editor_name_error"),
+                            )
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { if (nameErrorText != null) error(nameErrorText) }
+                        .testTag("shopping_editor_name_field"),
+                )
+
+                OutlinedTextField(
+                    value = editor.quantityDraft,
+                    onValueChange = { onAction(ShoppingListAction.EditorQuantityChanged(it)) },
+                    label = { Text(text = stringResource(R.string.shopping_item_quantity_label)) },
+                    singleLine = true,
+                    isError = quantityErrorText != null,
+                    supportingText = quantityErrorText?.let { message ->
+                        {
+                            Text(
+                                text = message,
+                                modifier = Modifier.testTag("shopping_editor_quantity_error"),
+                            )
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                        imeAction = ImeAction.Done,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { if (quantityErrorText != null) error(quantityErrorText) }
+                        .testTag("shopping_editor_quantity_field"),
+                )
+
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = { unitMenuExpanded = true },
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("shopping_editor_unit_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.shopping_item_unit_selected, selectedUnitLabel),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            imageVector = Icons.Filled.KeyboardArrowDown,
+                            contentDescription = null,
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = unitMenuExpanded,
+                        onDismissRequest = { unitMenuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(text = stringResource(R.string.shopping_item_unit_none)) },
+                            onClick = {
+                                unitMenuExpanded = false
+                                onAction(ShoppingListAction.EditorUnitChanged(null))
+                            },
+                            leadingIcon = {
+                                if (editor.unit == null) {
+                                    Icon(imageVector = Icons.Filled.Check, contentDescription = null)
+                                }
+                            },
+                            modifier = Modifier.testTag("shopping_editor_unit_option_none"),
+                        )
+                        MeasurementUnit.entries.forEach { unit ->
+                            DropdownMenuItem(
+                                text = { Text(text = stringResource(unit.toLabelRes())) },
+                                onClick = {
+                                    unitMenuExpanded = false
+                                    onAction(ShoppingListAction.EditorUnitChanged(unit))
+                                },
+                                leadingIcon = {
+                                    if (editor.unit == unit) {
+                                        Icon(imageVector = Icons.Filled.Check, contentDescription = null)
+                                    }
+                                },
+                                modifier = Modifier.testTag("shopping_editor_unit_option_${unit.name}"),
+                            )
+                        }
+                    }
+                }
+            }
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                TextButton(
+                    onClick = { onAction(ShoppingListAction.DismissEditor) },
+                    enabled = !editor.isSaving,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("shopping_editor_cancel_button"),
+                ) {
+                    Text(text = stringResource(R.string.shopping_item_cancel_button))
+                }
+                TextButton(
+                    onClick = { onAction(ShoppingListAction.SaveEditor) },
+                    enabled = editor.canSave,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("shopping_editor_save_button"),
+                ) {
+                    Text(text = stringResource(R.string.shopping_item_save_button))
+                }
+            }
+        }
+    }
+}
+
+private fun ShoppingNameError.toMessageRes(): Int = when (this) {
+    ShoppingNameError.REQUIRED -> R.string.shopping_item_error_name_required
+    ShoppingNameError.TOO_LONG -> R.string.shopping_item_error_name_too_long
+}
+
+private fun ShoppingQuantityError.toMessageRes(): Int = when (this) {
+    ShoppingQuantityError.INVALID -> R.string.shopping_item_error_quantity_invalid
+    ShoppingQuantityError.OUT_OF_RANGE -> R.string.shopping_item_error_quantity_out_of_range
 }

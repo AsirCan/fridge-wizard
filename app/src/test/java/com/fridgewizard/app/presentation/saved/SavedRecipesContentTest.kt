@@ -61,6 +61,7 @@ class SavedRecipesContentTest {
         savedRecipeIds: Set<String> = emptySet(),
         onAction: (SavedRecipesAction) -> Unit = {},
         onOpenRecipe: (String) -> Unit = {},
+        onNavigateToIngredients: () -> Unit = {},
     ): @Composable () -> Unit = {
         FridgeWizardTheme {
             CompositionLocalProvider(LocalReduceMotion provides true) {
@@ -71,6 +72,7 @@ class SavedRecipesContentTest {
                     onAction = onAction,
                     onOpenRecipe = onOpenRecipe,
                     onOpenHistoryRecipe = {},
+                    onNavigateToIngredients = onNavigateToIngredients,
                 )
             }
         }
@@ -190,6 +192,43 @@ class SavedRecipesContentTest {
 
         onNodeWithTag("saved_empty").assertIsDisplayed()
         onNodeWithTag("saved_search_field").assertDoesNotExist()
+    }
+
+    @Test
+    fun `kayitli bos durumunda CTA gorunur ve malzeme girisine goturur`() = runComposeUiTest {
+        var navigated = 0
+        setContent(
+            content(
+                SavedRecipesUiState(isLoading = false, savedCount = 0, section = SavedSection.SAVED),
+                recipes = emptyList(),
+                onNavigateToIngredients = { navigated++ },
+            ),
+        )
+
+        onNodeWithTag("saved_empty_cta").assertIsDisplayed().performClick()
+
+        assertEquals(1, navigated)
+    }
+
+    @Test
+    fun `gecmis bos durumunda CTA gorunur ve malzeme girisine goturur`() = runComposeUiTest {
+        var navigated = 0
+        setContent(
+            content(
+                SavedRecipesUiState(
+                    isLoading = false,
+                    section = SavedSection.HISTORY,
+                    history = emptyList(),
+                ),
+                recipes = emptyList(),
+                onNavigateToIngredients = { navigated++ },
+            ),
+        )
+
+        onNodeWithTag("history_empty").assertIsDisplayed()
+        onNodeWithTag("history_empty_cta").assertIsDisplayed().performClick()
+
+        assertEquals(1, navigated)
     }
 
     // ── Sahiplenme ve pişirme rozetleri (issue #202) ────────────────────────
