@@ -304,7 +304,7 @@ class AdaptiveLayoutTest {
 
     @Test
     fun shoppingList() = auditAdaptive(
-        requiredTags = listOf("clear_checked_button"),
+        requiredTags = listOf("clear_checked_button", "shopping_add_item_button"),
     ) {
         ShoppingListContent(
             state = ShoppingListUiState(isLoading = false, items = ScreenshotFixtures.shoppingItems),
@@ -313,7 +313,9 @@ class AdaptiveLayoutTest {
     }.assertNoViolations("Alışveriş — liste")
 
     @Test
-    fun shoppingEmpty() = auditAdaptive {
+    fun shoppingEmpty() = auditAdaptive(
+        requiredTags = listOf("shopping_add_item_button"),
+    ) {
         ShoppingListContent(
             state = ShoppingListUiState(isLoading = false, items = emptyList()),
             onAction = {},

@@ -33,6 +33,14 @@ interface ShoppingListDao {
     @Query("UPDATE shopping_list_items SET aisleOverride = :aisle WHERE id = :id")
     suspend fun setAisleOverride(id: String, aisle: String?)
 
+    /**
+     * Var olan kalemin adını, miktarını ve birimini günceller (issue #239).
+     * İşaretli durum (`isChecked`), reyon geçersiz kılması (`aisleOverride`),
+     * tarif kaynağı ve eklenme zamanı sorgu dışında bırakılarak korunur.
+     */
+    @Query("UPDATE shopping_list_items SET name = :name, quantity = :quantity, unit = :unit WHERE id = :id")
+    suspend fun updateItem(id: String, name: String, quantity: Double?, unit: String?)
+
     @Query("DELETE FROM shopping_list_items WHERE isChecked = 1")
     suspend fun deleteChecked()
 

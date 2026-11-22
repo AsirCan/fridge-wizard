@@ -47,6 +47,12 @@ class RoomShoppingListRepositoryTest {
             state.value = state.value.map { if (it.id == id) it.copy(aisleOverride = aisle) else it }
         }
 
+        override suspend fun updateItem(id: String, name: String, quantity: Double?, unit: String?) {
+            state.value = state.value.map {
+                if (it.id == id) it.copy(name = name, quantity = quantity, unit = unit) else it
+            }
+        }
+
         override suspend fun deleteChecked() {
             state.value = state.value.filterNot { it.isChecked }
         }
@@ -172,5 +178,67 @@ class RoomShoppingListRepositoryTest {
 
         repository.setAisleOverride("a", null)
         assertEquals(GroceryAisle.PRODUCE.name, repository.observeItems().first().single().rawAisleId)
+    }
+
+    @Test
+    fun `updateItem preserves checked state aisle override recipe source and timestamp`() = runTest {
+        val original = ShoppingListItem(
+            id = "a",
+            name = "domates",
+            quantity = 2.0,
+            unit = MeasurementUnit.PIECE,
+            isChecked = true,
+            sourceRecipeTitle = "Menemen",
+            addedAtEpochMillis = 5_000L,
+            aisleOverrideId = GroceryAisle.OTHER.name,
+        )
+        val untouched = item("b", "ekmek", 1.0, MeasurementUnit.PIECE)
+        repository.addItemsMerging(listOf(original, untouched))
+
+        repository.updateItem(
+            itemId = "a",
+            name = "  çeri domates  ",
+            quantity = 500.0,
+            unit = MeasurementUnit.GRAM,
+        )
+
+        val items = repository.observeItems().first().associateBy { it.id }
+        val updated = items.getValue("a")
+        assertEquals("çeri domates", updated.name)
+        assertEquals(500.0, updated.quantity!!, 0.0001)
+        assertEquals(MeasurementUnit.GRAM, updated.unit)
+        assertTrue(updated.isChecked)
+        assertEquals(GroceryAisle.OTHER.name, updated.aisleOverrideId)
+        assertEquals("Menemen", updated.sourceRecipeTitle)
+        assertEquals(5_000L, updated.addedAtEpochMillis)
+        assertEquals(untouched, items.getValue("b"))
+    }
+
+    @Test
+    fun `updateItem can clear optional quantity and unit while preserving checked and aisle`() = runTest {
+        val original = ShoppingListItem(
+            id = "a",
+            name = "ekmek",
+            quantity = 2.0,
+            unit = MeasurementUnit.PIECE,
+            isChecked = true,
+            addedAtEpochMillis = 2_000L,
+            aisleOverrideId = GroceryAisle.BAKERY.name,
+        )
+        repository.addItemsMerging(listOf(original))
+
+        repository.updateItem(
+            itemId = "a",
+            name = "tam buğday ekmek",
+            quantity = null,
+            unit = null,
+        )
+
+        val updated = repository.observeItems().first().single()
+        assertEquals("tam buğday ekmek", updated.name)
+        assertNull(updated.quantity)
+        assertNull(updated.unit)
+        assertTrue(updated.isChecked)
+        assertEquals(GroceryAisle.BAKERY.name, updated.aisleOverrideId)
     }
 }

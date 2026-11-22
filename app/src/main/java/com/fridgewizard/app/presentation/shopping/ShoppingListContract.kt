@@ -6,6 +6,41 @@ import com.fridgewizard.app.core.model.resolveAisleId
 import com.fridgewizard.app.presentation.mvi.UiAction
 import com.fridgewizard.app.presentation.mvi.UiEffect
 import com.fridgewizard.app.presentation.mvi.UiState
+import com.fridgewizard.shared.measurement.MeasurementUnit
+
+/** Kalem ekleme/düzenleme formunda ad alanı doğrulama hataları (issue #239). */
+enum class ShoppingNameError {
+    REQUIRED,
+    TOO_LONG,
+}
+
+/** Kalem ekleme/düzenleme formunda miktar alanı doğrulama hatası (issue #239). */
+enum class ShoppingQuantityError {
+    INVALID,
+}
+
+/**
+ * Kalem ekleme veya düzenleme diyaloğunun durumu (issue #239).
+ *
+ * [editingItemId] `null` ise yeni kalem eklenir; doluysa var olan kalem
+ * güncellenir. Durum [ShoppingListUiState] ve `SavedStateHandle` üzerinden
+ * ekran döndürme ve süreç ölümünde korunur.
+ */
+data class ShoppingItemEditorState(
+    val editingItemId: String? = null,
+    val nameDraft: String = "",
+    val quantityDraft: String = "",
+    val unit: MeasurementUnit? = null,
+    val nameError: ShoppingNameError? = null,
+    val quantityError: ShoppingQuantityError? = null,
+    val isSaving: Boolean = false,
+) {
+    val isEditing: Boolean get() = editingItemId != null
+
+    /** Ad boşken, doğrulama hatası varken veya kayıt sürerken kaydetme devre dışıdır. */
+    val canSave: Boolean
+        get() = !isSaving && nameDraft.isNotBlank() && nameError == null && quantityError == null
+}
 
 /**
  * Tek bir reyon başlığı ve altındaki kalemler (issue #151).
@@ -47,6 +82,11 @@ data class ShoppingListUiState(
      * mantığının bu bayrağa bakması gerekmiyor.
      */
     val isAisleOrderLearningEnabled: Boolean = false,
+    /**
+     * Açık kalem ekleme/düzenleme diyaloğunun durumu (issue #239).
+     * `null` iken diyalog kapalıdır; açıkken `SavedStateHandle` ile korunur.
+     */
+    val editor: ShoppingItemEditorState? = null,
 ) : UiState {
     val hasCheckedItems: Boolean
         get() = items.any { it.isChecked }
@@ -93,6 +133,18 @@ sealed interface ShoppingListAction : UiAction {
 
     /** Kullanıcının kalem için elle seçtiği reyon (issue #151). */
     data class SetAisle(val itemId: String, val aisleId: String) : ShoppingListAction
+
+    /** Yeni kalem ekleme diyaloğunu açar (issue #239). */
+    data object OpenAddDialog : ShoppingListAction
+
+    /** Var olan kalemi düzenleme diyaloğunu mevcut değerleriyle açar (issue #239). */
+    data class OpenEditDialog(val itemId: String) : ShoppingListAction
+
+    data class EditorNameChanged(val value: String) : ShoppingListAction
+    data class EditorQuantityChanged(val value: String) : ShoppingListAction
+    data class EditorUnitChanged(val unit: MeasurementUnit?) : ShoppingListAction
+    data object SaveEditor : ShoppingListAction
+    data object DismissEditor : ShoppingListAction
 }
 
 sealed interface ShoppingListEffect : UiEffect {

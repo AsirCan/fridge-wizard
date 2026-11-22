@@ -294,6 +294,19 @@
     <string name="shopping_clear_checked_dialog_confirm">Clear</string>
     <string name="shopping_clear_checked_dialog_cancel">Cancel</string>
     <string name="shopping_item_from_recipe">From: %1$s</string>
+    <string name="shopping_add_item_content_desc">Add item</string>
+    <string name="shopping_edit_item_content_desc">Edit %1$s</string>
+    <string name="shopping_add_dialog_title">Add item</string>
+    <string name="shopping_edit_dialog_title">Edit item</string>
+    <string name="shopping_item_name_label">Item name</string>
+    <string name="shopping_item_quantity_label">Amount (optional)</string>
+    <string name="shopping_item_unit_none">No unit</string>
+    <string name="shopping_item_unit_selected">Unit: %1$s</string>
+    <string name="shopping_item_save_button">Save</string>
+    <string name="shopping_item_cancel_button">Cancel</string>
+    <string name="shopping_item_error_name_required">Enter an item name.</string>
+    <string name="shopping_item_error_name_too_long">Item name is too long (max 80 characters).</string>
+    <string name="shopping_item_error_quantity_invalid">Enter a positive number (e.g. 1.5).</string>
 
     <!-- Grocery aisles (issue #151) -->
     <string name="aisle_produce">Produce</string>

@@ -284,6 +284,19 @@
     <string name="shopping_clear_checked_dialog_confirm">Temizle</string>
     <string name="shopping_clear_checked_dialog_cancel">Vazgeç</string>
     <string name="shopping_item_from_recipe">Tarif: %1$s</string>
+    <string name="shopping_add_item_content_desc">Kalem ekle</string>
+    <string name="shopping_edit_item_content_desc">%1$s kalemini düzenle</string>
+    <string name="shopping_add_dialog_title">Kalem ekle</string>
+    <string name="shopping_edit_dialog_title">Kalemi düzenle</string>
+    <string name="shopping_item_name_label">Kalem adı</string>
+    <string name="shopping_item_quantity_label">Miktar (isteğe bağlı)</string>
+    <string name="shopping_item_unit_none">Birim yok</string>
+    <string name="shopping_item_unit_selected">Birim: %1$s</string>
+    <string name="shopping_item_save_button">Kaydet</string>
+    <string name="shopping_item_cancel_button">Vazgeç</string>
+    <string name="shopping_item_error_name_required">Bir kalem adı girin.</string>
+    <string name="shopping_item_error_name_too_long">Kalem adı çok uzun (en fazla 80 karakter).</string>
+    <string name="shopping_item_error_quantity_invalid">Pozitif bir sayı girin (ör. 1,5).</string>
 
     <!-- Market reyonları (issue #151) -->
     <string name="aisle_produce">Manav</string>

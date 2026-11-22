@@ -3,6 +3,7 @@ package com.fridgewizard.app.testing
 import com.fridgewizard.app.core.model.ShoppingListItem
 import com.fridgewizard.app.core.model.ShoppingListMerger
 import com.fridgewizard.app.domain.repository.ShoppingListRepository
+import com.fridgewizard.shared.measurement.MeasurementUnit
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +24,23 @@ class FakeShoppingListRepository : ShoppingListRepository {
         addCallCount++
         if (failOnWrite) throw IOException("simulated persistence failure")
         _items.value = ShoppingListMerger.merge(_items.value, items)
+    }
+
+    override suspend fun updateItem(
+        itemId: String,
+        name: String,
+        quantity: Double?,
+        unit: MeasurementUnit?,
+    ) {
+        if (failOnWrite) throw IOException("simulated persistence failure")
+        val trimmed = name.trim()
+        _items.value = _items.value.map { item ->
+            if (item.id == itemId) {
+                item.copy(name = trimmed, quantity = quantity, unit = unit)
+            } else {
+                item
+            }
+        }
     }
 
     override suspend fun setChecked(itemId: String, checked: Boolean) {

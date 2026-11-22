@@ -2,8 +2,12 @@ package com.fridgewizard.app.presentation.shopping
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithTag
@@ -14,7 +18,9 @@ import com.fridgewizard.app.core.model.GroceryAisle
 import com.fridgewizard.app.screenshot.ScreenshotFixtures
 import com.fridgewizard.app.ui.theme.FridgeWizardTheme
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
+import com.fridgewizard.shared.measurement.MeasurementUnit
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -206,5 +212,113 @@ class ShoppingListContentTest {
             listOf(ShoppingListAction.SetAisle("shp-1", GroceryAisle.DRY_GOODS.name)),
             actions,
         )
+    }
+
+    // --- Elle ekleme ve düzenleme (issue #239) ---
+
+    /**
+     * Düzenleyici gövdesini `BasicAlertDialog` penceresi olmadan çizer.
+     *
+     * Robolectric JVM ortamında `Dialog` + `OutlinedTextField` bileşimi sonsuz
+     * yeniden ölçüm döngüsüne girip `ShadowTrace` kuyruğunu OOM'a taşırıyor ve
+     * aynı sınıfın sonraki testlerini de düşürüyor (bkz. `AisleSettingsContentTest`).
+     * Bu yüzden form davranışı, doğrulama semantiği ve birim menüsü doğrudan
+     * [ShoppingItemEditorDialogContent] üzerinden doğrulanır; pencere
+     * sarmalayıcısının gerçek cihazda açılışı instrumented testlerin konusudur.
+     */
+    private fun editorContent(
+        editor: ShoppingItemEditorState,
+        onAction: (ShoppingListAction) -> Unit = {},
+    ): @Composable () -> Unit = {
+        FridgeWizardTheme {
+            CompositionLocalProvider(LocalReduceMotion provides true) {
+                ShoppingItemEditorDialogContent(editor = editor, onAction = onAction)
+            }
+        }
+    }
+
+    @Test
+    fun `kalem ekle dugmesi ekleme diyalogunu acma aksiyonu verir`() = runComposeUiTest {
+        val actions = mutableListOf<ShoppingListAction>()
+        setContent(content(loaded(emptyList()), actions::add))
+
+        onNodeWithTag("shopping_add_item_button").assertIsDisplayed().performClick()
+
+        assertEquals(listOf(ShoppingListAction.OpenAddDialog), actions)
+    }
+
+    @Test
+    fun `ekleme diyalogu acikken ad bosken kaydet devre disidir`() = runComposeUiTest {
+        setContent(editorContent(ShoppingItemEditorState()))
+
+        onNodeWithTag("shopping_editor_dialog").assertIsDisplayed()
+        onNodeWithTag("shopping_editor_save_button").assertIsDisplayed().assertIsNotEnabled()
+    }
+
+    @Test
+    fun `ekleme diyalogunda ad doluyken kaydet etkindir ve aksiyon verir`() = runComposeUiTest {
+        val actions = mutableListOf<ShoppingListAction>()
+        setContent(
+            editorContent(
+                editor = ShoppingItemEditorState(nameDraft = "Ekmek", quantityDraft = "1,5"),
+                onAction = actions::add,
+            ),
+        )
+
+        onNodeWithTag("shopping_editor_save_button").assertIsEnabled().performClick()
+
+        assertEquals(listOf(ShoppingListAction.SaveEditor), actions)
+    }
+
+    @Test
+    fun `gecersiz miktar hata semantigi gosterir ve kaydeti kapatir`() = runComposeUiTest {
+        setContent(
+            editorContent(
+                editor = ShoppingItemEditorState(
+                    nameDraft = "Süt",
+                    quantityDraft = "abc",
+                    quantityError = ShoppingQuantityError.INVALID,
+                ),
+            ),
+        )
+
+        // `supportingText`, `OutlinedTextField`'ın birleşik semantik düğümünde
+        // toplanır ve `TestTag` üst düğüme taşınmaz; bu yüzden birleştirilmemiş
+        // ağaçtan sorgulanır.
+        onNodeWithTag("shopping_editor_quantity_error", useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithTag("shopping_editor_save_button").assertIsNotEnabled()
+        val errorSemantic = onNodeWithTag("shopping_editor_quantity_field")
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.Error)
+        assertTrue("Miktar alanı hata semantiği taşımalı", !errorSemantic.isNullOrBlank())
+    }
+
+    @Test
+    fun `duzenle dugmesi kalem adini iceren erisilebilir ad tasir ve aksiyon verir`() = runComposeUiTest {
+        val actions = mutableListOf<ShoppingListAction>()
+        setContent(content(loaded(ScreenshotFixtures.shoppingItems), actions::add))
+
+        val editNode = onNodeWithTag("shopping_edit_button_shp-1")
+        val description = editNode.fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.ContentDescription)
+            ?.joinToString(" ")
+            .orEmpty()
+        assertTrue("Düzenleme açıklaması kalem adını içermeli: $description", description.contains("Kekik"))
+
+        editNode.performClick()
+        assertEquals(listOf(ShoppingListAction.OpenEditDialog("shp-1")), actions)
+    }
+
+    @Test
+    fun `birim secicisi secenekleri acar ve birim degisimi aksiyonu verir`() = runComposeUiTest {
+        val actions = mutableListOf<ShoppingListAction>()
+        setContent(editorContent(ShoppingItemEditorState(nameDraft = "Un"), actions::add))
+
+        onNodeWithTag("shopping_editor_unit_button").performClick()
+        onNodeWithTag("shopping_editor_unit_option_${MeasurementUnit.KILOGRAM.name}").performClick()
+
+        assertEquals(listOf(ShoppingListAction.EditorUnitChanged(MeasurementUnit.KILOGRAM)), actions)
     }
 }
