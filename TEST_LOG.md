@@ -46,7 +46,7 @@
 ### 22 Kasım 2026 (üçüncü giriş) — Süreç: token tasarrufu (dal chore/token-tasarrufu-surec)
 
 - **Değişti:** TEST_LOG 509 KB'tan ~59 KB'a indi; 143 eski giriş `docs/test-log-arsiv/2026-MM.md` dosyalarına içerik değiştirilmeden taşındı. Başlık sayısı (158) ve gövdeler birebir doğrulandı. Kısa giriş şablonu eklendi. `CLAUDE.md` 9,4 KB'tan 3,7 KB'a indi: kurallar korundu, olaylar `docs/surec-dersleri.md`'ye, Dependabot prosedürü `docs/ci-cd.md`'ye taşındı. Yeni kural: issue bitene kadar tek dal. `scripts/ci-ozet.sh` eklendi; `device-tests.yml` test sayısını `DEVICE_TEST_TOTALS` satırıyla loga ve job summary'ye yazıyor.
-- **Koşuldu:** `gradlew.bat :app:testDebugUnitTest --tests "*architecture*"` (worktree) → 59 test, 0 hata, 0 atlanan (`ToolchainVersionConsistencyTest` dahil; sürüm tablosu bozulmadı). `scripts/ci-ozet.sh 255` → PR kontrolleri ve dalın son Device Tests koşusu 11 sn'de, model kullanılmadan listelendi.
+- **Koşuldu:** `gradlew.bat :app:testDebugUnitTest --tests "*architecture*"` (worktree) → 59 test, 0 hata, 0 atlanan (`ToolchainVersionConsistencyTest` dahil; sürüm tablosu bozulmadı). `scripts/ci-ozet.sh 255` → PR kontrolleri ve dalın son Device Tests koşusu 11 sn'de, model kullanılmadan listelendi. Device Tests (run 45015533960) → `gmd-android-test` ve `release-build` success; yeni özet adımı `DEVICE_TEST_TOTALS files=1 tests=79 failures=0 errors=0 skipped=0` yazdı ve `scripts/ci-ozet.sh` bu satırı okudu. PR #256 CI: `build-test-lint`, `backend-contract`, `gitleaks` pass; atlanan iş yok.
 - **Koşulmadı:** Tam `testDebugUnitTest` — yalnız belge, betik ve workflow değişti; ürün kodu değişmedi.
 
 ### 22 Kasım 2026 (ikinci giriş) — #241 cihaz testi: tarif ekranında kaydet düğmesine kaydırarak ulaşılır (dal fix/241-cihaz-testi-kaydir)
