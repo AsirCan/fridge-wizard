@@ -43,6 +43,25 @@
 
 > Son 15 giriş burada; daha eskileri ay ay [`docs/test-log-arsiv/`](docs/test-log-arsiv/) altında. Giriş eklenince en alttaki giriş ilgili ay dosyasının en üstüne taşınır.
 
+### 22 Kasım 2026 (dördüncü giriş) — #239 kapalı test öncesi UX/l10n hızlı kazanımları, beş madde (dal fix/239-paylasim-karti-l10n)
+
+- **Değişti:**
+  1. Paylaşım kartında mutfak, birim ve miktar yerelleştirildi; içe aktarma önizlemesi ortak `formatQuantity`'yi kullanıyor.
+  2. Alışveriş listesine elle kalem ekleme ve düzenleme. Şema değişmedi (v10). Düzenleme de `ShoppingListMerger` kuralıyla birleşiyor. Miktar 0,001–100000 aralığında.
+  3. Boş durum ve tarif hata ekranlarına CTA. `core-splashscreen` 1.0.1 ile LOADING sırasında açılış ekranı. Kaydırma + ortalama kalıbı ortak `ScrollableViewportColumn`'a çıkarıldı.
+  4. Kamera ve izin gerekçesi ekranları %200 fontta kaydırılabiliyor ve üç ekran kapısına alındı.
+  5. Giriş kapalıyken kota ekranındaki hesap notu gizleniyor.
+- **Koşuldu:**
+  - `gradlew.bat :core:model:test testDebugUnitTest lintDebug compileDebugAndroidTestKotlin assembleRelease` → app 1277 test, 0 hata, 6 atlanan (`Store*Generator`, önceden de vardı); core:model 138/138; lint, androidTest derlemesi ve release ✅.
+  - `Screenshot Record` (run 45019747718, Linux) → yalnız beklenen 6 ekranın 48 altını değişti: `camera_permission_rationale`, `camera_permission_denied`, `recipe_error`, `saved_empty`, `shopping_empty`, `shopping_list`.
+  - Device Tests (madde 1 sonrası, run 45012540220) → 79/79.
+  - Device Tests son kod (run 45021071982) → `gmd-android-test` ve `release-build` success; 84 test, 0 hata, 0 atlanan (yeni `ShoppingListDaoTest` ve `ShoppingItemEditorDialogTest` dahil). PR CI: `build-test-lint`, `backend-contract`, `backend-image`, `gitleaks` pass; atlanan iş yok.
+- **Koşulmadı:**
+  - Alışveriş düzenleyici diyaloğunun pencere olarak açılışı Robolectric'te çizilemiyor (`AlertDialog` + `OutlinedTextField`, bkz. `AisleSettingsContentTest`). İçerik birim testinde; pencere `ShoppingItemEditorDialogTest` (cihaz) ile test ediliyor.
+- **Not:**
+  - Çapraz review: Gemini 4 Argon (High). Madde 1'den 2 bulgu (boş `LocaleList`, totolojik test), madde 2–5'ten 3 bulgu (süreç ölümünde doğrulama, yeniden adlandırmada birleştirme, uç miktar yuvarlaması) düzeltildi.
+  - Yönetici incelemesi iki düzen regresyonunu yakaladı: `verticalScroll` + `SpaceBetween`/`Center`. Kamera çekim düğmesi alttan kopacaktı, boş durumlar da ortalanmayacaktı.
+
 ### 22 Kasım 2026 (üçüncü giriş) — Süreç: token tasarrufu (dal chore/token-tasarrufu-surec)
 
 - **Değişti:** TEST_LOG 509 KB'tan ~59 KB'a indi; 143 eski giriş `docs/test-log-arsiv/2026-MM.md` dosyalarına içerik değiştirilmeden taşındı. Başlık sayısı (158) ve gövdeler birebir doğrulandı. Kısa giriş şablonu eklendi. `CLAUDE.md` 9,4 KB'tan 3,7 KB'a indi: kurallar korundu, olaylar `docs/surec-dersleri.md`'ye, Dependabot prosedürü `docs/ci-cd.md`'ye taşındı. Yeni kural: issue bitene kadar tek dal. `scripts/ci-ozet.sh` eklendi; `device-tests.yml` test sayısını `DEVICE_TEST_TOTALS` satırıyla loga ve job summary'ye yazıyor.
@@ -422,33 +441,6 @@
 | FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY yolu (Son Uygulamalar'dan dönüşte eski paylaşımın yeniden işlenmemesi) ve gerçek süreç ölümü | Cihaz testinde üretilemez; yalnız IncomingShareParserTest (JVM) ile doğrulandı. Elle doğrulama YAPILMADI — yerelde bağlı cihaz ve elle kullanılabilecek AVD yoktu. ADR-0014 Karar 7'deki "elle doğrulanır" maddesi açık; çalıştırılmamış test başarılı sayılmaz. |
 | Gerçek tarayıcının Paylaş menüsünden uçtan uca deneme | Elle denenmedi; menü kaydı queryIntentActivities ile, niyet akışı açık ACTION_SEND niyetiyle cihazda doğrulandı. |
 | verifyRoborazziDebug | Windows'ta koşulmadı (altınlar Linux'ta üretilir, ortam farkı). Yeni altın üretilmedi: uyarı varsayılan kapalı, mevcut fikstürler değişmedi; ScreenScreenshotTest JVM'de geçti. |
-
-### 19 Kasım 2026 (üçüncü giriş) — #199–#204 kod incelemesi takip düzeltmeleri (dal fix/ux-series-followups)
-
-**Ne değişti**
-
-| Kapsam | Değişiklik |
-|---|---|
-| #199 onboarding | Ayarlar'dan yeniden açılışta "Atla" artık tercihleri yazmıyor ve hiçbir yol kileri yeniden tohumlamıyor; 4. sayfa kayıtlı tercihlerle açılıyor. |
-| #199 onboarding — bayrak okuma | Bayrak okuma hatası ilk açılış sayılıp tercihleri eziyordu; artık yıkıcı olmayan taraf seçiliyor. |
-| #199 onboarding — `SavedStateHandle` | Kullanıcının erken seçimi `SavedStateHandle`'a yazılınca "süreç ölümünden geri yüklendi" sanılıp tercih okuması hiç yapılmıyordu; yeni test bunu kırmızıyla yakaladı, ardından düzeltildi. |
-| #199 ingredients | `defaultServings`/`defaultMaxTimeMinutes` artık collect ediliyor; elle düzenlenmemiş alan canlı güncelleniyor. |
-| #200 | `FIRST_RECIPE` `canContinue` kullanıyor. |
-| #201 | Yükleme aşamalarında dış birleştirme kaldırıldı; her satır kendi birleşik düğümü + `liveRegion` Polite; tüm aşama durumları TalkBack'te ayrı okunuyor. Yeni test: `RecipeLoadingAccessibilityTest`. |
-| #203 | #104 yedekleme çerçevesi yalnız `session == null` ve `signInAvailability()` true iken; kayıtlı tarifte geçmişteki silinme rozeti gizli; `isPantrySeedNoticePending` akışına `.catch`. |
-| #204 | Aylık eşdeğer ve tarif başı tutar para birimi alt birimi ölçeğinde `RoundingMode.CEILING` (ör. tarif başı 0,83 ₺ → 0,84 ₺); `BillingUnavailable` için ayrı TR/EN metin ve Tekrar dene gizli; kullanılmayan `Unavailable.isSignedIn` kaldırıldı; kota dolu değilse ekran Hidden; `QuotaLimitContent` `MAX_CONTENT_WIDTH` ile sınırlı; `QuotaIndicator` TalkBack'te tek düğüm (`clearAndSetSemantics`). `IngredientsContentTest` ve `SettingsContentTest`'teki 4 kota testi `onNodeWithContentDescription`'a geçirildi (ilk koşuda bu 4 test kırmızıydı, beklenen kırılma). |
-
-**Nasıl doğrulandı (`fix/ux-series-followups`)**
-
-| Kapsam | Sonuç |
-|---|---|
-| `gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease` (Windows) | ✅ `:app` 1037 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut, bu işle ilgisiz; #204 girişindeki 6 ile değişmedi); `lintDebug` ✅; `assembleDebug` ✅; `assembleRelease` ✅ (R8 ve `lintVitalRelease` dahil). #204 girişindeki 1008'den +29 test. İlk koşu: 1037 testten 5 kırmızı (4 kota içerik testi + 1 onboarding yarış testi), düzeltildi. |
-| Screenshot Record (Linux, run 44495785910) | ✅ 9 altın yenilendi, hepsi `quota_limit_ready_*` (tarif başı 0,84 ₺); tarif yükleme ekranı altınları değişmedi — #201 değişikliği yalnız semantik. |
-| Device Tests (`workflow_dispatch`, run 44495790320) | ✅ `release-build` + `gmd-android-test` yeşil, düşen test yok. |
-
-**Koşulmayanlar**
-
-Yok.
 
 ## Coverage Geçmişi
 
