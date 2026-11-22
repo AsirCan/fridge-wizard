@@ -14,6 +14,8 @@ class FakeShoppingListRepository : ShoppingListRepository {
     var failOnWrite: Boolean = false
     var addCallCount: Int = 0
         private set
+    var updateCallCount: Int = 0
+        private set
 
     private val _items = MutableStateFlow<List<ShoppingListItem>>(emptyList())
     val items: List<ShoppingListItem> get() = _items.value
@@ -32,15 +34,15 @@ class FakeShoppingListRepository : ShoppingListRepository {
         quantity: Double?,
         unit: MeasurementUnit?,
     ) {
+        updateCallCount++
         if (failOnWrite) throw IOException("simulated persistence failure")
-        val trimmed = name.trim()
-        _items.value = _items.value.map { item ->
-            if (item.id == itemId) {
-                item.copy(name = trimmed, quantity = quantity, unit = unit)
-            } else {
-                item
-            }
-        }
+        _items.value = ShoppingListMerger.updateAndMerge(
+            existing = _items.value,
+            itemId = itemId,
+            name = name,
+            quantity = quantity,
+            unit = unit,
+        )
     }
 
     override suspend fun setChecked(itemId: String, checked: Boolean) {

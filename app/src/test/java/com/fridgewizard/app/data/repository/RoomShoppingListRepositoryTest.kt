@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -240,5 +241,69 @@ class RoomShoppingListRepositoryTest {
         assertNull(updated.unit)
         assertTrue(updated.isChecked)
         assertEquals(GroceryAisle.BAKERY.name, updated.aisleOverrideId)
+    }
+
+    @Test
+    fun `updateItem merges renamed unchecked item into existing unchecked item`() = runTest {
+        repository.addItemsMerging(
+            listOf(
+                item("a", "Domates", 2.0, MeasurementUnit.PIECE),
+                ShoppingListItem(
+                    id = "b",
+                    name = "Biber",
+                    quantity = 1.0,
+                    unit = MeasurementUnit.PIECE,
+                    addedAtEpochMillis = 2_000L,
+                    aisleOverrideId = GroceryAisle.OTHER.name,
+                ),
+            ),
+        )
+
+        repository.updateItem(
+            itemId = "b",
+            name = "Domates",
+            quantity = 1.0,
+            unit = MeasurementUnit.PIECE,
+        )
+
+        val items = repository.observeItems().first()
+        assertEquals(1, items.size)
+        val merged = items.single()
+        assertEquals("Domates", merged.name)
+        assertEquals(3.0, merged.quantity!!, 0.0001)
+        assertEquals(MeasurementUnit.PIECE, merged.unit)
+        assertFalse(merged.isChecked)
+        assertEquals(GroceryAisle.OTHER.name, merged.aisleOverrideId)
+    }
+
+    @Test
+    fun `updateItem does not merge when colliding item is checked`() = runTest {
+        repository.addItemsMerging(
+            listOf(
+                ShoppingListItem(
+                    id = "a",
+                    name = "Domates",
+                    quantity = 2.0,
+                    unit = MeasurementUnit.PIECE,
+                    isChecked = true,
+                    addedAtEpochMillis = 1_000L,
+                ),
+                item("b", "Biber", 1.0, MeasurementUnit.PIECE),
+            ),
+        )
+
+        repository.updateItem(
+            itemId = "b",
+            name = "Domates",
+            quantity = 1.0,
+            unit = MeasurementUnit.PIECE,
+        )
+
+        val items = repository.observeItems().first()
+        assertEquals(2, items.size)
+        val checked = items.single { it.isChecked }
+        val unchecked = items.single { !it.isChecked }
+        assertEquals(2.0, checked.quantity!!, 0.0001)
+        assertEquals(1.0, unchecked.quantity!!, 0.0001)
     }
 }

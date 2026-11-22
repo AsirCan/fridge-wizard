@@ -782,4 +782,5 @@ private fun ShoppingNameError.toMessageRes(): Int = when (this) {
 
 private fun ShoppingQuantityError.toMessageRes(): Int = when (this) {
     ShoppingQuantityError.INVALID -> R.string.shopping_item_error_quantity_invalid
+    ShoppingQuantityError.OUT_OF_RANGE -> R.string.shopping_item_error_quantity_out_of_range
 }

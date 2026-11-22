@@ -19,6 +19,8 @@ import com.fridgewizard.app.presentation.mvi.MviViewModel
 import com.fridgewizard.shared.contract.RecipeRequestLimits
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.text.NumberFormat
 import java.util.Locale
 import javax.inject.Inject
@@ -131,7 +133,7 @@ class ShoppingListViewModel @Inject constructor(
                 copy(
                     editor = currentEditor.copy(
                         nameDraft = action.value,
-                        nameError = validateName(action.value),
+                        nameError = validateShoppingItemName(action.value),
                     ),
                 )
             }
@@ -141,7 +143,7 @@ class ShoppingListViewModel @Inject constructor(
                 copy(
                     editor = currentEditor.copy(
                         quantityDraft = action.value,
-                        quantityError = validateQuantity(action.value),
+                        quantityError = validateShoppingItemQuantity(action.value),
                     ),
                 )
             }
@@ -161,13 +163,17 @@ class ShoppingListViewModel @Inject constructor(
 
     private fun openEditDialog(itemId: String) {
         val item = state.value.items.firstOrNull { it.id == itemId } ?: return
+        val nameDraft = item.name
+        val quantityDraft = item.quantity?.let { formatQuantityForDraft(it) }.orEmpty()
         setState {
             copy(
                 editor = ShoppingItemEditorState(
                     editingItemId = item.id,
-                    nameDraft = item.name,
-                    quantityDraft = item.quantity?.let { formatQuantityForDraft(it) }.orEmpty(),
+                    nameDraft = nameDraft,
+                    quantityDraft = quantityDraft,
                     unit = item.unit,
+                    nameError = validateShoppingItemName(nameDraft),
+                    quantityError = validateShoppingItemQuantity(quantityDraft),
                 ),
             )
         }
@@ -177,8 +183,11 @@ class ShoppingListViewModel @Inject constructor(
         val currentEditor = state.value.editor ?: return
         if (currentEditor.isSaving) return
 
-        val nameError = validateName(currentEditor.nameDraft)
-        val quantityError = validateQuantity(currentEditor.quantityDraft)
+        // Kaydetme hiçbir zaman ham veya önceden hesaplanmış hata alanlarına
+        // güvenmez; taslaklar her kaydetme isteğinde yeniden doğrulanır.
+        val nameError = validateShoppingItemName(currentEditor.nameDraft)
+        val quantityResult = evaluateShoppingQuantity(currentEditor.quantityDraft)
+        val quantityError = (quantityResult as? QuantityParseResult.Invalid)?.error
         if (nameError != null || quantityError != null) {
             setState {
                 copy(
@@ -192,7 +201,11 @@ class ShoppingListViewModel @Inject constructor(
         }
 
         val trimmedName = currentEditor.nameDraft.trim()
-        val parsedQuantity = parseShoppingQuantity(currentEditor.quantityDraft)
+        val parsedQuantity = when (quantityResult) {
+            QuantityParseResult.Empty -> null
+            is QuantityParseResult.Valid -> quantityResult.value
+            is QuantityParseResult.Invalid -> return
+        }
         val selectedUnit = currentEditor.unit
         val editingId = currentEditor.editingItemId
 
@@ -231,20 +244,6 @@ class ShoppingListViewModel @Inject constructor(
             }
             setState { copy(editor = null) }
         }
-    }
-
-    private fun validateName(raw: String): ShoppingNameError? {
-        val trimmed = raw.trim()
-        return when {
-            trimmed.isEmpty() -> ShoppingNameError.REQUIRED
-            trimmed.length > RecipeRequestLimits.MAX_INGREDIENT_NAME_LENGTH -> ShoppingNameError.TOO_LONG
-            else -> null
-        }
-    }
-
-    private fun validateQuantity(raw: String): ShoppingQuantityError? {
-        if (raw.isBlank()) return null
-        return if (parseShoppingQuantity(raw) == null) ShoppingQuantityError.INVALID else null
     }
 
     /**
@@ -287,9 +286,10 @@ class ShoppingListViewModel @Inject constructor(
      * - [ShoppingListUiState.isGroupedByAisle]: DataStore'da kalıcı ve `init`
      *   onu yeniden okur; Bundle'a ikinci bir kopya yazmak iki doğruluk
      *   kaynağı üretirdi (ADR-0014 Karar 2).
-     * - [ShoppingItemEditorState.nameError] / [ShoppingItemEditorState.quantityError]
-     *   / [ShoppingItemEditorState.isSaving]: anlık geri bildirim ve uçucu
-     *   işlem bayrağı (ADR-0014 Karar 2).
+     * - [ShoppingItemEditorState.nameError] / [ShoppingItemEditorState.quantityError]:
+     *   Bundle'a yazılmaz; geri yüklemede [restoredShoppingListState] taslakları
+     *   aynı doğrulama fonksiyonundan geçirerek deterministik olarak yeniden üretir.
+     * - [ShoppingItemEditorState.isSaving]: uçucu işlem bayrağı (ADR-0014 Karar 2).
      */
     override fun onStateChanged(state: ShoppingListUiState) {
         savedState[KEY_COLLAPSED_AISLES] = SavedStateCodec.encodeStrings(state.collapsedAisleIds)
@@ -303,41 +303,101 @@ class ShoppingListViewModel @Inject constructor(
 }
 
 private const val KEY_COLLAPSED_AISLES = "shopping_collapsed_aisles"
-private const val KEY_EDITOR_OPEN = "shopping_editor_open"
-private const val KEY_EDITOR_ITEM_ID = "shopping_editor_item_id"
-private const val KEY_EDITOR_NAME = "shopping_editor_name"
-private const val KEY_EDITOR_QUANTITY = "shopping_editor_quantity"
-private const val KEY_EDITOR_UNIT = "shopping_editor_unit"
+internal const val KEY_EDITOR_OPEN = "shopping_editor_open"
+internal const val KEY_EDITOR_ITEM_ID = "shopping_editor_item_id"
+internal const val KEY_EDITOR_NAME = "shopping_editor_name"
+internal const val KEY_EDITOR_QUANTITY = "shopping_editor_quantity"
+internal const val KEY_EDITOR_UNIT = "shopping_editor_unit"
 
+private const val QUANTITY_MAX_FRACTION_DIGITS = 3
+private val MIN_SHOPPING_QUANTITY = BigDecimal("0.001")
+private val MAX_SHOPPING_QUANTITY = BigDecimal("100000")
 private val QUANTITY_PATTERN = Regex("""^(\d+([.,]\d+)?|[.,]\d+)$""")
 
+private sealed interface QuantityParseResult {
+    data object Empty : QuantityParseResult
+    data class Valid(val value: Double) : QuantityParseResult
+    data class Invalid(val error: ShoppingQuantityError) : QuantityParseResult
+}
+
+private fun validateShoppingItemName(raw: String): ShoppingNameError? {
+    val trimmed = raw.trim()
+    return when {
+        trimmed.isEmpty() -> ShoppingNameError.REQUIRED
+        trimmed.length > RecipeRequestLimits.MAX_INGREDIENT_NAME_LENGTH -> ShoppingNameError.TOO_LONG
+        else -> null
+    }
+}
+
+private fun validateShoppingItemQuantity(raw: String): ShoppingQuantityError? =
+    (evaluateShoppingQuantity(raw) as? QuantityParseResult.Invalid)?.error
+
 /**
- * Kullanıcı girdisinden pozitif ondalık miktar ayrıştırır (issue #239).
+ * Miktar taslağını tek yerde doğrular ve [QUANTITY_MAX_FRACTION_DIGITS]
+ * hassasiyetine yuvarlar (issue #239).
  *
  * Hem Türkçe virgül (`"1,5"`) hem İngilizce nokta (`"1.5"`) ondalık ayracını
- * yerel ayardan bağımsız olarak kabul eder. Boş girdi, harf, birden çok ayraç
- * veya sıfır ve altı değerler `null` döner.
+ * kabul eder. En küçük kabul edilen değer `0,001`, üst sınır `100000`'dir;
+ * 3 ondalık basamağa yuvarlandığında 0'a düşecek çok küçük sayılar veya üst
+ * sınırı aşan değerler reddedilir, böylece ayrıştırma ile [formatQuantityForDraft]
+ * her zaman aynı hassasiyeti paylaşır.
  */
-internal fun parseShoppingQuantity(raw: String): Double? {
+private fun evaluateShoppingQuantity(raw: String): QuantityParseResult {
     val trimmed = raw.trim()
-    if (trimmed.isEmpty() || !QUANTITY_PATTERN.matches(trimmed)) return null
-    val value = trimmed.replace(',', '.').toDoubleOrNull() ?: return null
-    return value.takeIf { it.isFinite() && it > 0.0 }
+    if (trimmed.isEmpty()) return QuantityParseResult.Empty
+    if (!QUANTITY_PATTERN.matches(trimmed)) {
+        return QuantityParseResult.Invalid(ShoppingQuantityError.INVALID)
+    }
+    val decimal = trimmed.replace(',', '.').toBigDecimalOrNull()
+        ?: return QuantityParseResult.Invalid(ShoppingQuantityError.INVALID)
+    if (decimal <= BigDecimal.ZERO) {
+        return QuantityParseResult.Invalid(ShoppingQuantityError.INVALID)
+    }
+    if (decimal < MIN_SHOPPING_QUANTITY || decimal > MAX_SHOPPING_QUANTITY) {
+        return QuantityParseResult.Invalid(ShoppingQuantityError.OUT_OF_RANGE)
+    }
+    val rounded = decimal.setScale(QUANTITY_MAX_FRACTION_DIGITS, RoundingMode.HALF_UP)
+    if (rounded < MIN_SHOPPING_QUANTITY || rounded > MAX_SHOPPING_QUANTITY) {
+        return QuantityParseResult.Invalid(ShoppingQuantityError.OUT_OF_RANGE)
+    }
+    val asDouble = rounded.toDouble()
+    if (!asDouble.isFinite()) {
+        return QuantityParseResult.Invalid(ShoppingQuantityError.OUT_OF_RANGE)
+    }
+    return QuantityParseResult.Valid(asDouble)
 }
 
 /**
- * Düzenleme alanına doldurulacak miktar metnini binlik ayraç olmadan locale'e
- * uygun biçimler: tam sayılar `"2"`, ondalıklar TR'de `"1,5"`, EN'de `"1.5"`.
+ * Kullanıcı girdisinden geçerli ondalık miktar ayrıştırır (issue #239).
+ *
+ * Boş girdi, geçersiz biçim, sıfır ve altı değerler veya `0,001..100000`
+ * aralığı dışındaki sayılar `null` döner.
  */
-private fun formatQuantityForDraft(quantity: Double, locale: Locale = Locale.getDefault()): String =
-    if (quantity % 1.0 == 0.0) {
-        quantity.toLong().toString()
+internal fun parseShoppingQuantity(raw: String): Double? =
+    (evaluateShoppingQuantity(raw) as? QuantityParseResult.Valid)?.value
+
+/**
+ * Düzenleme alanına doldurulacak miktar metnini [parseShoppingQuantity] ile
+ * aynı [QUANTITY_MAX_FRACTION_DIGITS] hassasiyetinde ve binlik ayraç olmadan
+ * yerel ayara uygun biçimler: tam sayılar `"2"`, ondalıklar TR'de `"1,5"` /
+ * `"0,001"`, EN'de `"1.5"` / `"0.001"`.
+ */
+internal fun formatQuantityForDraft(quantity: Double, locale: Locale = Locale.getDefault()): String {
+    if (!quantity.isFinite()) return ""
+    val rounded = BigDecimal.valueOf(quantity)
+        .setScale(QUANTITY_MAX_FRACTION_DIGITS, RoundingMode.HALF_UP)
+        .stripTrailingZeros()
+    if (rounded.compareTo(BigDecimal.ZERO) == 0) return "0"
+    return if (rounded.scale() <= 0) {
+        rounded.toPlainString()
     } else {
         NumberFormat.getNumberInstance(locale).apply {
             isGroupingUsed = false
-            maximumFractionDigits = 3
-        }.format(quantity)
+            roundingMode = RoundingMode.HALF_UP
+            maximumFractionDigits = QUANTITY_MAX_FRACTION_DIGITS
+        }.format(rounded)
     }
+}
 
 /**
  * Süreç ölümünden sonra daraltılmış reyonları ve açık kalem taslağını geri
@@ -345,16 +405,22 @@ private fun formatQuantityForDraft(quantity: Double, locale: Locale = Locale.get
  *
  * Reyon kimlikleri doğrulanmadan geri yüklenir: silinmiş bir reyonun kimliği
  * kümede kalsa bile zararsızdır — o kimlikle eşleşen grup zaten çizilmez.
- * Birim adı bilinmiyorsa (sürüm farkı) `null`'a düşer, çökmez.
+ * Birim adı bilinmiyorsa (sürüm farkı) `null`'a düşer, çökmez. Taslak alanları
+ * geri yüklemede aynı doğrulama fonksiyonlarından geçirilir ki süreç ölümünde
+ * geçersiz bir taslakla "Kaydet" etkinleşmesin.
  */
 private fun SavedStateHandle.restoredShoppingListState(): ShoppingListUiState {
     val editor = if (get<Boolean>(KEY_EDITOR_OPEN) == true) {
         val savedUnit = get<String>(KEY_EDITOR_UNIT)
+        val nameDraft = get<String>(KEY_EDITOR_NAME).orEmpty()
+        val quantityDraft = get<String>(KEY_EDITOR_QUANTITY).orEmpty()
         ShoppingItemEditorState(
             editingItemId = get<String>(KEY_EDITOR_ITEM_ID),
-            nameDraft = get<String>(KEY_EDITOR_NAME).orEmpty(),
-            quantityDraft = get<String>(KEY_EDITOR_QUANTITY).orEmpty(),
+            nameDraft = nameDraft,
+            quantityDraft = quantityDraft,
             unit = savedUnit?.let { name -> MeasurementUnit.entries.firstOrNull { it.name == name } },
+            nameError = validateShoppingItemName(nameDraft),
+            quantityError = validateShoppingItemQuantity(quantityDraft),
         )
     } else {
         null

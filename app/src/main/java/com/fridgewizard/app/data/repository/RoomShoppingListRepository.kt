@@ -29,12 +29,16 @@ class RoomShoppingListRepository(
         quantity: Double?,
         unit: MeasurementUnit?,
     ) {
-        dao.updateItem(
-            id = itemId,
-            name = name.trim(),
+        val existing = dao.getAll().map(mapper::toDomain)
+        if (existing.none { it.id == itemId }) return
+        val merged = ShoppingListMerger.updateAndMerge(
+            existing = existing,
+            itemId = itemId,
+            name = name,
             quantity = quantity,
-            unit = unit?.canonical,
+            unit = unit,
         )
+        dao.replaceAll(merged.map(mapper::toEntity))
     }
 
     override suspend fun setChecked(itemId: String, checked: Boolean) {

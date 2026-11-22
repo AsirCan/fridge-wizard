@@ -12,6 +12,7 @@ import com.fridgewizard.app.testing.FakeShoppingAisleRepository
 import com.fridgewizard.app.testing.FakeShoppingListRepository
 import com.fridgewizard.app.testing.FakeUserPreferencesRepository
 import com.fridgewizard.app.testing.afterProcessDeath
+import java.util.Locale
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -612,5 +613,155 @@ class ShoppingListViewModelTest {
         assertFalse(viewModel.state.value.editor!!.isSaving)
         assertEquals("ekmek", viewModel.state.value.editor!!.nameDraft)
         assertEquals(ShoppingListEffect.OperationFailed, viewModel.effects.first())
+    }
+
+    @Test
+    fun `surec olumunden sonra gecersiz miktar taslagi yeniden dogrulanir ve kaydet yazmaz`() = runTest(testDispatcher) {
+        val savedState = SavedStateHandle(
+            mapOf(
+                KEY_EDITOR_OPEN to true,
+                KEY_EDITOR_NAME to "Süt",
+                KEY_EDITOR_QUANTITY to "abc",
+            ),
+        )
+        val viewModel = createViewModel(savedState)
+        advanceUntilIdle()
+
+        val editor = viewModel.state.value.editor
+        assertNotNull(editor)
+        assertFalse(editor!!.canSave)
+        assertEquals(ShoppingQuantityError.INVALID, editor.quantityError)
+        assertNull(editor.nameError)
+
+        viewModel.onAction(ShoppingListAction.SaveEditor)
+        advanceUntilIdle()
+
+        assertEquals(0, repository.addCallCount)
+        assertEquals(0, repository.updateCallCount)
+        assertTrue(repository.items.isEmpty())
+    }
+
+    @Test
+    fun `surec olumunden sonra gecersiz ad taslagi yeniden dogrulanir ve kaydet yazmaz`() = runTest(testDispatcher) {
+        val savedState = SavedStateHandle(
+            mapOf(
+                KEY_EDITOR_OPEN to true,
+                KEY_EDITOR_NAME to "a".repeat(81),
+                KEY_EDITOR_QUANTITY to "2",
+            ),
+        )
+        val viewModel = createViewModel(savedState)
+        advanceUntilIdle()
+
+        val editor = viewModel.state.value.editor
+        assertNotNull(editor)
+        assertFalse(editor!!.canSave)
+        assertEquals(ShoppingNameError.TOO_LONG, editor.nameError)
+        assertNull(editor.quantityError)
+
+        viewModel.onAction(ShoppingListAction.SaveEditor)
+        advanceUntilIdle()
+
+        assertEquals(0, repository.addCallCount)
+        assertEquals(0, repository.updateCallCount)
+        assertTrue(repository.items.isEmpty())
+    }
+
+    @Test
+    fun `duzenlemede yeniden adlandirilan kalem ayni ad ve birimdeki isaretsiz kalemle birlesir`() =
+        runTest(testDispatcher) {
+            repository.addItemsMerging(
+                listOf(
+                    ShoppingListItem(
+                        id = "a",
+                        name = "Domates",
+                        quantity = 2.0,
+                        unit = MeasurementUnit.PIECE,
+                        addedAtEpochMillis = 1_000L,
+                    ),
+                    ShoppingListItem(
+                        id = "b",
+                        name = "Biber",
+                        quantity = 1.0,
+                        unit = MeasurementUnit.PIECE,
+                        addedAtEpochMillis = 2_000L,
+                    ),
+                ),
+            )
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            viewModel.onAction(ShoppingListAction.OpenEditDialog("b"))
+            viewModel.onAction(ShoppingListAction.EditorNameChanged("Domates"))
+            viewModel.onAction(ShoppingListAction.SaveEditor)
+            advanceUntilIdle()
+
+            assertNull(viewModel.state.value.editor)
+            val merged = repository.items.single()
+            assertEquals("Domates", merged.name)
+            assertEquals(3.0, merged.quantity!!, 0.0001)
+            assertEquals(MeasurementUnit.PIECE, merged.unit)
+        }
+
+    @Test
+    fun `uc miktar sinirlari reddedilir ve en kucuk gecerli miktar geri bicimlenir`() {
+        assertNull(parseShoppingQuantity("0,0004"))
+        assertNull(parseShoppingQuantity("100001"))
+        assertNull(parseShoppingQuantity("99999999999999999999"))
+
+        val smallest = parseShoppingQuantity("0,001")
+        assertNotNull(smallest)
+        assertEquals(0.001, smallest!!, 0.000001)
+        assertEquals("0,001", formatQuantityForDraft(smallest, Locale.forLanguageTag("tr-TR")))
+        assertEquals("0.001", formatQuantityForDraft(smallest, Locale.US))
+
+        val largest = parseShoppingQuantity("100000")
+        assertNotNull(largest)
+        assertEquals(100_000.0, largest!!, 0.000001)
+        assertEquals("100000", formatQuantityForDraft(largest, Locale.forLanguageTag("tr-TR")))
+    }
+
+    @Test
+    fun `uc miktarlar duzenleyicide aralik hatasi verir ve 0,001 yeniden kaydedilebilir`() = runTest(testDispatcher) {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.onAction(ShoppingListAction.OpenAddDialog)
+        viewModel.onAction(ShoppingListAction.EditorNameChanged("Safran"))
+        viewModel.onAction(ShoppingListAction.EditorQuantityChanged("0,0004"))
+        assertEquals(ShoppingQuantityError.OUT_OF_RANGE, viewModel.state.value.editor?.quantityError)
+        assertFalse(viewModel.state.value.editor!!.canSave)
+        viewModel.onAction(ShoppingListAction.SaveEditor)
+        advanceUntilIdle()
+        assertEquals(0, repository.addCallCount)
+
+        viewModel.onAction(ShoppingListAction.EditorQuantityChanged("100001"))
+        assertEquals(ShoppingQuantityError.OUT_OF_RANGE, viewModel.state.value.editor?.quantityError)
+        assertFalse(viewModel.state.value.editor!!.canSave)
+        viewModel.onAction(ShoppingListAction.SaveEditor)
+        advanceUntilIdle()
+        assertEquals(0, repository.addCallCount)
+
+        viewModel.onAction(ShoppingListAction.EditorQuantityChanged("0,001"))
+        viewModel.onAction(ShoppingListAction.EditorUnitChanged(MeasurementUnit.KILOGRAM))
+        assertNull(viewModel.state.value.editor?.quantityError)
+        assertTrue(viewModel.state.value.editor!!.canSave)
+        viewModel.onAction(ShoppingListAction.SaveEditor)
+        advanceUntilIdle()
+
+        val saved = repository.items.single()
+        assertEquals(0.001, saved.quantity!!, 0.000001)
+
+        // Yalnız ad değiştirilip yeniden kaydedildiğinde 0,001 taslağı reddedilmez.
+        viewModel.onAction(ShoppingListAction.OpenEditDialog(saved.id))
+        assertNull(viewModel.state.value.editor?.quantityError)
+        viewModel.onAction(ShoppingListAction.EditorNameChanged("İran safranı"))
+        viewModel.onAction(ShoppingListAction.SaveEditor)
+        advanceUntilIdle()
+
+        assertNull(viewModel.state.value.editor)
+        val updated = repository.items.single()
+        assertEquals("İran safranı", updated.name)
+        assertEquals(0.001, updated.quantity!!, 0.000001)
     }
 }

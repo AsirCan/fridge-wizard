@@ -14,9 +14,13 @@ enum class ShoppingNameError {
     TOO_LONG,
 }
 
-/** Kalem ekleme/düzenleme formunda miktar alanı doğrulama hatası (issue #239). */
+/** Kalem ekleme/düzenleme formunda miktar alanı doğrulama hataları (issue #239). */
 enum class ShoppingQuantityError {
+    /** Sayı biçimi geçersiz ya da sıfır ve altı. */
     INVALID,
+
+    /** İzin verilen 0,001..100000 aralığının dışında. */
+    OUT_OF_RANGE,
 }
 
 /**

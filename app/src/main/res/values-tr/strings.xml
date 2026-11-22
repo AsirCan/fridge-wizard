@@ -301,6 +301,7 @@
     <string name="shopping_item_error_name_required">Bir kalem adı girin.</string>
     <string name="shopping_item_error_name_too_long">Kalem adı çok uzun (en fazla 80 karakter).</string>
     <string name="shopping_item_error_quantity_invalid">Pozitif bir sayı girin (ör. 1,5).</string>
+    <string name="shopping_item_error_quantity_out_of_range">0,001 ile 100000 arasında bir sayı girin.</string>
 
     <!-- Market reyonları (issue #151) -->
     <string name="aisle_produce">Manav</string>
