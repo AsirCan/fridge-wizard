@@ -3,6 +3,7 @@ package com.fridgewizard.app.architecture
 import com.fridgewizard.app.data.image.AndroidImageEncoder
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -33,6 +34,7 @@ class DataSafetyConsistencyTest {
     private val dataSafety: String by lazy { read("docs/data-safety.md") }
     private val policyTr: String by lazy { read("docs/gizlilik-politikasi.md") }
     private val policyEn: String by lazy { read("docs/privacy-policy.md") }
+    private val storeListing: String by lazy { read("docs/store-listing.md") }
 
     @Test
     fun `veri guvenligi belgesi var ve bos degil`() {
@@ -90,17 +92,33 @@ class DataSafetyConsistencyTest {
     }
 
     /**
-     * Form "veri toplanmıyor" diyor; bunun doğru kalması, izleme kütüphanesi
-     * eklenmemesine bağlı. Aynı liste `PrivacyPolicyClaimsTest`'te derleme
-     * dosyalarına karşı koşuyor — burada belgenin **iddiayı hâlâ taşıdığı**
-     * denetleniyor. İkisi birlikte: iddia var mı, ve iddia doğru mu.
+     * Özet cevap, toplanan tek isteğe bağlı veri türünü (AI içerik bildirimi)
+     * ve paylaşım yapılmadığını açıkça beyan etmeli; eski "hiç veri toplamıyor"
+     * iddiası geri dönememeli (issue #8, #9, #235).
      */
     @Test
-    fun `toplanmiyor beyani belgede duruyor`() {
+    fun `ozet cevap tek istege bagli toplama ve paylasimsizlik beyanini tasiyor`() {
+        val summary = section(dataSafety, SUMMARY_HEADING)
+        val normalized = normalizeWhitespace(summary)
+
         assertTrue(
-            "docs/data-safety.md 'toplamıyor' özet cevabını içermiyor; " +
-                "formun ana cevabı belgeden düşmüş olabilir.",
-            dataSafety.contains("toplamıyor") || dataSafety.contains("toplanmıyor"),
+            "docs/data-safety.md § Özet cevap '$EXPECTED_COLLECTED_DATA_TYPE' " +
+                "veri türünü açıkça beyan etmeli (issue #235).",
+            normalized.contains(EXPECTED_COLLECTED_DATA_TYPE),
+        )
+        assertTrue(
+            "docs/data-safety.md § Özet cevap isteğe bağlı toplamayı belirtmeli.",
+            normalized.contains("isteğe bağlı", ignoreCase = true),
+        )
+        assertTrue(
+            "docs/data-safety.md § Özet cevap verinin üçüncü taraflarla " +
+                "paylaşılmadığını belirtmeli.",
+            normalized.contains("paylaşılmaz", ignoreCase = true),
+        )
+        assertFalse(
+            "docs/data-safety.md § Özet cevap hâlâ 'kullanıcı verisi toplamıyor' " +
+                "diyor; 90 gün saklanan AI içerik bildirimi toplanan veridir (issue #235).",
+            normalized.contains("kullanıcı verisi toplamıyor", ignoreCase = true),
         )
     }
 
@@ -133,27 +151,8 @@ class DataSafetyConsistencyTest {
      * yüzünden kırmızıya dönerdi.
      */
     private val dataTypeRows: List<Pair<String, String>> by lazy {
-        // `substringAfter` ayraç yoksa dizenin **tamamını** döndürür; başlık
-        // yeniden adlandırılırsa kapı sessizce tüm belgeyi taramaya başlardı.
-        // Aynı tuzak `CiTestCoverageTest`'te bir kez gerçekleşti, orada da
-        // yazılı.
-        assertTrue(
-            "docs/data-safety.md içinde '$DATA_TYPE_HEADING' başlığı yok. Başlık " +
-                "değiştiyse bu kapıdaki çapa da güncellenmeli; yoksa kapı yanlış " +
-                "bölümü tarar.",
-            dataSafety.contains(DATA_TYPE_HEADING),
-        )
-
-        dataSafety
-            .substringAfter(DATA_TYPE_HEADING)
-            .substringBefore("\n## ")
-            .lines()
-            .map { it.trim() }
-            .filter { it.startsWith("|") && it.endsWith("|") }
-            .map { line -> line.trim('|').split("|").map { it.trim() } }
-            .filter { it.size >= 2 }
+        parseTableRows(section(dataSafety, DATA_TYPE_HEADING))
             .filterNot { it[0].startsWith("Play veri türü") }
-            .filterNot { cells -> cells.all { cell -> cell.all { it == '-' || it == ':' } } }
             .map { it[0] to it[1] }
     }
 
@@ -162,11 +161,15 @@ class DataSafetyConsistencyTest {
         // Ayrıştırıcı bozulursa aşağıdaki kural boş listeyle yeşil kalırdı.
         assertTrue(
             "§ Veri türü tablosundan hiç satır okunamadı; tablo biçimi değişmiş olabilir.",
-            dataTypeRows.size >= 8,
+            dataTypeRows.size >= 9,
         )
         assertTrue(
             "Beklenen bir satır okunamadı: ${dataTypeRows.map { it.first }}",
             dataTypeRows.any { it.first.startsWith("E-posta") },
+        )
+        assertTrue(
+            "AI içerik bildirimi satırı § Veri türü tablosunda bulunamadı: ${dataTypeRows.map { it.first }}",
+            dataTypeRows.any { it.first == EXPECTED_COLLECTED_DATA_TYPE },
         )
         // Kapsamın gerçekten dar olduğunun kanıtı: başka tabloların satırları
         // buraya sızmamalı.
@@ -180,34 +183,122 @@ class DataSafetyConsistencyTest {
     }
 
     /**
-     * Özet cevap ile tablo **aynı şeyi söylemeli**.
+     * Özet cevap ile tablo **aynı şeyi söylemeli**: toplanan **tek** veri türü
+     * isteğe bağlı AI içerik bildirimidir ([EXPECTED_COLLECTED_DATA_TYPE]);
+     * diğer tüm satırlar olumsuzlukla başlamalıdır (issue #8, #9, #235).
      *
-     * Belge "uygulama kullanıcı verisi toplamıyor" diyor ve
-     * [toplanmiyor beyani belgede duruyor] o cümlenin durduğunu denetliyor.
-     * Ama bir satır sessizce "Evet"e çevrilse o test yine yeşil kalırdı:
-     * cümle yerinde, tablo onu yalanlıyor olurdu. Play açısından form ile
-     * gerçek davranış arasındaki her fark politika ihlali; belgenin kendi
-     * içinde çelişmesi de o ihlalin ilk adımı.
-     *
-     * "Hayır" tek kabul edilen yazım değil — e-posta satırı bilinçli olarak
-     * *"Toplanmıyor, ama cihazda saklanıyor"* diyor, çünkü ayrım tam olarak
-     * orada ve tek kelimeye indirilemez. Kural bu yüzden **olumsuzlukla
-     * başlamak**, sabit bir dize olmak değil.
+     * Bu test kuralı gevşetmez, aksine tam listeyi sabitler: başka bir satır
+     * sessizce "Evet"e dönerse veya AI içerik bildirimi satırı yanlışlıkla
+     * "Hayır"a çevrilirse kapı kırmızıya döner.
      */
     @Test
-    fun `veri turu tablosunun her satiri toplanmiyor diyor`() {
-        val collecting = dataTypeRows
-            .filterNot { (_, answer) -> answer.isNegativeAnswer() }
-            .map { (type, answer) -> "$type → $answer" }
+    fun `veri turu tablosunda toplanan tek veri turu ai icerik bildirimidir`() {
+        val collecting = dataTypeRows.filterNot { (_, answer) -> answer.isNegativeAnswer() }
 
         assertEquals(
-            "§ Veri türü tablosunda 'toplanıyor' diyen satır(lar) var ama belgenin " +
-                "özet cevabı hâlâ 'toplamıyor'. Bir veri türü gerçekten toplanmaya " +
-                "başladıysa sırasıyla: özet cevap, gizlilik politikası (TR+EN), Play " +
-                "formu yeniden doldurulur (issue #8, #9). Belge kendi içinde " +
-                "çelişemez.",
-            emptyList<String>(),
-            collecting,
+            "§ Veri türü tablosunda toplanan tek veri türü '$EXPECTED_COLLECTED_DATA_TYPE' " +
+                "olmalıdır. Başka bir veri türü gerçekten toplanmaya başladıysa sırasıyla: " +
+                "özet cevap, gizlilik politikası (TR+EN), mağaza metni ve Play formu " +
+                "güncellenir (issue #8, #9, #235).",
+            listOf(EXPECTED_COLLECTED_DATA_TYPE),
+            collecting.map { it.first },
+        )
+
+        val collectedAnswer = collecting.single().second.replace("*", "").trim().lowercase()
+        assertTrue(
+            "'$EXPECTED_COLLECTED_DATA_TYPE' satırı 'Evet' ile başlamalı: $collectedAnswer",
+            collectedAnswer.startsWith("evet"),
+        )
+        assertTrue(
+            "'$EXPECTED_COLLECTED_DATA_TYPE' satırı isteğe bağlı olduğunu belirtmeli: $collectedAnswer",
+            collectedAnswer.contains("isteğe bağlı"),
+        )
+        assertTrue(
+            "'$EXPECTED_COLLECTED_DATA_TYPE' satırı paylaşılmadığını belirtmeli: $collectedAnswer",
+            collectedAnswer.contains("paylaşılmıyor"),
+        )
+    }
+
+    /**
+     * § 5 ve Play Console adımları (§ 3, § 5), AI içerik bildiriminin toplama
+     * koşullarını ve tekil silme sınırını dürüstçe beyan etmelidir (issue #235).
+     */
+    @Test
+    fun `ai icerik bildirimi beyani ve console adimlari tutarli`() {
+        val section5 = normalizeWhitespace(subsection(dataSafety, AI_REPORT_SUBHEADING)).replace("*", "")
+        listOf(
+            EXPECTED_COLLECTED_DATA_TYPE,
+            "Toplanıyor: Evet",
+            "Paylaşılıyor: Hayır",
+            "İsteğe bağlı: Evet",
+            "Geçici işleme: Hayır",
+            "Uygulama işlevi",
+            "Dolandırıcılık önleme, güvenlik ve uyumluluk",
+            "tekil silme yapılamaz",
+            "90 gün",
+        ).forEach { expected ->
+            assertTrue(
+                "docs/data-safety.md § 5 içinde '$expected' eksik (issue #235).",
+                section5.contains(expected),
+            )
+        }
+
+        val consoleStep3Rows = parseTableRows(subsection(dataSafety, CONSOLE_STEP_3_HEADING))
+        val collectionRow = consoleStep3Rows.firstOrNull {
+            it[0].contains("topluyor veya paylaşıyor mu", ignoreCase = true)
+        }
+        assertTrue(
+            "docs/data-safety.md § 3 Console tablosunda toplama sorusu bulunamadı.",
+            collectionRow != null,
+        )
+        assertTrue(
+            "Console § 3 toplama sorusu 'Evet' olmalı (AI içerik bildirimi toplanıyor): " +
+                collectionRow!![1],
+            collectionRow[1].replace("*", "").trim().lowercase().startsWith("evet"),
+        )
+
+        val consoleStep5 = normalizeWhitespace(subsection(dataSafety, CONSOLE_STEP_5_HEADING))
+        assertTrue(
+            "Console § 5 (Data usage and handling) AI içerik bildirimi için doldurulmalı.",
+            consoleStep5.contains(EXPECTED_COLLECTED_DATA_TYPE) &&
+                consoleStep5.contains("Dolandırıcılık önleme, güvenlik ve uyumluluk"),
+        )
+    }
+
+    /**
+     * Mağaza kaydı beyanları ile TR/EN gizlilik politikaları, Data Safety'nin
+     * AI içerik bildirimi beyanıyla (toplanır, paylaşılmaz, tekil silme yok,
+     * 90 günde otomatik silinir) aynı şeyi söylemelidir (issue #235).
+     */
+    @Test
+    fun `magaza kaydi ve gizlilik politikalari data safety beyaniyla tutarli`() {
+        val storeNormalized = normalizeWhitespace(storeListing)
+        assertTrue(
+            "docs/store-listing.md Veri Güvenliği özeti '$EXPECTED_COLLECTED_DATA_TYPE' " +
+                "beyanını içermeli (issue #235).",
+            storeNormalized.contains(EXPECTED_COLLECTED_DATA_TYPE),
+        )
+        assertTrue(
+            "docs/store-listing.md Veri Güvenliği özeti üçüncü taraflarla paylaşım " +
+                "yapılmadığını belirtmeli.",
+            storeNormalized.contains("paylaşılmaz", ignoreCase = true),
+        )
+
+        val policyTrNormalized = normalizeWhitespace(policyTr)
+        assertTrue(
+            "docs/gizlilik-politikasi.md AI içerik bildirimlerinde tekil silme " +
+                "yapılamadığını ve 90 günde otomatik silindiğini açıkça yazmalı (issue #235).",
+            policyTrNormalized.contains("tekil silme", ignoreCase = true) &&
+                policyTrNormalized.contains("90 gün"),
+        )
+
+        val policyEnNormalized = normalizeWhitespace(policyEn)
+        assertTrue(
+            "docs/privacy-policy.md AI içerik bildirimlerinde tekil silme " +
+                "yapılamadığını ve 90 günde otomatik silindiğini açıkça yazmalı (issue #235).",
+            (policyEnNormalized.contains("cannot be deleted individually", ignoreCase = true) ||
+                policyEnNormalized.contains("individual deletion", ignoreCase = true)) &&
+                policyEnNormalized.contains("90 days"),
         )
     }
 
@@ -217,6 +308,41 @@ class DataSafetyConsistencyTest {
         return NEGATIVE_PREFIXES.any { plain.startsWith(it) }
     }
 
+    /** `## ` başlığıyla başlayan bölümü bir sonraki `## ` başlığına kadar ayırır. */
+    private fun section(markdown: String, heading: String): String {
+        assertTrue(
+            "docs/data-safety.md içinde '$heading' başlığı yok. Başlık değiştiyse " +
+                "bu kapıdaki çapa da güncellenmeli; yoksa kapı yanlış bölümü tarar.",
+            markdown.contains(heading),
+        )
+        return markdown.substringAfter(heading).substringBefore("\n## ")
+    }
+
+    /** `### ` alt başlığıyla başlayan bölümü bir sonraki `## ` veya `### ` başlığına kadar ayırır. */
+    private fun subsection(markdown: String, heading: String): String {
+        assertTrue(
+            "docs/data-safety.md içinde '$heading' alt başlığı yok.",
+            markdown.contains(heading),
+        )
+        val after = markdown.substringAfter(heading)
+        val nextH2 = after.indexOf("\n## ")
+        val nextH3 = after.indexOf("\n### ")
+        val end = listOf(nextH2, nextH3).filter { it >= 0 }.minOrNull() ?: after.length
+        return after.substring(0, end)
+    }
+
+    private fun parseTableRows(markdownSection: String): List<List<String>> =
+        markdownSection
+            .lines()
+            .map { it.trim() }
+            .filter { it.startsWith("|") && it.endsWith("|") }
+            .map { line -> line.trim('|').split("|").map { it.trim() } }
+            .filter { it.size >= 2 }
+            .filterNot { cells -> cells.all { cell -> cell.all { it == '-' || it == ':' } } }
+
+    private fun normalizeWhitespace(text: String): String =
+        text.replace(WHITESPACE_RUN, " ")
+
     private fun read(path: String): String {
         val file = repoRoot.resolve(path)
         assertTrue("belge bulunamadı: ${file.absolutePath}", file.isFile)
@@ -224,7 +350,16 @@ class DataSafetyConsistencyTest {
     }
 
     private companion object {
+        const val SUMMARY_HEADING = "## Özet cevap"
         const val DATA_TYPE_HEADING = "## Veri türü tablosu"
+        const val AI_REPORT_SUBHEADING = "### 5. AI içerik bildirimi"
+        const val CONSOLE_STEP_3_HEADING = "### 3. Data collection and security"
+        const val CONSOLE_STEP_5_HEADING = "### 5. Data usage and handling"
+
+        const val EXPECTED_COLLECTED_DATA_TYPE =
+            "Uygulama etkinliği → Diğer kullanıcı tarafından oluşturulan içerik"
+
+        val WHITESPACE_RUN = Regex("""\s+""")
 
         /**
          * Kabul edilen olumsuz cevap başlangıçları. Liste **dar** tutuluyor:

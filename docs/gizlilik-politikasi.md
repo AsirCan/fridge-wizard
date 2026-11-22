@@ -22,7 +22,13 @@ uygulamasıdır.
   tercihler yalnızca telefonunuzda saklanır; sunucularımızda kopyası yoktur.
 - **Fotoğraflar saklanmaz.** Çektiğiniz fotoğraf yalnızca o analiz süresince
   işlenir; ne cihazda ne sunucuda kaydedilir.
-- **Her şeyi tek dokunuşla silebilirsiniz.** Ayarlar → "Tüm verilerimi sil".
+- **İsteğe bağlı AI içerik bildirimi:** Hatalı veya uygunsuz bir yapay zekâ
+  tarifini bildirmeyi seçerseniz bildirim nedeni, isteğe bağlı yorumunuz ve
+  bildirilen tarif metni kimliğinizle ilişkilendirilmeden sunucuda en fazla
+  90 gün saklanır (§ 3.4).
+- **Cihazınızdaki her şeyi tek dokunuşla silebilirsiniz.** Ayarlar → "Tüm
+  verilerimi sil" (kimlikle ilişkisiz AI içerik bildirimleri 90 günde otomatik
+  silinir; bkz. § 7).
 
 ---
 
@@ -55,9 +61,12 @@ Uygulamayı kaldırdığınızda bu verilerin tamamı silinir.
 
 ## 3. Sunucularımıza gönderilen veriler
 
-Tarif üretmek, fotoğraftaki malzemeleri tanımak ve bir bağlantıdan tarif
-aktarmak için bazı bilgiler sunucumuza (BFF) gönderilir. **Sunucuda kalıcı
-kullanıcı verisi tutulmaz.**
+Tarif üretmek, fotoğraftaki malzemeleri tanımak, bir bağlantıdan tarif aktarmak
+ve hatalı/uygunsuz bir yapay zekâ tarifini bildirmek için bazı bilgiler
+sunucumuza (BFF) gönderilir. Tarif üretimi, fotoğraf tanıma ve bağlantıdan
+aktarma istekleri sunucuda saklanmaz; sunucuda süreli olarak saklanan tek
+kayıt, kullanıcının isteğe bağlı olarak gönderdiği yapay zekâ içerik
+bildirimidir (§ 3.4 — kimlikle ilişkilendirilmez, en fazla 90 gün tutulur).
 
 ### 3.1 Tarif üretirken
 
@@ -105,7 +114,7 @@ Adresin işlenişi:
    adımlar, süreler, porsiyon, görsel adresi) çıkarılır.
 4. Sayfa metni ve adres, yanıt döndüğü anda bellekten düşer.
 
-**Adres sunucumuzda saklanmaz.** Sunucu kayıtlarına da yazılmaz: bölüm 3.4'te
+**Adres sunucumuzda saklanmaz.** Sunucu kayıtlarına da yazılmaz: bölüm 3.6'da
 görüleceği gibi kayıtlara yalnızca istek **yolu** girer, gövdesi değil — adres
 ise gövdede taşınır.
 
@@ -116,26 +125,52 @@ dönebilirsiniz. Bu kopya cihazınızdan çıkmaz (bölüm 2).
 Yapay zekâ sağlayıcısına bu işlemde **hiçbir şey gönderilmez**; içe aktarma
 sayfanın kendi yayımladığı veriyi okur, model kullanmaz.
 
-### 3.4 Kötüye kullanımı önlemek için
+### 3.4 Yapay zekâ içeriğini bildirirken
+
+Yapay zekâ tarafından üretilen bir tarifi zararlı, uygunsuz, hatalı veya yanlış
+alerjen uyarılı bularak uygulama içinden bildirdiğinizde yalnızca şu bilgiler
+sunucumuza gönderilir:
+
+- **Gönderilen:** bildirim nedeni (`HARMFUL`, `WRONG_ALLERGEN`, `INAPPROPRIATE`,
+  `INCORRECT`, `OTHER`), varsa isteğe bağlı kısa açıklamanız (en fazla **500
+  karakter**, aşarsa kırpılır; kişisel bilgi yazmamanız istenir), bildirdiğiniz
+  yapay zekâ tarifinin metni (başlık, açıklama, tarifin malzeme adları/miktarları,
+  adımlar, alerjen uyarıları) ile dil, prompt sürümü ve şema sürümü.
+- **Gönderilmeyen ve saklanmayan:** buzdolabınızdaki malzeme listeniz, alerjen
+  profiliniz, diyet ve mutfak tercihleriniz, Google hesap kimliğiniz, e-posta
+  adresiniz, cihaz kimliğiniz ve IP adresiniz.
+- **Amaç, paylaşım ve saklama süresi:** Bildirim yalnızca yapay zekâ güvenliği
+  ve tarif kalitesi incelemesi amacıyla toplanır, **üçüncü taraflarla
+  paylaşılmaz** ve kimliğinizle ilişkilendirilmeden sunucuda (Redis) en fazla
+  **90 gün** saklanır; süre dolduğunda otomatik olarak silinir (TTL). Kayıt
+  hesap veya cihaz kimliğinizle ilişkilendirilmediği için bildirim bazında
+  tekil silme talebi yapılamaz.
+- **Kötüye kullanım koruması:** Bildirim ucu mevcut oturum doğrulamasından geçer
+  ve kurulum başına saatte en fazla **10 bildirim** kabul eder. Kimlik bilgisi
+  yalnızca bu saatlik hız sınırı sayacı için geçici kullanılır; bildirim kaydına
+  **yazılmaz**.
+
+### 3.5 Kötüye kullanımı önlemek için
 
 | Veri | Amaç | Saklama |
 |---|---|---|
 | Uygulama bütünlük belirteci (Google Play Integrity) | İsteğin gerçekten bu uygulamadan geldiğini doğrulamak | Doğrulama anında kullanılır, saklanmaz |
 | Belirteçten türetilen **opak** cihaz kimliği | Kota takibi | Yalnızca istek sırasında; kalıcı kayıt yok |
 | Erişim belirteci | Oturum doğrulaması | **Yalnızca telefon belleğinde**, 15 dakika. Diske yazılmaz |
-| Kota sayacı anahtarı | Aşırı kullanımı sınırlamak | Anahtar HMAC-SHA256 ile geri döndürülemez biçime çevrilir; sayaç **60 saniyelik pencere** kadar yaşar ve kendiliğinden düşer |
+| Kota sayacı anahtarı | Aşırı kullanımı sınırlamak | Anahtar HMAC-SHA256 ile geri döndürülemez biçime çevrilir; genel sayaç **60 saniyelik**, bildirim hız sınırı **1 saatlik pencere** kadar yaşar ve kendiliğinden düşer |
 
 Kota sayacında IP adresiniz veya cihaz kimliğiniz **düz hâliyle tutulmaz**;
-yalnızca gizli bir anahtarla üretilmiş, geri çevrilemeyen bir özet tutulur ve o
-da bir dakika içinde silinir.
+yalnızca gizli bir anahtarla üretilmiş, geri çevrilemeyen bir özet tutulur ve
+pencere sonunda kendiliğinden silinir.
 
-### 3.5 Sunucu kayıtları (log)
+### 3.6 Sunucu kayıtları (log)
 
 Her istek için şunlar kaydedilir: istek kimliği, HTTP metodu, **yol** (sorgu
-dizesi olmadan), yanıt kodu ve süre.
+dizesi olmadan), yanıt kodu ve süre. İçerik bildirimlerinde bunlara ek olarak
+yalnızca bildirim kimliği, nedeni, dil ve prompt/şema sürümü yazılır.
 
-Kaydedilmeyenler: malzeme adlarınız, fotoğraflarınız, tarif içerikleri, yapay
-zekâya gönderilen metinler ve yapay zekâdan gelen yanıtlar.
+Kaydedilmeyenler: malzeme adlarınız, fotoğraflarınız, tarif içerikleri, bildirim
+açıklamanız, yapay zekâya gönderilen metinler ve yapay zekâdan gelen yanıtlar.
 
 ## 4. Toplamadığımız veriler
 
@@ -191,11 +226,16 @@ tarifleri, tarif geçmişini, alışveriş listesini, kileri ve tercihlerinizi s
 
 **Uygulamayı kaldırarak:** Cihazdaki tüm uygulama verisi silinir.
 
-**Sunucu tarafında:** Silinecek kalıcı bir kaydınız yoktur — tariflerinizin veya
-listelerinizin kopyası sunucuda tutulmaz. Google ile giriş yaptıysanız sunucu
-yalnızca Google hesap kimliğinizin **tuzlanmış, geri çevrilemez bir özetini**
-kısa ömürlü erişim belirtecinin içinde taşır; hiçbir veritabanına yazılmaz. Kota
-sayacı kayıtları en geç bir dakika içinde kendiliğinden düşer.
+**Sunucu tarafında:** Tariflerinizin, listelerinizin veya kilerinizin kopyası
+sunucuda tutulmaz; hesap tablosu bulunmaz. İstisna: isteğe bağlı olarak
+gönderdiğiniz yapay zekâ içerik bildirimleri sunucuda (Redis) en fazla **90
+gün** saklanır; ancak bu kayıtlar hesap veya cihaz kimliğinizle
+ilişkilendirilmediği için tekil olarak bulunup silinemez, süre sonunda otomatik
+olarak silinir (§ 3.4). Google ile giriş yaptıysanız sunucu yalnızca Google
+hesap kimliğinizin **tuzlanmış, geri çevrilemez bir özetini** kısa ömürlü erişim
+belirtecinin içinde taşır; hiçbir veritabanına yazılmaz. Kota sayacı kayıtları
+en geç bir dakika (bildirim hız sınırı sayacı bir saat) içinde kendiliğinden
+düşer.
 
 **Hesabınızı silerek:** Hesap → **"Hesabımı sil"**. Bu, bu cihazdaki oturumunuzu
 kapatır ve yukarıdaki "tüm verilerimi sil" ile aynı silmeyi yapar. Google
@@ -213,6 +253,7 @@ hesabınızı silmez — o sizin ve Google'ın arasındadır.
 | Kullanıcı hesabı kaydı | **Yok** | Sunucuda kullanıcı tablosu bulunmuyor; silinecek kayıt yok |
 | Kota sayacı anahtarı | Sunucu (Redis) | Talep gerekmez: HMAC'lı ve **60 saniyelik pencere** kadar yaşar, kendiliğinden düşer |
 | Sunucu erişim kayıtları (log) | Sunucu | İstek gövdesi loglanmaz; kayıtlarda sizi tanımlayan bir alan yoktur |
+| AI içerik bildirimleri | Sunucu (Redis) | **Tekil silme yapılamaz** (hesap, cihaz kimliği veya kullanıcı girdisiyle ilişkilendirilmez); en fazla **90 gün** saklanır ve süre sonunda kendiliğinden silinir |
 | Fotoğraflar | Hiçbir yerde saklanmaz | Tanıma isteği bitince bellekten düşer; silinecek bir kopya oluşmaz |
 
 Yasal saklama yükümlülüğü nedeniyle istisna tutulan **hiçbir veri kategorisi
@@ -240,6 +281,7 @@ bulunduğunuz ülkenin veri koruma otoritesine şikâyet hakkınız saklıdır.
 |---|---|
 | Tarif üretimi ve malzeme tanıma | Sözleşmenin ifası (Md. 6/1-b) — talep ettiğiniz hizmetin sunulması |
 | Kötüye kullanım ve kota koruması | Meşru menfaat (Md. 6/1-f) — servisin ayakta ve maliyetin sürdürülebilir kalması |
+| Yapay zekâ içerik bildiriminin incelenmesi | Meşru menfaat (Md. 6/1-f) — hatalı, zararlı veya yanlış alerjen uyarılı AI çıktılarının iyileştirilmesi (kayıt kimlikle ilişkilendirilmez, en fazla 90 gün saklanır) |
 
 ## 10. Çocukların gizliliği
 
@@ -253,8 +295,9 @@ toplamaz.
 - Sunucu sertifikası **pinlenir**: sahte bir sertifikayla araya girme girişimi
   bağlantıyı keser.
 - Erişim belirteçleri diske yazılmaz ve 15 dakikada geçersiz olur.
-- Sunucuda kalıcı kullanıcı verisi tutulmadığı için sızabilecek bir veri
-  yığını yoktur.
+- Sunucuda hesap tablosu veya kalıcı kullanıcı profili tutulmaz; saklanan tek
+  kayıt, kimlikle ilişkilendirilmeyen ve en fazla 90 gün sonra otomatik silinen
+  isteğe bağlı AI içerik bildirimleridir (§ 3.4).
 
 Hiçbir sistem tümüyle güvenli değildir; güvenlik açığı bildirimi için
 [SECURITY.md](../SECURITY.md) belgesine bakınız.

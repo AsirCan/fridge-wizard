@@ -12,6 +12,10 @@ import com.fridgewizard.backend.recognition.IngredientRecognizer
 import com.fridgewizard.backend.recognition.LlmIngredientRecognizer
 import com.fridgewizard.backend.redis.RedisUri
 import com.fridgewizard.backend.redis.RespRedisClient
+import com.fridgewizard.backend.report.ContentReportStore
+import com.fridgewizard.backend.report.InMemoryContentReportStore
+import com.fridgewizard.backend.report.RedisContentReportStore
+import com.fridgewizard.shared.contract.ReportRequestLimits
 import com.fridgewizard.backend.security.AccessTokenAuthenticator
 import com.fridgewizard.backend.security.AccessTokenService
 import com.fridgewizard.backend.security.AccountIdHasher
@@ -386,6 +390,10 @@ data class ServerConfig(
 
         /** Kısa ömür, çalınan belirtecin işe yarama penceresini daraltır. */
         const val DEFAULT_AUTH_TOKEN_TTL_SECONDS = 900L
+
+        /** Bildirim ucu için kurulum başına saatlik kötüye kullanım sınırı (issue #235). */
+        const val DEFAULT_REPORT_RATE_LIMIT_REQUESTS = ReportRequestLimits.MAX_REPORTS_PER_HOUR
+        val DEFAULT_REPORT_RATE_LIMIT_WINDOW: Duration = Duration.ofHours(1)
     }
 }
 
@@ -558,6 +566,7 @@ fun main() {
      * dönüyordu.
      */
     val recipeImporter = RecipeImporter(httpClient)
+    val contentReportStore = buildContentReportStore(config, logger)
 
     embeddedServer(Netty, port = config.port) {
         bffModule(
@@ -573,6 +582,8 @@ fun main() {
             clientAddressResolver = ClientAddressResolver(config.trustedProxyHops),
             llmBudget = quota.llmBudget,
             integrityNonceService = integrityNonceService,
+            contentReportStore = contentReportStore,
+            reportRateLimiter = quota.reportLimiter,
         )
     }.start(wait = true)
 }
@@ -607,6 +618,10 @@ private fun buildQuotaLayers(config: ServerConfig, logger: org.slf4j.Logger): Qu
             addressLimiter = InMemoryRateLimiter(config.ipRateLimitRequests, config.rateLimitWindow),
             accountQuota = buildAccountQuota(config, store = null, logger = logger),
             llmBudget = config.llmDailyRequestLimit?.let { InMemoryRateLimiter(it, LLM_BUDGET_WINDOW) },
+            reportLimiter = InMemoryRateLimiter(
+                ServerConfig.DEFAULT_REPORT_RATE_LIMIT_REQUESTS,
+                ServerConfig.DEFAULT_REPORT_RATE_LIMIT_WINDOW,
+            ),
         )
     }
 
@@ -629,6 +644,12 @@ private fun buildQuotaLayers(config: ServerConfig, logger: org.slf4j.Logger): Qu
         addressLimiter = sharedLimiter(config, store, config.ipRateLimitRequests, config.rateLimitWindow),
         accountQuota = buildAccountQuota(config, store, logger),
         llmBudget = config.llmDailyRequestLimit?.let { sharedLimiter(config, store, it, LLM_BUDGET_WINDOW) },
+        reportLimiter = sharedLimiter(
+            config,
+            store,
+            ServerConfig.DEFAULT_REPORT_RATE_LIMIT_REQUESTS,
+            ServerConfig.DEFAULT_REPORT_RATE_LIMIT_WINDOW,
+        ),
     )
 }
 
@@ -636,8 +657,9 @@ private fun buildQuotaLayers(config: ServerConfig, logger: org.slf4j.Logger): Qu
 private val LLM_BUDGET_WINDOW: Duration = Duration.ofDays(1)
 
 /**
- * Kotanın katmanları: adres başına kaba fren, kısa pencereli çağıran kotası
- * ve uzun pencereli hesap kotası (yalnız giriş yapmış çağıran).
+ * Kotanın katmanları: adres başına kaba fren, kısa pencereli çağıran kotası,
+ * uzun pencereli hesap kotası (yalnız giriş yapmış çağıran) ve bildirim ucu
+ * saatlik kötüye kullanım sınırı.
  */
 private class QuotaLayers(
     val requestLimiter: RateLimiter,
@@ -645,6 +667,8 @@ private class QuotaLayers(
     val accountQuota: AccountQuota?,
     /** Bütün servis için günlük model çağrısı tavanı; yapılandırılmamışsa `null` (K6). */
     val llmBudget: RateLimiter?,
+    /** AI içerik bildirimi için kurulum başına saatlik hız sınırı (issue #235). */
+    val reportLimiter: RateLimiter,
 )
 
 private fun sharedLimiter(
@@ -729,6 +753,39 @@ private fun buildNonceStore(config: ServerConfig, logger: org.slf4j.Logger): Non
     val client = RespRedisClient(redisUri)
     Runtime.getRuntime().addShutdownHook(Thread { client.close() })
     return RedisNonceStore(client)
+}
+
+/**
+ * AI içerik bildirimi deposu (issue #235, ADR-0025).
+ *
+ * Redis yapılandırılmışsa 90 gün TTL'li paylaşılan depo kullanılır; yoksa
+ * (yerel geliştirme/test) sınırlı bellek içi depoya düşülür ve durum açıkça
+ * loglanır.
+ */
+private fun buildContentReportStore(
+    config: ServerConfig,
+    logger: org.slf4j.Logger,
+): ContentReportStore {
+    val redisUri = config.quotaRedisUri ?: run {
+        val message = "AI içerik bildirimi deposu Redis olmadan başlatılıyor (QUOTA_REDIS_URL tanımsız); " +
+            "bildirimler yalnız süreç belleğinde tutulacak ve yeniden başlatmada silinecek (issue #235, ADR-0025)."
+        when (config.authMode) {
+            AuthMode.INTEGRITY_TOKEN -> logger.error("UYARI: $message")
+            AuthMode.SHARED_KEY -> logger.info(message)
+        }
+        return InMemoryContentReportStore()
+    }
+    val client = RespRedisClient(redisUri)
+    Runtime.getRuntime().addShutdownHook(Thread { client.close() })
+    logger.info(
+        "AI içerik bildirimi deposu: Redis ({}, TTL {} gün).",
+        redisUri.describe(),
+        ReportRequestLimits.RETENTION_DAYS,
+    )
+    return RedisContentReportStore(
+        client = client,
+        fallback = InMemoryContentReportStore(),
+    )
 }
 
 /**
@@ -849,6 +906,13 @@ fun Application.bffModule(
      * `/api/v1/auth/integrity-nonce` olmadan kırılmadan koşar.
      */
     integrityNonceService: AuthNonceService? = null,
+    /** AI içerik bildirimlerinin kısa ömürlü anonim deposu (issue #235, ADR-0025). */
+    contentReportStore: ContentReportStore = InMemoryContentReportStore(),
+    /** Bildirim ucu için kurulum başına saatlik kötüye kullanım sınırı (issue #235). */
+    reportRateLimiter: RateLimiter = InMemoryRateLimiter(
+        ServerConfig.DEFAULT_REPORT_RATE_LIMIT_REQUESTS,
+        ServerConfig.DEFAULT_REPORT_RATE_LIMIT_WINDOW,
+    ),
 ) {
     // İstek kimliği, gecikme ve erişim satırı bu eklentide (bkz. Plugins.kt).
     install(RequestContext)
@@ -867,5 +931,7 @@ fun Application.bffModule(
         clientAddressResolver = clientAddressResolver,
         llmBudget = llmBudget,
         integrityNonceService = integrityNonceService,
+        contentReportStore = contentReportStore,
+        reportRateLimiter = reportRateLimiter,
     )
 }

@@ -58,6 +58,7 @@ class OpenApiContractTest {
             "/api/v1/auth/nonce",
             "/api/v1/recipes/generate",
             "/api/v1/ingredients/recognize",
+            "/api/v1/reports",
         )
 
         val missing = endpoints.filterNot { spec.contains("$it:") }
@@ -97,6 +98,7 @@ class OpenApiContractTest {
         val authRateLimitedPaths = setOf(
             "/api/v1/auth/token",
             "/api/v1/auth/nonce",
+            "/api/v1/reports",
         )
 
         val rateLimited = yamlSection("    RateLimited:")

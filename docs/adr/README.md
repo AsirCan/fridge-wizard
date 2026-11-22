@@ -97,6 +97,7 @@ kararlar birbirinden bağımsız olarak numaralanır ve ayrı ayrı okunabilir.
 | [0022](0022-uzun-pencereli-kota-hesaba-baglanir.md) | Uzun Pencereli Kota Yalnız Hesap Bağlı Kimliğe Uygulanır (ADR-0018'i genişletir; #107'nin ön koşulu) | Kabul edildi | 4 Eylül 2026 |
 | [0023](0023-baglantidan-tarif-ayristirma-yeri.md) | Bağlantıdan Tarif Ayrıştırma BFF'te Yapılır, İstemcide Değil (#150'nin ön koşulu) | Kabul edildi | 7 Eylül 2026 |
 | [0024](0024-deterministik-alerjen-kontrolu.md) | Deterministik Alerjen Kontrolü, Eşleşmede Uyarı Enjeksiyonu ve İçe Aktarma Taraması (#233) | Kabul edildi | 21 Kasım 2026 |
+| [0025](0025-ai-icerik-bildirimi.md) | AI İçerik Bildirimi: BFF Uç Noktası, Anonim Kayıt ve Kısa Ömürlü Saklama (#235) | Kabul edildi | 22 Kasım 2026 |
 
 İlgili süreç belgeleri: [CONTRIBUTING.md](../../CONTRIBUTING.md) ·
 [docs/ci-cd.md](../ci-cd.md) · [ROADMAP §18](../../ROADMAP.md)
