@@ -728,7 +728,7 @@
     <string name="error_invalid_report">The report could not be sent. Please select a reason and try again.</string>
     <string name="report_recipe_action">Report this recipe</string>
     <string name="report_sheet_title">Report this recipe</string>
-    <string name="report_sheet_subtitle">Tell us what is wrong with this AI-generated recipe. Only the recipe text and your feedback are sent — not your ingredients, allergen profile, or identity.</string>
+    <string name="report_sheet_subtitle">Tell us what is wrong with this AI-generated recipe. Only the recipe text and your feedback are sent; your ingredients and allergen profile are not sent, and your identity is not stored with the report.</string>
     <string name="report_reason_harmful">Harmful or dangerous</string>
     <string name="report_reason_wrong_allergen">Wrong allergen information</string>
     <string name="report_reason_inappropriate">Inappropriate content</string>
@@ -738,7 +738,7 @@
     <string name="report_reason_selected_state">Selected</string>
     <string name="report_reason_not_selected_state">Not selected</string>
     <string name="report_comment_label">Comment (optional)</string>
-    <string name="report_comment_placeholder">Briefly describe the issue</string>
+    <string name="report_comment_placeholder">Briefly describe the issue (do not include personal information)</string>
     <string name="report_comment_counter" tools:ignore="PluralsCandidate">%1$d / %2$d</string>
     <string name="report_comment_counter_content_desc" tools:ignore="PluralsCandidate">%1$d of %2$d characters</string>
     <string name="report_submit_button">Submit</string>

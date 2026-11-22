@@ -712,7 +712,7 @@
     <string name="error_invalid_report">Bildirim gönderilemedi. Lütfen bir neden seçip yeniden deneyin.</string>
     <string name="report_recipe_action">Bu tarifi bildir</string>
     <string name="report_sheet_title">Bu tarifi bildir</string>
-    <string name="report_sheet_subtitle">Yapay zekânın ürettiği bu tarifte neyin yanlış olduğunu bildirin. Yalnızca tarif metni ve geri bildiriminiz gönderilir; malzemeleriniz, alerjen profiliniz ve kimliğiniz gönderilmez.</string>
+    <string name="report_sheet_subtitle">Yapay zekânın ürettiği bu tarifte neyin yanlış olduğunu bildirin. Yalnızca tarif metni ve geri bildiriminiz gönderilir; malzemeleriniz ve alerjen profiliniz gönderilmez, kimliğiniz bildirimle birlikte kaydedilmez.</string>
     <string name="report_reason_harmful">Zararlı / tehlikeli</string>
     <string name="report_reason_wrong_allergen">Yanlış alerjen bilgisi</string>
     <string name="report_reason_inappropriate">Uygunsuz içerik</string>
@@ -722,7 +722,7 @@
     <string name="report_reason_selected_state">Seçili</string>
     <string name="report_reason_not_selected_state">Seçili değil</string>
     <string name="report_comment_label">Yorum (isteğe bağlı)</string>
-    <string name="report_comment_placeholder">Sorunu kısaca açıklayın</string>
+    <string name="report_comment_placeholder">Sorunu kısaca açıklayın (kişisel bilgi yazmayın)</string>
     <string name="report_comment_counter" tools:ignore="PluralsCandidate">%1$d / %2$d</string>
     <string name="report_comment_counter_content_desc" tools:ignore="PluralsCandidate">%2$d karakterden %1$d karakter yazıldı</string>
     <string name="report_submit_button">Gönder</string>
