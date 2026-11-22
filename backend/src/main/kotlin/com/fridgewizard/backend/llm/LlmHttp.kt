@@ -3,6 +3,9 @@ package com.fridgewizard.backend.llm
 import com.fridgewizard.backend.contract.ApiErrorCode
 import com.fridgewizard.backend.contract.ApiException
 import io.ktor.client.HttpClient
+import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -10,7 +13,14 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import java.net.SocketTimeoutException
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
 
 /**
@@ -72,9 +82,15 @@ object LlmHttp {
     suspend fun ensureSuccess(response: HttpResponse, context: String) {
         if (response.status.isSuccess()) return
 
-        val detail = runCatching { response.bodyAsText() }
-            .getOrElse { "(gövde okunamadı)" }
-            .take(MAX_ERROR_CHARS)
+        val detail = try {
+            response.bodyAsText()
+        } catch (cancellation: CancellationException) {
+            // İptal yutulmaz; hata gövdesi okunurken istek iptal edildiyse
+            // hata yanıtına çevrilmeden yukarı yayılır.
+            throw cancellation
+        } catch (_: Exception) {
+            "(gövde okunamadı)"
+        }.take(MAX_ERROR_CHARS)
 
         // Ayrıntı yalnız burada. Operatörün "boş yanıt" yerine gerçek nedeni
         // gördüğü tek yer bu satır.
@@ -84,7 +100,22 @@ object LlmHttp {
 
     /**
      * LLM'e JSON gövdeli bir istek yollar; geçici arızada [MAX_ATTEMPTS]'e kadar
-     * yeniden dener, son yanıtı [ensureSuccess]'ten geçirir.
+     * ve [deadline] bütçesi elverdiğince yeniden dener, son yanıtı
+     * [ensureSuccess]'ten geçirir.
+     *
+     * ### Zaman bütçesi ve tek deneme sınırı (issue #232)
+     *
+     * Her denemenin zaman aşımı `min(tek deneme üst sınırı, kalan süre)` olarak
+     * daraltılır. Kalan süre [LlmTimeoutBudget.minRemainingForNewAttemptMillis]
+     * sınırının altındaysa yeni deneme başlatılmaz ve
+     * [ApiErrorCode.UPSTREAM_TIMEOUT] döner.
+     *
+     * ### İptal yayılımı
+     *
+     * Kendi deneme zaman aşımımız (`withTimeoutOrNull == null` veya Ktor
+     * timeout istisnaları) [ApiErrorCode.UPSTREAM_TIMEOUT] üretir. Dış iptal
+     * (`Job.cancel` veya üst bağlamın `TimeoutCancellationException`'ı)
+     * yakalanıp yutulmaz; yeniden deneme başlatmadan doğrudan yukarı yayılır.
      *
      * ### Hangi durum kodu yeniden deneniyor
      *
@@ -96,8 +127,8 @@ object LlmHttp {
      * ### Gecikme neden `delay`
      *
      * `kotlinx.coroutines.delay`, `runTest`'in sanal zamanında anında geçer;
-     * testler gerçek 1,5 saniye beklemez ama üretimde bekleme gerçektir.
-     * Enjekte edilecek bir saate gerek kalmıyor.
+     * testler gerçek 1,5 saniye beklemez ama üretimde bekleme gerçektir ve
+     * dış iptalle anında kesilebilir.
      */
     suspend fun postJson(
         client: HttpClient,
@@ -105,13 +136,75 @@ object LlmHttp {
         apiKey: String,
         body: Any,
         context: String,
+        deadline: LlmDeadline = LlmTimeoutBudget.startDeadline(),
     ): HttpResponse {
         var attempt = 1
         while (true) {
-            val response = client.post(url) {
-                header(API_KEY_HEADER, apiKey)
-                contentType(ContentType.Application.Json)
-                setBody(body)
+            val attemptTimeoutMillis = deadline.nextAttemptTimeoutMillis()
+            if (attemptTimeoutMillis == null) {
+                logger.warn(
+                    "$context için kalan süre bütçesi yetersiz (kalan={} ms, asgari={} ms); yeni deneme başlatılmıyor.",
+                    deadline.remainingMillis(),
+                    deadline.minRemainingForNewAttemptMillis,
+                )
+                throw ApiException(ApiErrorCode.UPSTREAM_TIMEOUT, "$context zaman aşımına uğradı.")
+            }
+
+            val response = try {
+                // Gerçek saatli dağıtıcıda: çağıranın bağlamı sanal saatli bir test
+                // zamanlayıcısıysa (`runTest`), MockEngine `Dispatchers.Default`
+                // üzerinde koşarken `withTimeoutOrNull` yanıt gelmeden "dolmuş"
+                // sayılırdı (bkz. `RecipeImporter`). Yapısal eşzamanlılık korunduğu
+                // için dış iptal bu bloğu ve Ktor isteğini anında keser.
+                withContext(Dispatchers.Default) {
+                    withTimeoutOrNull(attemptTimeoutMillis) {
+                        client.post(url) {
+                            header(API_KEY_HEADER, apiKey)
+                            contentType(ContentType.Application.Json)
+                            setBody(body)
+                            timeout {
+                                requestTimeoutMillis = attemptTimeoutMillis
+                                socketTimeoutMillis = attemptTimeoutMillis
+                                connectTimeoutMillis = minOf(deadline.connectTimeoutMillis, attemptTimeoutMillis)
+                            }
+                        }
+                    }
+                }
+            } catch (cancellation: CancellationException) {
+                // Dış iptal (veya üst bağlamın zaman aşımı): yeniden denenmez ve
+                // hata yanıtına çevrilmeden yukarı yayılır.
+                throw cancellation
+            } catch (_: HttpRequestTimeoutException) {
+                currentCoroutineContext().ensureActive()
+                logger.warn(
+                    "$context istek zaman aşımına uğradı (sınır={} ms, deneme={})",
+                    attemptTimeoutMillis, attempt,
+                )
+                throw ApiException(ApiErrorCode.UPSTREAM_TIMEOUT, "$context zaman aşımına uğradı.")
+            } catch (_: ConnectTimeoutException) {
+                currentCoroutineContext().ensureActive()
+                logger.warn(
+                    "$context bağlantı zaman aşımına uğradı (sınır={} ms, deneme={})",
+                    attemptTimeoutMillis, attempt,
+                )
+                throw ApiException(ApiErrorCode.UPSTREAM_TIMEOUT, "$context zaman aşımına uğradı.")
+            } catch (_: SocketTimeoutException) {
+                currentCoroutineContext().ensureActive()
+                logger.warn(
+                    "$context soket zaman aşımına uğradı (sınır={} ms, deneme={})",
+                    attemptTimeoutMillis, attempt,
+                )
+                throw ApiException(ApiErrorCode.UPSTREAM_TIMEOUT, "$context zaman aşımına uğradı.")
+            }
+
+            if (response == null) {
+                // Eşzamanlı dış iptal varsa zaman aşımı yanıtı yerine iptali yay.
+                currentCoroutineContext().ensureActive()
+                logger.warn(
+                    "$context zaman aşımına uğradı (deneme sınırı={} ms, kalan={} ms, deneme={})",
+                    attemptTimeoutMillis, deadline.remainingMillis(), attempt,
+                )
+                throw ApiException(ApiErrorCode.UPSTREAM_TIMEOUT, "$context zaman aşımına uğradı.")
             }
 
             val status = response.status.value
@@ -121,6 +214,20 @@ object LlmHttp {
             }
 
             val wait = BACKOFF_MILLIS * attempt
+            if (!deadline.canStartNewAttemptAfter(wait)) {
+                logger.warn(
+                    "$context geçici arıza (HTTP {}), ancak kalan süre ({} ms) bekleme ({} ms) " +
+                        "ve yeni deneme için yetersiz (asgari {} ms); vazgeçiliyor ({}/{})",
+                    status,
+                    deadline.remainingMillis(),
+                    wait,
+                    deadline.minRemainingForNewAttemptMillis,
+                    attempt,
+                    MAX_ATTEMPTS,
+                )
+                throw ApiException(ApiErrorCode.UPSTREAM_TIMEOUT, "$context zaman aşımına uğradı.")
+            }
+
             logger.warn(
                 "$context geçici arıza (HTTP {}); {} ms sonra yeniden denenecek ({}/{})",
                 status, wait, attempt, MAX_ATTEMPTS,

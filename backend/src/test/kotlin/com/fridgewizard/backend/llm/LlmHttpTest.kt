@@ -12,8 +12,20 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -196,5 +208,193 @@ class LlmHttpTest {
             assertFalse(error.message.contains("404"))
             assertTrue(error.message.contains("Tanıma isteği"))
         }
+    }
+
+    // --- zaman bütçesi ve iptal yayılımı (issue #232) ---
+
+    @Test
+    fun `her denemede 503 donen ve sureyi tuketen sunucu kalan sure yetmeyince durur ve UPSTREAM_TIMEOUT doner`() =
+        runTest {
+            val simulatedServerMillis = AtomicLong(0L)
+            val requestCount = AtomicInteger(0)
+            val engine = MockEngine { _ ->
+                requestCount.incrementAndGet()
+                // Her 503 yanıtı 24 sn tüketir: 1. deneme (24 sn) + 0,5 sn bekleme +
+                // 2. deneme (24 sn) = 48,5 sn -> kalan 1,5 sn < 5 sn -> 3. deneme başlamaz.
+                simulatedServerMillis.addAndGet(24_000L)
+                respondError(HttpStatusCode.ServiceUnavailable, "sunucu yoğun")
+            }
+            val client = HttpClient(engine) {
+                install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+            }
+            val deadline = LlmTimeoutBudget.startDeadline { currentTime + simulatedServerMillis.get() }
+
+            try {
+                LlmHttp.postJson(
+                    client = client,
+                    url = "https://ornek.gecersiz/v1beta/models/m:generateContent",
+                    apiKey = "gizli-anahtar",
+                    body = Body(),
+                    context = "Tanıma isteği",
+                    deadline = deadline,
+                )
+                fail("ApiException bekleniyordu")
+            } catch (error: ApiException) {
+                assertEquals(ApiErrorCode.UPSTREAM_TIMEOUT.name, error.code)
+            }
+
+            assertEquals("Kalan süre yetersizken 3. deneme başlamamalı", 2, requestCount.get())
+            assertEquals("Boşa 2. geri çekilme beklemesi yapılmamalı", 500L, currentTime)
+        }
+
+    @Test
+    fun `kalan sure asgari degerin altindaysa ilk istek hic baslamaz ve UPSTREAM_TIMEOUT doner`() = runTest {
+        var now = 0L
+        val deadline = LlmTimeoutBudget.startDeadline { now }
+        now = LlmTimeoutBudget.TOTAL_REQUEST_DEADLINE_MILLIS -
+            LlmTimeoutBudget.MIN_REMAINING_FOR_NEW_ATTEMPT_MILLIS + 1L
+
+        try {
+            LlmHttp.postJson(
+                client = client(HttpStatusCode.OK),
+                url = "https://ornek.gecersiz/v1beta/models/m:generateContent",
+                apiKey = "gizli-anahtar",
+                body = Body(),
+                context = "Tanıma isteği",
+                deadline = deadline,
+            )
+            fail("ApiException bekleniyordu")
+        } catch (error: ApiException) {
+            assertEquals(ApiErrorCode.UPSTREAM_TIMEOUT.name, error.code)
+        }
+
+        assertEquals(0, requests.size)
+    }
+
+    @Test(timeout = 10_000)
+    fun `kendi deneme zaman asimi dolunca UPSTREAM_TIMEOUT doner ve yeniden denenmez`() = runBlocking {
+        val requestCount = AtomicInteger(0)
+        val engine = MockEngine { _ ->
+            requestCount.incrementAndGet()
+            awaitCancellation()
+        }
+        val client = HttpClient(engine) {
+            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+        }
+        val tightBudget = LlmTimeoutBudget(
+            cloudRunRequestTimeoutMillis = 500L,
+            totalRequestDeadlineMillis = 200L,
+            singleAttemptMaxTimeoutMillis = 50L,
+            minRemainingForNewAttemptMillis = 20L,
+            connectTimeoutMillis = 50L,
+        )
+
+        try {
+            LlmHttp.postJson(
+                client = client,
+                url = "https://ornek.gecersiz/v1beta/models/m:generateContent",
+                apiKey = "gizli-anahtar",
+                body = Body(),
+                context = "Tanıma isteği",
+                deadline = tightBudget.startDeadline(),
+            )
+            fail("ApiException bekleniyordu")
+        } catch (error: ApiException) {
+            assertEquals(ApiErrorCode.UPSTREAM_TIMEOUT.name, error.code)
+        }
+
+        assertEquals(1, requestCount.get())
+    }
+
+    @Test(timeout = 10_000)
+    fun `ust baglamin kendi TimeoutCancellationException istisnasi UPSTREAM_TIMEOUT olmaz yukari yayilir`() =
+        runBlocking {
+            val requestCount = AtomicInteger(0)
+            val engine = MockEngine { _ ->
+                requestCount.incrementAndGet()
+                awaitCancellation()
+            }
+            val client = HttpClient(engine) {
+                install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+            }
+
+            val failure = try {
+                withTimeout(50L) {
+                    post(client)
+                }
+                null
+            } catch (t: Throwable) {
+                t
+            }
+
+            assertTrue(
+                "Dış withTimeout TimeoutCancellationException olarak yayılmalıydı: $failure",
+                failure is TimeoutCancellationException,
+            )
+            assertFalse("Dış zaman aşımı ApiException'a çevrilmemeli", failure is ApiException)
+            assertEquals(1, requestCount.get())
+        }
+
+    @Test
+    fun `yavas yanit sirasinda dis iptal CancellationException yayar ve yeniden deneme baslatmaz`() = runTest {
+        val requestStarted = CompletableDeferred<Unit>()
+        val requestCount = AtomicInteger(0)
+        val engine = MockEngine { _ ->
+            requestCount.incrementAndGet()
+            requestStarted.complete(Unit)
+            awaitCancellation()
+        }
+        val client = HttpClient(engine) {
+            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+        }
+        val outcome = CompletableDeferred<Result<Unit>>()
+
+        val job = launch {
+            outcome.complete(
+                runCatching {
+                    post(client)
+                    Unit
+                },
+            )
+        }
+        requestStarted.await()
+        job.cancelAndJoin()
+
+        val failure = outcome.await().exceptionOrNull()
+        assertTrue("Dış iptal CancellationException olarak yayılmalıydı: $failure", failure is CancellationException)
+        assertFalse("Dış iptal ApiException'a çevrilmemeli", failure is ApiException)
+        assertEquals(1, requestCount.get())
+    }
+
+    @Test(timeout = 10_000)
+    fun `geri cekilme beklemesi sirasinda dis iptal ikinci denemeyi baslatmadan iptal olur`() = runBlocking {
+        val firstResponseSent = CompletableDeferred<Unit>()
+        val requestCount = AtomicInteger(0)
+        val engine = MockEngine { _ ->
+            requestCount.incrementAndGet()
+            firstResponseSent.complete(Unit)
+            respondError(HttpStatusCode.ServiceUnavailable, "geçici arıza")
+        }
+        val client = HttpClient(engine) {
+            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+        }
+        val outcome = CompletableDeferred<Result<Unit>>()
+
+        val job = launch(Dispatchers.Default) {
+            outcome.complete(
+                runCatching {
+                    post(client)
+                    Unit
+                },
+            )
+        }
+        firstResponseSent.await()
+        // İlk geri çekilme 500 ms; 50 ms sonra iptal edildiğinde 2. deneme başlamamalı.
+        delay(50L)
+        job.cancelAndJoin()
+
+        val failure = outcome.await().exceptionOrNull()
+        assertTrue("Geri çekilme sırasındaki iptal yayılmalıydı: $failure", failure is CancellationException)
+        assertEquals(1, requestCount.get())
     }
 }

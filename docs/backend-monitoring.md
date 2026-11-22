@@ -169,6 +169,22 @@ Politika iki ayrı sorunu ayırır:
 Eşik ölçümle revize edilirse yeni sayı, ölçüm tarihi ve gerekçesi bu tabloya
 yazılır. Sessizce değiştirilmiş bir eşik, hiç eşik olmamasıyla aynıdır.
 
+### Zaman aşımı bütçesi (issue #232)
+
+İstemci OkHttp (`60 sn`), Cloud Run (`--timeout 60s`) ve BFF → Gemini çağrıları
+aynı zincirde hizalanmıştır (`LlmTimeoutBudget`):
+
+| Halka | Değer | Amaç |
+|---|---:|---|
+| Cloud Run / OkHttp istek sınırı | 60 sn | Üst sınır |
+| Toplam LLM son tarihi (`TOTAL_REQUEST_DEADLINE_MILLIS`) | 50 sn | İlk çağrı + 5xx yeniden denemeleri + onarım turu toplamı; 504 yanıtı için 10 sn pay |
+| Tek deneme üst sınırı (`SINGLE_ATTEMPT_MAX_TIMEOUT_MILLIS`) | 30 sn | Eski p95'in (27,5 sn) altında kalmadan takılı çağrıyı keser; her deneme `min(30 sn, kalan)` |
+| Yeni deneme/onarım asgari kalan süresi | 5 sn | Yetmiyorsa yeni çağrı başlamaz, `UPSTREAM_TIMEOUT` (504) döner |
+
+Değerler zincir hizalamasına dayanır (eski ölçüm p95 27,5 sn, `n=8`, 1 başarılı
+vaka; 19 Kasım koşusunda 13/13 hata); issue #11'deki ücretli eval ölçümüyle
+yeniden ayarlanacaktır.
+
 ## Yerel performans ölçümü
 
 `qa/load-test.sh` bağımlılık gerektirmez (yalnız `curl`); servisi yerelde

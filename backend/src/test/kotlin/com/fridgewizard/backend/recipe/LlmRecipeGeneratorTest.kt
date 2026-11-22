@@ -2,6 +2,7 @@ package com.fridgewizard.backend.recipe
 
 import com.fridgewizard.backend.contract.ApiErrorCode
 import com.fridgewizard.backend.contract.ApiException
+import com.fridgewizard.backend.contract.RecipeResponse
 import com.fridgewizard.backend.llm.LlmJson
 import com.fridgewizard.backend.llm.LlmThinkingConfig
 import com.fridgewizard.backend.validation.ValidatedIngredient
@@ -10,12 +11,21 @@ import com.fridgewizard.shared.measurement.MeasurementUnit
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.respondError
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.content.TextContent
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -234,5 +244,99 @@ class LlmRecipeGeneratorTest {
         assertEquals(1, response.allergenWarnings.size)
         assertTrue(response.allergenWarnings.single().startsWith("Automatic check:"))
         assertTrue(response.allergenWarnings.single().contains("milk"))
+    }
+
+    @Test
+    fun `yavas LLM yaniti sirasinda dis iptal yeniden deneme ve onarim baslatmaz`() = runTest {
+        val requestStarted = CompletableDeferred<Unit>()
+        val requestCount = AtomicInteger(0)
+        val mockEngine = MockEngine { _ ->
+            requestCount.incrementAndGet()
+            requestStarted.complete(Unit)
+            awaitCancellation()
+        }
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) {
+                json(LlmJson)
+            }
+        }
+        val generator = LlmRecipeGenerator(apiKey = "test-api-key", client = client)
+        val outcome = CompletableDeferred<Result<RecipeResponse>>()
+
+        val job = launch {
+            outcome.complete(runCatching { generator.generate(sampleRequest) })
+        }
+        requestStarted.await()
+        job.cancelAndJoin()
+
+        val failure = outcome.await().exceptionOrNull()
+        assertTrue("Dış iptal CancellationException olarak yayılmalıydı: $failure", failure is CancellationException)
+        assertFalse("Dış iptal ApiException'a çevrilmemeli", failure is ApiException)
+        assertEquals("İptal sonrası yeniden deneme veya onarım başlamamalı", 1, requestCount.get())
+    }
+
+    @Test
+    fun `her denemede 503 donen ve sureyi tuketen sunucuda kalan sure yetmeyince UPSTREAM_TIMEOUT doner`() = runTest {
+        val simulatedServerMillis = AtomicLong(0L)
+        val requestCount = AtomicInteger(0)
+        val mockEngine = MockEngine { _ ->
+            requestCount.incrementAndGet()
+            simulatedServerMillis.addAndGet(24_000L)
+            respondError(HttpStatusCode.ServiceUnavailable, "geçici arıza")
+        }
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) {
+                json(LlmJson)
+            }
+        }
+        val generator = LlmRecipeGenerator(
+            apiKey = "test-api-key",
+            client = client,
+            monotonicClockMillis = { currentTime + simulatedServerMillis.get() },
+        )
+
+        try {
+            generator.generate(sampleRequest)
+            fail("ApiException bekleniyordu")
+        } catch (e: ApiException) {
+            assertEquals(ApiErrorCode.UPSTREAM_TIMEOUT.name, e.code)
+        }
+
+        assertEquals("Kalan süre yetersizken 3. deneme başlamamalı", 2, requestCount.get())
+    }
+
+    @Test
+    fun `ilk yanit bozuk ama kalan sure asgarinin altindaysa onarim baslamaz ve UPSTREAM_TIMEOUT doner`() = runTest {
+        val simulatedServerMillis = AtomicLong(0L)
+        val requestCount = AtomicInteger(0)
+        val mockEngine = MockEngine { _ ->
+            requestCount.incrementAndGet()
+            // İlk yanıt 46 sn sürdü -> kalan 4 sn < 5 sn -> onarım turu hiç başlamamalı.
+            simulatedServerMillis.addAndGet(46_000L)
+            respond(
+                content = """{ "candidates": [{ "content": { "parts": [{ "text": "{ broken json" }] } }] }""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) {
+                json(LlmJson)
+            }
+        }
+        val generator = LlmRecipeGenerator(
+            apiKey = "test-api-key",
+            client = client,
+            monotonicClockMillis = { currentTime + simulatedServerMillis.get() },
+        )
+
+        try {
+            generator.generate(sampleRequest)
+            fail("ApiException bekleniyordu")
+        } catch (e: ApiException) {
+            assertEquals(ApiErrorCode.UPSTREAM_TIMEOUT.name, e.code)
+        }
+
+        assertEquals("Kalan bütçe yetersizken onarım isteği atılmamalı", 1, requestCount.get())
     }
 }

@@ -3,20 +3,25 @@ package com.fridgewizard.backend.recipe
 import com.fridgewizard.backend.contract.ApiErrorCode
 import com.fridgewizard.backend.contract.ApiException
 import com.fridgewizard.backend.contract.RecipeResponse
-import com.fridgewizard.backend.llm.LlmHttp
 import com.fridgewizard.backend.llm.LlmCostReporter
+import com.fridgewizard.backend.llm.LlmDeadline
 import com.fridgewizard.backend.llm.LlmGenerateRequest
 import com.fridgewizard.backend.llm.LlmGenerateResponse
 import com.fridgewizard.backend.llm.LlmGenerationConfig
+import com.fridgewizard.backend.llm.LlmHttp
 import com.fridgewizard.backend.llm.LlmPromptBuilder
 import com.fridgewizard.backend.llm.LlmRecipeSchema
 import com.fridgewizard.backend.llm.LlmThinkingConfig
+import com.fridgewizard.backend.llm.LlmTimeoutBudget
 import com.fridgewizard.backend.validation.LlmResponseValidator
 import com.fridgewizard.backend.validation.ValidatedRecipeRequest
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
-import org.slf4j.LoggerFactory
 import java.time.Instant
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import org.slf4j.LoggerFactory
 
 /**
  * Sağlayıcıdan bağımsız canlı LLM (Gemini / OpenAI / Claude) REST API entegrasyonuna sahip tarif üreteci (issue #2).
@@ -38,11 +43,16 @@ class LlmRecipeGenerator(
      * `null` ise tel üzerine hiç yazılmaz ve model varsayılanı uygulanır.
      */
     private val thinkingConfig: LlmThinkingConfig? = null,
+    /** İstek başına toplam LLM zaman bütçesi (issue #232). */
+    private val timeoutBudget: LlmTimeoutBudget = LlmTimeoutBudget.DEFAULT,
+    /** Monotonik milisaniye saati; testler sanal zamanı enjekte edebilir. */
+    private val monotonicClockMillis: () -> Long = { LlmTimeoutBudget.monotonicNowMillis() },
 ) : RecipeGenerator {
 
     private val logger = LoggerFactory.getLogger(LlmRecipeGenerator::class.java)
 
     override suspend fun generate(request: ValidatedRecipeRequest): RecipeResponse {
+        val deadline: LlmDeadline = timeoutBudget.startDeadline(monotonicClockMillis)
         val systemInstruction = LlmPromptBuilder.buildSystemInstruction()
         val userContent = LlmPromptBuilder.buildUserContent(request)
         val schema = LlmRecipeSchema.buildSchema()
@@ -68,18 +78,23 @@ class LlmRecipeGenerator(
             // Hata durumu yakalanmazsa sağlayıcının hata gövdesi
             // `LlmGenerateResponse` olarak çözülür, `candidates` null çıkar ve
             // her HTTP hatası "boş yanıt" diye raporlanır (issue #11).
-            // Geçici 5xx burada yeniden denenir.
+            // Geçici 5xx burada toplam istek bütçesi içinde yeniden denenir.
             val httpResponse = LlmHttp.postJson(
                 client = client,
                 url = endpoint,
                 apiKey = apiKey,
                 body = llmRequest,
                 context = "LLM tarif üretimi",
+                deadline = deadline,
             )
             val body = httpResponse.body<LlmGenerateResponse>()
             val text = body.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
             costReporter.report(body.usageMetadata, attempt = 1, succeeded = !text.isNullOrBlank())
             text
+        } catch (cancellation: CancellationException) {
+            // İstek coroutine'i iptal edildiyse hata yanıtına çevrilmez ve
+            // onarım turu başlatılmaz (issue #232).
+            throw cancellation
         } catch (cause: ApiException) {
             // `postJson` zaten kullanıcıya uygun, sağlayıcı metni taşımayan bir
             // mesaj üretti. Aşağıdaki genel dala düşerse `e.message` ile bir kez
@@ -108,6 +123,18 @@ class LlmRecipeGenerator(
         ) {
             is LlmResponseValidator.ValidationResult.Success -> return result.response
             is LlmResponseValidator.ValidationResult.Failure -> {
+                currentCoroutineContext().ensureActive()
+                if (!deadline.canStartNewAttempt()) {
+                    logger.warn(
+                        "İlk LLM yanıtı doğrulamadan geçemedi ({}), ancak kalan süre ({} ms) " +
+                            "onarım turu için yetersiz (asgari {} ms); onarım başlatılmıyor.",
+                        result.reason,
+                        deadline.remainingMillis(),
+                        deadline.minRemainingForNewAttemptMillis,
+                    )
+                    throw ApiException(ApiErrorCode.UPSTREAM_TIMEOUT, "LLM tarif üretimi zaman aşımına uğradı.")
+                }
+
                 logger.warn("İlk LLM yanıtı doğrulamadan geçemedi: ${result.reason}. Repair isteği atılıyor...")
 
                 // 2. Kontrollü Repair / Retry isteği (Max 1)
@@ -125,6 +152,7 @@ class LlmRecipeGenerator(
                         apiKey = apiKey,
                         body = repairRequest,
                         context = "LLM onarım isteği",
+                        deadline = deadline,
                     )
                     val body = httpResponse.body<LlmGenerateResponse>()
                     val text = body.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
@@ -132,6 +160,8 @@ class LlmRecipeGenerator(
                     // onarım oranı tek başına izlenebilsin.
                     costReporter.report(body.usageMetadata, attempt = 2, succeeded = !text.isNullOrBlank())
                     text
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
                 } catch (cause: ApiException) {
                     throw cause
                 } catch (e: Exception) {
