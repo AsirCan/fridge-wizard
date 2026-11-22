@@ -160,7 +160,7 @@ information is sent to our server:
 | App integrity token (Google Play Integrity) | Verify the request really comes from this app | Used at verification time; not stored |
 | **Opaque** device identifier derived from that token | Quota tracking | Only during the request; no persistent record |
 | Access token | Session authentication | **Phone memory only**, 15 minutes. Never written to disk |
-| Quota counter key | Limit excessive usage | The key is turned into an irreversible HMAC-SHA256 digest; general counters live for a **60-second window** and report abuse counters for a **1-hour window**, then expire on their own |
+| Quota counter key | Limit excessive usage | The key is turned into an irreversible HMAC-SHA256 digest; general counters live for a **60-second window**, report abuse counters for a **1-hour window**, and the optional long-window account quota (active only when Google sign-in and that server layer are enabled) defaults to a **24-hour window** (configurable to longer windows), then expire on their own |
 
 Your IP address and device identifier are **never stored in plain form** in the
 quota counter — only an irreversible digest produced with a secret key, which
@@ -175,6 +175,11 @@ prompt/schema version.
 
 Not recorded: your ingredient names, your photos, recipe contents, your report
 comment, the text sent to the AI, or the AI's responses.
+
+Hosting platform request logs (Google Cloud Run / Cloud Logging) may include IP
+addresses and browser/device information (user-agent) and are automatically
+deleted at the end of the provider's retention period; these records cannot be
+searched or deleted by individual.
 
 ## 4. Data we do not collect
 
@@ -224,6 +229,9 @@ Recipes are produced by an AI model. This means:
 
 ## 7. Deleting your data
 
+For step-by-step deletion instructions and retention details, you can also see
+our standalone deletion page: [Account and data deletion](account-deletion.md).
+
 **In the app:** Settings → **"Delete all my data"**. This removes your saved
 recipes, recipe history, shopping list, pantry and preferences. The action
 **cannot be undone**.
@@ -235,14 +243,22 @@ is no user account table. Exception: optional AI content reports that you choose
 to submit are stored on the server (Redis) for at most **90 days**; because they
 are not linked to your account or device identifier, individual reports cannot
 be located or deleted on request and are deleted automatically after 90 days
-(§ 3.4). If you signed in with Google, the server stores only a salted,
-irreversible hash of your Google account id inside short-lived access tokens; it
-is never written to a database. Quota counter entries expire on their own within
-a minute (1 hour for report rate-limit counters).
+(§ 3.4). In builds where Google sign-in is enabled, if you signed in with
+Google, the server stores only a salted, irreversible hash of your Google
+account id inside short-lived access tokens; it is never written to a database.
+Rate-limit and quota counter entries expire on their own at the end of their
+window: **60 seconds** for general request rate limits, **1 hour** for report
+rate limits, and a default of **24 hours** (configurable to longer windows) for
+the optional long-window account quota when Google sign-in and that server layer
+are enabled (inactive in v1.0).
 
-**By deleting your account:** Account → **"Delete my account"**. This signs you
-out on this device and performs the same deletion as "delete all my data" above.
-It does not delete your Google account — that is between you and Google.
+**By deleting your account (only in builds where Google sign-in is enabled):**
+In v1.0 Google sign-in is disabled, so the Account section is hidden in the app
+and all local data is deleted via Settings → **"Delete all my data"** above.
+When optional Google sign-in is enabled in a future release (v1.1), the
+**"Delete my account"** option in the Account screen under Settings will sign
+you out on this device and perform the same local deletion. It does not delete
+your Google account — that is between you and Google.
 
 ### 7.1 What is deleted, what is retained
 
@@ -251,10 +267,10 @@ It does not delete your Google account — that is between you and Google.
 | Saved recipes, history, shopping list, pantry | Device (Room) | **Deleted** — immediately and irreversibly |
 | Preferences (language, theme, diet, allergens, cuisine) | Device (DataStore) | **Deleted** |
 | In-session ingredient list and recipe request | Device (memory) | **Deleted** — being non-persistent does not justify keeping it |
-| Google account email | Device (DataStore) | **Deleted** |
+| Google account email (only when Google sign-in is enabled) | Device (DataStore) | **Deleted** |
 | Access token | Device (memory only) | **Deleted**; it lives at most 15 minutes anyway |
 | User account record | **None** | There is no user table on our servers; nothing to delete |
-| Quota counter key | Server (Redis) | No request needed: it is HMAC-hashed and lives for a **60-second window**, then expires on its own |
+| Quota counter key | Server (Redis) | No request needed: it is HMAC-hashed and expires automatically (**60-second window** for general rate limits, **1-hour window** for report rate limits, and default **24-hour window** — configurable to longer windows — for the optional account quota when Google sign-in and that layer are enabled) |
 | Server access logs | Server | Request bodies are not logged; the records contain no field identifying you |
 | AI content reports | Server (Redis) | **Cannot be deleted individually** (not linked to any account, device ID or user input); retained for at most **90 days** and deleted automatically on expiry |
 | Photos | Stored nowhere | Dropped from memory once recognition finishes; no copy is ever created |
