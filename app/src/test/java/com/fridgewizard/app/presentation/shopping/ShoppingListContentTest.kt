@@ -117,7 +117,18 @@ class ShoppingListContentTest {
         setContent(content(loaded(emptyList())))
 
         onNodeWithTag("shopping_empty").assertIsDisplayed()
+        onNodeWithTag("shopping_empty_cta").assertIsDisplayed()
         onNodeWithTag("clear_checked_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun `bos durum CTA dugmesi mevcut kalem ekleme diyalogunu acar`() = runComposeUiTest {
+        val actions = mutableListOf<ShoppingListAction>()
+        setContent(content(loaded(emptyList()), actions::add))
+
+        onNodeWithTag("shopping_empty_cta").assertIsDisplayed().performClick()
+
+        assertEquals(listOf(ShoppingListAction.OpenAddDialog), actions)
     }
 
     // --- Reyon gruplaması (issue #151) ---

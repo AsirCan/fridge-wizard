@@ -244,7 +244,7 @@ class AdaptiveLayoutTest {
 
     @Test
     fun recipeError() = auditAdaptive(
-        requiredTags = listOf("back_button", "error_text", "retry_button"),
+        requiredTags = listOf("back_button", "error_text", "retry_button", "recipes_error_saved_cta"),
         topLevel = false,
     ) {
         RecipesContent(
@@ -272,7 +272,7 @@ class AdaptiveLayoutTest {
 
     @Test
     fun savedEmpty() = auditAdaptive(
-        requiredTags = SAVED_SECTIONS + "saved_empty",
+        requiredTags = SAVED_SECTIONS + listOf("saved_empty", "saved_empty_cta"),
     ) {
         SavedRecipesContent(
             state = SavedRecipesUiState(isLoading = false, savedCount = 0),
@@ -314,7 +314,7 @@ class AdaptiveLayoutTest {
 
     @Test
     fun shoppingEmpty() = auditAdaptive(
-        requiredTags = listOf("shopping_add_item_button"),
+        requiredTags = listOf("shopping_add_item_button", "shopping_empty", "shopping_empty_cta"),
     ) {
         ShoppingListContent(
             state = ShoppingListUiState(isLoading = false, items = emptyList()),

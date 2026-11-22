@@ -146,8 +146,9 @@ fun FridgeWizardNavHost(
     val appStartState by appStartViewModel.state.collectAsStateWithLifecycle()
 
     // Bayrak okunmadan NavHost kurulmaz: yanlış başlangıç hedefiyle kurulursa
-    // tanıtım bir kare görünüp kaybolur (ya da tam tersi). Okuma tek bir
-    // DataStore erişimidir, kullanıcı bunu bir çerçeve olarak görmez.
+    // tanıtım bir kare görünüp kaybolur (ya da tam tersi). LOADING boyunca
+    // MainActivity sistem açılış ekranını `setKeepOnScreenCondition` ile tutar,
+    // dolayısıyla kullanıcı boş kare görmez (issue #239).
     // LOADING durumunda NavHost henüz kurulmadığı için bekleyen paylaşım
     // tüketilmeden korunur; ONBOARDING'de ise tanıtım bitip ana akışa
     // geçildiğinde tüketilir (ADR-0014 Karar 7, #195).
@@ -293,6 +294,7 @@ private fun FridgeWizardNavHostContent(
                             launchSingleTop = true
                         }
                     },
+                    onNavigateToSavedRecipes = { navigateToTopLevel(SavedRecipesRoute) },
                 )
             }
             composable<CookingModeRoute> {
@@ -314,6 +316,7 @@ private fun FridgeWizardNavHostContent(
                             launchSingleTop = true
                         }
                     },
+                    onNavigateToIngredients = { navigateToTopLevel(IngredientsRoute) },
                 )
             }
             composable<ImportPreviewRoute> {

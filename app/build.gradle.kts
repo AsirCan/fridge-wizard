@@ -823,6 +823,8 @@ dependencies {
     // Uygulama içi dil seçimi (per-app locale) API 24-32'de AppCompat ister.
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.core.ktx)
+    // Açılışta başlangıç hedefi okunana kadar sistem açılış ekranını korur (issue #239).
+    implementation(libs.androidx.core.splashscreen)
     // Baseline Profile'i cihazda kurar (issue #13). Profil APK'ya gomulse bile
     // bu kutuphane olmadan calisma zamaninda **uygulanmaz** — yani olculen
     // kazanc kullaniciya hic ulasmazdi.

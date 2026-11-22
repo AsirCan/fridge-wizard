@@ -19,9 +19,6 @@ import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,9 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
@@ -73,6 +68,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.fridgewizard.app.R
 import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.domain.model.CapturedPhoto
+import com.fridgewizard.app.presentation.common.ScrollableViewportColumn
 import com.fridgewizard.app.presentation.common.toMessageRes
 import java.nio.ByteBuffer
 import java.util.concurrent.Executor
@@ -447,39 +443,6 @@ private fun CameraUnavailableContent(
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
             Text(text = stringResource(R.string.onboarding_back))
-        }
-    }
-}
-
-/**
- * Dikey kaydırma kapsayıcısı içinde en az görünüm alanı yüksekliğini koruyan sütun
- * (issue #239): `verticalScroll` yükseklik kısıtını sınırsızlaştırdığı için
- * `SpaceBetween` veya `Center` düzenlerinin içeriği üste yığmasını önler.
- */
-@Composable
-private fun ScrollableViewportColumn(
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
-    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
-    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val viewportHeight = if (constraints.hasBoundedHeight) maxHeight else 0.dp
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = viewportHeight)
-                    .padding(contentPadding),
-                verticalArrangement = verticalArrangement,
-                horizontalAlignment = horizontalAlignment,
-                content = content,
-            )
         }
     }
 }

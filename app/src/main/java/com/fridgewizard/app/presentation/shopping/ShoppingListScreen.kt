@@ -77,6 +77,7 @@ import com.fridgewizard.app.core.model.ShoppingAisle
 import com.fridgewizard.app.core.model.ShoppingListItem
 import com.fridgewizard.app.core.model.resolveAisleId
 import com.fridgewizard.app.presentation.common.EmptyState
+import com.fridgewizard.app.presentation.common.EmptyStateAction
 import com.fridgewizard.app.presentation.common.ListSkeleton
 import com.fridgewizard.app.presentation.common.TabHeader
 import com.fridgewizard.app.presentation.common.formatQuantity
@@ -235,6 +236,11 @@ internal fun ShoppingListContent(
                     emoji = stringResource(R.string.shopping_header_emoji),
                     message = stringResource(R.string.shopping_empty),
                     messageTestTag = "shopping_empty",
+                    action = EmptyStateAction(
+                        label = stringResource(R.string.shopping_empty_cta),
+                        onClick = { onAction(ShoppingListAction.OpenAddDialog) },
+                        testTag = "shopping_empty_cta",
+                    ),
                 )
 
                 else -> {

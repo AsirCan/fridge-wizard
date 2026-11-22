@@ -22,6 +22,7 @@ import com.fridgewizard.app.core.model.RecipePersonalization
 import com.fridgewizard.app.screenshot.ScreenshotFixtures
 import com.fridgewizard.app.ui.theme.FridgeWizardTheme
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
+import com.fridgewizard.shared.contract.ValidationCode
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -52,6 +53,7 @@ class RecipesContentTest {
     private fun content(
         state: RecipesUiState,
         onAction: (RecipesAction) -> Unit = {},
+        onNavigateToSavedRecipes: () -> Unit = {},
     ): @Composable () -> Unit = {
         FridgeWizardTheme {
             CompositionLocalProvider(LocalReduceMotion provides true) {
@@ -60,6 +62,7 @@ class RecipesContentTest {
                     onAction = onAction,
                     onNavigateBack = {},
                     onStartCooking = { _, _ -> },
+                    onNavigateToSavedRecipes = onNavigateToSavedRecipes,
                 )
             }
         }
@@ -191,6 +194,42 @@ class RecipesContentTest {
         onNodeWithTag("retry_button").performClick()
 
         assertEquals(listOf(RecipesAction.Retry), actions)
+    }
+
+    @Test
+    fun `ag hatasinda kayitli tariflere bak CTA gorunur ve geri cagrisini tetikler`() = runComposeUiTest {
+        var browsedSaved = 0
+        setContent(
+            content(
+                state = RecipesUiState(error = AppError.Network),
+                onNavigateToSavedRecipes = { browsedSaved++ },
+            ),
+        )
+
+        onNodeWithTag("retry_button").assertIsDisplayed()
+        onNodeWithTag("recipes_error_saved_cta").assertIsDisplayed().performClick()
+
+        assertEquals(1, browsedSaved)
+    }
+
+    @Test
+    fun `dogrulama hatasinda kayitli tariflere bak CTA gosterilmez`() = runComposeUiTest {
+        setContent(
+            content(RecipesUiState(error = AppError.Validation(ValidationCode.EMPTY_INGREDIENTS))),
+        )
+
+        onNodeWithTag("edit_ingredients_button").assertIsDisplayed()
+        onNodeWithTag("recipes_error_saved_cta").assertDoesNotExist()
+        onNodeWithTag("retry_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun `icerik engeli hatasinda kayitli tariflere bak CTA gosterilmez`() = runComposeUiTest {
+        setContent(content(RecipesUiState(error = AppError.ContentBlocked)))
+
+        onNodeWithTag("edit_ingredients_button").assertIsDisplayed()
+        onNodeWithTag("recipes_error_saved_cta").assertDoesNotExist()
+        onNodeWithTag("retry_button").assertDoesNotExist()
     }
 
     // ── Hazır aşama: kaydetme ───────────────────────────────────────────────
