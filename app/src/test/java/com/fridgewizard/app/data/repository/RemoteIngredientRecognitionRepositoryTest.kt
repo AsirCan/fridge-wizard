@@ -151,7 +151,7 @@ class RemoteIngredientRecognitionRepositoryTest {
     }
 
     @Test
-    fun `429 SERVICE_CAPACITY_EXHAUSTED maps to ServiceCapacityExhausted without retry`() = runTest {
+    fun `429 SERVICE_CAPACITY_EXHAUSTED maps to ServiceCapacityExhausted`() = runTest {
         server.enqueue(
             MockResponse.Builder()
                 .code(429)
@@ -164,7 +164,6 @@ class RemoteIngredientRecognitionRepositoryTest {
         val result = repository.recognize("aGVsbG8=", RecipeLanguage.TURKISH)
 
         assertEquals(AppResult.failure(AppError.ServiceCapacityExhausted), result)
-        assertEquals("küresel tavan aşımında tek istek atılmalı", 1, server.requestCount)
     }
 
     @Test
@@ -283,6 +282,30 @@ class RemoteIngredientRecognitionRepositoryTest {
         assertTrue(failed is AppResult.Failure)
         assertTrue(retried is AppResult.Success)
         assertEquals(2, server.requestCount)
+    }
+
+    /**
+     * 429 `SERVICE_CAPACITY_EXHAUSTED` sonucu oturum içi önbelleğe yazılmaz:
+     * aynı görselle sonraki çağrı sunucuya yeniden gider (issue #232).
+     */
+    @Test
+    fun `429 SERVICE_CAPACITY_EXHAUSTED is not cached`() = runTest {
+        server.enqueue(
+            MockResponse.Builder()
+                .code(429)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Retry-After", "60")
+                .body("""{"error":{"code":"SERVICE_CAPACITY_EXHAUSTED","message":"Daily capacity exhausted"}}""")
+                .build(),
+        )
+        enqueue(200, singleCandidateBody())
+
+        val failed = repository.recognize("aGVsbG8=", RecipeLanguage.TURKISH)
+        val retried = repository.recognize("aGVsbG8=", RecipeLanguage.TURKISH)
+
+        assertEquals(AppResult.failure(AppError.ServiceCapacityExhausted), failed)
+        assertTrue(retried is AppResult.Success)
+        assertEquals("429 SERVICE_CAPACITY_EXHAUSTED önbelleğe yazılmamalı", 2, server.requestCount)
     }
 
     /** Boş sonuç da önbelleğe girer: aynı duvar fotoğrafı ikinci kez para harcamamalı. */

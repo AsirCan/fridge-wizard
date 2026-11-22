@@ -150,6 +150,9 @@ class LlmIngredientRecognizer(
         } catch (cause: ApiException) {
             throw cause
         } catch (cause: Exception) {
+            // Dış iptal soket/kanal kapanması olarak IOException biçiminde
+            // gelirse iptal yutulmaz; maliyet "başarısız" olarak raporlanmaz.
+            currentCoroutineContext().ensureActive()
             logger.error("Tanıma isteği başarısız (deneme $attempt)", cause)
             costReporter.report(usage = null, attempt = attempt, succeeded = false)
             throw ApiException(ApiErrorCode.AI_GENERATION_FAILED, "Tanıma servisi yanıt vermedi.")

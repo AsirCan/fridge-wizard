@@ -89,6 +89,9 @@ object LlmHttp {
             // hata yanıtına çevrilmeden yukarı yayılır.
             throw cancellation
         } catch (_: Exception) {
+            // Dış iptal soket/kanal kapanması olarak IOException biçiminde
+            // gelirse iptal yutulmaz; doğrudan yukarı yayılır.
+            currentCoroutineContext().ensureActive()
             "(gövde okunamadı)"
         }.take(MAX_ERROR_CHARS)
 

@@ -6,12 +6,21 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
+import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.preparePost
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import io.ktor.utils.io.ByteChannel
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
@@ -21,6 +30,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.currentTime
@@ -30,6 +40,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -397,4 +408,135 @@ class LlmHttpTest {
         assertTrue("Geri çekilme sırasındaki iptal yayılmalıydı: $failure", failure is CancellationException)
         assertEquals(1, requestCount.get())
     }
+
+    @Test(timeout = 10_000)
+    fun `HttpTimeout kurulu istemcide yavas yanit gercek zaman asimiyla UPSTREAM_TIMEOUT doner`() = runBlocking {
+        val requestCount = AtomicInteger(0)
+        val capturedRequestTimeouts = CopyOnWriteArrayList<Long?>()
+        val capturedSocketTimeouts = CopyOnWriteArrayList<Long?>()
+        val capturedConnectTimeouts = CopyOnWriteArrayList<Long?>()
+        val engine = MockEngine { requestData ->
+            requestCount.incrementAndGet()
+            val timeoutConfig = requestData.getCapabilityOrNull(HttpTimeoutCapability)
+            capturedRequestTimeouts += timeoutConfig?.requestTimeoutMillis
+            capturedSocketTimeouts += timeoutConfig?.socketTimeoutMillis
+            capturedConnectTimeouts += timeoutConfig?.connectTimeoutMillis
+            // Tek deneme sınırından (200 ms) uzun sürer; gerçek zaman aşımı bu isteği kesmelidir.
+            delay(1_000L)
+            respond("""{"ok":true}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val tightBudget = LlmTimeoutBudget(
+            cloudRunRequestTimeoutMillis = 1_000L,
+            totalRequestDeadlineMillis = 600L,
+            singleAttemptMaxTimeoutMillis = 200L,
+            minRemainingForNewAttemptMillis = 50L,
+            connectTimeoutMillis = 150L,
+        )
+
+        HttpClient(engine) {
+            install(HttpTimeout)
+            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+        }.use { httpClient ->
+            try {
+                LlmHttp.postJson(
+                    client = httpClient,
+                    url = "https://ornek.gecersiz/v1beta/models/m:generateContent",
+                    apiKey = "gizli-anahtar",
+                    body = Body(),
+                    context = "Tanıma isteği",
+                    deadline = tightBudget.startDeadline(),
+                )
+                fail("ApiException bekleniyordu")
+            } catch (error: ApiException) {
+                assertEquals(ApiErrorCode.UPSTREAM_TIMEOUT.name, error.code)
+            }
+        }
+
+        assertEquals("Zaman aşımı sonrası yeniden deneme yapılmamalı", 1, requestCount.get())
+        val requestTimeoutMillis = capturedRequestTimeouts.single()
+        val socketTimeoutMillis = capturedSocketTimeouts.single()
+        val connectTimeoutMillis = capturedConnectTimeouts.single()
+        assertNotNull("İstekte HttpTimeout requestTimeoutMillis ayarlı olmalı", requestTimeoutMillis)
+        assertEquals(200L, requestTimeoutMillis!!)
+        assertEquals(200L, socketTimeoutMillis!!)
+        assertEquals(150L, connectTimeoutMillis!!)
+    }
+
+    @Test
+    fun `HttpTimeout kurulu istemcide Ktor zaman asimi istisnalari yeniden denenmeden UPSTREAM_TIMEOUT doner`() =
+        runTest {
+            val url = "https://ornek.gecersiz/v1beta/models/m:generateContent"
+            val timeoutExceptions: List<Throwable> = listOf(
+                HttpRequestTimeoutException(url = url, timeoutMillis = 200L),
+                ConnectTimeoutException("bağlantı zaman aşımı"),
+                SocketTimeoutException("soket zaman aşımı"),
+            )
+
+            timeoutExceptions.forEach { timeoutException ->
+                val requestCount = AtomicInteger(0)
+                val engine = MockEngine { _ ->
+                    requestCount.incrementAndGet()
+                    throw timeoutException
+                }
+                HttpClient(engine) {
+                    install(HttpTimeout)
+                    install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+                }.use { httpClient ->
+                    try {
+                        LlmHttp.postJson(
+                            client = httpClient,
+                            url = url,
+                            apiKey = "gizli-anahtar",
+                            body = Body(),
+                            context = "Tanıma isteği",
+                        )
+                        fail("ApiException bekleniyordu: ${timeoutException::class.simpleName}")
+                    } catch (error: ApiException) {
+                        assertEquals(ApiErrorCode.UPSTREAM_TIMEOUT.name, error.code)
+                    }
+                }
+                assertEquals(
+                    "${timeoutException::class.simpleName} yeniden denenmemeli",
+                    1,
+                    requestCount.get(),
+                )
+            }
+        }
+
+    @Test(timeout = 10_000)
+    fun `dis iptal sirasinda hata govdesi okunurken IOException gelirse ensureSuccess CancellationException yayar`() =
+        runBlocking {
+            val failingChannel = ByteChannel()
+            failingChannel.cancel(IOException("kanal iptal sırasında kapandı"))
+            val engine = MockEngine { _ ->
+                respond(
+                    content = failingChannel,
+                    status = HttpStatusCode.InternalServerError,
+                    headers = headersOf(HttpHeaders.ContentType, "text/plain"),
+                )
+            }
+            val outcome = CompletableDeferred<Result<Unit>>()
+
+            HttpClient(engine) {
+                install(HttpTimeout)
+                install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+            }.use { httpClient ->
+                val job = launch(Dispatchers.Default) {
+                    httpClient.preparePost("https://ornek.gecersiz/v1beta/models/m:generateContent").execute { response ->
+                        // Hata gövdesi okunmadan hemen önce dış Job iptal edilmiş durumda.
+                        this@launch.coroutineContext.job.cancel()
+                        outcome.complete(
+                            runCatching {
+                                LlmHttp.ensureSuccess(response, "Tanıma isteği")
+                            },
+                        )
+                    }
+                }
+                job.join()
+            }
+
+            val failure = outcome.await().exceptionOrNull()
+            assertTrue("Dış iptal CancellationException olarak yayılmalıydı: $failure", failure is CancellationException)
+            assertFalse("Dış iptal ApiException'a çevrilmemeli", failure is ApiException)
+        }
 }

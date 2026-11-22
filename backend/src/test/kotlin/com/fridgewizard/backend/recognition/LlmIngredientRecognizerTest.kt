@@ -3,14 +3,20 @@ package com.fridgewizard.backend.recognition
 import com.fridgewizard.backend.contract.ApiErrorCode
 import com.fridgewizard.backend.contract.ApiException
 import com.fridgewizard.backend.contract.RecognizeResponse
+import com.fridgewizard.backend.llm.LlmCostReporter
 import com.fridgewizard.backend.llm.LlmJson
 import com.fridgewizard.backend.llm.LlmThinkingConfig
+import com.fridgewizard.backend.llm.LlmTimeoutBudget
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
+import io.ktor.client.plugins.HttpSend
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.plugin
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.content.TextContent
@@ -18,11 +24,16 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import java.io.IOException
 import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -503,5 +514,107 @@ class LlmIngredientRecognizerTest {
         }
 
         assertEquals("Kalan bütçe yetersizken onarım isteği atılmamalı", 1, requestCount.get())
+    }
+
+    @Test(timeout = 10_000)
+    fun `dis iptal edilmisken IOException gelirse CancellationException yayilir ve basarisiz maliyet yazilmaz`() =
+        runBlocking {
+            val requestCount = AtomicInteger(0)
+            val costReporter = LlmCostReporter("test-model")
+            val engine = MockEngine { _ ->
+                requestCount.incrementAndGet()
+                throw IOException("soket iptal sırasında kapandı")
+            }
+            val outcome = CompletableDeferred<Result<RecognizeResponse>>()
+            lateinit var job: Job
+
+            HttpClient(engine) {
+                install(HttpTimeout)
+                install(ContentNegotiation) {
+                    json(LlmJson)
+                }
+            }.use { httpClient ->
+                httpClient.plugin(HttpSend).intercept { requestBuilder ->
+                    try {
+                        execute(requestBuilder)
+                    } catch (io: IOException) {
+                        // Üretimde dış iptal soket/kanal kapanması olarak IOException ürettiğinde
+                        // genel catch bloğu iptal edilmiş bağlamda çalışır.
+                        job.cancel()
+                        throw io
+                    }
+                }
+                val recognizer = LlmIngredientRecognizer(
+                    apiKey = "test-key",
+                    client = httpClient,
+                    clock = { now },
+                    costReporter = costReporter,
+                )
+                job = launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
+                    outcome.complete(runCatching { recognizer.recognize(request) })
+                }
+                job.start()
+                job.join()
+            }
+
+            val failure = outcome.await().exceptionOrNull()
+            assertTrue("Dış iptal CancellationException olarak yayılmalıydı: $failure", failure is CancellationException)
+            assertFalse("Dış iptal ApiException'a çevrilmemeli", failure is ApiException)
+            assertEquals("İptal edilen çağrı başarısız maliyet olarak raporlanmamalı", 0L, costReporter.snapshot().calls)
+            assertEquals("İptal sonrası yeniden deneme veya onarım başlamamalı", 1, requestCount.get())
+        }
+
+    @Test
+    fun `onarim istegi paylasilan son tarihi kullanir ve kalan sureyi asan zaman asimi kurmaz`() = runTest {
+        val simulatedServerMillis = AtomicLong(0L)
+        val requestCount = AtomicInteger(0)
+        val capturedRequestTimeouts = CopyOnWriteArrayList<Long?>()
+        val engine = MockEngine { requestData ->
+            val attempt = requestCount.incrementAndGet()
+            capturedRequestTimeouts += requestData.getCapabilityOrNull(HttpTimeoutCapability)?.requestTimeoutMillis
+            if (attempt == 1) {
+                // İlk çağrı toplam 50 sn bütçeden 30 sn tüketir -> onarım için kalan süre 20 sn.
+                simulatedServerMillis.addAndGet(30_000L)
+                respond(
+                    modelResponse("{ bozuk json"),
+                    HttpStatusCode.OK,
+                    headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            } else {
+                respond(
+                    modelResponse("""{"outcome":"ok","candidates":[{"name":"yumurta","confidence":0.85}]}"""),
+                    HttpStatusCode.OK,
+                    headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            }
+        }
+
+        val response = HttpClient(engine) {
+            install(HttpTimeout)
+            install(ContentNegotiation) {
+                json(LlmJson)
+            }
+        }.use { httpClient ->
+            LlmIngredientRecognizer(
+                apiKey = "test-key",
+                client = httpClient,
+                clock = { now },
+                monotonicClockMillis = { currentTime + simulatedServerMillis.get() },
+            ).recognize(request)
+        }
+
+        assertEquals("ing-egg", response.candidates.single().ingredientId)
+        assertEquals(2, capturedRequestTimeouts.size)
+        val firstTimeoutMillis = capturedRequestTimeouts[0]
+        val repairTimeoutMillis = capturedRequestTimeouts[1]
+        assertNotNull("İlk istekte HttpTimeout yapılandırması bulunmalı", firstTimeoutMillis)
+        assertNotNull("Onarım isteğinde HttpTimeout yapılandırması bulunmalı", repairTimeoutMillis)
+        assertEquals(LlmTimeoutBudget.SINGLE_ATTEMPT_MAX_TIMEOUT_MILLIS, firstTimeoutMillis!!)
+        // Onarıma yeni 50 sn son tarih geçilseydi requestTimeoutMillis 30 000 ms olur ve bu doğrulama düşerdi.
+        assertTrue(
+            "Onarım isteğinin zaman aşımı kalan bütçeyi (20 000 ms) aşmamalı: $repairTimeoutMillis ms",
+            repairTimeoutMillis!! <= 20_000L,
+        )
+        assertEquals(20_000L, repairTimeoutMillis)
     }
 }

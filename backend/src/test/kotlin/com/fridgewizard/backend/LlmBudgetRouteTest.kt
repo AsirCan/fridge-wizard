@@ -7,6 +7,9 @@ import com.fridgewizard.backend.recipe.RecipeGenerator
 import com.fridgewizard.backend.recognition.DeterministicIngredientRecognizer
 import com.fridgewizard.backend.recognition.IngredientRecognizer
 import com.fridgewizard.backend.recognition.RecognitionRequest
+import com.fridgewizard.backend.security.AccountQuota
+import com.fridgewizard.backend.security.ClientAuthenticator
+import com.fridgewizard.backend.security.ClientIdentity
 import com.fridgewizard.backend.security.InMemoryRateLimiter
 import com.fridgewizard.backend.security.RateLimiter
 import com.fridgewizard.backend.security.SharedKeyAuthenticator
@@ -82,15 +85,23 @@ class LlmBudgetRouteTest {
     }
 
     private fun ApplicationTestBuilder.installBff(
+        authenticator: ClientAuthenticator = SharedKeyAuthenticator("test-key"),
         recipeGenerator: RecipeGenerator = DeterministicRecipeGenerator(),
         ingredientRecognizer: IngredientRecognizer = DeterministicIngredientRecognizer(),
         rateLimiter: RateLimiter = InMemoryRateLimiter(100, Duration.ofMinutes(1)),
+        // `bffModule` varsayılan olarak `ipRateLimiter = rateLimiter` atar;
+        // ayrı ve cömert bir IP sınırlayıcı verilir ki çağıran hız sınırı ve
+        // hesap kotası testleri gerçekte IP sınırına takılmasın.
+        ipRateLimiter: RateLimiter = InMemoryRateLimiter(100, Duration.ofMinutes(1)),
+        accountQuota: AccountQuota? = null,
         llmBudget: RateLimiter? = null,
     ) {
         application {
             bffModule(
-                authenticator = SharedKeyAuthenticator("test-key"),
+                authenticator = authenticator,
                 rateLimiter = rateLimiter,
+                ipRateLimiter = ipRateLimiter,
+                accountQuota = accountQuota,
                 recipeGenerator = recipeGenerator,
                 ingredientRecognizer = ingredientRecognizer,
                 llmBudget = llmBudget,
@@ -173,9 +184,9 @@ class LlmBudgetRouteTest {
     }
 
     /**
-     * Çağıran bazlı hız sınırı küresel tavandan ayrıdır: küresel tavanda yer
-     * varken kullanıcı kendi hız sınırına takıldığında kod hâlâ `RATE_LIMITED`
-     * kalmalıdır (issue #232).
+     * Çağıran bazlı hız sınırı küresel tavandan ayrıdır: küresel tavanda ve IP
+     * sınırında yer varken kullanıcı kendi hız sınırına takıldığında kod hâlâ
+     * `RATE_LIMITED` kalmalıdır (issue #232).
      */
     @Test
     fun `kullanici hiz siniri asildiginda RATE_LIMITED donmeye devam eder`() = testApplication {
@@ -183,6 +194,7 @@ class LlmBudgetRouteTest {
         installBff(
             recipeGenerator = counting.generator,
             rateLimiter = InMemoryRateLimiter(1, Duration.ofMinutes(1)),
+            ipRateLimiter = InMemoryRateLimiter(100, Duration.ofMinutes(1)),
             llmBudget = InMemoryRateLimiter(10, Duration.ofDays(1)),
         )
 
@@ -198,6 +210,85 @@ class LlmBudgetRouteTest {
         )
         assertNotNull("Retry-After başlığı olmalı", limited.headers["Retry-After"])
         assertEquals(1, counting.calls)
+    }
+
+    /**
+     * Uzun pencereli hesap kotası küresel tavandan ayrıdır: küresel tavanda ve
+     * kısa pencereli hız sınırlarında yer varken hesap kotası dolduğunda kod
+     * hâlâ `RATE_LIMITED` kalmalıdır (issue #232).
+     */
+    @Test
+    fun `hesap kotasi asildiginda RATE_LIMITED donmeye devam eder`() = testApplication {
+        val counting = CountingRecipeGenerator()
+        val accountWindow = Duration.ofDays(30)
+        installBff(
+            // Hesap kotası yalnız `accountId` taşıyan kimliğe işler (ADR-0022).
+            authenticator = ClientAuthenticator {
+                ClientIdentity(id = "account:test-user", accountId = "test-user")
+            },
+            recipeGenerator = counting.generator,
+            rateLimiter = InMemoryRateLimiter(100, Duration.ofMinutes(1)),
+            ipRateLimiter = InMemoryRateLimiter(100, Duration.ofMinutes(1)),
+            accountQuota = AccountQuota(
+                limiter = InMemoryRateLimiter(1, accountWindow),
+                limit = 1,
+                window = accountWindow,
+            ),
+            llmBudget = InMemoryRateLimiter(10, Duration.ofDays(1)),
+        )
+
+        assertEquals("1. istek hesap kotası içinde", HttpStatusCode.OK, generate(validBody).status)
+
+        val limited = generate(validBody)
+
+        assertEquals(HttpStatusCode.TooManyRequests, limited.status)
+        assertEquals(
+            "Hesap kotası aşımı RATE_LIMITED kodunda kalmalı",
+            ApiErrorCode.RATE_LIMITED.name,
+            limited.errorCode(),
+        )
+        assertNotNull("Retry-After başlığı olmalı", limited.headers["Retry-After"])
+        assertEquals("Hesap kotası aşılınca model çağrılmamalı", 1, counting.calls)
+    }
+
+    /**
+     * Tarif üretimi ve malzeme tanıma uç noktaları tek bir küresel sayacı
+     * paylaşır: iki uç noktanın toplam çağrısı tavanı doldurduğunda her iki uç
+     * nokta da `SERVICE_CAPACITY_EXHAUSTED` döner ve model çağrılmaz (issue #232).
+     */
+    @Test
+    fun `tarif uretimi ve tanima ayni kuresel sayaci paylasir`() = testApplication {
+        val recipeCounting = CountingRecipeGenerator()
+        val recognitionCounting = CountingIngredientRecognizer()
+        installBff(
+            recipeGenerator = recipeCounting.generator,
+            ingredientRecognizer = recognitionCounting.recognizer,
+            llmBudget = InMemoryRateLimiter(2, Duration.ofDays(1)),
+        )
+
+        assertEquals("1. tarif isteği tavan içinde", HttpStatusCode.OK, generate(validBody).status)
+        assertEquals("2. tanıma isteği kalan tavanı doldurur", HttpStatusCode.OK, recognize(validRecognizeBody).status)
+
+        val limitedGenerate = generate(validBody)
+        assertEquals(HttpStatusCode.TooManyRequests, limitedGenerate.status)
+        assertEquals(
+            "Paylaşılan tavan dolunca tarif üretimi SERVICE_CAPACITY_EXHAUSTED dönmeli",
+            ApiErrorCode.SERVICE_CAPACITY_EXHAUSTED.name,
+            limitedGenerate.errorCode(),
+        )
+        assertNotNull("Retry-After başlığı olmalı", limitedGenerate.headers["Retry-After"])
+
+        val limitedRecognize = recognize(validRecognizeBody)
+        assertEquals(HttpStatusCode.TooManyRequests, limitedRecognize.status)
+        assertEquals(
+            "Paylaşılan tavan dolunca tanıma da SERVICE_CAPACITY_EXHAUSTED dönmeli",
+            ApiErrorCode.SERVICE_CAPACITY_EXHAUSTED.name,
+            limitedRecognize.errorCode(),
+        )
+        assertNotNull("Retry-After başlığı olmalı", limitedRecognize.headers["Retry-After"])
+
+        assertEquals("Tavan sonrası tarif üreticisi tekrar çağrılmamalı", 1, recipeCounting.calls)
+        assertEquals("Tavan sonrası tanıyıcı tekrar çağrılmamalı", 1, recognitionCounting.calls)
     }
 
     /**

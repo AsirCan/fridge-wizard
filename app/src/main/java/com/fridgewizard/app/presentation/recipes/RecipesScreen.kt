@@ -479,40 +479,25 @@ private fun FailedStage(
                 .testTag("error_text"),
         )
     }
-    // Doğrulama veya içerik engeli aynı malzemelerle yeniden denemede değişmez;
-    // kullanıcıya malzemeleri düzenlemek üzere geri dönme düğmesi sunulur.
-    if (error is AppError.Validation || error is AppError.ContentBlocked) {
-        Button(
-            onClick = onEditIngredients,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .heightIn(min = 48.dp)
-                .testTag("edit_ingredients_button"),
-        ) {
-            Text(text = stringResource(R.string.recipe_edit_ingredients_button))
-        }
-    } else {
-        // Ağ ya da sunucu hatalarında yeniden denemenin yanında çevrimdışı
-        // kayıtlı tariflere çıkış yolu sunulur (issue #239). %200 yazı ölçeği
-        // ve dar ekranlarda düğmelerin ezilmemesi için `FlowRow` kullanılır.
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
+    when (error) {
+        // Doğrulama veya içerik engeli aynı malzemelerle yeniden denemede değişmez;
+        // kullanıcıya malzemeleri düzenlemek üzere geri dönme düğmesi sunulur.
+        is AppError.Validation, AppError.ContentBlocked -> {
             Button(
-                onClick = onRetry,
+                onClick = onEditIngredients,
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .heightIn(min = 48.dp)
-                    .testTag("retry_button"),
+                    .testTag("edit_ingredients_button"),
             ) {
-                Text(text = stringResource(R.string.recipe_retry_button))
+                Text(text = stringResource(R.string.recipe_edit_ingredients_button))
             }
-            OutlinedButton(
+        }
+        // Günlük servis kapasitesi dolduğunda hemen yeniden denemek boşa gider;
+        // birincil eylem çevrimdışı kayıtlı tariflere yönlendirir (issue #232).
+        AppError.ServiceCapacityExhausted -> {
+            Button(
                 onClick = onBrowseSavedRecipes,
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
@@ -521,6 +506,38 @@ private fun FailedStage(
                     .testTag("recipes_error_saved_cta"),
             ) {
                 Text(text = stringResource(R.string.recipe_error_browse_saved_button))
+            }
+        }
+        else -> {
+            // Ağ ya da sunucu hatalarında yeniden denemenin yanında çevrimdışı
+            // kayıtlı tariflere çıkış yolu sunulur (issue #239). %200 yazı ölçeği
+            // ve dar ekranlarda düğmelerin ezilmemesi için `FlowRow` kullanılır.
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = onRetry,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("retry_button"),
+                ) {
+                    Text(text = stringResource(R.string.recipe_retry_button))
+                }
+                OutlinedButton(
+                    onClick = onBrowseSavedRecipes,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("recipes_error_saved_cta"),
+                ) {
+                    Text(text = stringResource(R.string.recipe_error_browse_saved_button))
+                }
             }
         }
     }

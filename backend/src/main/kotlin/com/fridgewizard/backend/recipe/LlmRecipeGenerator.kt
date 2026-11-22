@@ -101,6 +101,9 @@ class LlmRecipeGenerator(
             // daha sarılır ve "başarısız oldu: … başarısız." çıkar.
             throw cause
         } catch (e: Exception) {
+            // Dış iptal soket/kanal kapanması olarak IOException biçiminde
+            // gelirse iptal yutulmaz; hata yanıtına çevrilmeden yukarı yayılır.
+            currentCoroutineContext().ensureActive()
             logger.error("LLM API isteği başarısız oldu", e)
             throw ApiException(ApiErrorCode.AI_GENERATION_FAILED, "LLM API isteği başarısız oldu: ${e.message}")
         }
@@ -165,6 +168,9 @@ class LlmRecipeGenerator(
                 } catch (cause: ApiException) {
                     throw cause
                 } catch (e: Exception) {
+                    // Dış iptal soket/kanal kapanması olarak IOException biçiminde
+                    // gelirse iptal yutulmaz; hata yanıtına çevrilmeden yukarı yayılır.
+                    currentCoroutineContext().ensureActive()
                     logger.error("LLM Repair isteği başarısız oldu", e)
                     throw ApiException(ApiErrorCode.AI_GENERATION_FAILED, "LLM Repair isteği başarısız oldu: ${e.message}")
                 }
