@@ -43,6 +43,19 @@
 
 > Son 15 giriş burada; daha eskileri ay ay [`docs/test-log-arsiv/`](docs/test-log-arsiv/) altında. Giriş eklenince en alttaki giriş ilgili ay dosyasının en üstüne taşınır.
 
+### 22 Kasım 2026 (sekizinci giriş) — #106 Web hesap ve veri silme sayfası (dal docs/106-web-silme-sayfasi)
+
+- **Değişti:**
+  - `docs/hesap-silme.md` ve `docs/account-deletion.md`: Play Console'daki "hesap silme URL'si" alanına girilecek statik TR/EN sayfa. İçerik: uygulama içi silme yolu (Ayarlar → "Tüm verilerimi sil"), uygulamayı kaldırma, e-postayla talep (30 gün içinde yanıt) ve ne silinip ne saklandığı (AI içerik bildirimleri kimliksiz, 90 gün, tekil silinemez; hız sınırı sayaçları 60 sn / 1 saat; platform logları).
+  - Gizlilik politikası § 7 (TR/EN) bu sayfaya bağlanıyor. "Hesabımı sil" yolu yalnız Google girişi etkinken anılıyor; v1.0'da bu yol gizli (#247).
+  - § 3.6'ya platform istek kayıtları eklendi: Cloud Run kayıtları IP adresi ve user-agent içerebilir.
+  - `data-safety.md` ve `store-listing.md`: veri silme cevabı ve silme URL'si notu.
+  - Kapı: `AccountDeletionPageTest` (8 test) sayfayı `strings.xml`'deki düğme metniyle, `ReportRequestLimits.RETENTION_DAYS` ve hız sınırı sabitleriyle, politika bağlantısıyla, iletişim yer tutucularıyla ve koşulsuz "Hesabımı sil" yasağıyla karşılaştırıyor. İçinde öz-denetim testi de var.
+- **Koşuldu:** `gradlew.bat :app:testDebugUnitTest --tests "*architecture*" --tests "*Store*" --tests "*SourceEncoding*" lintDebug --rerun-tasks` → 125 test, 0 hata, 6 atlanan (`Store*Generator`, mevcut); lint ✅.
+- **Koşulmadı:** Device Tests ve Roborazzi. Yalnız belge ve JVM kapı testi değişti; cihaz davranışı yok.
+- **Koşulmadı:** Çapraz-aile kod incelemesi. Belge PR'ı; yönetici incelemesi yapıldı ve log iddiası düzeltildi.
+- **Not:** Sayfa, yer tutucular (`[VERİ SORUMLUSU]`, `[E-POSTA]`, `[TARİH]`) doldurulup #9 ile aynı yerde yayınlanınca Play formuna girilecek. v1.1 kapsamındaki sunucu `DELETE` ucu ve yenileme belirtecinin iptali #236'ya taşındı.
+
 ### 22 Kasım 2026 (yedinci giriş) — #235 AI içeriğini uygulama içinden bildirme (dal feature/235-ai-icerik-bildirme)
 
 - **Değişti:**
@@ -381,33 +394,6 @@
 | Workflow betiği gerçek bir GitHub runner'da koşması | Koşmadı (dağıtım atlanıyor); doğrulama metin tabanlı sözleşme testleriyle sınırlı. |
 | Atlanan 12 backend testi | `LiveModelEvalTest`/`LiveRecognitionEvalTest` (ücretli anahtar), `RedisQuotaStoreIntegrationTest` (Redis) — mevcut, bu işle ilgisiz. App'te 6 atlanan `Store*Generator` — mevcut. |
 | Device Tests | Koşulmadı; istemci davranışı değişmedi. |
-
-### 21 Kasım 2026 — #238 Rollout go/no-go eşikleri: kapalı test ve production iki kademeli kapı (dal docs/238-rollout-esikleri)
-
-**Ne değişti**
-
-| Kapsam | Değişiklik |
-|---|---|
-| `docs/rollout-izleme.md` | kapalı test → production kapısı ayrı tablo (≥12 aktif testçi × 14 kesintisiz gün, her testçi temel akışı ≥3 kez, tekrarlanabilir regresyon çökmesi/ANR imzası 0, BFF 5xx < %1, onarım oranı < %20, nitel bulgular kayıtlı). Production tablosu korundu; ≥1.000 oturum satırı yalnız %20 ve üstü adımlarda, altında karar "veri yetersiz, pencereyi uzat". |
-| p95 eşikleri | generate v1.0 kapısı < 15 sn, 8 sn hedef/alarm; recognize < 20 sn öneri kapı (ölçümle revize). Dayanak: 20 Kas 2026 konsey kararı (I, J), son ölçüm p95 27,5 sn (ücretsiz katman). `LLM_THINKING_BUDGET` açık PR #229 ile geliyor; 15 sn kapısı o ölçüme kadar varsayım. |
-| `docs/backend-monitoring.md` | recognize ucu için p95 metriği, eşik ve uyarı politikası. |
-| `docs/yayin-kanallari.md` ve `ROADMAP.md` | yeni kapıya bağlandı (ADR-0020 değiştirilmedi). |
-| Yeni test | `app/src/test/java/com/fridgewizard/app/architecture/RolloutGateThresholdsTest.kt` (eşikleri belgeye bağlar). |
-
-**Nasıl doğrulandı (`docs/238-rollout-esikleri`)**
-
-| Kapsam | Sonuç |
-|---|---|
-| `gradlew.bat :app:testDebugUnitTest --tests 'com.fridgewizard.app.architecture.RolloutGateThresholdsTest' --rerun-tasks` (Windows) | ✅ 5/5, 0 atlanan. |
-
-**Koşulmayanlar**
-
-| Koşulmayan | Neden |
-|---|---|
-| Tam testDebugUnitTest / lintDebug | Yerelde koşulmadı; yalnız belge + tek yeni test; PR'ın `build-test-lint` koşusunda doğrulanır. |
-| Device Tests | Koşulmadı; uygulama davranışı değişmedi. |
-| Kabul ölçütü "#11 / PR #229 eval raporu p95'i yeni eşikle karşılaştırıyor" | Bu PR'ın kapsamında değil, PR #229'da yapılacak. |
-| Çapraz-aile kod incelemesi | Yalnız doküman PR'ı olduğu için atlandı. |
 
 ## Coverage Geçmişi
 
