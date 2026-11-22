@@ -52,9 +52,9 @@
   - İstemci: tarif önerisi, Geçmiş ve Kayıtlı ekranlarında "Bu tarifi bildir" eylemi var; içe aktarılan tariflerde gizli. Akış bottom sheet'te: neden seçimi, yorum, yükleniyor durumu, çift gönderim engeli, 429/413/ağ hataları, teşekkür ve onaylı "Tarifi gizle" (geçmiş/kayıtlı kaydı siler). Durum tarif kimliğine bağlı ve süreç ölümünden korunur. `promptVersion`/`schemaVersion` yanıtın `ai` nesnesinden okunur.
   - Çapraz incelemeler: DeepSeek (kotası dolmadan önce 1 orta bulgu) ve Gemini 4 Hydrogen (1 yüksek, 4 orta, 3 düşük). Hepsi bu değişiklikle geldi ve hepsi düzeltildi. Yönetici bulguları: Data Safety'de "anonim veri beyan gerektirmez" gerekçesi çürüktü; arayüzdeki "kimliğiniz gönderilmez" doğru değildi, "kaydedilmez" olarak düzeltildi. Kodu Gemini 4 Neon yazdı; Antigravity Claude ve Argon kotaları doluydu.
 - **Koşuldu:** `gradlew.bat :shared:test :backend:test :app:testDebugUnitTest lintDebug compileDebugAndroidTestKotlin assembleRelease --rerun-tasks --continue` (Windows) → shared 40 test, 0 hata; backend 613 test, 0 hata, 13 atlanan (canlı eval ve Redis entegrasyonu, ortama bağlı, mevcut); app 1337 test, 0 hata, 6 atlanan (`Store*Generator`, mevcut); lint ✅; `assembleRelease` ✅.
-- **Koşuldu:** Device Tests (run 45044638486, head `a626617`) → `gmd-android-test` ✅ 84 test, 0 hata, 0 atlanan; `release-build` ✅.
+- **Koşuldu:** Device Tests (run 45044638486, head `a626617`, yeniden yazım sonrası `d30a7ef`) → `gmd-android-test` ✅ 84 test, 0 hata, 0 atlanan; `release-build` ✅.
 - **Koşuldu:** Altınlar (`screenshot-record.yml`, Linux; run 45044600516 ve metin düzeltmesinden sonra 45045299208) → yalnız 8 yeni `report_recipe_sheet` görüntüsü. Mevcut tarif ekranı altınları değişmedi, çünkü eylem görünen alanın altında kalıyor.
-- **Koşulmadı:** Device Tests son metin düzeltmesinden (`f01cdcf`) sonra yeniden koşulmadı. Yalnız iki dize değişti, cihaz davranışı değişmedi.
+- **Koşulmadı:** Device Tests son metin düzeltmesinden (`4887dce`) sonra yeniden koşulmadı. Yalnız iki dize değişti, cihaz davranışı değişmedi.
 - **Koşulmadı:** Bildirimin canlı backend'e uçtan uca gönderimi. Backend henüz dağıtılmadı (#178); uç birim/rota testleriyle doğrulandı.
 
 ### 22 Kasım 2026 (altıncı giriş) — #232 BFF LLM bütçesi: süre zinciri, iptal, görselsiz onarım, küresel tavan kodu (dal fix/232-llm-butce)
