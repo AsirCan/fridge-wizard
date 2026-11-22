@@ -45,9 +45,13 @@ ozetle_kosu() {
     echo "  ATLANAN (koşmadı, yeşil sayılmaz):"
     echo "$atlanan"
   fi
-  # Device Tests koşusu test sayısını tek satırla loga yazar.
+  # Device Tests koşusu test sayısını tek satırla loga yazar. Desen sayıya
+  # sabit: log, adımın Python kaynağını da içerdiği için yalnız
+  # `DEVICE_TEST_TOTALS` aramak kaynak satırını yakalıyor.
   local toplam
-  toplam=$("$GH" run view "$run" --log 2>/dev/null | grep -o 'DEVICE_TEST_TOTALS.*' | head -n 1 || true)
+  toplam=$("$GH" run view "$run" --log 2>/dev/null \
+    | grep -oE 'DEVICE_TEST_TOTALS files=[0-9]+ tests=[0-9]+ failures=[0-9]+ errors=[0-9]+ skipped=[0-9]+' \
+    | head -n 1 || true)
   [ -n "$toplam" ] && echo "  $toplam"
   return 0
 }
