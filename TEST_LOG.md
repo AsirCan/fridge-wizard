@@ -43,6 +43,26 @@
 
 > Son 15 giriş burada; daha eskileri ay ay [`docs/test-log-arsiv/`](docs/test-log-arsiv/) altında. Giriş eklenince en alttaki giriş ilgili ay dosyasının en üstüne taşınır.
 
+### 22 Kasım 2026 (altıncı giriş) — #232 BFF LLM bütçesi: süre zinciri, iptal, görselsiz onarım, küresel tavan kodu (dal fix/232-llm-butce)
+
+- **Değişti:**
+  1. `LlmTimeoutBudget` tek kaynak: Cloud Run 60 sn, istek başına toplam LLM son tarihi 50 sn (denemeler ve onarım dahil), tek deneme en çok 30 sn (kalan süreyle sınırlı), yeni deneme ya da onarım için en az 5 sn. 120 sn'lik `HttpTimeout` kalktı. Değerler ölçüye değil zincir hizalamasına dayanıyor; tek ölçüm (eski formülle p95 27,5 sn) güvenilir değil, #11'deki ücretli eval ile yeniden ayarlanacak.
+  2. İptal yayılımı: dış iptalde yeniden deneme ve onarım başlamıyor; `CancellationException` hiçbir katmanda hataya çevrilmiyor. Genel `catch` dalları `ensureActive()` ile başlıyor, iptal `IOException` olarak gelse de maliyet "başarısız" yazılmıyor. Kendi son tarihimiz `UPSTREAM_TIMEOUT` (504).
+  3. Tanıma onarım isteği artık görsel taşımıyor (KDoc'un tarif ettiği davranış). Onarım konuşması `RecognitionPromptBuilder.buildRepairContents`'te; talimat "aynı fotoğraf için yeniden üret" değil "önceki yanıtını şemaya uygun düzelt".
+  4. Küresel günlük tavan `SERVICE_CAPACITY_EXHAUSTED` dönüyor (429 + `Retry-After` geriye uyum için korunuyor); kullanıcı/IP hız sınırı ve hesap kotası `RATE_LIMITED`'de. OpenAPI'de ayrı `LlmRateLimited` yanıtı yalnız LLM uçlarında. İstemcide `AppError.ServiceCapacityExhausted`: yeniden deneme yok, önbelleğe yazılmıyor, TR/EN ayrı mesaj, tarif hata ekranında birincil eylem "Kayıtlı tariflere bak".
+- **Koşuldu:**
+  - `gradlew.bat :backend:check :core:common:test :core:model:test testDebugUnitTest lintDebug assembleRelease --rerun-tasks` → backend 602 test, 0 hata, 13 atlanan; app 1285 test, 0 hata, 6 atlanan; core 143 test, 0 hata; lint 0 hata; `minifyReleaseWithR8` ve `lintVitalRelease` başarılı.
+  - Device Tests (run 45030673135, bu dal) → `gmd-android-test` ve `release-build` success; 84 test, 0 hata, 0 atlanan.
+- **Koşulmadı:**
+  - Atlanan 13 backend testi: 3 canlı test (`Assume`, anahtar/dizin yok), 10 `RedisQuotaStoreIntegrationTest` (yerelde Redis yok). Atlanan 6 app testi: `Store*Generator` (yalnız elle koşulan mağaza görseli üreticileri).
+  - Canlı eval ve p95 ölçümü (#232 öneri 5) — ücretli anahtar gerekiyor; #11'de açık.
+  - Gerçek Cloud Run'da istemci kopuşunun Ktor çağrı coroutine'ini iptal ettiği — yalnız birim testinde dış `Job.cancel` ile sınandı. 50 sn son tarih bu varsayımdan bağımsız olarak üst sınır koyuyor.
+  - Roborazzi altın kaydı — mevcut ekran dalları değişmedi; yeni hata dalı Robolectric UI testiyle (`RecipesContentTest`) bağlandı.
+- **Not:**
+  - Çapraz review: Neon, Argon'un madde 4 kodunu; Argon, Neon'un madde 1–3 kodunu inceledi (AGY Claude kotası 25 Kas'a kadar dolu). Düzeltilen: tavan ekranındaki "Yeniden dene" CTA'sı, IP sınırını ölçen hız sınırı testi, önbellek testi, totolojik OpenAPI kontrolü ve auth uçlarına sızan yanıt; iptalde `IOException` yutulması; `HttpTimeout` kurulmamış zaman aşımı testleri ve onarımın paylaşılan son tarihini sınamayan test.
+  - Reddedilen: gövde çözümlemenin son tarih dışında kalması (Ktor 3 gövdeyi `post()` içinde belleğe alıyor; kalan iş CPU'da JSON çözümleme ve 10 sn pay içinde); üç 503 sonrası 502 dönmesi (anlam doğru: upstream hatası).
+  - Kapsam dışı, önceden var: kişisel kota küresel tavandan önce tüketiliyor (tavan doluyken bile kullanıcı hakkı düşüyor; bilinçli sıra, hız sınırına takılan istek küresel bütçeyi yakmıyor). `LlmRecipeGenerator` genel hata dalında `${e.message}` istemciye gidiyor (develop'ta da var).
+
 ### 22 Kasım 2026 (altıncı giriş) — #232 LLM toplam süre bütçesi, iptal yayılımı, görselsiz tanıma onarımı ve küresel tavan (dal fix/232-llm-butce)
 
 - **Değişti:**
@@ -391,38 +411,6 @@
 | Device Tests | Koşulmadı; uygulama davranışı değişmedi. |
 | Kabul ölçütü "#11 / PR #229 eval raporu p95'i yeni eşikle karşılaştırıyor" | Bu PR'ın kapsamında değil, PR #229'da yapılacak. |
 | Çapraz-aile kod incelemesi | Yalnız doküman PR'ı olduğu için atlandı. |
-
-### 21 Kasım 2026 — #241 UI yenileme Faz 2: Plus Jakarta Sans tipografisi (dal feature/241-ui-yenileme-faz2-tipografi)
-
-**Ne değişti**
-
-| Kapsam | Değişiklik |
-|---|---|
-| Font | Plus Jakarta Sans (OFL-1.1, github.com/tokotype/PlusJakartaSans), 5 statik TTF (Regular, Medium, SemiBold, Bold, ExtraBold; toplam ~645 KB) `app/src/main/res/font` altına. minSdk 24 nedeniyle değişken font yerine statik dosyalar (API 24–25'te değişken fontun ağırlık ekseni uygulanmaz). Ürün sahibi indirmeyi onayladı. |
-| `Theme.kt` | Tüm 15 M3 stili marka ailesini kullanır; display/headline ExtraBold + -0.02em harf aralığı, `titleLarge` Bold, title/label SemiBold, body Regular; boyut/satır yüksekliği M3 varsayılanı. |
-| `CookingModeScreen` | Sayaç düğmeleri Row → FlowRow. Erişilebilirlik kapısı (`ScreenA11yTest.cookingModeTimerRunning`) daha geniş fontla "Sayacı kapat"ın 2x ölçekte kelime ortasından bölündüğünü yakaladı; test gevşetilmeden düzen düzeltildi. |
-| `LayerDependencyTest` | ui katmanına yalnız `com.fridgewizard.app.R` için dar istisna. İlk deneme kök paketin tamamını açmıştı; daraltıldı ve negatif doğrulandı (ui'ye MainActivity importu eklenince test kırmızı). |
-| `GoogleSignInButton` | Google kılavuzu gereği `FontFamily.Default` (Roboto); marka fontu uygulanmaz. |
-| `ThemeTypographyTest` (yeni) | Aile/ağırlık kuralları ve `FridgeWizardTheme`'in `BrandTypography`'yi sağladığı. |
-| `docs/licenses.md` | Font satırı; uygulama içi lisans ekranı (`OssLicensesScreen`) yalnız Maven bağımlılıklarını listelediği için font orada görünmüyor — açık olarak not edildi (OFL bildirimi TTF'nin name tablosunda da gömülü). |
-| Altınlar | `screenshot-record.yml` (Linux, run 44885346113, `record-goldens: success`) 298 görüntüyü yeniledi (commit 910f2c3). |
-
-**Nasıl doğrulandı (`feature/241-ui-yenileme-faz2-tipografi`)**
-
-| Kapsam | Sonuç |
-|---|---|
-| `gradlew.bat :app:testDebugUnitTest lintDebug assembleRelease` (Windows, son kod) | ✅ 1109 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut, ilgisiz); `lintDebug` ✅; `assembleRelease` ✅ (R8 + `lintVitalRelease`). |
-| Çapraz inceleme | Antigravity Claude ve Gemini Argon kotaları dolu olduğundan DeepSeek V4.1 (farklı model ailesi) yaptı. Düzeltilen: Google butonunun fontu, tema bağlantısının test edilmemesi, sabit sp harf aralığı (em'e çevrildi). Reddedilen: "FlowRow'un regresyon testi yok" — kapı 411dp@2x'te zaten kırmızı vermişti. |
-
-**Koşulmayanlar**
-
-| Koşulmayan | Neden |
-|---|---|
-| `verifyRoborazziDebug` | Windows'ta koşulmadı (altınlar Linux'ta üretilir); doğrulama PR'ın `build-test-lint` koşusunda. |
-| Device Tests | Koşulmadı; davranış değişmedi, yalnız font ve bir düğme satırının sarma düzeni. |
-| `ThemeTypographyTest` tema bağlantı testinin negatif doğrulaması (typography satırı silinince kırmızı) | Ajan kota sınırında kesildiği için koşulduğu kanıtlanmadı; test eşitlik karşılaştırması yaptığı için kırılması beklenir ama çalıştırılmamış doğrulama başarılı sayılmaz. |
-| M3 *Emphasized tipografi stilleri | Marka fontuna geçirilmedi (bu sürümde hiçbir bileşen okumuyor); Faz 3–4'te bakılacak. |
-
 
 ## Coverage Geçmişi
 
