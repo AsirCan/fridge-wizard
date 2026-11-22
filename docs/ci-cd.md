@@ -51,7 +51,44 @@ gh api -X PUT repos/AsirCan/fridge-wizard/branches/develop/protection \
   - `build-toolchain` grubu — AGP, Kotlin, KSP ve Gradle wrapper birlikte tek PR'da gelir; bunlar minör sürümde bile davranış değiştirebildiğinden PR'da `TEST_LOG.md` disiplinine uyulur, `assembleRelease` (R8) ve cihaz testi de koşulur.
   - `minor-and-patch` grubu — kalan kütüphanelerin minör/patch'leri tek PR'da toplanır. Toolchain paketleri bu gruptan `exclude-patterns` ile **açıkça dışlanmıştır**: 27 Tem 2026'da yalnız grup sırasına güvenildiği için AGP ve Kotlin bu PR'dan sızmış ve toolchain disiplinini atlatmıştı (PR #42).
   - Major güncellemeler grup dışıdır; ayrı PR'da, changelog okunarak elle değerlendirilir.
-- Her Dependabot PR'ı normal PR doğrulama pipeline'ından geçer; kırmızıysa merge edilmez. Yeşil pipeline tek başına yeterli değildir — pipeline `assembleRelease` ve cihaz testi koşmaz; toolchain PR'larında bu ikisi elle doğrulanır (bkz. [`CLAUDE.md`](../CLAUDE.md)).
+- Her Dependabot PR'ı normal PR doğrulama pipeline'ından geçer; kırmızıysa merge edilmez. Yeşil pipeline tek başına yeterli değildir — pipeline `assembleRelease` ve cihaz testi koşmaz; toolchain PR'larında bu ikisi elle doğrulanır (bkz. aşağıdaki prosedür).
+
+### Dependabot prosedürü
+
+`CLAUDE.md` her oturumda yüklendiği için bu nadir prosedür burada durur.
+Olaylar: [`surec-dersleri.md` § Dependabot](surec-dersleri.md#dependabot).
+
+**1. Toolchain PR'ı mı, sıradan kütüphane PR'ı mı?** Grubun adına değil
+PR'ın içeriğine bak. İçinde `com.android.*`, `org.jetbrains.kotlin*`,
+`com.google.devtools.ksp*` ya da Gradle wrapper varsa PR toolchain PR'ıdır.
+Bunlar `minor-and-patch` PR'ında görünüyorsa grup yapılandırması bozulmuştur;
+merge etmeden önce `.github/dependabot.yml`'i düzelt.
+
+**2. Toolchain PR'ında iki ekstra kontrol** (CI bunlara bakmaz):
+- `gradlew.bat assembleRelease`: R8 ve shrinker kırılmaları yalnız burada
+  görünür.
+- Cihaz testleri: `gh workflow run device-tests.yml --ref <dal>` ya da lokalde
+  `gradlew.bat ciPixel8DebugAndroidTest`.
+
+**3. `libs.versions.toml`'da elle eşitlenecek girdiler**
+
+| Girdi | Kural |
+|---|---|
+| `[versions] gradle` ↔ `gradle-wrapper.properties` | Dependabot yalnız `.properties`'i günceller; TOML'daki satır elle eşitlenir. Kapıya bağlı: `ToolchainVersionConsistencyTest`. |
+| `kotlin` ↔ Compose derleyici plugin'i | İkisi de `version.ref = "kotlin"`; tek girdi olduğu için ayrışamaz. |
+| `kotlin` ↔ `ksp` | **Lockstep değildir.** KSP kendi hattında sürümlenir (ör. KSP 2.3.10, Kotlin 2.4.x'i destekler). Kotlin yükseldiğinde KSP'yi refleksle bump etme; hedef Kotlin sürümünü [KSP release notlarından](https://github.com/google/ksp/releases) doğrula. |
+| `agp` ↔ `gradle` | AGP'nin istediği minimum Gradle sürümü sağlanmalı. |
+
+**4. Merge sonrası:** `TEST_LOG.md` → "Ortam ve Sabitlenen Sürümler"
+tablosunu güncelle (kapıya bağlı: `ToolchainVersionConsistencyTest`).
+Koşulan ve koşulamayan testleri TEST_LOG disiplinine göre kaydet.
+
+**5. Major bump'lar** grup dışıdır ve ayrı PR'da gelir; changelog okunmadan
+merge edilmez. GitHub Action major'larında lisans ya da çalışma modeli
+değişebilir. Örnek: `gradle/actions` v6, cache'i tescilli
+`gradle-actions-caching` bileşenine taşıdı ve varsayılan yaptı. Bu depo
+private olduğu için bileşen "Free Preview" kapsamında ve ileride ücretli
+olabilir. Gerekirse `cache-provider: basic` ile MIT lisanslı cache'e dönülür.
 
 ## Kota sayacı servis konteyneri (issue #82, ADR-0018)
 

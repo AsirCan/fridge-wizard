@@ -115,6 +115,33 @@ jobs:
           done
           exit $status
 
+      # Test sayısını loga ve job summary'ye tek satırla yazar. Böylece
+      # `scripts/ci-ozet.sh` sayıyı artifact indirmeden, modele log
+      # okutmadan alır (22 Kas 2026: sayıyı öğrenmek için artifact
+      # indirmek gerekiyordu).
+      - name: Test sayısını özetle
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, os, xml.etree.ElementTree as ET
+          files = glob.glob("app/build/outputs/androidTest-results/**/TEST-*.xml", recursive=True)
+          t = f = e = s = 0
+          for path in files:
+              root = ET.parse(path).getroot()
+              suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
+              for suite in suites:
+                  t += int(suite.get("tests", 0))
+                  f += int(suite.get("failures", 0))
+                  e += int(suite.get("errors", 0))
+                  s += int(suite.get("skipped", 0))
+          line = f"DEVICE_TEST_TOTALS files={len(files)} tests={t} failures={f} errors={e} skipped={s}"
+          print(line)
+          if not files:
+              print("::warning::Cihaz testi sonuç XML'i bulunamadı; testler koşmamış olabilir.")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              out.write(f"### Cihaz testleri\n\n`{line}`\n")
+          PY
+
       - name: Test raporlarını yükle
         if: always()
         uses: actions/upload-artifact@v7
