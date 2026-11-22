@@ -63,7 +63,7 @@
     <string name="settings_diet_sheet_title">Dietary preferences</string>
     <string name="settings_picker_search_hint">Search…</string>
     <string name="settings_allergen_header">Allergens</string>
-    <string name="settings_allergen_note">Your allergens are highlighted as warnings in every recipe.</string>
+    <string name="settings_allergen_note">Recipes are automatically scanned for known synonyms of your allergens; this check is not a guarantee — always verify ingredients and product labels.</string>
     <string name="settings_allergen_hint">Add an allergen (e.g. peanut)</string>
     <!-- MAX_ALLERGENS sabiti (10) hiçbir zaman 1 olmadığından plurals gerekmez (ADR-0004). -->
     <string name="settings_allergen_limit" tools:ignore="PluralsCandidate">You can add up to %1$d allergens.</string>
@@ -119,6 +119,7 @@
     <string name="recipe_loading_long_note">This is taking a while — writing a good recipe takes time. You don\'t need to leave the page.</string>
     <string name="recipe_loading_cancel">Cancel</string>
     <string name="recipe_retry_button">Try again</string>
+    <string name="recipe_error_browse_saved_button">Browse saved recipes</string>
     <string name="recipe_edit_ingredients_button">Edit ingredients</string>
     <string name="recipe_save_button">Save recipe</string>
     <string name="recipe_saved_label">Saved</string>
@@ -126,16 +127,32 @@
     <string name="recipe_save_failed_snackbar">The recipe could not be saved. Please try again.</string>
     <string name="recipe_servings">Servings: %1$d</string>
     <string name="recipe_total_time">Total time: %1$d min</string>
+    <plurals name="recipe_summary_servings_label">
+        <item quantity="one">serving</item>
+        <item quantity="other">servings</item>
+    </plurals>
+    <plurals name="recipe_summary_time_value">
+        <item quantity="one">%1$d min</item>
+        <item quantity="other">%1$d min</item>
+    </plurals>
+    <string name="recipe_summary_time_label">total time</string>
+    <string name="recipe_summary_ingredients_value" tools:ignore="PluralsCandidate">%1$d / %2$d</string>
+    <string name="recipe_summary_ingredients_label">on hand</string>
+    <!-- İki sayı birlikte yer aldığından çoğul kalıp sabittir (ADR-0004). -->
+    <string name="recipe_summary_ingredients_content_desc" tools:ignore="PluralsCandidate">%1$d of %2$d ingredients on hand</string>
     <string name="recipe_used_ingredients_header">Ingredients you have</string>
     <string name="recipe_missing_ingredients_header">Missing ingredients</string>
     <string name="recipe_steps_header">Steps</string>
     <string name="recipe_allergen_header">Allergen warnings</string>
+    <string name="recipe_allergen_reminder_header">Allergen reminder</string>
+    <string name="recipe_allergen_check_reminder">Automatic allergen checking is limited and may miss hidden or unnamed ingredients. Always check ingredients and product labels yourself for your selected allergens (%1$s).</string>
     <string name="recipe_safety_header">Food safety</string>
     <string name="recipe_disclaimer_header">Important note</string>
     <string name="recipe_disclaimer_text">This app does not provide medical or dietary advice. The allergen filter is not a safety guarantee; always check product labels.</string>
 
     <!-- Saved recipes -->
     <string name="saved_empty">You have no saved recipes yet.</string>
+    <string name="saved_empty_cta">Find a recipe</string>
     <string name="saved_delete_failed_snackbar">The recipe could not be deleted. Please try again.</string>
     <string name="saved_recipe_not_found">This recipe is no longer available.</string>
 
@@ -218,6 +235,7 @@
     <string name="saved_section_saved">Saved</string>
     <string name="saved_section_history">History</string>
     <string name="history_empty">Recipes you generate will appear here automatically.</string>
+    <string name="history_empty_cta">Find a recipe</string>
     <string name="history_empty_emoji">🕘</string>
     <!-- MAX_ENTRIES sabiti (20) hiçbir zaman 1 olmadığından plurals gerekmez (ADR-0004). -->
     <string name="history_note" tools:ignore="PluralsCandidate">Your last %1$d generated recipes are kept on this device.</string>
@@ -268,6 +286,7 @@
     <string name="title_shopping_list">Shopping List</string>
     <string name="nav_shopping_content_desc">Open shopping list</string>
     <string name="shopping_empty">Your shopping list is empty.</string>
+    <string name="shopping_empty_cta">Add first item</string>
     <string name="shopping_add_missing_button">Add missing to shopping list</string>
     <string name="shopping_added_label">Added to list</string>
     <string name="shopping_added_snackbar">Missing ingredients were added to your shopping list.</string>
@@ -279,6 +298,20 @@
     <string name="shopping_clear_checked_dialog_confirm">Clear</string>
     <string name="shopping_clear_checked_dialog_cancel">Cancel</string>
     <string name="shopping_item_from_recipe">From: %1$s</string>
+    <string name="shopping_add_item_content_desc">Add item</string>
+    <string name="shopping_edit_item_content_desc">Edit %1$s</string>
+    <string name="shopping_add_dialog_title">Add item</string>
+    <string name="shopping_edit_dialog_title">Edit item</string>
+    <string name="shopping_item_name_label">Item name</string>
+    <string name="shopping_item_quantity_label">Amount (optional)</string>
+    <string name="shopping_item_unit_none">No unit</string>
+    <string name="shopping_item_unit_selected">Unit: %1$s</string>
+    <string name="shopping_item_save_button">Save</string>
+    <string name="shopping_item_cancel_button">Cancel</string>
+    <string name="shopping_item_error_name_required">Enter an item name.</string>
+    <string name="shopping_item_error_name_too_long">Item name is too long (max 80 characters).</string>
+    <string name="shopping_item_error_quantity_invalid">Enter a positive number (e.g. 1.5).</string>
+    <string name="shopping_item_error_quantity_out_of_range">Enter a number between 0.001 and 100000.</string>
 
     <!-- Grocery aisles (issue #151) -->
     <string name="aisle_produce">Produce</string>

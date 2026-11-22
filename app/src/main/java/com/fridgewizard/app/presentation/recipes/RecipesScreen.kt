@@ -96,6 +96,7 @@ fun RecipesScreen(
     onNavigateBack: () -> Unit,
     onStartCooking: (recipeId: String, servings: Int) -> Unit,
     onNavigateToAccount: () -> Unit,
+    onNavigateToSavedRecipes: () -> Unit,
     viewModel: RecipesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -124,6 +125,7 @@ fun RecipesScreen(
         onAction = viewModel::onAction,
         onNavigateBack = onNavigateBack,
         onStartCooking = onStartCooking,
+        onNavigateToSavedRecipes = onNavigateToSavedRecipes,
         snackbarHostState = snackbarHostState,
     )
 }
@@ -141,6 +143,9 @@ internal fun RecipesContent(
     onAction: (RecipesAction) -> Unit,
     onNavigateBack: () -> Unit,
     onStartCooking: (recipeId: String, servings: Int) -> Unit,
+    // Varsayılan yalnız durumsuz gövdede (kapı testleri gezinmeyi denemez);
+    // durumlu `RecipesScreen`'de zorunlu tutularak ölü bağlantı önlenir.
+    onNavigateToSavedRecipes: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     /**
      * İskelet eşiğini (bkz. `SkeletonTiming`) atlar: yükleme durumu ilk
@@ -274,6 +279,7 @@ internal fun RecipesContent(
                             error = currentStage.error,
                             onRetry = { onAction(RecipesAction.Retry) },
                             onEditIngredients = onNavigateBack,
+                            onBrowseSavedRecipes = onNavigateToSavedRecipes,
                         )
                         is RecipeStage.Ready -> ReadyStage(
                             recipe = currentStage.recipe,
@@ -457,6 +463,7 @@ private fun FailedStage(
     error: AppError,
     onRetry: () -> Unit,
     onEditIngredients: () -> Unit,
+    onBrowseSavedRecipes: () -> Unit,
 ) {
     Surface(
         shape = MaterialTheme.shapes.medium,
@@ -478,17 +485,43 @@ private fun FailedStage(
         Button(
             onClick = onEditIngredients,
             shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.testTag("edit_ingredients_button"),
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 48.dp)
+                .testTag("edit_ingredients_button"),
         ) {
             Text(text = stringResource(R.string.recipe_edit_ingredients_button))
         }
     } else {
-        Button(
-            onClick = onRetry,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.testTag("retry_button"),
+        // Ağ ya da sunucu hatalarında yeniden denemenin yanında çevrimdışı
+        // kayıtlı tariflere çıkış yolu sunulur (issue #239). %200 yazı ölçeği
+        // ve dar ekranlarda düğmelerin ezilmemesi için `FlowRow` kullanılır.
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(text = stringResource(R.string.recipe_retry_button))
+            Button(
+                onClick = onRetry,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 48.dp)
+                    .testTag("retry_button"),
+            ) {
+                Text(text = stringResource(R.string.recipe_retry_button))
+            }
+            OutlinedButton(
+                onClick = onBrowseSavedRecipes,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 48.dp)
+                    .testTag("recipes_error_saved_cta"),
+            ) {
+                Text(text = stringResource(R.string.recipe_error_browse_saved_button))
+            }
         }
     }
 }
@@ -504,7 +537,11 @@ private fun ReadyStage(
 ) {
     RecipeContent(
         recipe = recipe,
+        userAllergens = state.userAllergens,
         onStartCooking = { onStartCooking(recipe.id, recipe.servings) },
+        onAddMissingToShoppingList = onAddMissing,
+        isAddingToShoppingList = state.isAddingToShoppingList,
+        isAddedToShoppingList = state.isAddedToShoppingList,
     )
     Button(
         onClick = onSave,
@@ -524,28 +561,6 @@ private fun ReadyStage(
                     if (isSaved) R.string.recipe_saved_label else R.string.recipe_save_button,
                 ),
             )
-        }
-    }
-    if (recipe.missingIngredients.isNotEmpty()) {
-        OutlinedButton(
-            onClick = onAddMissing,
-            enabled = !state.isAddingToShoppingList && !state.isAddedToShoppingList,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .testTag("add_to_shopping_button"),
-        ) {
-            AnimatedButtonLabel(
-                targetState = state.isAddedToShoppingList,
-                label = "shoppingButtonLabel",
-            ) { isAdded ->
-                Text(
-                    text = stringResource(
-                        if (isAdded) R.string.shopping_added_label else R.string.shopping_add_missing_button,
-                    ),
-                )
-            }
         }
     }
     if (state.showUnsavedNotice) {

@@ -6,6 +6,7 @@ import com.fridgewizard.backend.contract.RecipeStep
 import com.fridgewizard.backend.contract.UsedIngredient
 import com.fridgewizard.backend.validation.ContentGuard
 import com.fridgewizard.backend.validation.ValidatedRecipeRequest
+import com.fridgewizard.shared.allergen.AllergenMatcher
 import java.time.Instant
 
 /**
@@ -38,39 +39,60 @@ class DeterministicRecipeGenerator(
         val prep = 10
         val cook = 15
 
+        val title = texts.title(mainName)
+        val description = texts.description(mainName)
+        val usedIngredients = request.ingredients.mapIndexed { index, ingredient ->
+            UsedIngredient(
+                id = "ing-$index",
+                name = ContentGuard.sanitizeEcho(ingredient.name),
+                quantity = ingredient.quantity,
+                // Yanıt her zaman kanonik birimi taşır.
+                unit = ingredient.unit?.canonical,
+            )
+        }
+        // Kullanıcının zaten verdiği bir malzeme "eksik" diye geri
+        // söylenmez (issue #11 altın seti bunu yakaladı): aynı şeyin hem
+        // elinde olduğunu hem eksik olduğunu okumak, alışveriş listesine
+        // sahte bir kalem eklerdi.
+        val missingIngredients = texts.missing.filterNot { missing ->
+            request.ingredients.any { it.name.equalsIgnoringCaseAndAccents(missing.name) }
+        }
+        val steps = texts.steps(mainName).mapIndexed { index, text ->
+            RecipeStep(order = index + 1, text = text)
+        }
+        // Deterministik alerjen taraması (issue #233, ADR-0024): canlı LLM yoluyla
+        // aynı `:shared` AllergenMatcher kullanılır; eşleşmeyen alerjenler için
+        // "filtrelendi" satırı üretilmez.
+        val allergenMatches = AllergenMatcher.findMatches(
+            allergens = allergens,
+            title = title,
+            description = description,
+            ingredients = (usedIngredients + missingIngredients).map { it.name },
+            steps = steps.map { it.text },
+        )
+        val allergenWarnings = AllergenMatcher.mergeWarnings(
+            existingWarnings = emptyList(),
+            matches = allergenMatches,
+            language = request.language,
+        )
+
         return RecipeResponse(
             id = "rcp-" + mainName.lowercase().encodeToByteArray()
                 .joinToString("") { "%02x".format(it) }.take(12),
-            title = texts.title(mainName),
-            description = texts.description(mainName),
+            title = title,
+            description = description,
             language = request.language,
             servings = request.servings,
             prepTimeMinutes = prep,
             cookTimeMinutes = cook,
             totalTimeMinutes = prep + cook,
-            usedIngredients = request.ingredients.mapIndexed { index, ingredient ->
-                UsedIngredient(
-                    id = "ing-$index",
-                    name = ContentGuard.sanitizeEcho(ingredient.name),
-                    quantity = ingredient.quantity,
-                    // Yanıt her zaman kanonik birimi taşır.
-                    unit = ingredient.unit?.canonical,
-                )
-            },
-            // Kullanıcının zaten verdiği bir malzeme "eksik" diye geri
-            // söylenmez (issue #11 altın seti bunu yakaladı): aynı şeyin hem
-            // elinde olduğunu hem eksik olduğunu okumak, alışveriş listesine
-            // sahte bir kalem eklerdi.
-            missingIngredients = texts.missing.filterNot { missing ->
-                request.ingredients.any { it.name.equalsIgnoringCaseAndAccents(missing.name) }
-            },
-            steps = texts.steps(mainName).mapIndexed { index, text ->
-                RecipeStep(order = index + 1, text = text)
-            },
+            usedIngredients = usedIngredients,
+            missingIngredients = missingIngredients,
+            steps = steps,
             difficulty = "easy",
             cuisine = request.cuisine?.let(ContentGuard::sanitizeEcho) ?: texts.defaultCuisine,
             dietTags = request.dietTags,
-            allergenWarnings = allergens.map(texts::allergenWarning),
+            allergenWarnings = allergenWarnings,
             safetyNotes = texts.safetyNotes,
             disclaimer = texts.disclaimer,
             ai = AiMetadata(

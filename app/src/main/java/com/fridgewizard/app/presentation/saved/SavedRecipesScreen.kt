@@ -2,8 +2,10 @@ package com.fridgewizard.app.presentation.saved
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,13 +13,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
@@ -62,8 +69,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -75,11 +85,15 @@ import com.fridgewizard.app.R
 import com.fridgewizard.app.core.model.RecipeHistoryEntry
 import com.fridgewizard.app.core.model.SavedRecipe
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
+import com.fridgewizard.app.presentation.common.BrandCard
 import com.fridgewizard.app.presentation.common.EmptyState
+import com.fridgewizard.app.presentation.common.EmptyStateAction
 import com.fridgewizard.app.presentation.common.FavoriteToggleButton
 import com.fridgewizard.app.presentation.common.ListSkeleton
+import com.fridgewizard.app.presentation.common.RecipePlateImage
 import com.fridgewizard.app.presentation.common.TabHeader
 import com.fridgewizard.app.presentation.common.listItemMotion
+import com.fridgewizard.app.presentation.common.recipePlateFor
 import com.fridgewizard.app.presentation.common.rememberSkeletonVisible
 
 /**
@@ -94,6 +108,7 @@ fun SavedRecipesScreen(
     onOpenHistoryRecipe: (String) -> Unit,
     onImportFromLink: () -> Unit,
     onNavigateToAccount: () -> Unit,
+    onNavigateToIngredients: () -> Unit,
     viewModel: SavedRecipesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -124,6 +139,7 @@ fun SavedRecipesScreen(
         onOpenRecipe = onOpenRecipe,
         onOpenHistoryRecipe = onOpenHistoryRecipe,
         onImportFromLink = onImportFromLink,
+        onNavigateToIngredients = onNavigateToIngredients,
         snackbarHostState = snackbarHostState,
     )
 }
@@ -150,6 +166,7 @@ internal fun SavedRecipesContent(
     // Durumlu `SavedRecipesScreen`'de varsayılan yok — orada unutulan bir
     // bağlantı, düğmeyi sessizce ölü bırakırdı.
     onImportFromLink: () -> Unit = {},
+    onNavigateToIngredients: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     // #104 kapısı kapalıyken yedekleme yüzeyi hiç oluşturulmaz (yalnız gizlenmez).
@@ -198,6 +215,10 @@ internal fun SavedRecipesContent(
                 }
             }
 
+            val segmentColors = SegmentedButtonDefaults.colors(
+                activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
             SingleChoiceSegmentedButtonRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -207,6 +228,7 @@ internal fun SavedRecipesContent(
                     selected = state.section == SavedSection.SAVED,
                     onClick = { onAction(SavedRecipesAction.SelectSection(SavedSection.SAVED)) },
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    colors = segmentColors,
                     modifier = Modifier.testTag("saved_section_saved"),
                 ) {
                     Text(text = stringResource(R.string.saved_section_saved))
@@ -215,6 +237,7 @@ internal fun SavedRecipesContent(
                     selected = state.section == SavedSection.HISTORY,
                     onClick = { onAction(SavedRecipesAction.SelectSection(SavedSection.HISTORY)) },
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    colors = segmentColors,
                     modifier = Modifier.testTag("saved_section_history"),
                 ) {
                     Text(text = stringResource(R.string.saved_section_history))
@@ -233,12 +256,14 @@ internal fun SavedRecipesContent(
                     onToggleFavorite = { id, isFavorite ->
                         onAction(SavedRecipesAction.ToggleFavorite(id, isFavorite))
                     },
+                    onNavigateToIngredients = onNavigateToIngredients,
                 )
                 else -> HistoryContent(
                     history = state.history,
                     savedRecipeIds = savedRecipeIds,
                     onOpenHistoryRecipe = onOpenHistoryRecipe,
                     onClearHistory = { onAction(SavedRecipesAction.ClearHistory) },
+                    onNavigateToIngredients = onNavigateToIngredients,
                 )
             }
         }
@@ -270,6 +295,7 @@ private fun SavedContent(
     onSearchQueryChange: (String) -> Unit,
     onToggleFavoritesOnly: () -> Unit,
     onToggleFavorite: (String, Boolean) -> Unit,
+    onNavigateToIngredients: () -> Unit,
 ) {
     // "Hiç kayıt yok" ile "aramaya sonuç yok" ayrımı toplam sayaçtan yapılır:
     // liste pencerelendiği için `itemCount` yalnız filtrelenmiş sonucu bilir
@@ -279,6 +305,11 @@ private fun SavedContent(
             emoji = stringResource(R.string.saved_header_emoji),
             message = stringResource(R.string.saved_empty),
             messageTestTag = "saved_empty",
+            action = EmptyStateAction(
+                label = stringResource(R.string.saved_empty_cta),
+                onClick = onNavigateToIngredients,
+                testTag = "saved_empty_cta",
+            ),
         )
         return
     }
@@ -335,12 +366,14 @@ private fun SavedContent(
             }
             return
         }
-        LazyColumn(
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 160.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("saved_recipes_list"),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(
                 count = recipes.itemCount,
@@ -358,9 +391,12 @@ private fun SavedContent(
                 )
             }
 
-            // Sonraki sayfa yüklenirken listenin altında iskelet satırı.
+            // Sonraki sayfa yüklenirken ızgaranın altında tam genişlikli iskelet satırı.
             if (recipes.loadState.append is LoadState.Loading) {
-                item(key = "append_loading") {
+                item(
+                    key = "append_loading",
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
                     ListSkeleton(
                         rowCount = 1,
                         modifier = Modifier.testTag("saved_append_loading"),
@@ -377,12 +413,18 @@ private fun HistoryContent(
     savedRecipeIds: Set<String>,
     onOpenHistoryRecipe: (String) -> Unit,
     onClearHistory: () -> Unit,
+    onNavigateToIngredients: () -> Unit,
 ) {
     if (history.isEmpty()) {
         EmptyState(
             emoji = stringResource(R.string.history_empty_emoji),
             message = stringResource(R.string.history_empty),
             messageTestTag = "history_empty",
+            action = EmptyStateAction(
+                label = stringResource(R.string.history_empty_cta),
+                onClick = onNavigateToIngredients,
+                testTag = "history_empty_cta",
+            ),
         )
         return
     }
@@ -492,40 +534,92 @@ private fun SavedRecipeCard(
 ) {
     val recipe = saved.recipe
     val displayTitle = saved.displayTitle
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp,
+    val plate = recipePlateFor(
+        title = recipe.title,
+        language = recipe.language,
+        stableKey = recipe.id,
+    )
+    // `isTraversalGroup` + `traversalIndex`: görselde sağ üstte duran favori
+    // kalbi coğrafi sıralamada başlıktan önce okunmasın; TalkBack önce kartın
+    // başlık/meta bilgisini, ardından favori ve sil düğmelerini okur.
+    BrandCard(
+        onClick = onClick,
+        onClickLabel = stringResource(R.string.saved_open_content_desc, displayTitle),
+        contentPadding = PaddingValues(0.dp),
         modifier = modifier
             .fillMaxWidth()
-            .clickable(
-                onClickLabel = stringResource(R.string.saved_open_content_desc, displayTitle),
-                onClick = onClick,
-            ),
+            .semantics { isTraversalGroup = true },
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .height(144.dp)
+                .background(MaterialTheme.colorScheme.primaryContainer),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = displayTitle, style = MaterialTheme.typography.titleMedium)
-                if (saved.isPersonalized || saved.cookCount > 0) {
-                    SavedRecipeBadge(
-                        isPersonalized = saved.isPersonalized,
-                        cookCount = saved.cookCount,
-                        modifier = Modifier
-                            .padding(top = 4.dp)
-                            .testTag("saved_recipe_badge_${recipe.id}"),
-                    )
-                }
-                // `FlowRow` (issue #15): iki bilgi de ağırlıksız. %200 yazı
-                // ölçeğinde ikisi yan yana sığmıyor ve ikincisi iki karakter
-                // genişliğine eziliyordu. Sarma sığmayanı alt satıra alır.
+            RecipePlateImage(
+                plate = plate,
+                modifier = Modifier
+                    .size(110.dp)
+                    .align(Alignment.Center),
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .background(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = CircleShape,
+                        ),
+                )
+                FavoriteToggleButton(
+                    isFavorite = saved.isFavorite,
+                    recipeTitle = displayTitle,
+                    onToggle = onToggleFavorite,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("favorite_toggle_${recipe.id}")
+                        .semantics { traversalIndex = 1f },
+                )
+            }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp, bottom = 4.dp),
+        ) {
+            Text(
+                text = displayTitle,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 12.dp),
+            )
+            if (saved.isPersonalized || saved.cookCount > 0) {
+                SavedRecipeBadge(
+                    isPersonalized = saved.isPersonalized,
+                    cookCount = saved.cookCount,
+                    modifier = Modifier
+                        .padding(start = 12.dp, end = 12.dp, top = 6.dp)
+                        .testTag("saved_recipe_badge_${recipe.id}"),
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 4.dp, top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // `FlowRow` (issue #15): iki bilgi de ağırlıksız; %200 yazı
+                // ölçeğinde sığmayan alt satıra sarar.
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.weight(1f),
                 ) {
                     Text(
                         text = stringResource(R.string.recipe_total_time, recipe.totalTimeMinutes),
@@ -538,22 +632,21 @@ private fun SavedRecipeCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-            FavoriteToggleButton(
-                isFavorite = saved.isFavorite,
-                recipeTitle = displayTitle,
-                onToggle = onToggleFavorite,
-                modifier = Modifier.testTag("favorite_toggle_${recipe.id}"),
-            )
-            IconButton(onClick = onDelete) {
-                Icon(
-                    imageVector = Icons.Filled.Delete,
-                    contentDescription = stringResource(
-                        R.string.ingredient_delete_content_desc,
-                        displayTitle,
-                    ),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .semantics { traversalIndex = 2f },
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Delete,
+                        contentDescription = stringResource(
+                            R.string.ingredient_delete_content_desc,
+                            displayTitle,
+                        ),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

@@ -10,6 +10,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -69,5 +71,39 @@ class AppStartViewModelTest {
         val viewModel = AppStartViewModel(FakeOnboardingRepository(initialCompleted = true))
 
         assertEquals(AppStartState.LOADING, viewModel.state.value)
+        assertTrue(viewModel.shouldKeepSplashOnScreen())
+    }
+
+    @Test
+    fun `shouldKeepSplashOnScreen yalniz LOADING durumunda true doner`() {
+        assertTrue(shouldKeepSplashOnScreen(AppStartState.LOADING))
+        assertFalse(shouldKeepSplashOnScreen(AppStartState.ONBOARDING))
+        assertFalse(shouldKeepSplashOnScreen(AppStartState.MAIN))
+    }
+
+    @Test
+    fun `baslangic hedefi okununca acilis ekrani kosulu false olur`() = runTest {
+        val viewModel = AppStartViewModel(FakeOnboardingRepository(initialCompleted = true))
+        assertTrue(viewModel.shouldKeepSplashOnScreen())
+
+        advanceUntilIdle()
+
+        assertEquals(AppStartState.MAIN, viewModel.state.value)
+        assertFalse(viewModel.shouldKeepSplashOnScreen())
+    }
+
+    /**
+     * Okuma hatasında (ör. bozuk DataStore) akış LOADING'de kilitlenip sonsuz
+     * açılış ekranına yol açmamalı; güvenli varsayılan olan tanıtıma düşer.
+     */
+    @Test
+    fun `okuma hatasinda sonsuz acilis ekrani olusmaz tanitima dusulur`() = runTest {
+        val viewModel = AppStartViewModel(FakeOnboardingRepository(failOnRead = true))
+        assertTrue(viewModel.shouldKeepSplashOnScreen())
+
+        advanceUntilIdle()
+
+        assertEquals(AppStartState.ONBOARDING, viewModel.state.value)
+        assertFalse(viewModel.shouldKeepSplashOnScreen())
     }
 }

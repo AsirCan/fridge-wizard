@@ -15,6 +15,8 @@ import com.fridgewizard.app.presentation.account.AccountSignInError
 import com.fridgewizard.app.presentation.account.AccountUiState
 import com.fridgewizard.app.presentation.aisles.AisleSettingsContent
 import com.fridgewizard.app.presentation.aisles.AisleSettingsUiState
+import com.fridgewizard.app.presentation.camera.CameraContent
+import com.fridgewizard.app.presentation.camera.CameraPermissionRationaleContent
 import com.fridgewizard.app.presentation.common.KitchenDefaultsOptions
 import com.fridgewizard.app.presentation.common.SaveRecipeSheetContent
 import com.fridgewizard.app.presentation.common.kitchenDefaultMaxTimeTagSuffix
@@ -592,6 +594,36 @@ class ScreenA11yTest {
             onNavigateBack = {},
         )
     }.assertNoViolations("Kota sınırı — çevrimdışı")
+
+    // -- Kamera ve izin gerekçesi (issue #239) -------------------------------
+
+    @Test
+    fun cameraPermissionRationale() = auditScreen {
+        CameraPermissionRationaleContent(
+            onGrantClick = {},
+            onDismissClick = {},
+        )
+    }.assertNoViolations("Kamera — izin gerekçesi")
+
+    /**
+     * Robolectric JVM ortamında CameraX (`ProcessCameraProvider` / `PreviewView`)
+     * ve gerçek kamera donanımı çalışmadığı için canlı önizleme (`GRANTED`)
+     * durumu burada test edilmez; önizleme yalnızca cihaz/emülatör testlerinde
+     * doğrulanır.
+     */
+    @Test
+    fun cameraPermissionDenied() = auditScreen {
+        CameraContent(
+            state = ScreenshotFixtures.cameraPermissionDenied,
+            onNavigateBack = {},
+            onRequestPermission = {},
+            onDismissRationale = {},
+            onOpenSettings = {},
+            onImageCaptureReady = {},
+            onBindError = {},
+            onCaptureClick = {},
+        )
+    }.assertNoViolations("Kamera — kalıcı izin reddi")
 
     @OptIn(ExperimentalTestApi::class)
     private fun assertSelectionSemantics(

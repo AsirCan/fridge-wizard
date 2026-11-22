@@ -5,6 +5,7 @@ import com.fridgewizard.app.data.local.ShoppingListItemMapper
 import com.fridgewizard.app.core.model.ShoppingListItem
 import com.fridgewizard.app.core.model.ShoppingListMerger
 import com.fridgewizard.app.domain.repository.ShoppingListRepository
+import com.fridgewizard.shared.measurement.MeasurementUnit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -19,6 +20,24 @@ class RoomShoppingListRepository(
     override suspend fun addItemsMerging(items: List<ShoppingListItem>) {
         val existing = dao.getAll().map(mapper::toDomain)
         val merged = ShoppingListMerger.merge(existing, items)
+        dao.replaceAll(merged.map(mapper::toEntity))
+    }
+
+    override suspend fun updateItem(
+        itemId: String,
+        name: String,
+        quantity: Double?,
+        unit: MeasurementUnit?,
+    ) {
+        val existing = dao.getAll().map(mapper::toDomain)
+        if (existing.none { it.id == itemId }) return
+        val merged = ShoppingListMerger.updateAndMerge(
+            existing = existing,
+            itemId = itemId,
+            name = name,
+            quantity = quantity,
+            unit = unit,
+        )
         dao.replaceAll(merged.map(mapper::toEntity))
     }
 

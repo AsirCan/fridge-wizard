@@ -129,6 +129,7 @@ class RecipesViewModelTest {
         // Fake repository istekteki tercihleri yanıt alanlarına aynen yansıtır.
         assertTrue(recipe!!.dietTags.contains("vegetarian"))
         assertTrue(recipe.allergenWarnings.isNotEmpty())
+        assertEquals(listOf("fındık"), viewModel.state.value.userAllergens)
     }
 
     @Test

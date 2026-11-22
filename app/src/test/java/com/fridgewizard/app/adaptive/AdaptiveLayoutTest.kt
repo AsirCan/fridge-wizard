@@ -10,6 +10,8 @@ import com.fridgewizard.app.presentation.importrecipe.ImportPreviewContent
 import com.fridgewizard.app.presentation.importrecipe.ImportPreviewUiState
 import com.fridgewizard.app.presentation.aisles.AisleSettingsContent
 import com.fridgewizard.app.presentation.aisles.AisleSettingsUiState
+import com.fridgewizard.app.presentation.camera.CameraContent
+import com.fridgewizard.app.presentation.camera.CameraPermissionRationaleContent
 import com.fridgewizard.app.presentation.common.KitchenDefaultsOptions
 import com.fridgewizard.app.presentation.common.SaveRecipeSheetContent
 import com.fridgewizard.app.presentation.common.kitchenDefaultMaxTimeTagSuffix
@@ -242,7 +244,7 @@ class AdaptiveLayoutTest {
 
     @Test
     fun recipeError() = auditAdaptive(
-        requiredTags = listOf("back_button", "error_text", "retry_button"),
+        requiredTags = listOf("back_button", "error_text", "retry_button", "recipes_error_saved_cta"),
         topLevel = false,
     ) {
         RecipesContent(
@@ -270,7 +272,7 @@ class AdaptiveLayoutTest {
 
     @Test
     fun savedEmpty() = auditAdaptive(
-        requiredTags = SAVED_SECTIONS + "saved_empty",
+        requiredTags = SAVED_SECTIONS + listOf("saved_empty", "saved_empty_cta"),
     ) {
         SavedRecipesContent(
             state = SavedRecipesUiState(isLoading = false, savedCount = 0),
@@ -302,7 +304,7 @@ class AdaptiveLayoutTest {
 
     @Test
     fun shoppingList() = auditAdaptive(
-        requiredTags = listOf("clear_checked_button"),
+        requiredTags = listOf("clear_checked_button", "shopping_add_item_button"),
     ) {
         ShoppingListContent(
             state = ShoppingListUiState(isLoading = false, items = ScreenshotFixtures.shoppingItems),
@@ -311,7 +313,9 @@ class AdaptiveLayoutTest {
     }.assertNoViolations("Alışveriş — liste")
 
     @Test
-    fun shoppingEmpty() = auditAdaptive {
+    fun shoppingEmpty() = auditAdaptive(
+        requiredTags = listOf("shopping_add_item_button", "shopping_empty", "shopping_empty_cta"),
+    ) {
         ShoppingListContent(
             state = ShoppingListUiState(isLoading = false, items = emptyList()),
             onAction = {},
@@ -676,6 +680,47 @@ class AdaptiveLayoutTest {
             onNavigateBack = {},
         )
     }.assertNoViolations("Kota sınırı — çevrimdışı")
+
+    // -- Kamera ve izin gerekçesi (issue #239) -------------------------------
+
+    @Test
+    fun cameraPermissionRationale() = auditAdaptive(
+        requiredTags = listOf(
+            "camera_rationale_deny_button",
+            "camera_rationale_grant_button",
+        ),
+        topLevel = false,
+    ) {
+        CameraPermissionRationaleContent(
+            onGrantClick = {},
+            onDismissClick = {},
+        )
+    }.assertNoViolations("Kamera — izin gerekçesi")
+
+    /**
+     * Robolectric JVM ortamında CameraX (`ProcessCameraProvider` / `PreviewView`)
+     * çalışmadığı için canlı önizleme (`GRANTED`) durumu kapıya konmaz; önizleme
+     * dışı izin reddi durumu denetlenir.
+     */
+    @Test
+    fun cameraPermissionDenied() = auditAdaptive(
+        requiredTags = listOf(
+            "back_button",
+            "open_settings_button",
+        ),
+        topLevel = false,
+    ) {
+        CameraContent(
+            state = ScreenshotFixtures.cameraPermissionDenied,
+            onNavigateBack = {},
+            onRequestPermission = {},
+            onDismissRationale = {},
+            onOpenSettings = {},
+            onImageCaptureReady = {},
+            onBindError = {},
+            onCaptureClick = {},
+        )
+    }.assertNoViolations("Kamera — kalıcı izin reddi")
 }
 
 /** Malzeme girişinin her pencerede ayakta kalması gereken çekirdeği. */

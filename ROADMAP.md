@@ -825,7 +825,7 @@ Kritik iş kurallarında yüksek kapsama hedeflenir; toplam coverage yüzdesi te
 - Kritik uçtan uca akışlarda açık blocker/critical hata yoktur.
 - Release build ve AAB doğrulanmıştır; R8 sonrası temel akışlar çalışır.
 - Play pre-launch report'taki kritik bulgular kapatılmış veya belgeli olarak kabul edilmiştir.
-- Crash-free ve ANR hedefleri kapalı testte karşılanır: çökme oranı < %0,5 ve ANR oranı < %0,25, en az 1.000 oturumluk bir pencerede (ADR-0020 Karar 2). Hacim yetersizse karar "veri yetersiz"dir, "geçti" değil.
+- Crash-free ve ANR hedefleri **iki kademede** karşılanır: kapalı test → production geçişi nitel ve çökme odaklı kapıdır ([docs/rollout-izleme.md](docs/rollout-izleme.md)); çökme oranı < %0,5 ve ANR oranı < %0,25'tir, ≥1.000 oturumluk değerlendirme penceresi ise yalnız production'ın %20 ve üstü adımlarında aranır (ADR-0020 Karar 2). Pencere bu hacme ulaşmazsa karar "veri yetersiz"dir, "geçti" değil.
 - TR/EN içerikler, erişilebilirlik ve mağaza varlıkları onaylanmıştır.
 - Gizlilik politikası, Data Safety formu ve uygulamanın gerçek veri davranışı tutarlıdır.
 - Backend, rate limit, bütçe alarmı ve incident sorumluluğu hazırdır.

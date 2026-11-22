@@ -27,6 +27,9 @@ sealed interface RecognitionAction : UiAction {
     /** Kullanıcı galeriden/fotoğraf seçiciden bir görsel seçti. */
     data class ImagePicked(val uriString: String) : RecognitionAction
 
+    /** Kamera ekranından bellek içi fotoğraf [photoToken] ile hazır olduğunda tetiklenir (issue #234). */
+    data class CapturedPhotoReady(val photoToken: String) : RecognitionAction
+
     /** Kullanıcı kamera ile fotoğraf çek butonuna bastı. */
     data object TakePhotoClicked : RecognitionAction
 

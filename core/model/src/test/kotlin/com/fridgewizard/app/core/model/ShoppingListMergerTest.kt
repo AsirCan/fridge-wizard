@@ -2,6 +2,7 @@ package com.fridgewizard.app.core.model
 
 import com.fridgewizard.shared.measurement.MeasurementUnit
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -234,5 +235,69 @@ class ShoppingListMergerTest {
 
         assertNull(result.single().aisleOverrideId)
         assertEquals(GroceryAisle.PRODUCE.name, result.single().rawAisleId)
+    }
+
+    @Test
+    fun `updateAndMerge merges renamed unchecked item into matching unchecked item`() {
+        val result = ShoppingListMerger.updateAndMerge(
+            existing = listOf(
+                item("a", "Domates", 2.0, MeasurementUnit.PIECE),
+                item("b", "Biber", 1.0, MeasurementUnit.PIECE, aisleOverrideId = GroceryAisle.OTHER.name),
+            ),
+            itemId = "b",
+            name = "Domates",
+            quantity = 1.0,
+            unit = MeasurementUnit.PIECE,
+        )
+
+        assertEquals(1, result.size)
+        val merged = result.single()
+        assertEquals("a", merged.id)
+        assertEquals("Domates", merged.name)
+        assertEquals(3.0, merged.quantity!!, 0.0001)
+        assertEquals(MeasurementUnit.PIECE, merged.unit)
+        assertFalse(merged.isChecked)
+        assertEquals(GroceryAisle.OTHER.name, merged.aisleOverrideId)
+    }
+
+    @Test
+    fun `updateAndMerge does not merge with checked item in either direction`() {
+        // İşaretli Domates varken işaretsiz Biber'i Domates yapmak birleştirmez.
+        val withCheckedTarget = ShoppingListMerger.updateAndMerge(
+            existing = listOf(
+                item("a", "Domates", 2.0, MeasurementUnit.PIECE, isChecked = true),
+                item("b", "Biber", 1.0, MeasurementUnit.PIECE),
+            ),
+            itemId = "b",
+            name = "Domates",
+            quantity = 1.0,
+            unit = MeasurementUnit.PIECE,
+        )
+        assertEquals(2, withCheckedTarget.size)
+
+        // İşaretli Biber'i işaretsiz Domates adıyla güncellemek de birleştirmez;
+        // işaretli durumu ve reyon geçersiz kılması korunur.
+        val editingChecked = ShoppingListMerger.updateAndMerge(
+            existing = listOf(
+                item("a", "Domates", 2.0, MeasurementUnit.PIECE, isChecked = false),
+                item(
+                    "b",
+                    "Biber",
+                    1.0,
+                    MeasurementUnit.PIECE,
+                    isChecked = true,
+                    aisleOverrideId = GroceryAisle.OTHER.name,
+                ),
+            ),
+            itemId = "b",
+            name = "Domates",
+            quantity = 1.0,
+            unit = MeasurementUnit.PIECE,
+        )
+        assertEquals(2, editingChecked.size)
+        val editedChecked = editingChecked.single { it.id == "b" }
+        assertTrue(editedChecked.isChecked)
+        assertEquals("Domates", editedChecked.name)
+        assertEquals(GroceryAisle.OTHER.name, editedChecked.aisleOverrideId)
     }
 }

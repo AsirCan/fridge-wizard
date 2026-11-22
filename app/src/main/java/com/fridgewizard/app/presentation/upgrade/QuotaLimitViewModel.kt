@@ -10,6 +10,7 @@ import com.fridgewizard.app.domain.repository.RecipeQuotaRepository
 import com.fridgewizard.app.domain.repository.SubscriptionCatalogRepository
 import com.fridgewizard.app.domain.repository.SubscriptionCatalogResult
 import com.fridgewizard.app.domain.usecase.CalculateUpgradeOfferUseCase
+import com.fridgewizard.app.presentation.account.GoogleSignInAvailability
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -41,9 +42,16 @@ class QuotaLimitViewModel @Inject constructor(
     private val calculateUpgradeOffer: CalculateUpgradeOfferUseCase,
     private val accountRepository: AccountRepository,
     private val savedState: SavedStateHandle,
+    signInAvailability: GoogleSignInAvailability,
 ) : MviViewModel<QuotaLimitUiState, QuotaLimitAction, QuotaLimitEffect>(
     QuotaLimitUiState.Loading(),
 ) {
+
+    /**
+     * Derleme zamanı giriş uygunluğu (issue #239). Durum yalnız [QuotaLimitUiState.Ready]
+     * içinde taşınır; hazır durum kurulurken ve kopyalanırken korunur.
+     */
+    private val isSignInAvailable: Boolean = signInAvailability()
 
     /**
      * Süreç ölümünden sonra korunan dönem seçimi; ilk `setState` öncesinde okunur
@@ -176,6 +184,7 @@ class QuotaLimitViewModel @Inject constructor(
                             offer = offer,
                             selectedPeriod = selectedPeriod,
                             isSignedIn = latestIsSignedIn,
+                            isSignInAvailable = isSignInAvailable,
                         )
                     } else {
                         QuotaLimitUiState.Unavailable(

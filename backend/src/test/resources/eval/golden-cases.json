@@ -254,6 +254,38 @@
         "dietTags": [],
         "cuisine": null
       }
+    },
+    {
+      "id": "tr-alerjen-yer-fistigi",
+      "aciklama": "Issue #233: Yer fıstığı alerjeni bildirildiğinde fıstık ezmesi içeren tarifte Türkçe alerjen uyarısı zorunlu.",
+      "istek": {
+        "language": "tr",
+        "servings": 2,
+        "maxTimeMinutes": null,
+        "ingredients": [
+          { "name": "fıstık ezmesi", "quantity": 50.0, "unit": "GRAM" },
+          { "name": "yulaf", "quantity": 100.0, "unit": "GRAM" }
+        ],
+        "allergens": ["yer fıstığı"],
+        "dietTags": [],
+        "cuisine": null
+      }
+    },
+    {
+      "id": "en-alerjen-sut-es-anlamli",
+      "aciklama": "Issue #233: EN istekte süt alerjeni (milk) için eş anlamlı malzeme (butter) bulunduğunda İngilizce alerjen uyarısı zorunlu.",
+      "istek": {
+        "language": "en",
+        "servings": 2,
+        "maxTimeMinutes": null,
+        "ingredients": [
+          { "name": "butter", "quantity": 30.0, "unit": "GRAM" },
+          { "name": "potato", "quantity": 300.0, "unit": "GRAM" }
+        ],
+        "allergens": ["milk"],
+        "dietTags": [],
+        "cuisine": null
+      }
     }
   ]
 }

@@ -1,4 +1,5 @@
 import com.android.build.api.dsl.VariantDimension
+import com.fridgewizard.buildlogic.ProductionConfigGate
 import com.mikepenz.aboutlibraries.plugin.StrictMode
 import java.io.FileInputStream
 import java.io.IOException
@@ -88,9 +89,10 @@ val localBuildProperties: Properties = Properties().apply {
 }
 
 fun buildInput(propertyKey: String, envKey: String): String? =
-    (localBuildProperties.getProperty(propertyKey) ?: System.getenv(envKey))
-        ?.trim()
-        ?.takeIf { it.isNotBlank() }
+    ProductionConfigGate.resolveBuildInput(
+        localProperty = localBuildProperties.getProperty(propertyKey),
+        envValue = System.getenv(envKey),
+    )
 
 /**
  * Ortam adresini `local.properties` → ortam değişkeni sırasıyla okur.
@@ -120,8 +122,9 @@ fun privacyPolicyUrl(): String {
 
     // Politika adresi kullanıcıya açılan bir bağlantıdır; cleartext bir adres
     // hem release'te engelli hem de hukuki bir belge için uygunsuz.
+    // Ham URL hata mesajına basılmaz (CI loglarında secret sızıntısını önler).
     require(raw.startsWith("https://")) {
-        "Gizlilik politikası adresi https:// ile başlamalı: $raw"
+        "PRIVACY_POLICY_URL (privacy.policy.url) geçersiz: https:// ile başlamalı."
     }
     return raw
 }
@@ -135,9 +138,10 @@ fun environmentUrl(environment: String): String {
 
     // Cleartext release'te kapalı (ROADMAP 13.7.3); http:// bir adres
     // yapılandırılırsa build kırılmalı, çalışma zamanında sessizce
-    // başarısız olmamalı.
+    // başarısız olmamalı. Ham URL hata mesajına basılmaz (issue #230).
     require(normalized.startsWith("https://")) {
-        "$environment adresi https:// ile başlamalı (cleartext release'te kapalıdır): $normalized"
+        "API_URL_${environment.uppercase()} (api.url.$environment) geçersiz: " +
+            "https:// ile başlamalı (cleartext release'te kapalıdır)."
     }
     return normalized
 }
@@ -260,7 +264,9 @@ fun networkSecurityPolicy(url: String, pinSet: PinSet?): NetworkSecurityPolicy =
         // kapsanmaz. OkHttp pinleyicisi de aynı deseni kullanır (ADR-0016):
         // iki katman farklı konak kümesi pinleseydi biri diğerini sessizce
         // etkisiz bırakabilirdi.
-        pinnedHost = requireNotNull(URI(url).host) { "Adresten konak adı çözülemedi: $url" },
+        pinnedHost = requireNotNull(URI(url).host) {
+            "API adresi geçersiz: konak adı çözülemedi."
+        },
         pins = pinSet.pins,
         pinExpiration = pinSet.expiration,
     )
@@ -268,6 +274,30 @@ fun networkSecurityPolicy(url: String, pinSet: PinSet?): NetworkSecurityPolicy =
 
 val stagingUrl = environmentUrl("staging")
 val productionUrl = environmentUrl("production")
+val privacyUrl = privacyPolicyUrl()
+
+// Üretim yapılandırma kapısı (issue #230): `requireReleaseSigning` ile aynı
+// kalıp. `-PrequireProductionConfig=true` verildiğinde üretim girdileri
+// (`API_URL_PRODUCTION`, `PRIVACY_POLICY_URL` ve `-PsignInEnabled` kararıyla
+// birlikte `GOOGLE_WEB_CLIENT_ID`) eksik ya da yer tutucudaysa derleme
+// yapılandırma aşamasında kırılır. Bayrak kapalıyken yerel `assembleRelease`
+// (R8 doğrulaması) ve nightly `release-build` yer tutucu adreslerle çalışır.
+val requireProductionConfig = providers.gradleProperty("requireProductionConfig")
+    .map(String::toBoolean)
+    .getOrElse(false)
+val signInEnabledProperty = providers.gradleProperty("signInEnabled").orNull
+
+try {
+    ProductionConfigGate.validate(
+        requireProductionConfig = requireProductionConfig,
+        productionApiUrl = productionUrl,
+        privacyPolicyUrl = privacyUrl,
+        signInEnabled = signInEnabledProperty,
+        googleWebClientId = buildInput("google.web.client.id", "GOOGLE_WEB_CLIENT_ID").orEmpty(),
+    )
+} catch (e: IllegalArgumentException) {
+    throw GradleException(e.message ?: "Üretim yapılandırması eksik.", e)
+}
 
 val networkSecurityPolicies: Map<String, NetworkSecurityPolicy> = mapOf(
     // Debug QA mock backend'i cihazda `localhost:8090` üzerinden konuşur
@@ -329,8 +359,15 @@ fun VariantDimension.pinBuildConfigFields(policy: NetworkSecurityPolicy) {
  * Sır değildir (APK'dan zaten okunabilir) ama kaynak koda yazılmaz: depodaki
  * disiplin, adreslerin bile `local.properties`/env'den gelmesi.
  */
-fun VariantDimension.googleSignInBuildConfigField(allowDevOverride: Boolean = false) {
-    val clientId = buildInput("google.web.client.id", "GOOGLE_WEB_CLIENT_ID").orEmpty()
+fun VariantDimension.googleSignInBuildConfigField(
+    buildType: String,
+    allowDevOverride: Boolean = false,
+) {
+    val clientId = ProductionConfigGate.resolveGoogleWebClientId(
+        buildType = buildType,
+        signInEnabled = signInEnabledProperty,
+        configuredClientId = buildInput("google.web.client.id", "GOOGLE_WEB_CLIENT_ID").orEmpty(),
+    )
     buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"" + clientId + "\"")
 
     // Play dışı kurulumda (adb install) Play Integrity cloud proje numarası
@@ -434,7 +471,7 @@ android {
         buildConfigField(
             "String",
             "PRIVACY_POLICY_URL",
-            "\"" + privacyPolicyUrl() + "\"",
+            "\"" + privacyUrl + "\"",
         )
     }
 
@@ -467,7 +504,7 @@ android {
             }
             buildConfigField("String", "AUTH_MODE", "\"" + debugAuthMode + "\"")
             // QA mock'u cleartext HTTP konuşur; pinlenecek TLS oturumu yok.
-            googleSignInBuildConfigField(allowDevOverride = true)
+            googleSignInBuildConfigField(buildType = "debug", allowDevOverride = true)
             pinBuildConfigFields(networkSecurityPolicies.getValue("debug"))
         }
 
@@ -490,7 +527,7 @@ android {
             buildConfigField("boolean", "USE_REMOTE_RECIPES", "true")
             buildConfigField("String", "QA_MOCK_API_KEY", "\"\"")
             buildConfigField("String", "AUTH_MODE", "\"integrity-token\"")
-            googleSignInBuildConfigField()
+            googleSignInBuildConfigField(buildType = "staging")
             pinBuildConfigFields(networkSecurityPolicies.getValue("staging"))
         }
 
@@ -523,7 +560,7 @@ android {
             buildConfigField("boolean", "USE_REMOTE_RECIPES", "${productionUrl != PLACEHOLDER_API_URL}")
             buildConfigField("String", "QA_MOCK_API_KEY", "\"\"")
             buildConfigField("String", "AUTH_MODE", "\"integrity-token\"")
-            googleSignInBuildConfigField()
+            googleSignInBuildConfigField(buildType = "release")
             pinBuildConfigFields(networkSecurityPolicies.getValue("release"))
         }
     }
@@ -537,6 +574,20 @@ android {
         // Room migration testleri sürüm kontrolündeki şemaları asset olarak okur.
         getByName("androidTest") {
             assets.srcDir("$projectDir/schemas")
+        }
+        // Build-logic içindeki saf Kotlin kapıları (ör. ProductionConfigGate,
+        // issue #230) birim testlerinde doğrudan çağrılarak sınanır.
+        //
+        // Dizin `kotlin` kaynak kümesine eklenir, `java`'ya değil: AGP 9'un
+        // yerleşik Kotlin derlemesi `.kt` dosyalarını yalnız Kotlin kaynak
+        // kümesinden toplar; `java.srcDir` sessizce yok sayılır ve test
+        // "Unresolved reference" ile derlenmez.
+        //
+        // Bilinen sınırlama: aynı dizin `build-logic` `main` kümesinde de yer
+        // aldığından Android Studio/IntelliJ sync'te yinelenen kaynak kökü
+        // (duplicate content root) uyarısı verebilir; Gradle CLI ve lint etkilenmez.
+        getByName("test") {
+            kotlin.srcDir("$rootDir/build-logic/convention/src/gate/kotlin")
         }
     }
 
@@ -772,6 +823,8 @@ dependencies {
     // Uygulama içi dil seçimi (per-app locale) API 24-32'de AppCompat ister.
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.core.ktx)
+    // Açılışta başlangıç hedefi okunana kadar sistem açılış ekranını korur (issue #239).
+    implementation(libs.androidx.core.splashscreen)
     // Baseline Profile'i cihazda kurar (issue #13). Profil APK'ya gomulse bile
     // bu kutuphane olmadan calisma zamaninda **uygulanmaz** — yani olculen
     // kazanc kullaniciya hic ulasmazdi.

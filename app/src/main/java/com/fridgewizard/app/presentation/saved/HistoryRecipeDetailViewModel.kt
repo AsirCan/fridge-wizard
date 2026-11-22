@@ -5,9 +5,11 @@ import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.model.RecipePersonalization
 import com.fridgewizard.app.domain.repository.RecipeHistoryRepository
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
+import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
 /** Geçmiş girişini gözlemler ve istenirse kalıcı kayıtlara devreder. */
@@ -15,6 +17,7 @@ import kotlinx.coroutines.launch
 class HistoryRecipeDetailViewModel @Inject constructor(
     private val historyRepository: RecipeHistoryRepository,
     private val savedRecipeRepository: SavedRecipeRepository,
+    private val userPreferences: UserPreferencesRepository,
     private val dispatchers: DispatcherProvider,
 ) : MviViewModel<HistoryRecipeDetailUiState, HistoryRecipeDetailAction, HistoryRecipeDetailEffect>(
     HistoryRecipeDetailUiState(),
@@ -25,6 +28,13 @@ class HistoryRecipeDetailViewModel @Inject constructor(
             historyRepository.observeHistory().collect { history ->
                 setState { copy(isLoading = false, history = history) }
             }
+        }
+        viewModelScope.launch(dispatchers.io) {
+            userPreferences.allergens
+                .catch { /* DataStore okuma hatası tarif detayını bozmaz. */ }
+                .collect { allergens ->
+                    setState { copy(userAllergens = allergens) }
+                }
         }
     }
 

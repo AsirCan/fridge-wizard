@@ -6,6 +6,7 @@ import com.fridgewizard.app.core.common.EpochClock
 import com.fridgewizard.app.core.model.KitchenReadinessStep
 import com.fridgewizard.app.core.model.RecipeHistoryEntry
 import com.fridgewizard.app.core.model.RecipeIngredient
+import com.fridgewizard.app.core.model.RecipePersonalization
 import com.fridgewizard.app.core.model.RecipeStep
 import com.fridgewizard.app.domain.usecase.MarkKitchenReadinessStepUseCase
 import com.fridgewizard.app.testing.FakeCookingTimerNotifier
@@ -91,6 +92,7 @@ class CookingModeViewModelTest {
     private fun createViewModel(savedState: SavedStateHandle = handle()) = CookingModeViewModel(
         savedRecipeRepository = savedRecipes,
         historyRepository = history,
+        userPreferences = preferences,
         dispatchers = TestDispatcherProvider(testDispatcher),
         clock = clock,
         notifier = notifier,
@@ -645,6 +647,44 @@ class CookingModeViewModelTest {
             preferences.kitchenReadinessLatchedSteps.first()
                 .contains(KitchenReadinessStep.COOKING_MODE.name),
         )
+    }
+
+    // ── Alerjen tercihleri (issue #233) ─────────────────────────────────────
+
+    @Test
+    fun `kullanici alerjenleri pisirme modu durumuna akar`() = runTest(testDispatcher) {
+        preferences.setAllergens(listOf("süt", "yer fıstığı"))
+        savedRecipes.save(recipe())
+
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        assertEquals(listOf("süt", "yer fıstığı"), viewModel.state.value.userAllergens)
+    }
+
+    @Test
+    fun `kayitli tarifin displayTitle ve personalNote alanlari pisirme modu durumuna akar`() = runTest(testDispatcher) {
+        savedRecipes.save(
+            recipe = recipe(),
+            personalization = RecipePersonalization(
+                userTitle = "Fıstık Ezmeli Sos",
+                userNote = "Servis ederken tereyağı ekle.",
+            ),
+        )
+        history.record(recipe())
+
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        assertEquals("Fıstık Ezmeli Sos", viewModel.state.value.displayTitle)
+        assertEquals("Servis ederken tereyağı ekle.", viewModel.state.value.personalNote)
+
+        // Kayıt silinip geçmişe düşüldüğünde sahiplenme alanları temizlenir.
+        savedRecipes.delete(RECIPE_ID)
+        advanceUntilIdle()
+
+        assertNull(viewModel.state.value.displayTitle)
+        assertNull(viewModel.state.value.personalNote)
     }
 
     private companion object {

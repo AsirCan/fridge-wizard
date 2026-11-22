@@ -14,6 +14,14 @@ java {
 }
 
 kotlin {
+    sourceSets {
+        main {
+            // Saf Kotlin derleme kapıları (ör. ProductionConfigGate, issue #230)
+            // hem build-logic tarafından derlenir hem de `:app` birim testlerinde
+            // doğrudan sınanır.
+            kotlin.srcDir("src/gate/kotlin")
+        }
+    }
     compilerOptions {
         jvmTarget.set(JvmTarget.fromTarget(libs.versions.jdk.get()))
     }

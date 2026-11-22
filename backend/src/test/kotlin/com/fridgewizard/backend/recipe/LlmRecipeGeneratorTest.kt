@@ -17,6 +17,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -183,5 +184,55 @@ class LlmRecipeGeneratorTest {
             "thinkingConfig verilmediğinde anahtar hiç bulunmamalı: ${capturedBodies[1]}",
             capturedBodies[1].contains("thinkingConfig"),
         )
+    }
+
+    @Test
+    fun `EN istekte LLM uyari ve yedek alanlari atlasa da deterministik uyari ve EN yedekler uygulanir`() = runTest {
+        val mockEngine = MockEngine { _ ->
+            respond(
+                content = """
+                    {
+                        "candidates": [
+                            {
+                                "content": {
+                                    "parts": [
+                                        {
+                                            "text": "{\"title\":\"Creamy Butter Pasta\",\"description\":\"Rich pasta\",\"servings\":2,\"prepTimeMinutes\":5,\"cookTimeMinutes\":15,\"usedIngredients\":[{\"id\":\"ing-1\",\"name\":\"butter\",\"quantity\":30.0,\"unit\":\"g\"}],\"steps\":[{\"order\":1,\"text\":\"Melt the butter and toss with pasta.\"}],\"allergenWarnings\":[]}"
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) {
+                json(Json { ignoreUnknownKeys = true })
+            }
+        }
+
+        val enRequest = ValidatedRecipeRequest(
+            ingredients = listOf(ValidatedIngredient("butter", 30.0, MeasurementUnit.GRAM)),
+            language = "en",
+            servings = 2,
+            maxTimeMinutes = 30,
+            dietTags = emptyList(),
+            allergens = listOf("milk"),
+            cuisine = null,
+        )
+
+        val generator = LlmRecipeGenerator(apiKey = "test-api-key", client = client)
+        val response = generator.generate(enRequest)
+
+        assertEquals("International", response.cuisine)
+        assertEquals("This app does not provide medical or dietary advice.", response.disclaimer)
+        assertEquals(1, response.allergenWarnings.size)
+        assertTrue(response.allergenWarnings.single().startsWith("Automatic check:"))
+        assertTrue(response.allergenWarnings.single().contains("milk"))
     }
 }

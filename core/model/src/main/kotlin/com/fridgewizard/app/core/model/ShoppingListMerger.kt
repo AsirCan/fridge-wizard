@@ -33,6 +33,36 @@ object ShoppingListMerger {
         return checked + merged
     }
 
+    /**
+     * Var olan bir kalemi günceller; kalem işaretsizse aynı ad ve birim
+     * grubundaki diğer işaretsiz kalemlerle [merge] kurallarıyla birleştirir
+     * (issue #239).
+     *
+     * İşaretli kalemler asla birleştirilmez: güncellenen kalem işaretliyse
+     * yalnız kendi ad/miktar/birimi değişir, işaretli durumu, reyon geçersiz
+     * kılması, tarif kaynağı ve eklenme zamanı korunur. Kimlik listede yoksa
+     * liste değişmeden döner.
+     */
+    fun updateAndMerge(
+        existing: List<ShoppingListItem>,
+        itemId: String,
+        name: String,
+        quantity: Double?,
+        unit: MeasurementUnit?,
+    ): List<ShoppingListItem> {
+        val target = existing.firstOrNull { it.id == itemId } ?: return existing
+        val updated = target.copy(
+            name = name.trim(),
+            quantity = quantity,
+            unit = unit,
+        )
+        if (updated.isChecked) {
+            return existing.map { if (it.id == itemId) updated else it }
+        }
+        val others = existing.filterNot { it.id == itemId }
+        return merge(existing = others, incoming = listOf(updated))
+    }
+
     private fun mergeGroup(group: UnitMergeGroup, items: List<ShoppingListItem>): ShoppingListItem {
         val first = items.first()
         if (items.size == 1) return first

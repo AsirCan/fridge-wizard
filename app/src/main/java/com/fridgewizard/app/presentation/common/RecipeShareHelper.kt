@@ -64,7 +64,7 @@ object RecipeShareHelper {
 
     private fun saveBitmapToCache(context: Context, recipeId: String, bitmap: Bitmap): File? {
         return try {
-            val shareFolder = File(context.cacheDir, "share_images").apply { mkdirs() }
+            val shareFolder = File(context.cacheDir, StartupCacheCleaner.SHARE_IMAGES_DIR).apply { mkdirs() }
             val safeId = recipeId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
             val imageFile = File(shareFolder, "recipe_$safeId.jpg")
             FileOutputStream(imageFile).use { out ->

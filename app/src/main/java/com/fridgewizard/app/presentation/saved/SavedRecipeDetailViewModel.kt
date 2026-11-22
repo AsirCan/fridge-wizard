@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.fridgewizard.app.core.common.DispatcherProvider
 import com.fridgewizard.app.core.model.SavedRecipe
 import com.fridgewizard.app.domain.repository.SavedRecipeRepository
+import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.presentation.mvi.MviViewModel
 import com.fridgewizard.app.presentation.mvi.UiAction
 import com.fridgewizard.app.presentation.mvi.UiEffect
@@ -13,6 +14,7 @@ import com.fridgewizard.app.presentation.navigation.SavedRecipeDetailRoute
 import androidx.navigation.toRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
 /**
@@ -24,6 +26,7 @@ import kotlinx.coroutines.launch
 data class SavedRecipeDetailUiState(
     val isLoading: Boolean = true,
     val recipe: SavedRecipe? = null,
+    val userAllergens: List<String> = emptyList(),
 ) : UiState
 
 sealed interface SavedRecipeDetailAction : UiAction
@@ -42,6 +45,7 @@ sealed interface SavedRecipeDetailEffect : UiEffect
 @HiltViewModel
 class SavedRecipeDetailViewModel @Inject constructor(
     savedRecipeRepository: SavedRecipeRepository,
+    userPreferences: UserPreferencesRepository,
     dispatchers: DispatcherProvider,
     savedStateHandle: SavedStateHandle,
 ) : MviViewModel<SavedRecipeDetailUiState, SavedRecipeDetailAction, SavedRecipeDetailEffect>(
@@ -56,6 +60,13 @@ class SavedRecipeDetailViewModel @Inject constructor(
             savedRecipeRepository.observeSavedRecipe(recipeId).collect { saved ->
                 setState { copy(isLoading = false, recipe = saved) }
             }
+        }
+        viewModelScope.launch(dispatchers.io) {
+            userPreferences.allergens
+                .catch { /* DataStore okuma hatası tarif detayını bozmaz. */ }
+                .collect { allergens ->
+                    setState { copy(userAllergens = allergens) }
+                }
         }
     }
 

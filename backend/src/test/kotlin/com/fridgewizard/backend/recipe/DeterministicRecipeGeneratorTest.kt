@@ -81,18 +81,40 @@ class DeterministicRecipeGeneratorTest {
     }
 
     @Test
-    fun `alerjen uyarilari istek diline gore uretilir`() = runTest {
-        val turkish = generator.generate(request(language = "tr", allergens = listOf("fındık")))
-        val english = generator.generate(
+    fun `alerjen uyarilari AllergenMatcher ile istek diline gore uretilir`() = runTest {
+        val turkishMatched = generator.generate(
             request(
-                ingredients = listOf(ValidatedIngredient("tomato", null, null)),
+                ingredients = listOf(ValidatedIngredient("tereyağı", 20.0, MeasurementUnit.GRAM)),
+                language = "tr",
+                allergens = listOf("süt"),
+            ),
+        )
+        val englishMatched = generator.generate(
+            request(
+                ingredients = listOf(ValidatedIngredient("butter", 20.0, MeasurementUnit.GRAM)),
                 language = "en",
-                allergens = listOf("nuts"),
+                allergens = listOf("milk"),
+            ),
+        )
+        val unmatched = generator.generate(
+            request(
+                ingredients = listOf(ValidatedIngredient("domates", 2.0, MeasurementUnit.PIECE)),
+                language = "tr",
+                allergens = listOf("fındık"),
             ),
         )
 
-        assertTrue(turkish.allergenWarnings.single().contains("'fındık' alerjeni"))
-        assertTrue(english.allergenWarnings.single().contains("the allergen 'nuts'"))
+        assertEquals(1, turkishMatched.allergenWarnings.size)
+        assertTrue(turkishMatched.allergenWarnings.single().startsWith("Otomatik kontrol:"))
+        assertTrue(turkishMatched.allergenWarnings.single().contains("süt"))
+        assertFalse(turkishMatched.allergenWarnings.single().contains("filtrelendi"))
+
+        assertEquals(1, englishMatched.allergenWarnings.size)
+        assertTrue(englishMatched.allergenWarnings.single().startsWith("Automatic check:"))
+        assertTrue(englishMatched.allergenWarnings.single().contains("milk"))
+        assertFalse(englishMatched.allergenWarnings.single().contains("filtered"))
+
+        assertTrue("Eşleşmeyen alerjen için sahte filtre uyarısı üretilmemeli", unmatched.allergenWarnings.isEmpty())
     }
 
     @Test

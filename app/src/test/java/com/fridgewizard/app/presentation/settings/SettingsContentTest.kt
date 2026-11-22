@@ -45,6 +45,7 @@ class SettingsContentTest {
         state: SettingsUiState,
         onAction: (SettingsAction) -> Unit = {},
         onOpenPrivacyPolicy: (String) -> Unit = {},
+        onNavigateToAccount: () -> Unit = {},
         onOpenQuotaLimit: () -> Unit = {},
     ): @Composable () -> Unit = {
         FridgeWizardTheme {
@@ -56,7 +57,7 @@ class SettingsContentTest {
                     onNavigateToOssLicenses = {},
                     onOpenPrivacyPolicy = onOpenPrivacyPolicy,
                     onNavigateToAisleSettings = {},
-                    onNavigateToAccount = {},
+                    onNavigateToAccount = onNavigateToAccount,
                     onOpenQuotaLimit = onOpenQuotaLimit,
                 )
             }
@@ -196,6 +197,24 @@ class SettingsContentTest {
         setContent(content(loaded(isAllergenLimitReached = true)))
 
         onNodeWithTag("allergen_limit_text").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `alerjen notu TR ve EN dillerinde kesin garanti vermeden siniri anlatir`() {
+        runComposeUiTest {
+            setContent(content(loaded()))
+            onNodeWithText("kesin garanti değildir", substring = true)
+                .performScrollTo()
+                .assertIsDisplayed()
+        }
+
+        RuntimeEnvironment.setQualifiers("en-rUS-w411dp-h891dp-xhdpi")
+        runComposeUiTest {
+            setContent(content(loaded()))
+            onNodeWithText("not a guarantee", substring = true)
+                .performScrollTo()
+                .assertIsDisplayed()
+        }
     }
 
     // ── Geri alınamaz işlem: tüm verileri sil ───────────────────────────────
@@ -346,6 +365,53 @@ class SettingsContentTest {
         onNodeWithTag("quota_indicator_see_options").performScrollTo().performClick()
 
         assertEquals(1, openCount)
+    }
+
+    // ── Hesap bölümü görünürlüğü (issue #230) ──────────────────────────────
+
+    /**
+     * Giriş bu derlemede kapalıyken (`-PsignInEnabled=false` veya debug) ve
+     * kayıtlı bir oturum yokken Hesap bölümü çizilmez; kullanıcı "bu derlemede
+     * kullanılamıyor" ölü ekranına götürülmez, yerel veri silme erişilebilir kalır.
+     */
+    @Test
+    fun `giris kapali ve oturum yokken hesap bolumu cizilmez`() = runComposeUiTest {
+        setContent(content(loaded().copy(isSignInAvailable = false, accountEmail = null)))
+
+        onNodeWithTag("open_account_button").assertDoesNotExist()
+        onNodeWithTag("settings_account_status").assertDoesNotExist()
+        onNodeWithTag("delete_all_data_button").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `giris acikken hesap bolumu cizilir ve hesap ekranini acar`() = runComposeUiTest {
+        var opened = 0
+        setContent(
+            content(
+                state = loaded().copy(isSignInAvailable = true),
+                onNavigateToAccount = { opened++ },
+            ),
+        )
+
+        onNodeWithTag("settings_account_status").performScrollTo().assertIsDisplayed()
+        onNodeWithTag("open_account_button").performScrollTo().performClick()
+
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun `giris kapaliyken mevcut oturum varsa hesap bolumu gorunur kalir`() = runComposeUiTest {
+        setContent(
+            content(
+                loaded().copy(
+                    isSignInAvailable = false,
+                    accountEmail = "ornek@gmail.com",
+                ),
+            ),
+        )
+
+        onNodeWithTag("settings_account_status").performScrollTo().assertIsDisplayed()
+        onNodeWithTag("open_account_button").performScrollTo().assertIsDisplayed()
     }
 
     private companion object {

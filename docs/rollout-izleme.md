@@ -4,6 +4,8 @@
 > Karar gerekçesi: [ADR-0020](adr/0020-cokme-anr-izleme-araci.md).
 > Sunucu tarafı ölçüm kurulumu: [backend-monitoring.md](backend-monitoring.md).
 > Kanal planı ve rollout adımları: issue #17.
+> Kapıların iki kademeye ayrılması: **20 Kasım 2026** konsey kararı, 2. tur,
+> 3/3 (issue #238).
 
 Bu belge tek bir soruyu cevaplamak için var: **"Sonraki rollout adımını açalım
 mı?"** Cevap bir izlenime değil, aşağıdaki tabloya bakılarak verilir.
@@ -27,30 +29,103 @@ mı?"** Cevap bir izlenime değil, aşağıdaki tabloya bakılarak verilir.
 
 ## Go/No-Go tablosu
 
-Her rollout adımından **önce** doldurulur. Bir satır bile kırmızıysa adım
-açılmaz.
+İki ayrı kapı vardır ve **karıştırılmaz**. Kapalı testten production'a geçiş
+nitel ve çökme odaklıdır; production'ın kademeli açılımı hacim ve oran
+eşiklerine bakar. Kapalı testte 1.000 oturum beklemek, Play'in zorunlu kapalı
+test penceresini (12 testçi × 14 gün) hiç açılmayacak bir kapıya bağlamak
+olurdu.
+
+### Kapalı test → production kapısı
+
+Her satır **evet** olmadan production yayını açılmaz. Bu aşamada ölçülen şey
+hacim değil, akışın çalıştığı ve çökmediğidir (20 Kasım 2026 konsey kararı,
+issue #238).
 
 | # | Ölçüt | Eşik | Kaynak |
-|---|---|---:|---|
+|---|---|---|---|
+| 1 | Aktif testçi × kesintisiz süre | ≥ 12 aktif testçi × 14 gün (Play şartı) | Play Console |
+| 2 | Temel akış tamamlama (fotoğraf/malzeme → tarif → kaydet) | Her testçi en az 3 kez | Testçi geri bildirimi |
+| 3 | Tekrarlanabilir regresyon çökmesi/ANR imzası | 0; her imza triyajdan geçmiş | vitals, issue kaydı |
+| 4 | BFF 5xx oranı | < %1 | Cloud Monitoring |
+| 5 | LLM onarım oranı | < %20 | Cloud Monitoring |
+| 6 | Nitel bulgular ve testçi geri bildirimleri | Kayıtlı (issue ya da `TEST_LOG.md`) | Ürün sahibi |
+
+**2. satır neden "en az 3":** tek bir tamamlama akışın bir kez çalıştığını
+gösterir; üç tekrar, aynı testçinin farklı fotoğraf/malzeme girdileriyle
+akışı tekrar tekrar bitirebildiğini gösterir. Uygulamada analitik olmadığı
+için (ADR-0020) sayı ölçülerek değil **testçiye sorularak** toplanır.
+
+**3. satır "tekrarlanabilir" diyor:** tek seferlik, cihaza özgü bir çökme
+triyajdan geçer ve kayda geçer; aynı imza ikinci kez görülürse kapı kapanır.
+Sıfır, "hiç çökme görülmedi" değil, "triyajdan geçmiş tekrarlanabilir imza
+kalmadı" demektir.
+
+### Production kademeli açılım tablosu
+
+Her rollout adımından **önce** doldurulur. Bir satır bile kırmızıysa adım
+açılmaz. Tablo korunur; tek fark 3. satırın hangi adımlarda uygulandığıdır.
+
+| # | Ölçüt | Eşik | Kaynak |
+|---|---|---|---|
 | 1 | Kullanıcı algılı çökme oranı | < %0,5 | vitals |
 | 2 | Kullanıcı algılı ANR oranı | < %0,25 | vitals |
-| 3 | Değerlendirme penceresindeki oturum sayısı | ≥ 1.000 | vitals |
+| 3 | Değerlendirme penceresindeki oturum sayısı | ≥ 1.000 — yalnız %20 ve üstü adımlarda | vitals |
 | 4 | Yeni sürümde **regresyon** çökmesi | 0 | vitals, sürüm kırılımı |
 | 5 | BFF 5xx oranı | < %1 | Cloud Monitoring |
 | 6 | BFF 429 oranı | < %5 | Cloud Monitoring |
-| 7 | `/api/v1/recipes/generate` p95 | < 8 sn | Cloud Monitoring |
-| 8 | LLM onarım oranı | < %20 | Cloud Monitoring |
-| 9 | Aylık harcama tahmini | Bütçenin < %90'ı | Bütçe alarmı |
-| 10 | Ortalama puan (≥ 20 puan varsa) | ≥ 4,0 | Play Console |
+| 7 | `/api/v1/recipes/generate` p95 | < 15 sn (v1.0 kapısı); < 8 sn hedef/alarm | Cloud Monitoring |
+| 8 | `/api/v1/ingredients/recognize` p95 | < 20 sn (ilk ölçümle doğrulanacak) | Cloud Monitoring |
+| 9 | LLM onarım oranı | < %20 | Cloud Monitoring |
+| 10 | Aylık harcama tahmini | Bütçenin < %90'ı | Bütçe alarmı |
+| 11 | Ortalama puan (≥ 20 puan varsa) | ≥ 4,0 | Play Console |
 
-**3. satır bir kapıdır, not değil.** 50 kullanıcılı bir testte tek bir çökme
-oranı %2 yapar; o pencerede "geçti" de "kaldı" da anlamsızdır. Oturum sayısı
-eşiğin altındaysa karar **"veri yetersiz — adım açılmaz, pencere uzatılır"**
-olur. Eşiği "geçti" saymak, ölçmediğimiz bir şeyi ölçtük sanmaktır.
+**3. satır bir kapıdır, not değil — ama yalnız %20 ve üstünde.** %5 adımında
+1.000 oturum beklemek ilk adımı tanım gereği kapatırdı. %20 ve üstünde oturum
+sayısı eşiğin altındaysa karar **"veri yetersiz — adım açılmaz, pencere
+uzatılır"** olur; bu bir "go" değildir. Eşiği "geçti" saymak, ölçmediğimiz bir
+şeyi ölçtük sanmaktır.
 
 **4. satır neden ayrı:** toplam oran eşiğin altında kalırken yeni sürümün
 getirdiği bir çökme kaybolabilir. Kırılım sürüm koduna göre okunur; önceki
 sürümde olmayan bir imza görülürse toplam oran ne olursa olsun adım açılmaz.
+
+**7. ve 8. satır neden ayrı uçlar:** tarif üretimi ile malzeme tanıma aynı
+sağlayıcıyı kullansa da maliyet ve gecikme profilleri farklı. Tek bir
+birleşik p95, yavaş ucu hızlı ucun içinde gizler; her uç kendi eşiğiyle
+izlenir ([backend-monitoring.md](backend-monitoring.md)).
+
+## Eşiklerin dayanağı
+
+> Karar: **20 Kasım 2026**, konsey 2. tur, 3/3 (issue #238).
+
+Eşikler tahminle değil, ölçülen tek gerçek sayıyla karşılaştırılarak yazıldı.
+
+| Uç | Son ölçüm | v1.0 kapısı | Uzun vadeli hedef | Dayanak |
+|---|---:|---:|---:|---|
+| `/api/v1/recipes/generate` | p95 27,5 sn (ücretsiz katman) | < 15 sn | < 8 sn | Yapılandırılmış JSON + onarım turu; 8 sn ilk sürümde ulaşılamaz |
+| `/api/v1/ingredients/recognize` | henüz ölçülmedi | < 20 sn (öneri) | — | En pahalı ve en yavaş uç; eşik ilk staging ölçümüyle doğrulanır |
+
+**15 sn nereden geliyor:** 27,5 sn'lik ölçüm ücretsiz katmanda, yapılandırılmış
+JSON çıktısı ve onarım turu açıkken alındı. `LLM_THINKING_BUDGET=0` (düşünme
+bütçesini kapatan yapılandırma) ve aşamalı ilerleme arayüzüyle hedef, ölçümün
+yaklaşık yarısı: 15 sn. Bu bir **varsayımdır**; ilk staging ölçümü 15 sn'yi
+tutmazsa eşik gizlice yükseltilmez, ölçüm ve gerekçe bu tabloya yazılır.
+
+> [!WARNING]
+> Ayar açık PR #229 (Refs #11) ile geliyor ve henüz `develop`'a merge
+> edilmedi. 15 sn kapısı, o PR merge edilip **ücretli anahtarla**
+> `LLM_THINKING_BUDGET=0` ölçümü alınana kadar **varsayımdır**.
+
+**8 sn neden kaldı:** Uzun vadeli hedef ve alarm eşiği olarak duruyor.
+Kapıdan düşmesi hedefin terk edildiği anlamına gelmez; model, prompt ve soğuk
+başlangıç iyileştirmeleriyle aşağı çekilir. Alarm 8 sn'de çalar, kapı 15 sn'de
+kapanır — ikisi farklı işler yapar.
+
+**Tanıma eşiği neden ölçümle doğrulanacak:** Bugün `recognize` için gerçek bir
+p95 yok; 20 sn bir **öneridir** ve ölçümle değişebilir. Ölçüm yapılmadan
+eşiği "kesin" saymak, issue #238'in düzelttiği hatanın aynısını başka bir uçta
+tekrarlamak olurdu. Metrik ve uyarı politikası:
+[backend-monitoring.md](backend-monitoring.md).
 
 ## Geri alma (rollback) tetikleyicileri
 
@@ -110,5 +185,9 @@ yayın günü ilk kez bakıp veri gelmediğini fark etmek en pahalı senaryodur.
 - [ ] Play Console'da vitals uyarıları (çökme/ANR eşik aşımı) e-postaya açıldı
 - [ ] Cloud Monitoring uyarı politikaları kuruldu
       ([backend-monitoring.md](backend-monitoring.md) kontrol listesi)
-- [ ] Go/No-Go tablosu ilk kapalı test penceresi için dolduruldu
+- [ ] Kapalı test → production kapısı dolduruldu (12 testçi × 14 gün,
+      temel akış ×3, regresyon imzası 0)
+- [ ] Production kademeli açılım tablosu ilk adım için dolduruldu
+      (≥ 1.000 oturum yalnız %20 ve üstünde uygulanır)
+- [ ] `generate` ve `recognize` p95 uyarı politikaları kuruldu
 - [ ] Eşikler gerçek hacimle gözden geçirildi (ADR-0020 Karar 2)

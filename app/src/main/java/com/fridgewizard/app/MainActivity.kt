@@ -7,9 +7,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.getValue
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.core.model.ThemeMode
 import com.fridgewizard.app.presentation.main.MainViewModel
+import com.fridgewizard.app.presentation.navigation.AppStartViewModel
 import com.fridgewizard.app.presentation.navigation.FridgeWizardNavHost
 import com.fridgewizard.app.presentation.share.IncomingShareParser
 import com.fridgewizard.app.presentation.share.IncomingShareViewModel
@@ -23,10 +25,18 @@ import dagger.hilt.android.AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
 
     private val viewModel: MainViewModel by viewModels()
+    private val appStartViewModel: AppStartViewModel by viewModels()
     private val incomingShareViewModel: IncomingShareViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Sistem açılış ekranı super.onCreate öncesinde kurulur; böylece
+        // postSplashScreenTheme ana temaya temiz geçiş yapar (issue #239).
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+        // Başlangıç hedefi okunurken (AppStartState.LOADING) açılış ekranı
+        // kompozisyon dışında, ana iş parçacığını bloklamadan tutulur.
+        val startViewModel = appStartViewModel
+        splashScreen.setKeepOnScreenCondition(startViewModel::shouldKeepSplashOnScreen)
         enableEdgeToEdge()
         // Gelen ACTION_SEND paylaşımının ayrıştırılması ve süreç ölümü/geçmiş
         // elemesi saf `IncomingShareParser` içinde yapılır (ADR-0014 Karar 7, #195).
@@ -44,6 +54,7 @@ class MainActivity : AppCompatActivity() {
             // mantık denetimsiz kalıyordu. Kabukta mantık bırakmamak kural.
             FridgeWizardTheme(darkTheme = themeMode.resolvesToDarkTheme()) {
                 FridgeWizardNavHost(
+                    appStartViewModel = startViewModel,
                     pendingShare = pendingShare,
                     onConsumePendingShare = incomingShareViewModel::consume,
                 )

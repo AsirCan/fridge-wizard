@@ -490,27 +490,32 @@ internal fun SettingsContent(
                     }
                 }
 
-                // Hesap (issue #103): giriş isteğe bağlıdır ve hiçbir işlevi
+                // Hesap (issue #103, #230): giriş isteğe bağlıdır ve hiçbir işlevi
                 // kilitlemez. Detay ayrı tam ekranda; burada yalnız durum ve
-                // giriş kapısı var.
-                Text(
-                    text = stringResource(R.string.account_settings_header),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                Text(
-                    text = state.accountEmail?.let {
-                        stringResource(R.string.account_settings_signed_in, it)
-                    } ?: stringResource(R.string.account_settings_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("settings_account_status"),
-                )
-                FilledTonalButton(
-                    onClick = onNavigateToAccount,
-                    modifier = Modifier.testTag("open_account_button"),
-                ) {
-                    Text(text = stringResource(R.string.account_settings_button))
+                // giriş kapısı var. Giriş bu derlemede kapalıysa ve kayıtlı bir
+                // oturum yoksa bölüm gizlenir: yerel veri silme zaten aşağıda
+                // doğrudan erişilebilirdir, kullanıcı "kullanılamıyor" ölü ekranına
+                // götürülmez.
+                if (state.isSignInAvailable || state.accountEmail != null) {
+                    Text(
+                        text = stringResource(R.string.account_settings_header),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                    Text(
+                        text = state.accountEmail?.let {
+                            stringResource(R.string.account_settings_signed_in, it)
+                        } ?: stringResource(R.string.account_settings_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("settings_account_status"),
+                    )
+                    FilledTonalButton(
+                        onClick = onNavigateToAccount,
+                        modifier = Modifier.testTag("open_account_button"),
+                    ) {
+                        Text(text = stringResource(R.string.account_settings_button))
+                    }
                 }
                 state.quota?.let { quota ->
                     QuotaIndicator(

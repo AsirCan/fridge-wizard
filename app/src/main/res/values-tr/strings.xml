@@ -58,7 +58,7 @@
     <string name="settings_diet_sheet_title">Diyet tercihleri</string>
     <string name="settings_picker_search_hint">Ara…</string>
     <string name="settings_allergen_header">Alerjenler</string>
-    <string name="settings_allergen_note">Eklediğiniz alerjenler her tarifte uyarı olarak vurgulanır.</string>
+    <string name="settings_allergen_note">Seçtiğiniz alerjenler için bilinen eş anlamlılar otomatik taranır; bu kontrol kesin garanti değildir, malzeme ve etiketleri her zaman kontrol edin.</string>
     <string name="settings_allergen_hint">Alerjen ekle (ör. fındık)</string>
     <!-- MAX_ALLERGENS sabiti (10) hiçbir zaman 1 olmadığından plurals gerekmez (ADR-0004). -->
     <string name="settings_allergen_limit" tools:ignore="PluralsCandidate">En fazla %1$d alerjen ekleyebilirsiniz.</string>
@@ -110,6 +110,7 @@
     <string name="recipe_loading_long_note">Biraz uzun sürüyor — iyi tarif yazmak zaman alıyor. Sayfadan çıkmana gerek yok.</string>
     <string name="recipe_loading_cancel">Vazgeç</string>
     <string name="recipe_retry_button">Yeniden dene</string>
+    <string name="recipe_error_browse_saved_button">Kayıtlı tariflere bak</string>
     <string name="recipe_edit_ingredients_button">Malzemeleri düzenle</string>
     <string name="recipe_save_button">Tarifi kaydet</string>
     <string name="recipe_saved_label">Kaydedildi</string>
@@ -117,16 +118,31 @@
     <string name="recipe_save_failed_snackbar">Tarif kaydedilemedi. Lütfen yeniden deneyin.</string>
     <string name="recipe_servings">Porsiyon: %1$d</string>
     <string name="recipe_total_time">Toplam süre: %1$d dk</string>
+    <plurals name="recipe_summary_servings_label">
+        <item quantity="one">porsiyon</item>
+        <item quantity="other">porsiyon</item>
+    </plurals>
+    <plurals name="recipe_summary_time_value">
+        <item quantity="one">%1$d dk</item>
+        <item quantity="other">%1$d dk</item>
+    </plurals>
+    <string name="recipe_summary_time_label">toplam süre</string>
+    <string name="recipe_summary_ingredients_value" tools:ignore="PluralsCandidate">%1$d / %2$d</string>
+    <string name="recipe_summary_ingredients_label">malzeme elinizde</string>
+    <string name="recipe_summary_ingredients_content_desc">Elinizde %2$d malzemeden %1$d tanesi var</string>
     <string name="recipe_used_ingredients_header">Elinizdeki malzemeler</string>
     <string name="recipe_missing_ingredients_header">Eksik malzemeler</string>
     <string name="recipe_steps_header">Adımlar</string>
     <string name="recipe_allergen_header">Alerjen uyarıları</string>
+    <string name="recipe_allergen_reminder_header">Alerjen hatırlatması</string>
+    <string name="recipe_allergen_check_reminder">Otomatik alerjen kontrolü sınırlıdır ve tüm içerikleri yakalamayabilir. Seçtiğiniz alerjenler (%1$s) için malzemeleri ve ürün etiketlerini kendiniz kontrol edin.</string>
     <string name="recipe_safety_header">Gıda güvenliği</string>
     <string name="recipe_disclaimer_header">Önemli not</string>
     <string name="recipe_disclaimer_text">Bu uygulama tıbbi veya diyetetik tavsiye vermez. Alerjen filtresi güvenlik garantisi değildir; ürün etiketlerini her zaman kontrol edin.</string>
 
     <!-- Kayıtlı tarifler -->
     <string name="saved_empty">Henüz kayıtlı tarifiniz yok.</string>
+    <string name="saved_empty_cta">Tarif bul</string>
     <string name="saved_delete_failed_snackbar">Tarif silinemedi. Lütfen yeniden deneyin.</string>
     <string name="saved_recipe_not_found">Bu tarif artık mevcut değil.</string>
 
@@ -209,6 +225,7 @@
     <string name="saved_section_saved">Kayıtlı</string>
     <string name="saved_section_history">Geçmiş</string>
     <string name="history_empty">Ürettiğiniz tarifler burada otomatik görünür.</string>
+    <string name="history_empty_cta">Tarif bul</string>
     <string name="history_empty_emoji">🕘</string>
     <!-- MAX_ENTRIES sabiti (20) hiçbir zaman 1 olmadığından plurals gerekmez (ADR-0004). -->
     <string name="history_note" tools:ignore="PluralsCandidate">Son %1$d üretilen tarif bu cihazda saklanır.</string>
@@ -259,6 +276,7 @@
     <string name="title_shopping_list">Alışveriş Listesi</string>
     <string name="nav_shopping_content_desc">Alışveriş listesini aç</string>
     <string name="shopping_empty">Alışveriş listeniz boş.</string>
+    <string name="shopping_empty_cta">İlk kalemi ekle</string>
     <string name="shopping_add_missing_button">Eksikleri alışveriş listesine ekle</string>
     <string name="shopping_added_label">Listeye eklendi</string>
     <string name="shopping_added_snackbar">Eksik malzemeler alışveriş listenize eklendi.</string>
@@ -270,6 +288,20 @@
     <string name="shopping_clear_checked_dialog_confirm">Temizle</string>
     <string name="shopping_clear_checked_dialog_cancel">Vazgeç</string>
     <string name="shopping_item_from_recipe">Tarif: %1$s</string>
+    <string name="shopping_add_item_content_desc">Kalem ekle</string>
+    <string name="shopping_edit_item_content_desc">%1$s kalemini düzenle</string>
+    <string name="shopping_add_dialog_title">Kalem ekle</string>
+    <string name="shopping_edit_dialog_title">Kalemi düzenle</string>
+    <string name="shopping_item_name_label">Kalem adı</string>
+    <string name="shopping_item_quantity_label">Miktar (isteğe bağlı)</string>
+    <string name="shopping_item_unit_none">Birim yok</string>
+    <string name="shopping_item_unit_selected">Birim: %1$s</string>
+    <string name="shopping_item_save_button">Kaydet</string>
+    <string name="shopping_item_cancel_button">Vazgeç</string>
+    <string name="shopping_item_error_name_required">Bir kalem adı girin.</string>
+    <string name="shopping_item_error_name_too_long">Kalem adı çok uzun (en fazla 80 karakter).</string>
+    <string name="shopping_item_error_quantity_invalid">Pozitif bir sayı girin (ör. 1,5).</string>
+    <string name="shopping_item_error_quantity_out_of_range">0,001 ile 100000 arasında bir sayı girin.</string>
 
     <!-- Market reyonları (issue #151) -->
     <string name="aisle_produce">Manav</string>

@@ -28,8 +28,21 @@ data class ImportPreviewUiState(
     val isSaving: Boolean = false,
     val recipe: ImportedRecipe? = null,
     val ingredientLines: List<EditableIngredientLine> = emptyList(),
+    /** Kullanıcının alerjenleriyle deterministik eşleşen uyarılar (issue #233, ADR-0024). */
+    val allergenWarnings: List<String> = emptyList(),
+    /** Kullanıcının ayarlarda eklediği güncel alerjen listesi (issue #233). */
+    val userAllergens: List<String> = emptyList(),
+    /** Önizleme taramasında eşleşmeyen kullanıcı alerjenleri; hatırlatma kartında gösterilir. */
+    val unmatchedAllergens: List<String> = emptyList(),
     val error: AppError? = null,
 ) : UiState {
+
+    /**
+     * Önizlemede manuel kontrol hatırlatması gösterilecek alerjenler:
+     * eşleşme yoksa tüm kullanıcı alerjenleri, kısmi eşleşme varsa eşleşmeyenler.
+     */
+    val reminderAllergens: List<String>
+        get() = if (allergenWarnings.isEmpty()) userAllergens else unmatchedAllergens
 
     val canImport: Boolean get() = url.isNotBlank() && !isImporting && !isSaving
 

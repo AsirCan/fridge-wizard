@@ -96,7 +96,16 @@ class LlmRecipeGenerator(
         }
 
         // 1. Doğrulama adımı
-        when (val result = LlmResponseValidator.validateAndMap(firstResponseText, modelName, PROMPT_VERSION, clock)) {
+        when (
+            val result = LlmResponseValidator.validateAndMap(
+                jsonString = firstResponseText,
+                provider = modelName,
+                promptVersion = PROMPT_VERSION,
+                clock = clock,
+                requestLanguage = request.language,
+                requestedAllergens = request.allergens,
+            )
+        ) {
             is LlmResponseValidator.ValidationResult.Success -> return result.response
             is LlmResponseValidator.ValidationResult.Failure -> {
                 logger.warn("İlk LLM yanıtı doğrulamadan geçemedi: ${result.reason}. Repair isteği atılıyor...")
@@ -134,7 +143,16 @@ class LlmRecipeGenerator(
                     throw ApiException(ApiErrorCode.AI_GENERATION_FAILED, "LLM Repair boş yanıt döndürdü")
                 }
 
-                when (val secondResult = LlmResponseValidator.validateAndMap(secondResponseText, modelName, PROMPT_VERSION, clock)) {
+                when (
+                    val secondResult = LlmResponseValidator.validateAndMap(
+                        jsonString = secondResponseText,
+                        provider = modelName,
+                        promptVersion = PROMPT_VERSION,
+                        clock = clock,
+                        requestLanguage = request.language,
+                        requestedAllergens = request.allergens,
+                    )
+                ) {
                     is LlmResponseValidator.ValidationResult.Success -> return secondResult.response
                     is LlmResponseValidator.ValidationResult.Failure -> {
                         logger.error("LLM Repair yanıtı da doğrulamadan geçemedi: ${secondResult.reason}")

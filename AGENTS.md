@@ -30,9 +30,14 @@ Bu depoda çalışan **tüm** AI kodlama araçları için giriş noktası.
 5. **Issue/PR açmadan önce açık olanlara bak** (`gh issue list`,
    `gh pr list`) — kopya açma.
 6. **`TEST_LOG.md`'yi merge öncesi güncelle.** Koşulmayan test başarılı
-   sayılmaz; nedeniyle birlikte ayrı satırda kaydedilir.
+   sayılmaz; nedeniyle birlikte ayrı satırda kaydedilir. Dosyayı bütün
+   olarak okuma; girişi şablonla `## Son Durum` altına ekle.
 7. **Testi dışlayarak yeşile boyama.** Kapsam dışına almak bazen doğrudur,
    ama açıkça raporlanır ve kalıcı çözüm için issue açılır.
+8. **Issue bitene kadar tek dal.** Çok maddeli issue'da madde başına commit
+   at, PR'ı sonda `Closes #N` ile aç. CI ve cihaz testleri bir kez koşulur.
+9. **CI sonucunu `scripts/ci-ozet.sh <pr-no|run-id>` ile oku.** Ham log
+   okuma; `skipped` işler ayrı listelenir.
 
 ## Sık kullanılan komutlar
 

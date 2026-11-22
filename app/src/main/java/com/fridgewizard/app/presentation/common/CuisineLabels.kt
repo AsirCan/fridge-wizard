@@ -1,5 +1,6 @@
 package com.fridgewizard.app.presentation.common
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.fridgewizard.app.R
@@ -11,62 +12,70 @@ import com.fridgewizard.app.core.model.Cuisines
  * hem tercih rozeti hem backend'in ürettiği mutfak adı doğru görünür.
  */
 @Composable
-fun cuisineLabel(cuisine: String): String = when (cuisine) {
+fun cuisineLabel(cuisine: String): String =
+    cuisineLabelRes(cuisine)?.let { stringResource(it) } ?: cuisine
+
+/**
+ * Kanonik mutfak kimliğini string kaynağına eşler; bilinmeyen değerlerde `null`
+ * döner. Compose dışından (ör. paylaşım kartı bitmap üretimi) de kullanılabilir.
+ */
+@StringRes
+fun cuisineLabelRes(cuisine: String): Int? = when (cuisine) {
     // Türkiye & Yakın
-    Cuisines.TURKISH -> stringResource(R.string.cuisine_turkish)
-    Cuisines.OTTOMAN -> stringResource(R.string.cuisine_ottoman)
-    Cuisines.AEGEAN -> stringResource(R.string.cuisine_aegean)
-    Cuisines.BLACK_SEA -> stringResource(R.string.cuisine_black_sea)
-    Cuisines.SOUTHEASTERN -> stringResource(R.string.cuisine_southeastern)
+    Cuisines.TURKISH -> R.string.cuisine_turkish
+    Cuisines.OTTOMAN -> R.string.cuisine_ottoman
+    Cuisines.AEGEAN -> R.string.cuisine_aegean
+    Cuisines.BLACK_SEA -> R.string.cuisine_black_sea
+    Cuisines.SOUTHEASTERN -> R.string.cuisine_southeastern
     // Akdeniz & Güney Avrupa
-    Cuisines.MEDITERRANEAN -> stringResource(R.string.cuisine_mediterranean)
-    Cuisines.GREEK -> stringResource(R.string.cuisine_greek)
-    Cuisines.ITALIAN -> stringResource(R.string.cuisine_italian)
-    Cuisines.SPANISH -> stringResource(R.string.cuisine_spanish)
-    Cuisines.FRENCH -> stringResource(R.string.cuisine_french)
-    Cuisines.PORTUGUESE -> stringResource(R.string.cuisine_portuguese)
+    Cuisines.MEDITERRANEAN -> R.string.cuisine_mediterranean
+    Cuisines.GREEK -> R.string.cuisine_greek
+    Cuisines.ITALIAN -> R.string.cuisine_italian
+    Cuisines.SPANISH -> R.string.cuisine_spanish
+    Cuisines.FRENCH -> R.string.cuisine_french
+    Cuisines.PORTUGUESE -> R.string.cuisine_portuguese
     // Ortadoğu & Kuzey Afrika
-    Cuisines.LEBANESE -> stringResource(R.string.cuisine_lebanese)
-    Cuisines.PERSIAN -> stringResource(R.string.cuisine_persian)
-    Cuisines.ARAB -> stringResource(R.string.cuisine_arab)
-    Cuisines.MOROCCAN -> stringResource(R.string.cuisine_moroccan)
-    Cuisines.EGYPTIAN -> stringResource(R.string.cuisine_egyptian)
-    Cuisines.ISRAELI -> stringResource(R.string.cuisine_israeli)
+    Cuisines.LEBANESE -> R.string.cuisine_lebanese
+    Cuisines.PERSIAN -> R.string.cuisine_persian
+    Cuisines.ARAB -> R.string.cuisine_arab
+    Cuisines.MOROCCAN -> R.string.cuisine_moroccan
+    Cuisines.EGYPTIAN -> R.string.cuisine_egyptian
+    Cuisines.ISRAELI -> R.string.cuisine_israeli
     // Güney Asya
-    Cuisines.INDIAN -> stringResource(R.string.cuisine_indian)
-    Cuisines.PAKISTANI -> stringResource(R.string.cuisine_pakistani)
-    Cuisines.SRI_LANKAN -> stringResource(R.string.cuisine_sri_lankan)
-    Cuisines.NEPALI -> stringResource(R.string.cuisine_nepali)
+    Cuisines.INDIAN -> R.string.cuisine_indian
+    Cuisines.PAKISTANI -> R.string.cuisine_pakistani
+    Cuisines.SRI_LANKAN -> R.string.cuisine_sri_lankan
+    Cuisines.NEPALI -> R.string.cuisine_nepali
     // Doğu Asya
-    Cuisines.CHINESE -> stringResource(R.string.cuisine_chinese)
-    Cuisines.JAPANESE -> stringResource(R.string.cuisine_japanese)
-    Cuisines.KOREAN -> stringResource(R.string.cuisine_korean)
-    Cuisines.TAIWANESE -> stringResource(R.string.cuisine_taiwanese)
+    Cuisines.CHINESE -> R.string.cuisine_chinese
+    Cuisines.JAPANESE -> R.string.cuisine_japanese
+    Cuisines.KOREAN -> R.string.cuisine_korean
+    Cuisines.TAIWANESE -> R.string.cuisine_taiwanese
     // Güneydoğu Asya
-    Cuisines.THAI -> stringResource(R.string.cuisine_thai)
-    Cuisines.VIETNAMESE -> stringResource(R.string.cuisine_vietnamese)
-    Cuisines.INDONESIAN -> stringResource(R.string.cuisine_indonesian)
-    Cuisines.MALAYSIAN -> stringResource(R.string.cuisine_malaysian)
-    Cuisines.FILIPINO -> stringResource(R.string.cuisine_filipino)
+    Cuisines.THAI -> R.string.cuisine_thai
+    Cuisines.VIETNAMESE -> R.string.cuisine_vietnamese
+    Cuisines.INDONESIAN -> R.string.cuisine_indonesian
+    Cuisines.MALAYSIAN -> R.string.cuisine_malaysian
+    Cuisines.FILIPINO -> R.string.cuisine_filipino
     // Avrupa
-    Cuisines.GERMAN -> stringResource(R.string.cuisine_german)
-    Cuisines.BRITISH -> stringResource(R.string.cuisine_british)
-    Cuisines.HUNGARIAN -> stringResource(R.string.cuisine_hungarian)
-    Cuisines.RUSSIAN -> stringResource(R.string.cuisine_russian)
-    Cuisines.POLISH -> stringResource(R.string.cuisine_polish)
-    Cuisines.SCANDINAVIAN -> stringResource(R.string.cuisine_scandinavian)
+    Cuisines.GERMAN -> R.string.cuisine_german
+    Cuisines.BRITISH -> R.string.cuisine_british
+    Cuisines.HUNGARIAN -> R.string.cuisine_hungarian
+    Cuisines.RUSSIAN -> R.string.cuisine_russian
+    Cuisines.POLISH -> R.string.cuisine_polish
+    Cuisines.SCANDINAVIAN -> R.string.cuisine_scandinavian
     // Amerika
-    Cuisines.AMERICAN -> stringResource(R.string.cuisine_american)
-    Cuisines.MEXICAN -> stringResource(R.string.cuisine_mexican)
-    Cuisines.BRAZILIAN -> stringResource(R.string.cuisine_brazilian)
-    Cuisines.ARGENTINIAN -> stringResource(R.string.cuisine_argentinian)
-    Cuisines.PERUVIAN -> stringResource(R.string.cuisine_peruvian)
-    Cuisines.CARIBBEAN -> stringResource(R.string.cuisine_caribbean)
+    Cuisines.AMERICAN -> R.string.cuisine_american
+    Cuisines.MEXICAN -> R.string.cuisine_mexican
+    Cuisines.BRAZILIAN -> R.string.cuisine_brazilian
+    Cuisines.ARGENTINIAN -> R.string.cuisine_argentinian
+    Cuisines.PERUVIAN -> R.string.cuisine_peruvian
+    Cuisines.CARIBBEAN -> R.string.cuisine_caribbean
     // Afrika
-    Cuisines.ETHIOPIAN -> stringResource(R.string.cuisine_ethiopian)
-    Cuisines.NIGERIAN -> stringResource(R.string.cuisine_nigerian)
-    Cuisines.SOUTH_AFRICAN -> stringResource(R.string.cuisine_south_african)
-    else -> cuisine
+    Cuisines.ETHIOPIAN -> R.string.cuisine_ethiopian
+    Cuisines.NIGERIAN -> R.string.cuisine_nigerian
+    Cuisines.SOUTH_AFRICAN -> R.string.cuisine_south_african
+    else -> null
 }
 
 /**

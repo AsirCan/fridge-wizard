@@ -122,9 +122,52 @@ gcloud logging metrics create bff_request_duration_ms \
   --project="$PROJECT_ID"
 ```
 
-Cloud Monitoring'de bu metrik üzerinden `ALIGN_PERCENTILE_95` ile p95 grafiği
-kurulur. ADR-0009'da kabul edilen soğuk başlangıç riski buradan izlenir:
-p95 hedefi tutmazsa `min-instances` artırılır.
+Birleşik metrik tüm uçları tek bir p95'te toplar ve **yavaş ucu hızlı ucun
+içinde gizler**. Kapı eşiği uç bazında verildiği için iki uç ayrıca ölçülür
+(20 Kasım 2026 konsey kararı, issue #238):
+
+```bash
+gcloud logging metrics create bff_generate_duration_ms \
+  --description="Tarif üretme ucu gecikmesi (ms)" \
+  --log-filter='jsonPayload.durationMs!="" AND jsonPayload.path="/api/v1/recipes/generate"' \
+  --value-extractor='EXTRACT(jsonPayload.durationMs)' \
+  --project="$PROJECT_ID"
+
+gcloud logging metrics create bff_recognize_duration_ms \
+  --description="Malzeme tanıma ucu gecikmesi (ms)" \
+  --log-filter='jsonPayload.durationMs!="" AND jsonPayload.path="/api/v1/ingredients/recognize"' \
+  --value-extractor='EXTRACT(jsonPayload.durationMs)' \
+  --project="$PROJECT_ID"
+```
+
+Cloud Monitoring'de her metrik üzerinden `ALIGN_PERCENTILE_95` ile p95 grafiği
+kurulur. ADR-0009'da kabul edilen soğuk başlangıç riski buradan izlenir: p95
+hedefi tutmazsa `min-instances` artırılır.
+
+### Uç bazlı p95 eşikleri
+
+| Uç | v1.0 kapısı | Alarm / uzun vadeli hedef | Dayanak |
+|---|---:|---:|---|
+| `/api/v1/recipes/generate` | < 15 sn | < 8 sn | Son ölçüm p95 27,5 sn (ücretsiz katman, yapılandırılmış JSON + onarım turu). 15 sn, `LLM_THINKING_BUDGET=0` ve aşamalı ilerleme arayüzü varsayımıyla ölçümün yaklaşık yarısı |
+| `/api/v1/ingredients/recognize` | < 20 sn (öneri) | — | En pahalı ve en yavaş uç; bugün gerçek p95 yok. Eşik ilk staging ölçümüyle doğrulanır, ölçüm yoksa "kesin" sayılmaz |
+
+> [!WARNING]
+> Ayar açık PR #229 (Refs #11) ile geliyor ve henüz `develop`'a merge
+> edilmedi. 15 sn kapısı, o PR merge edilip **ücretli anahtarla**
+> `LLM_THINKING_BUDGET=0` ölçümü alınana kadar **varsayımdır**.
+
+**`recognize` uyarı politikası:** 1 saatlik pencerede `ALIGN_PERCENTILE_95`
+ile okunur; p95 **30 dakika boyunca** 20 sn üstünde kalırsa uyarı üretilir.
+Politika iki ayrı sorunu ayırır:
+
+1. **Soğuk başlangıç** — uyarı yalnız trafiğin ilk dakikalarında çalıyorsa
+   `min-instances` artırılır (ADR-0009).
+2. **Sürekli yavaşlık** — uyarı pencere boyunca sürüyorsa görsel boyutu,
+   model ve tanıma prompt'u gözden geçirilir; ikinci ardışık pencerede de
+   aşılırsa rollout kapısı **kırmızıdır**, eşik yükseltilmez.
+
+Eşik ölçümle revize edilirse yeni sayı, ölçüm tarihi ve gerekçesi bu tabloya
+yazılır. Sessizce değiştirilmiş bir eşik, hiç eşik olmamasıyla aynıdır.
 
 ## Yerel performans ölçümü
 
@@ -157,15 +200,18 @@ AUTH_MODE=shared-key FRIDGE_WIZARD_API_KEY=yerel-test-anahtari \
 | 5xx oranı | > %1 | Servis hatası |
 | 429 oranı | > %5 | Kota çok dar ya da saldırı altında |
 | `/health` → `quotaMode` | `shared` dışında bir değer | Kota örnek başına uygulanıyor; yatay ölçeklemede etkin kota örnek sayısıyla çarpılır (issue #82, [backend-quota.md](backend-quota.md)) |
-| p95 (`/api/v1/recipes/generate`) | > 8 sn | Model veya soğuk başlangıç sorunu |
+| p95 (`/api/v1/recipes/generate`) | > 15 sn kapı, > 8 sn alarm | Kapı: model + soğuk başlangıç v1.0 için kabul edilemez. Alarm: uzun vadeli hedef aşıldı |
+| p95 (`/api/v1/ingredients/recognize`) | > 20 sn, 30 dakika | Tanıma yavaş; soğuk başlangıç mı sürekli mi ayrılır (yukarıdaki politika) |
 
 ## Kontrol listesi (ürün sahibi)
 
 - [ ] Cloud projesi oluşturuldu, faturalandırma bağlandı
 - [ ] Bütçe + 4 eşik alarmı kuruldu, e-posta kanalı doğrulandı
 - [ ] Log tabanlı metrikler oluşturuldu (`llm_estimated_cost_usd`,
-      `llm_repair_rate`, `bff_request_duration_ms`)
-- [ ] p95 ve 5xx için uyarı politikaları tanımlandı
+      `llm_repair_rate`, `bff_request_duration_ms`,
+      `bff_generate_duration_ms`, `bff_recognize_duration_ms`)
+- [ ] p95 ve 5xx için uyarı politikaları tanımlandı (`generate` 8/15 sn,
+      `recognize` 20 sn)
 - [ ] `LLM_PRICE_INPUT_PER_MTOK` / `LLM_PRICE_OUTPUT_PER_MTOK` güncel fiyat
       tablosuna göre ayarlandı
 - [ ] Staging'de gerçek p95 ölçüldü ve `TEST_LOG.md`'ye işlendi

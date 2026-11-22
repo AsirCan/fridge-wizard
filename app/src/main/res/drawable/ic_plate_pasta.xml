@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Proje için çizildi (issue #241), proje lisansı -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Tabak tabanı -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#EBDDCC"
+        android:strokeWidth="2"
+        android:pathData="M2,60 A58,58 0 1,1 118,60 A58,58 0 1,1 2,60 Z" />
+    <path
+        android:fillColor="#F6EEE4"
+        android:pathData="M15,60 A45,45 0 1,1 105,60 A45,45 0 1,1 15,60 Z" />
+
+    <!-- Makarna yumağı ve spagetti kıvrımları -->
+    <path
+        android:fillColor="#F2C94C"
+        android:pathData="M25,60 A35,35 0 1,1 95,60 A35,35 0 1,1 25,60 Z" />
+    <path
+        android:strokeColor="#E5A93B"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M31,60 A29,29 0 1,1 89,60 A29,29 0 1,1 31,60 Z" />
+    <path
+        android:strokeColor="#FCE38A"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M34,54 q14,-16 34,-12 q16,4 18,20" />
+    <path
+        android:strokeColor="#FCE38A"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M36,68 q18,16 38,10 q14,-6 8,-26" />
+    <path
+        android:strokeColor="#E5A93B"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M42,42 q18,-10 34,6" />
+    <path
+        android:strokeColor="#E5A93B"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M40,76 q20,12 38,-6" />
+
+    <!-- Domates sosu -->
+    <path
+        android:fillColor="#D9472B"
+        android:pathData="M44,60 A16,15 0 1,1 76,60 A16,15 0 1,1 44,60 Z" />
+    <path
+        android:fillColor="#C93D24"
+        android:pathData="M48,55 A5,5 0 1,1 58,55 A5,5 0 1,1 48,55 Z" />
+    <path
+        android:fillColor="#C93D24"
+        android:pathData="M62,64 A4.5,4.5 0 1,1 71,64 A4.5,4.5 0 1,1 62,64 Z" />
+
+    <!-- Fesleğen yaprakları -->
+    <group
+        android:rotation="-25"
+        android:pivotX="57"
+        android:pivotY="58">
+        <path
+            android:fillColor="#5E9E3A"
+            android:pathData="M51,58 A6,3.2 0 1,1 63,58 A6,3.2 0 1,1 51,58 Z" />
+    </group>
+    <group
+        android:rotation="30"
+        android:pivotX="65"
+        android:pivotY="56">
+        <path
+            android:fillColor="#4E8B32"
+            android:pathData="M60,56 A5,2.8 0 1,1 70,56 A5,2.8 0 1,1 60,56 Z" />
+    </group>
+</vector>

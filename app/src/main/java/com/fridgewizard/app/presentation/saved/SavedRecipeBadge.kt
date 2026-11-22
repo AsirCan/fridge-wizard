@@ -61,13 +61,13 @@ internal fun SavedRecipeBadge(
 
     Surface(
         shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.tertiaryContainer,
+        color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = modifier.clearAndSetSemantics { contentDescription = a11yText },
     ) {
         Text(
             text = visualText,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onTertiaryContainer,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }

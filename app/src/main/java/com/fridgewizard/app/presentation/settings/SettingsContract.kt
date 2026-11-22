@@ -33,6 +33,15 @@ data class SettingsUiState(
     val accountEmail: String? = null,
 
     /**
+     * Bu derlemede Google ile giriş kullanılabilir mi (issue #103, #230).
+     *
+     * Kapalıyken (`-PsignInEnabled=false` veya debug `AUTH_MODE=shared-key`)
+     * ve kayıtlı bir oturum yokken Ayarlar'daki Hesap bölümü gizlenir; böylece
+     * kullanıcı "bu derlemede kullanılamıyor" ölü ekranına götürülmez.
+     */
+    val isSignInAvailable: Boolean = true,
+
+    /**
      * Yeni tarif isteklerinin başlangıç porsiyonu (issue #199). Tanıtımda
      * sorulan değer; Ayarlar'dan değiştirilebilir.
      *

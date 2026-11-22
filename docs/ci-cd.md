@@ -9,7 +9,7 @@
 | PR Validation | `.github/workflows/pr-validation.yml` | PR (develop/main) + push (develop/main) | `testDebugUnitTest` → `createDebugUnitTestCoverageReport` → `verifyRoborazziDebug` → `lintDebug` → `assembleDebug`; JDK 17 + Gradle cache; coverage raporu ve görsel farklar artefakt |
 | Security Scan | `.github/workflows/security-scan.yml` | PR + push + haftalık cron (Pzt 06:17 UTC) + elle | gitleaks ile tam git geçmişi sır taraması |
 | Device Tests | `.github/workflows/device-tests.yml` | Nightly cron (02:43 UTC) + elle | Gradle Managed Devices ile instrumented testler; nightly `ciPixel8`, elle tetiklemede `gradle_task` girdisiyle büyük ekran matrisi (`ciPixelTablet`, `ciPixelFold`) |
-| Release | `.github/workflows/release.yml` | Tag push (`v*`) | Tag ↔ versionName kontrolü → unit test + lint → `bundleRelease` + `assembleRelease` (imzalı, `requireReleaseSigning`) → imza doğrulama (AAB: jarsigner, APK: apksigner) → `mapping.txt` private artefakt → GitHub Release |
+| Release | `.github/workflows/release.yml` | Tag push (`v*`) | Tag ↔ versionName kontrolü → unit test + lint → `bundleRelease` + `assembleRelease` (imzalı, `requireReleaseSigning` + `requireProductionConfig`) → imza doğrulama (AAB: jarsigner, APK: apksigner) → `mapping.txt` private artefakt → GitHub Release |
 | Backend Deploy | `.github/workflows/backend-deploy.yml` | `develop` push (`backend/**`, `shared/**`) → staging; elle → staging veya production | `:shared:test` + `:backend:test` → imaj derleme (`verify`, gönderme yok) → imaj derle+push → Cloud Run (ADR-0009) → iki smoke test (`/health` ve "korumasız istek 401/403 alıyor mu") |
 | Backend Image | `.github/workflows/backend-image.yml` | PR — yalnız `backend/**`, `shared/**`, `build-logic/**`, `gradle/**`, kök derleme dosyaları, `.dockerignore` ve workflow dosyası (path filtresi) | `docker build -f backend/Dockerfile` — imaj hiçbir yere gönderilmez. **Required check değildir** (aşağısı) |
 
@@ -51,7 +51,44 @@ gh api -X PUT repos/AsirCan/fridge-wizard/branches/develop/protection \
   - `build-toolchain` grubu — AGP, Kotlin, KSP ve Gradle wrapper birlikte tek PR'da gelir; bunlar minör sürümde bile davranış değiştirebildiğinden PR'da `TEST_LOG.md` disiplinine uyulur, `assembleRelease` (R8) ve cihaz testi de koşulur.
   - `minor-and-patch` grubu — kalan kütüphanelerin minör/patch'leri tek PR'da toplanır. Toolchain paketleri bu gruptan `exclude-patterns` ile **açıkça dışlanmıştır**: 27 Tem 2026'da yalnız grup sırasına güvenildiği için AGP ve Kotlin bu PR'dan sızmış ve toolchain disiplinini atlatmıştı (PR #42).
   - Major güncellemeler grup dışıdır; ayrı PR'da, changelog okunarak elle değerlendirilir.
-- Her Dependabot PR'ı normal PR doğrulama pipeline'ından geçer; kırmızıysa merge edilmez. Yeşil pipeline tek başına yeterli değildir — pipeline `assembleRelease` ve cihaz testi koşmaz; toolchain PR'larında bu ikisi elle doğrulanır (bkz. [`CLAUDE.md`](../CLAUDE.md)).
+- Her Dependabot PR'ı normal PR doğrulama pipeline'ından geçer; kırmızıysa merge edilmez. Yeşil pipeline tek başına yeterli değildir — pipeline `assembleRelease` ve cihaz testi koşmaz; toolchain PR'larında bu ikisi elle doğrulanır (bkz. aşağıdaki prosedür).
+
+### Dependabot prosedürü
+
+`CLAUDE.md` her oturumda yüklendiği için bu nadir prosedür burada durur.
+Olaylar: [`surec-dersleri.md` § Dependabot](surec-dersleri.md#dependabot).
+
+**1. Toolchain PR'ı mı, sıradan kütüphane PR'ı mı?** Grubun adına değil
+PR'ın içeriğine bak. İçinde `com.android.*`, `org.jetbrains.kotlin*`,
+`com.google.devtools.ksp*` ya da Gradle wrapper varsa PR toolchain PR'ıdır.
+Bunlar `minor-and-patch` PR'ında görünüyorsa grup yapılandırması bozulmuştur;
+merge etmeden önce `.github/dependabot.yml`'i düzelt.
+
+**2. Toolchain PR'ında iki ekstra kontrol** (CI bunlara bakmaz):
+- `gradlew.bat assembleRelease`: R8 ve shrinker kırılmaları yalnız burada
+  görünür.
+- Cihaz testleri: `gh workflow run device-tests.yml --ref <dal>` ya da lokalde
+  `gradlew.bat ciPixel8DebugAndroidTest`.
+
+**3. `libs.versions.toml`'da elle eşitlenecek girdiler**
+
+| Girdi | Kural |
+|---|---|
+| `[versions] gradle` ↔ `gradle-wrapper.properties` | Dependabot yalnız `.properties`'i günceller; TOML'daki satır elle eşitlenir. Kapıya bağlı: `ToolchainVersionConsistencyTest`. |
+| `kotlin` ↔ Compose derleyici plugin'i | İkisi de `version.ref = "kotlin"`; tek girdi olduğu için ayrışamaz. |
+| `kotlin` ↔ `ksp` | **Lockstep değildir.** KSP kendi hattında sürümlenir (ör. KSP 2.3.10, Kotlin 2.4.x'i destekler). Kotlin yükseldiğinde KSP'yi refleksle bump etme; hedef Kotlin sürümünü [KSP release notlarından](https://github.com/google/ksp/releases) doğrula. |
+| `agp` ↔ `gradle` | AGP'nin istediği minimum Gradle sürümü sağlanmalı. |
+
+**4. Merge sonrası:** `TEST_LOG.md` → "Ortam ve Sabitlenen Sürümler"
+tablosunu güncelle (kapıya bağlı: `ToolchainVersionConsistencyTest`).
+Koşulan ve koşulamayan testleri TEST_LOG disiplinine göre kaydet.
+
+**5. Major bump'lar** grup dışıdır ve ayrı PR'da gelir; changelog okunmadan
+merge edilmez. GitHub Action major'larında lisans ya da çalışma modeli
+değişebilir. Örnek: `gradle/actions` v6, cache'i tescilli
+`gradle-actions-caching` bileşenine taşıdı ve varsayılan yaptı. Bu depo
+private olduğu için bileşen "Free Preview" kapsamında ve ileride ücretli
+olabilir. Gerekirse `cache-provider: basic` ile MIT lisanslı cache'e dönülür.
 
 ## Kota sayacı servis konteyneri (issue #82, ADR-0018)
 
@@ -202,18 +239,26 @@ Bu yüzden `adb reverse` yalnız `installDebug`'a bağlıdır (elle çalıştır
 | `RELEASE_KEY_ALIAS` | Anahtar alias'ı (ör. `upload`) |
 | `RELEASE_KEY_PASSWORD` | Anahtar parolası |
 
-Aşağıdakiler **henüz tanımlı değil**; `release.yml` referansları go-live'da
-workflow düzenlemek gerekmesin diye şimdiden duruyor. Tanımsızken boş gelirler
-ve build `https://api.invalid/` yer tutucusuna düşer (ADR-0010, ADR-0016).
+`release.yml` derlemeyi `-PrequireProductionConfig=true` ve (v1.0 kararı gereği,
+issue #236) `-PsignInEnabled=false` bayraklarıyla koşar (issue #230). Bayrak
+açıkken aşağıdaki üretim girdileri eksikse veya `.invalid` yer tutucusunda
+(`https://api.invalid/`, `https://privacy.invalid/`) kalırsa derleme
+**yapılandırma aşamasında kırılır** — sahte tarifli (`FakeRecipeRepository`) ya
+da gizlilik politikası bağlantısız imzalı AAB üretilmez. Bayrak kapalıyken
+(yerel `assembleRelease` R8 doğrulaması ve nightly `release-build`) yer tutucu
+adreslere hâlâ izin verilir.
 
-| Secret | İçerik | Ne zaman |
+| Secret | İçerik | Kural |
 |---|---|---|
-| `API_URL_PRODUCTION` | Üretim BFF adresi (`https://…/`) | Servis dağıtıldığında (issue #7) |
-| `API_PINS_PRODUCTION` | Virgülle ayrılmış SPKI pinleri — **en az iki**, biri çevrimdışı yedek | Adresle **birlikte**; adres varken pin yoksa release build'i kırılır |
-| `API_PINS_PRODUCTION_EXPIRATION` | Pin-set son kullanma tarihi (`yyyy-MM-dd`) | Adresle birlikte |
+| `API_URL_PRODUCTION` | Üretim BFF adresi (`https://…/`) | `-PrequireProductionConfig=true` iken zorunlu (`api.invalid` olamaz, issue #7 / #230) |
+| `API_PINS_PRODUCTION` | Virgülle ayrılmış SPKI pinleri — **en az iki**, biri çevrimdışı yedek | Adresle **birlikte** zorunlu; adres varken pin yoksa release build'i kırılır (ADR-0016) |
+| `API_PINS_PRODUCTION_EXPIRATION` | Pin-set son kullanma tarihi (`yyyy-MM-dd`) | Adresle birlikte zorunlu |
+| `PRIVACY_POLICY_URL` | Herkese açık gizlilik politikası adresi (`https://…`) | `-PrequireProductionConfig=true` iken zorunlu (`privacy.invalid` olamaz, issue #9 / #230) |
+| `GOOGLE_WEB_CLIENT_ID` | Google ile giriş **web** OAuth istemci kimliği | `-PsignInEnabled` kararıyla yönetilir: `-PsignInEnabled=false` iken (v1.0, issue #236) boş bırakılabilir; `-PsignInEnabled=true` iken zorunlu; bayrak hiç verilmezse derleme kırılır |
 
 > [!WARNING]
-> Bu üçlü ayrılmaz. `API_URL_PRODUCTION` tek başına tanımlanırsa release
+> `API_URL_PRODUCTION`, `API_PINS_PRODUCTION` ve `API_PINS_PRODUCTION_EXPIRATION`
+> üçlüsü ayrılmaz. `API_URL_PRODUCTION` tek başına tanımlanırsa release
 > derlemesi **bilinçli olarak** yapılandırma aşamasında kırılır: pinsiz bir
 > üretim sürümü sistem CA deposuna tam güvenir. Pin üretimi ve rotasyon:
 > [`docs/pin-rotasyon-runbook.md`](pin-rotasyon-runbook.md).
@@ -222,7 +267,7 @@ ve build `https://api.invalid/` yer tutucusuna düşer (ADR-0010, ADR-0016).
 
 - **PR Validation / Device Tests / Security Scan / Backend Image:** Yalnız `GITHUB_TOKEN`; başka secret tanımlı değildir.
 - **Backend Deploy:** `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOY_SERVICE_ACCOUNT`, `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`, `AUTH_TOKEN_SECRET_*`, `LLM_API_KEY_*`, `QUOTA_REDIS_URL_*`, `QUOTA_KEY_SALT_*`; envanter ve rotasyon: [`backend-secrets.md`](backend-secrets.md).
-- **Release:** `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` — yalnız tag push'unda kullanılır.
+- **Release:** `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`, `API_URL_PRODUCTION`, `API_PINS_PRODUCTION`, `API_PINS_PRODUCTION_EXPIRATION`, `PRIVACY_POLICY_URL`, `GOOGLE_WEB_CLIENT_ID` — yalnız tag push'unda kullanılır.
 - Keystore base64'ü CI'da geçici dosyaya decode edilir ve iş bitince silinir (`rm -f`). Log'a parola veya keystore içeriği yansımaz.
 - Gitleaks sürekli tarar; yanlışlıkla commit'lenen sır yakalanır.
 

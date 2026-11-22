@@ -171,7 +171,7 @@ türetildi; Veri Güvenliği formunun tamamı [data-safety.md](data-safety.md)'d
 |---|---|---|
 | **Reklam beyanı** | Uygulama reklam **içermiyor** | `app/build.gradle.kts`'te reklam bağımlılığı yok; `PrivacyPolicyClaimsTest` bunu denetliyor |
 | **Hedef kitle** | 13 yaş ve üzeri; çocuklara yönelik **değil** | Ürün yetişkin mutfak kullanımı için; çocuklara özel içerik ya da tasarım yok |
-| **Hassas izin — CAMERA** | Kullanıcının uygulama içinde fotoğraf çekmesi için; fotoğraf yalnız o analiz süresince bellekte tutulur, saklanmaz | `AndroidManifest.xml`'de beyan edilen tek izin CAMERA (`PrivacyPolicyClaimsTest`) |
+| **Hassas izin — CAMERA** | Kullanıcının uygulama içinde fotoğraf çekmesi için; fotoğraf yalnız o analiz süresince bellekte tutulur, saklanmaz | `AndroidManifest.xml`'deki izin listesi ve fotoğrafın diske yazılmadığı `PrivacyPolicyClaimsTest` ile denetlenir |
 | **Uygulama erişimi (app access)** | Tüm işlevler giriş gerektirmeden erişilebilir; Play incelemesi için kimlik bilgisi **gerekmiyor** | Google ile giriş **isteğe bağlıdır** ve hiçbir işlevi kilitlemez (ADR-0021) |
 | **Yapay zekâ ile üretilen içerik** | Evet — tarifler bir üretken model tarafından üretiliyor | ADR-0019; uzun açıklamada ve uygulama içi feragat metninde açıkça yazılı |
 | **İçerik derecelendirme** | Anket doldurulacak: şiddet/cinsellik/kumar/madde içeriği yok, kullanıcılar arası etkileşim yok, konum paylaşımı yok | Uygulamada sosyal özellik, kullanıcı içeriği paylaşımı ya da konum kullanımı yok |

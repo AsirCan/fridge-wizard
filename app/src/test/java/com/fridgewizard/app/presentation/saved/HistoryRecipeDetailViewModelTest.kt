@@ -5,6 +5,7 @@ import com.fridgewizard.app.core.model.RecipeHistoryEntry
 import com.fridgewizard.app.core.model.RecipePersonalization
 import com.fridgewizard.app.testing.FakeRecipeHistoryRepository
 import com.fridgewizard.app.testing.FakeSavedRecipeRepository
+import com.fridgewizard.app.testing.FakeUserPreferencesRepository
 import com.fridgewizard.app.testing.sampleRecipe
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -34,10 +35,12 @@ class HistoryRecipeDetailViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
     private val history = FakeRecipeHistoryRepository()
     private val savedRecipes = FakeSavedRecipeRepository()
+    private val userPreferences = FakeUserPreferencesRepository()
 
     private fun createViewModel() = HistoryRecipeDetailViewModel(
         historyRepository = history,
         savedRecipeRepository = savedRecipes,
+        userPreferences = userPreferences,
         dispatchers = TestDispatcherProvider(testDispatcher),
     )
 
@@ -173,5 +176,14 @@ class HistoryRecipeDetailViewModelTest {
         assertNull(saved.userTitle)
         assertNull(saved.userNote)
         assertFalse(saved.isPersonalized)
+    }
+
+    @Test
+    fun `kullanici alerjenleri gecmis detay durumuna akar`() = runTest(testDispatcher) {
+        userPreferences.setAllergens(listOf("yer fıstığı", "süt"))
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        assertEquals(listOf("yer fıstığı", "süt"), viewModel.state.value.userAllergens)
     }
 }

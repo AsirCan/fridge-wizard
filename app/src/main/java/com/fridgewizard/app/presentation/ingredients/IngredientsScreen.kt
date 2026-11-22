@@ -5,21 +5,24 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,16 +35,18 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -51,29 +56,40 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.os.ConfigurationCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgewizard.app.R
 import com.fridgewizard.app.core.model.Ingredient
 import com.fridgewizard.app.presentation.common.AnimatedItemColumn
+import com.fridgewizard.app.presentation.common.BrandCard
+import com.fridgewizard.app.presentation.common.BrandIconBadge
+import com.fridgewizard.app.presentation.common.BrandPrimaryCta
 import com.fridgewizard.app.presentation.common.formatQuantity
 import com.fridgewizard.app.presentation.common.toLabelRes
 import com.fridgewizard.app.presentation.common.toMessageRes
 import com.fridgewizard.app.presentation.quota.QuotaIndicator
 import com.fridgewizard.app.ui.theme.MotionTokens
 import com.fridgewizard.app.ui.theme.motionTween
+import java.util.Locale
 
 /**
  * Ana ekran: kullanıcı elindeki malzemeleri ekler, porsiyon ve süre
@@ -146,26 +162,25 @@ internal fun IngredientsContent(
     val headerFadeOut = motionTween<Float>(MotionTokens.DURATION_SHORT_MILLIS)
     val headerSizeSpec = motionTween<IntSize>(MotionTokens.DURATION_MEDIUM_MILLIS)
 
-    // Kenar dolgusunu hero kendisi yönetir: degrade durum çubuğunun altına uzanır.
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .padding(padding)
+                .statusBarsPadding()
                 .verticalScroll(rememberScrollState()),
         ) {
-            HeroHeader()
-
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 16.dp, bottom = 24.dp),
+                    .padding(horizontal = 20.dp, vertical = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                HeroHeader()
+
                 if (state.isKitchenReadinessCardVisible) {
                     state.kitchenReadiness?.let { readiness ->
                         KitchenReadinessCard(
@@ -195,18 +210,16 @@ internal fun IngredientsContent(
                 )
 
                 state.inputError?.let { error ->
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.errorContainer,
+                    BrandCard(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
                             text = stringResource(error.toMessageRes()),
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
-                                .testTag("input_error_text"),
+                            modifier = Modifier.testTag("input_error_text"),
                         )
                     }
                 }
@@ -247,32 +260,97 @@ internal fun IngredientsContent(
                     )
                 }
 
-                ServingsCard(state = state, onAction = onAction)
+                ServingsAndMaxTimeCard(state = state, onAction = onAction)
 
-                OutlinedTextField(
-                    value = state.maxTimeText,
-                    onValueChange = { onAction(IngredientsAction.UpdateMaxTime(it)) },
-                    label = { Text(stringResource(R.string.max_time_label)) },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.small,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("max_time_input"),
-                )
-
-                Button(
+                BrandPrimaryCta(
+                    text = stringResource(R.string.continue_button),
                     onClick = { onAction(IngredientsAction.ContinueToRecipes) },
                     enabled = state.canContinue,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .testTag("continue_button"),
+                    leadingIcon = {
+                        // Material Icons'ın resmî auto_awesome çizimi yerel
+                        // drawable olarak taşınır; yeni bağımlılık eklenmez.
+                        Icon(
+                            painter = painterResource(R.drawable.ic_auto_awesome),
+                            contentDescription = null,
+                            tint = LocalContentColor.current,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    modifier = Modifier.testTag("continue_button"),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Marka satırı + günün sorusu + açıklama; onaylı "B · Yeşil" düzeninde
+ * tek bir `primaryContainer` kart içinde (issue #241, Faz 4a & Faz 5).
+ *
+ * Genişlik yeterliyken ve normal yazı ölçeğinde (`fontScale < 1.5`) sağ
+ * kenardan taşan dekoratif salata tabağı çizilir; dar ekranda veya %200 yazı
+ * ölçeğinde metnin kelime ortasından bölünmemesi için tabak gizlenir ve metin
+ * tüm kart genişliğini kullanır.
+ */
+@Composable
+private fun HeroHeader() {
+    val colors = MaterialTheme.colorScheme
+    val fontScale = LocalDensity.current.fontScale
+    BrandCard(
+        containerColor = colors.primaryContainer,
+        shape = RoundedCornerShape(28.dp),
+        contentPadding = PaddingValues(0.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val showPlate = maxWidth >= HERO_PLATE_MIN_CARD_WIDTH &&
+                fontScale < HERO_PLATE_MAX_FONT_SCALE
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = 20.dp,
+                        top = 20.dp,
+                        bottom = 20.dp,
+                        end = if (showPlate) HERO_TEXT_END_PADDING_WITH_PLATE else 20.dp,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    Text(text = stringResource(R.string.hero_emoji), fontSize = 22.sp)
                     Text(
-                        text = stringResource(R.string.continue_button),
+                        text = stringResource(R.string.app_name),
                         style = MaterialTheme.typography.titleMedium,
+                        color = colors.onPrimaryContainer,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.home_greeting),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = colors.onPrimaryContainer,
+                )
+                Text(
+                    text = stringResource(R.string.ingredients_intro),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onPrimaryContainer,
+                )
+            }
+            if (showPlate) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clearAndSetSemantics { },
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_plate_salad),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .offset(x = HERO_PLATE_OVERHANG)
+                            .size(HERO_PLATE_SIZE),
                     )
                 }
             }
@@ -280,81 +358,69 @@ internal fun IngredientsContent(
     }
 }
 
-/** Selamlayan degrade başlık: marka kimliği + günün sorusu. */
-@Composable
-private fun HeroHeader() {
-    val colors = MaterialTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                brush = Brush.verticalGradient(
-                    colors = listOf(colors.primaryContainer, colors.background),
-                ),
-            ),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(text = stringResource(R.string.hero_emoji), fontSize = 22.sp)
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.onPrimaryContainer,
-                )
-            }
-            Text(
-                text = stringResource(R.string.home_greeting),
-                style = MaterialTheme.typography.headlineMedium,
-                color = colors.onBackground,
-            )
-            Text(
-                text = stringResource(R.string.ingredients_intro),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
-            )
-        }
-    }
-}
+private val HERO_PLATE_SIZE = 164.dp
+private val HERO_PLATE_OVERHANG = 34.dp
+private val HERO_TEXT_END_PADDING_WITH_PLATE = 142.dp
+private val HERO_PLATE_MIN_CARD_WIDTH = 320.dp
+private const val HERO_PLATE_MAX_FONT_SCALE = 1.5f
 
 /** Malzeme giriş formu: tek kart içinde ad + miktar/birim + eylemler. */
 @Composable
-@OptIn(ExperimentalLayoutApi::class)
 private fun DraftCard(
     state: IngredientsUiState,
     onAction: (IngredientsAction) -> Unit,
     onNavigateToRecognition: () -> Unit,
     ingredientNameFocusRequester: FocusRequester,
 ) {
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            OutlinedTextField(
-                value = state.draftName,
-                onValueChange = { onAction(IngredientsAction.UpdateDraftName(it)) },
-                label = { Text(stringResource(R.string.ingredient_name_label)) },
-                singleLine = true,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(ingredientNameFocusRequester)
-                    .testTag("ingredient_name_input"),
-            )
+    val quantityFocusRequester = remember { FocusRequester() }
+    val unitFocusRequester = remember { FocusRequester() }
+    val addFocusRequester = remember { FocusRequester() }
+    val scanFocusRequester = remember { FocusRequester() }
+    BrandCard(contentPadding = PaddingValues(16.dp), modifier = Modifier.fillMaxWidth()) {
+        // "Ekle" görsel olarak adın sağında kalır; okuma ve D-pad sırası formun
+        // mantıksal akışını izler: ad → miktar → birim → ekle → fotoğraftan tanı.
+        Column(modifier = Modifier.semantics { isTraversalGroup = true }) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = state.draftName,
+                    onValueChange = { onAction(IngredientsAction.UpdateDraftName(it)) },
+                    label = { Text(stringResource(R.string.ingredient_name_label)) },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(ingredientNameFocusRequester)
+                        .focusProperties {
+                            next = quantityFocusRequester
+                        }
+                        .semantics { traversalIndex = 0f }
+                        .testTag("ingredient_name_input"),
+                )
+                // Tek vurgu ilkesi: birincil eylem varsayılan primary/onPrimary
+                // renkleriyle öne çıkar; erişilebilir ad ikonda korunur.
+                FilledIconButton(
+                    onClick = { onAction(IngredientsAction.SubmitDraft) },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .focusRequester(addFocusRequester)
+                        .focusProperties {
+                            next = scanFocusRequester
+                            previous = unitFocusRequester
+                        }
+                        .semantics { traversalIndex = 4f }
+                        .testTag("add_ingredient_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        // Görünür "Ekle" etiketi ikonun erişilebilir adı olarak korunur.
+                        contentDescription = stringResource(R.string.ingredient_add_button),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -366,6 +432,12 @@ private fun DraftCard(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier
                             .weight(1f)
+                            .focusRequester(quantityFocusRequester)
+                            .focusProperties {
+                                next = unitFocusRequester
+                                previous = ingredientNameFocusRequester
+                            }
+                            .semantics { traversalIndex = 1f }
                             .testTag("ingredient_quantity_input"),
                     )
                     OutlinedTextField(
@@ -376,6 +448,12 @@ private fun DraftCard(
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .weight(1f)
+                            .focusRequester(unitFocusRequester)
+                            .focusProperties {
+                                next = addFocusRequester
+                                previous = quantityFocusRequester
+                            }
+                            .semantics { traversalIndex = 2f }
                             .testTag("ingredient_unit_input"),
                     )
                 }
@@ -383,41 +461,36 @@ private fun DraftCard(
                     text = stringResource(R.string.amount_unit_optional_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("ingredient_amount_unit_optional_note"),
+                    modifier = Modifier
+                        .semantics { traversalIndex = 3f }
+                        .testTag("ingredient_amount_unit_optional_note"),
                 )
             }
-            // Yarı yarıya bölünmüş bir `Row` değil: %200 yazı ölçeğinde
-            // "Fotoğraftan tanı" yarım genişliğe tek kelime olarak bile
-            // sığmıyor ve kelime ortasından bölünüyordu. `FlowRow` sığmayan
-            // düğmeyi alt satıra indirir; eşik ya da yazı ölçeği kontrolü
-            // gerekmez, karar ölçüden çıkar (issue #14 kapısının bulgusu).
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                maxItemsInEachRow = 2,
+            // Mohupta olduğu gibi tam genişlikte hap düğme. Yatayda iki düğme
+            // yanyana koyulmadı: %200 yazı ölçeğinde "Fotoğraftan tanı" tek
+            // kelime olarak bile yarı genişliğe sığmıyordu (issue #14 bulgusu).
+            OutlinedButton(
+                onClick = onNavigateToRecognition,
+                shape = CircleShape,
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .focusRequester(scanFocusRequester)
+                    .focusProperties {
+                        previous = addFocusRequester
+                    }
+                    .semantics { traversalIndex = 5f }
+                    .testTag("scan_button"),
             ) {
-                FilledTonalButton(
-                    onClick = { onAction(IngredientsAction.SubmitDraft) },
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.testTag("add_ingredient_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.ingredient_add_button),
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
-                }
-                OutlinedButton(
-                    onClick = onNavigateToRecognition,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.testTag("scan_button"),
-                ) {
-                    Text(text = stringResource(R.string.ingredients_scan_button))
-                }
+                Icon(
+                    painter = painterResource(R.drawable.ic_photo_camera),
+                    contentDescription = null,
+                    tint = LocalContentColor.current,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+                Text(text = stringResource(R.string.ingredients_scan_button))
             }
         }
     }
@@ -495,27 +568,40 @@ private fun EmptyIngredients(
     }
 }
 
-/** Tek malzeme kartı: renkli nokta + ad + miktar + silme. */
+/**
+ * Malzeme rozetinde gösterilecek ilk harf. `uppercaseChar()` yerel ayarı
+ * bilmediği için "incir"i Türkçede `I` yapar; `uppercase(locale)` doğru `İ` üretir.
+ * İlk code point vekil çifti olarak bölünmez; ad boşsa rozet çizilmez.
+ */
+internal fun ingredientInitial(name: String, locale: Locale): String? {
+    val trimmed = name.trim()
+    if (trimmed.isEmpty()) return null
+    val firstCodePoint = String(Character.toChars(trimmed.codePointAt(0)))
+    return firstCodePoint.uppercase(locale)
+}
+
+/** Tek malzeme kartı: baş harf rozeti + ad + miktar + silme. */
 @Composable
 private fun IngredientCard(
     ingredient: Ingredient,
     onDelete: () -> Unit,
 ) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+    val configuration = LocalConfiguration.current
+    val locale = remember(configuration) {
+        ConfigurationCompat.getLocales(configuration)[0] ?: Locale.getDefault()
+    }
+    val initial = ingredientInitial(ingredient.name, locale)
+    BrandCard(
+        contentPadding = PaddingValues(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .background(MaterialTheme.colorScheme.primary, CircleShape),
-            )
+            if (initial != null) {
+                BrandIconBadge(letter = initial)
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = ingredient.name,
@@ -530,7 +616,10 @@ private fun IngredientCard(
                     )
                 }
             }
-            IconButton(onClick = onDelete) {
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.size(48.dp),
+            ) {
                 Icon(
                     imageVector = Icons.Filled.Delete,
                     contentDescription = stringResource(
@@ -544,21 +633,23 @@ private fun IngredientCard(
     }
 }
 
-/** Porsiyon seçici: kart içinde −/+ adımlayıcı. */
+/**
+ * Porsiyon ve azami süre; onaylı mockup'ta olduğu gibi tek kartın iki satırı
+ * ve aralarında `outlineVariant` ayıracı (issue #241, Faz 4a).
+ */
 @Composable
-private fun ServingsCard(
+private fun ServingsAndMaxTimeCard(
     state: IngredientsUiState,
     onAction: (IngredientsAction) -> Unit,
 ) {
     val decreaseServingsDesc = stringResource(R.string.servings_decrease_content_desc)
     val increaseServingsDesc = stringResource(R.string.servings_increase_content_desc)
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+    BrandCard(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.heightIn(min = 56.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -570,7 +661,7 @@ private fun ServingsCard(
             )
             OutlinedButton(
                 onClick = { onAction(IngredientsAction.DecreaseServings) },
-                shape = RoundedCornerShape(12.dp),
+                shape = CircleShape,
                 contentPadding = PaddingValues(0.dp),
                 modifier = Modifier
                     .size(48.dp)
@@ -581,7 +672,7 @@ private fun ServingsCard(
             }
             Button(
                 onClick = { onAction(IngredientsAction.IncreaseServings) },
-                shape = RoundedCornerShape(12.dp),
+                shape = CircleShape,
                 contentPadding = PaddingValues(0.dp),
                 modifier = Modifier
                     .padding(start = 8.dp)
@@ -591,6 +682,23 @@ private fun ServingsCard(
             ) {
                 Text(text = stringResource(R.string.symbol_plus), style = MaterialTheme.typography.titleMedium)
             }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(
+            modifier = Modifier.heightIn(min = 64.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedTextField(
+                value = state.maxTimeText,
+                onValueChange = { onAction(IngredientsAction.UpdateMaxTime(it)) },
+                label = { Text(stringResource(R.string.max_time_label)) },
+                singleLine = true,
+                shape = MaterialTheme.shapes.small,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("max_time_input"),
+            )
         }
     }
 }
@@ -607,26 +715,23 @@ private fun PantryEntryCard(
     onClick: () -> Unit,
 ) {
     val contentDesc = stringResource(R.string.pantry_entry_content_desc)
-    Surface(
+    BrandCard(
         onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .semantics { contentDescription = contentDesc }
             .testTag("pantry_entry_card"),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(text = stringResource(R.string.pantry_header_emoji), fontSize = 24.sp)
+            BrandIconBadge(letter = stringResource(R.string.pantry_header_emoji))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.pantry_entry_title),
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
                 Text(
                     text = if (itemCount > 0) {
@@ -635,14 +740,13 @@ private fun PantryEntryCard(
                         stringResource(R.string.pantry_entry_empty_subtitle)
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 // Kart zaten açıklandı; ok yalnız görsel ipucu.
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
             )
         }
     }

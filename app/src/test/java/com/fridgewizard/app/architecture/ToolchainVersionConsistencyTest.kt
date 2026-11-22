@@ -82,7 +82,7 @@ class ToolchainVersionConsistencyTest {
 
         assertEquals(
             "TEST_LOG'un sürüm tablosu katalogdan ayrışmış:\n" + drifted.joinToString("\n") +
-                "\nTablo elle eşitlenir — Dependabot onu bilmez (CLAUDE.md § Merge sonrası).",
+                "\nTablo elle eşitlenir — Dependabot onu bilmez (docs/ci-cd.md § Dependabot prosedürü).",
             emptyList<String>(),
             drifted,
         )

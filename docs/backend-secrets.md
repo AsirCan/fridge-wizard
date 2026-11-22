@@ -53,7 +53,8 @@ yapılırken tüm servisler tek komutta güncellenmeli.
 
 Bunlar gizli değildir, ortam değişkeni olarak verilir ve belgelenebilir:
 `PORT`, `AUTH_MODE`, `AUTH_TOKEN_TTL_SECONDS`, `ANDROID_PACKAGE_NAME`,
-`RATE_LIMIT_REQUESTS`, `RATE_LIMIT_WINDOW_SECONDS`, `LLM_MODEL`,
+`RATE_LIMIT_REQUESTS`, `RATE_LIMIT_WINDOW_SECONDS`, `ACCOUNT_QUOTA_REQUESTS`,
+`ACCOUNT_QUOTA_WINDOW_SECONDS`, `LLM_MODEL`, `LLM_THINKING_BUDGET`,
 `QUOTA_KEY_PREFIX`.
 
 #### Ortam ve kötüye kullanım ayarları
@@ -66,9 +67,12 @@ kovada" demeye dönüşmemelidir.
 | Değişken | Varsayılan | Davranış |
 |---|---:|---|
 | `APP_ENV` | `development` | `development` \| `staging` \| `production`. `staging`/`production` **fail-closed** açılır; ayrıntı: § [Dağıtım ortamı ve açılış kapısı](#dağıtım-ortamı-ve-açılış-kapısı-app_env). |
+| `ANDROID_PACKAGE_NAME` | — | `AUTH_MODE=integrity-token` iken **zorunlu**. Play Integrity kararındaki `requestPackageName` bununla eşleşmelidir. `backend-deploy.yml`, `DEPLOY_ENV`'e göre staging'de `com.fridgewizard.app.staging`, production'da `com.fridgewizard.app` üretir (issue #231). |
 | `TRUSTED_PROXY_HOPS` | `0` | `0..5`. Önümüzdeki güvenilen vekil sayısı. İstemci adresi `X-Forwarded-For` zincirinin **sondan** N. değeridir; `0` = başlık hiç okunmaz (yerel/vekil yok). |
 | `IP_RATE_LIMIT_REQUESTS` | `300` | Adres başına kaba fren, `RATE_LIMIT_WINDOW_SECONDS` penceresinde. Kimlik başına kotadan (`RATE_LIMIT_REQUESTS`, 30) **ayrıdır**: birçok mobil kullanıcı aynı operatör NAT adresini paylaşır. IPv6 adresler /64 önekiyle kovalanır. |
-| `LLM_DAILY_REQUEST_LIMIT` | — (tavan yok) | Model çağıran isteklerin (tarif üretimi, malzeme tanıma) **servis genelinde** günlük tavanı. Aşılırsa 429 + `Retry-After`. Tanımsızsa tavan yoktur ve staging/production'da bu durum **hata olarak loglanır**. Sayı bir maliyet/ürün kararıdır (#107). |
+| `ACCOUNT_QUOTA_REQUESTS` | — (kapalı) | Giriş yapmış kullanıcılar için uzun pencereli (`ACCOUNT_QUOTA_WINDOW_SECONDS`, varsayılan 24 sa) hesap kotası (issue #146, ADR-0022). Boş veya tanımsızsa katman **kapalıdır** (yalnız kısa pencereli kota işler). Pozitif tam sayı değilse servis **açılmaz**. Sayı verildiği hâlde `GOOGLE_WEB_CLIENT_ID` boşsa servis açılır ancak katmanın hiç tetiklenemeyeceği **hata seviyesinde loglanır**. |
+| `LLM_DAILY_REQUEST_LIMIT` | — (`production`'da **zorunlu**) | Model çağıran isteklerin (tarif üretimi, malzeme tanıma) **servis genelinde** günlük tavanı. Aşılırsa 429 + `Retry-After`. **`APP_ENV=production` iken zorunludur**: eksik veya boşsa hem `backend-deploy.yml` `verify` ön kontrolü (`vars.LLM_DAILY_REQUEST_LIMIT_PROD`) imaj gönderilmeden dağıtımı durdurur (`::error::`) hem de sunucu açılışı reddeder (`checkDeploymentReadiness`, issue #231) — bütçe alarmı harcamayı durdurmaz, tavan durdurur. `staging`'de boş/tanımsızsa `verify` uyarı düşer (`::warning::`), servis tavan olmadan açılır ve durumu **hata olarak loglar**. Geçersiz/sıfır/negatif değerde servis hiçbir ortamda açılmaz. |
+| `LLM_THINKING_BUDGET` | — (model varsayılanı) | Düşünen modellerin çağrı başına düşünme token bütçesi (issue #11, #231). Boş veya tanımsızsa model varsayılanında kalır (gecikme ve maliyet artabilir). |
 | `INTEGRITY_NONCE_REQUIRED` | `false` | `true`/`false`. `true` iken sunucu nonce'u taşımayan Play Integrity belirteçleri reddedilir; yalnız nonce gönderen istemci sürümü kullanıcılara ulaştıktan sonra açılır (aşağısı). |
 
 **`TRUSTED_PROXY_HOPS` neden başlığa koşulsuz güvenmiyor:** `X-Forwarded-For`
@@ -117,7 +121,7 @@ daha kötüdür.
 |---|---|
 | `development` (varsayılan) | Yalnız modun kendi sırrı: `shared-key` → `FRIDGE_WIZARD_API_KEY`; `integrity-token` → `AUTH_TOKEN_SECRET` + `ANDROID_PACKAGE_NAME`. Eksik bütünlük doğrulayıcısı ve fikstür üreticisi kabul edilir. |
 | `staging` | `AUTH_MODE=integrity-token`, `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`, `LLM_API_KEY` (veya `GEMINI_API_KEY`) |
-| `production` | Yukarıdakilerin tamamı + `QUOTA_REDIS_URL` (veya `REDIS_URL`) |
+| `production` | Yukarıdakilerin tamamı + `QUOTA_REDIS_URL` (veya `REDIS_URL`) + `LLM_DAILY_REQUEST_LIMIT` |
 
 Bütün eksikler tek tek değil, **tek hata mesajında ve hep birlikte** listelenir:
 sırları elle giren biri her denemede yalnız bir eksik öğrenseydi kurulum
@@ -137,8 +141,37 @@ döngüye girerdi. Hata adları listeler, **değerleri asla** yazmaz.
 |---|---|
 | Yerel geliştirme | Kabuk ortam değişkeni veya IDE run configuration. **`local.properties`'e yazılmaz** — o dosya Android istemcisinindir. |
 | CI (kontrat testleri) | Gerek yok: testler sahte doğrulayıcı ve sabit test anahtarı kullanır. |
-| Staging / Production | Dağıtım hedefinin secret deposu: GitHub Actions secrets → Cloud Run ortam değişkeni. `backend-deploy.yml` değerleri komut satırına yazmaz; `$RUNNER_TEMP` içinde **600 kipli JSON** dosyası üretir, `--env-vars-file` ile geçirir ve iş sonunda siler. |
+| Staging / Production | Dağıtım hedefinin secret ve variable deposu: GitHub Actions secrets & variables → Cloud Run ortam değişkeni. `backend-deploy.yml` değerleri komut satırına yazmaz; `$RUNNER_TEMP` içinde **600 kipli JSON** dosyası (`env.json`) üretir, `--env-vars-file` ile geçirir ve iş sonunda siler. |
 | Yedek | Parola yöneticisi. Kurtarma yolu tek değilse sır kaybı hizmet kaybına dönüşür. |
+
+### `backend-deploy.yml` (`env.json`) girdi eşlemesi ve boş/eksik davranışları (issue #231)
+
+`gcloud run deploy --env-vars-file` servisin ortam değişkenlerinin **tamamını**
+`env.json` ile değiştirir; dosyada olmayan her değişken silinir. Bu yüzden
+sunucunun okuduğu tüm dağıtım değişkenleri `env.json` içinde yer alır ve bu
+sözleşme `BackendDeployEnvContractTest` ile korunur.
+
+Ortama özgü tüm secret ve variable çiftleri adıma `_PROD` / `_STAGING` olarak
+**ayrı** geçirilir ve seçim `env.json` üreten Python betiğinde `DEPLOY_ENV`'e
+göre yapılır: production'da bir `*_PROD` kaynağı boşsa değer `""` kalır, **asla**
+`*_STAGING` değerine düşmez (fail-closed).
+
+> [!IMPORTANT]
+> `_PROD` / `_STAGING` son ekli bu Actions variable ve secret'ları GitHub'da
+> **depo düzeyinde** (Settings → Secrets and variables → Actions → Repository)
+> tanımlanmalıdır, ortam (Environment) düzeyinde değil; `verify` işi
+> `environment:` tanımlamadığı için ortam düzeyindeki değerleri göremez.
+> Production'da `LLM_DAILY_REQUEST_LIMIT_PROD` ortam düzeyinde tanımlanırsa
+> `verify` onu eksik sayıp dağıtımı durdurur.
+
+| `env.json` anahtarı | GitHub Actions kaynağı (Staging / Production) | Tür | Boş / eksik olduğunda davranış |
+|---|---|---|---|
+| `ANDROID_PACKAGE_NAME` | `DEPLOY_ENV`'den otomatik (`com.fridgewizard.app.staging` / `com.fridgewizard.app`) | Türetilmiş | Boş olamaz (`AUTH_MODE=integrity-token` açılışta zorunlu kılar). Staging APK'sının `.staging` sonekiyle birebir eşleşir. |
+| `ACCOUNT_ID_SALT` | `secrets.ACCOUNT_ID_SALT_STAGING` / `secrets.ACCOUNT_ID_SALT_PROD` | **Secret** | `GOOGLE_WEB_CLIENT_ID` ile **birlikte** boşsa Google ile giriş kapalı kalır (`/api/v1/auth/nonce` yayımlanmaz, servis normal çalışır). Yalnız biri doluysa `ServerConfig.fromEnvironment` açılışı **reddeder** (fail-closed, ADR-0021). En az 32 karakter olmalıdır. |
+| `GOOGLE_WEB_CLIENT_ID` | `vars.GOOGLE_WEB_CLIENT_ID_STAGING` / `vars.GOOGLE_WEB_CLIENT_ID_PROD` | **Variable** | `ACCOUNT_ID_SALT` ile birlikte boşsa Google ile giriş kapalı kalır; yalnız biri doluysa servis **açılmaz**. |
+| `ACCOUNT_QUOTA_REQUESTS` | `vars.ACCOUNT_QUOTA_REQUESTS_STAGING` / `vars.ACCOUNT_QUOTA_REQUESTS_PROD` | **Variable** | Boşsa uzun pencereli hesap kotası katmanı **kapalıdır** (`null`; yalnız kısa pencereli `RATE_LIMIT_REQUESTS` ve `IP_RATE_LIMIT_REQUESTS` işler). Doluysa pozitif tam sayı (`>= 1`) olmalıdır; aksi halde servis **açılmaz** (ADR-0022). |
+| `LLM_DAILY_REQUEST_LIMIT` | `vars.LLM_DAILY_REQUEST_LIMIT_STAGING` / `vars.LLM_DAILY_REQUEST_LIMIT_PROD` | **Variable** | **`APP_ENV=production`'da zorunludur**: boş veya eksikse önce `verify` ön kontrolü imaj gönderilmeden dağıtımı kırmızıyla durdurur (`::error::`), sunucuda da `checkDeploymentReadiness` açılışı **reddeder** (fail-closed). `staging`'de boşsa `verify` uyarı (`::warning::`) düşer, küresel günlük tavan kapalıdır (`null`) ve açılışta hata seviyesinde uyarı loglanır. Doluysa pozitif tam sayı (`>= 1`) olmalıdır. |
+| `LLM_THINKING_BUDGET` | `vars.LLM_THINKING_BUDGET_STAGING` / `vars.LLM_THINKING_BUDGET_PROD` | **Variable** | Boşsa düşünme bütçesi ezilmez ve model varsayılanında kalır (gecikme ve token maliyeti artabilir, issue #11). |
 
 ## Üretim sırlarını hazırlama
 
@@ -227,7 +260,9 @@ Sıra maliyet ve etkiye göredir; en pahalı olan önce durdurulur.
 | gitleaks | `.github/workflows/security-scan.yml` — her PR/push + haftalık | Commit'lenen sır (tüm geçmiş taranır) |
 | `.gitignore` | `*.p12`, `*.jks`, `*.keystore`, `local.properties` | Anahtar dosyalarının yanlışlıkla eklenmesi |
 | Log filtresi | `RequestContext` erişim satırı | Gövde, başlık ve sorgu dizesi loglanmaz — API anahtarı log'a düşemez (`RequestLoggingTest`) |
-| Açılış kontrolü | `ServerConfig.fromEnvironment` + `checkDeploymentReadiness` | Modun gerektirdiği sır yoksa servis açılmaz; `APP_ENV=staging`/`production` iken eksikler (bütünlük doğrulayıcı, model anahtarı, üretimde paylaşılan sayaç) açılışı **fail-closed** durdurur |
+| Açılış kontrolü | `ServerConfig.fromEnvironment` + `checkDeploymentReadiness` | Modun gerektirdiği sır yoksa servis açılmaz; `APP_ENV=staging`/`production` iken eksikler (bütünlük doğrulayıcı, model anahtarı, üretimde paylaşılan sayaç ve günlük LLM tavanı) açılışı **fail-closed** durdurur |
+| Dağıtım ön kontrolü | `backend-deploy.yml` (`backend-verify` → `Dağıtım sırları yapılandırılmış mı`) | Yarım kurulumdaki eksik sırları, staging'de tuzsuz Redis'i ve production'da eksik `vars.LLM_DAILY_REQUEST_LIMIT_PROD` değişkenini imaj gönderilmeden önce durdurur (`::error::`, issue #178, #231) |
+| Dağıtım `env.json` sözleşmesi | `BackendDeployEnvContractTest` (`:backend:test`, `backend-verify` içinde) | `:backend` kaynaklarında okunan ortam değişkenleri ile `backend-deploy.yml` `env.json` anahtar kümesi ayrışırsa veya `_PROD`/`_STAGING` eşlemesi bozulursa doğrulama işini kırar (issue #231) |
 
 > [!IMPORTANT]
 > Yeni bir sır eklendiğinde: (1) bu tabloya satır ekle, (2) rotasyon

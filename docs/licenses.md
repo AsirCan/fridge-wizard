@@ -31,7 +31,9 @@ grafiğinden üretilir; elle tutulan bir liste değildir. Yeniden üretmek için
 - Çift lisanslı tek kayıt `androidx.camera:camera-core` (Apache-2.0 + BSD-3-Clause);
   ikisi de izin verici, MIT ile uyumlu.
 - Uygulama içindeki ikonlar `androidx.compose.material.icons` (Material Symbols,
-  Apache-2.0) üzerinden gelir; ayrı bir varlık dosyası taşınmaz.
+  Apache-2.0) üzerinden gelir; istisnalar `ic_auto_awesome.xml`,
+  `ic_photo_camera.xml` (Apache-2.0, aşağıya bakın) ve proje için çizilen
+  tabak illüstrasyonlarıdır (`ic_plate_*.xml`, projenin MIT lisansı).
 
 ### Google tescilli SDK lisansları (8 Ağu 2026 eklendi — issue #7)
 
@@ -149,17 +151,28 @@ Karar o gün ADR olarak kaydedilir.
 | Varlık | Kaynak | Lisans |
 |---|---|---|
 | `ic_launcher_background.xml`, `ic_launcher_monochrome.xml` | Proje için özel çizildi (vektör) | Projenin MIT lisansı |
+| `res/drawable/ic_plate_*.xml` (8 tabak illüstrasyonu: `stew`, `soup`, `egg`, `vegetable`, `salad`, `pasta`, `rice`, `dessert`) | Proje için çizildi (issue #241, vektör) | Projenin MIT lisansı |
 | `docs/images/fridge_wizard_*.png` ve bunlardan üretilen `mipmap-*/ic_launcher*.webp` — launcher ikonu **ve** sistem splash'i aynı varlığı kullanır | **AI görsel üreticisiyle** proje için üretildi (3 Eyl 2026) | Üçüncü taraf telifi taşımıyor; alttaki nota bakın |
-| Uygulama içi ikonlar | `androidx.compose.material.icons` (Material Symbols) | Apache-2.0 |
-| Fontlar | Yok — sistem/Compose varsayılan tipografisi kullanılır | — |
+| Uygulama içi ikonlar | `androidx.compose.material.icons` (Material Symbols); ayrıca `res/drawable/ic_auto_awesome.xml` ve `res/drawable/ic_photo_camera.xml` — Google Material Icons'ın (Apache-2.0) "auto_awesome" ve "photo_camera" (filled, 24dp) resmî path verilerinden kopyalandı | Apache-2.0 |
+| Fontlar — **Plus Jakarta Sans** (`app/src/main/res/font/plus_jakarta_sans_{regular,medium,semibold,bold,extrabold}.ttf`) | [github.com/tokotype/PlusJakartaSans](https://github.com/tokotype/PlusJakartaSans) — Telif sahibi: *Copyright (c) 2020 The Plus Jakarta Sans Project Authors* | **SIL Open Font License 1.1 (OFL-1.1)** |
 | Fotoğraf / stok görsel | Yok | — |
 
-- Depoda **üçüncü taraf kaynaklı** görsel, font veya ses varlığı yoktur: varlıklar
-  ya proje için çizildi ya da proje için AI ile üretildi.
+- Depoda üçüncü taraf kaynaklı görsel veya ses varlığı yoktur; tek üçüncü taraf
+  statik varlık **Plus Jakarta Sans** font ailesidir (issue #241, 5 statik TTF).
+  Font dosyaları Maven bağımlılığı olmadığı için `app/build.gradle.kts` içindeki
+  AboutLibraries derleme denetimine girmez; lisans takibi bu tablo üzerinden
+  yapılır.
+- **Uygulama içi bildirim açığı (Plus Jakarta Sans / OFL-1.1):** Ayarlar →
+  *Açık kaynak lisanslarını göster* (`OssLicensesScreen`) yalnızca derleme
+  sırasında bağımlılık grafiğinden üretilen `res/raw/aboutlibraries.json`
+  dosyasını okur; yerel/elle eklenen varlık girişi desteği yoktur. Bu nedenle
+  Plus Jakarta Sans telif bildirimi (*Copyright (c) 2020 The Plus Jakarta Sans
+  Project Authors*) ve OFL-1.1 lisans bilgisi bugün yalnızca bu belgede kayıt
+  altındadır, uygulama içi lisans ekranında henüz listelenmemektedir.
 - Launcher ikonu Android Studio şablon ikonu **değildir**; şablon ikonuyla
   yayımlamak hem Play listeleme kalitesi hem de Android robot markası açısından
   sorun olurdu.
-- İleride stok görsel veya font eklenirse bu tabloya kaynak ve lisans satırı
+- İleride başka stok görsel veya font eklenirse bu tabloya kaynak ve lisans satırı
   eklenir; atıf gerektiren lisanslar (ör. CC-BY, OFL) uygulama içi bildirim
   ekranına da yansıtılır.
 

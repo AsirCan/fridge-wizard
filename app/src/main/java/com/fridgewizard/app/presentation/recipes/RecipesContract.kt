@@ -32,6 +32,8 @@ data class RecipesUiState(
     val showSaveSheet: Boolean = false,
     /** Bu tarif için kayıtsız uyarı şeridi "Gerek yok" ile kapatıldı mı (issue #203). */
     val isUnsavedNoticeDismissed: Boolean = false,
+    /** Kullanıcının ayarlarda eklediği alerjenler; doluysa alerjen bölümü her tarifte çizilir (issue #233). */
+    val userAllergens: List<String> = emptyList(),
 ) : UiState {
     /** Şerit yalnız kaydedilmemiş ve kullanıcı tarafından kapatılmamış tarifte gösterilir. */
     val showUnsavedNotice: Boolean
