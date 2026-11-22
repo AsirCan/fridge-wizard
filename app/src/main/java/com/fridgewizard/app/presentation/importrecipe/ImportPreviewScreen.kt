@@ -45,6 +45,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import com.fridgewizard.app.R
+import com.fridgewizard.app.presentation.common.formatQuantity
 import com.fridgewizard.app.presentation.common.toLabelRes
 import com.fridgewizard.app.presentation.common.toMessageRes
 
@@ -399,7 +400,7 @@ private fun IngredientLineRow(
                 } else {
                     stringResource(
                         R.string.import_line_understood,
-                        formatQuantity(line.parsed.quantity),
+                        line.parsed.quantity?.let { formatQuantity(it) }.orEmpty(),
                         line.parsed.unit?.let { stringResource(it.toLabelRes()) }.orEmpty(),
                         line.parsed.name,
                     )
@@ -414,11 +415,4 @@ private fun IngredientLineRow(
             )
         }
     }
-}
-
-/** Tam sayı miktarlarda ondalık gösterilmez: "2 cup", "2.0 cup" değil. */
-private fun formatQuantity(quantity: Double?): String = when {
-    quantity == null -> ""
-    quantity == quantity.toLong().toDouble() -> quantity.toLong().toString()
-    else -> "%.2f".format(quantity).trimEnd('0').trimEnd('.', ',')
 }
