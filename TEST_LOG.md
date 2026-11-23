@@ -32,7 +32,7 @@
 | KSP | 2.3.14 — Kotlin 2.4.x destekli (KSP, Kotlin ile lockstep değildir) |
 | Compose BOM | 2026.09.00 |
 | Paging | 3.5.3 — `paging-runtime-ktx`, `paging-compose`, `room-paging`, `paging-testing` (issue #34) |
-| CameraX | 1.6.1 |
+| CameraX | 1.7.0 |
 | Compile / target / minimum SDK | 37 / 37 / 24 |
 | Kota sayacı testi Redis'i | `redis:7-alpine` — CI'da servis konteyneri, yerelde Docker (issue #82, ADR-0018) |
 | Activity Compose | 1.13.0 |
@@ -42,6 +42,18 @@
 ## Son Durum
 
 > Son 15 giriş burada; daha eskileri ay ay [`docs/test-log-arsiv/`](docs/test-log-arsiv/) altında. Giriş eklenince en alttaki giriş ilgili ay dosyasının en üstüne taşınır.
+
+### 23 Kasım 2026 (ikinci giriş) — #261 Dependabot minor-and-patch, Compose BOM hariç (dal dependabot/gradle/minor-and-patch-342dd1b214)
+
+- **Değişti:**
+  - Dependabot: CameraX (`camera-core`, `camera2`, `lifecycle`, `view`) 1.6.1 → 1.7.0; `core-splashscreen` 1.0.1 → 1.2.0; logback 1.6.6 → 1.6.8; Robolectric 4.18 → 4.18.1.
+  - Compose BOM 2026.11.01 bu PR'dan çıkarıldı (`e1096af`). BOM'un getirdiği Compose 1.13.0, compileSdk 37.1 istiyor; ilk CI koşusu `:app:checkDebugAarMetadata`'da 6 AAR uyarısıyla düştü. BOM ve compileSdk 37.1 ayrı ve odaklı bir PR'da gelecek.
+  - TEST_LOG sürüm tablosunda CameraX 1.7.0.
+- **Koşuldu:** `gradlew.bat :app:testDebugUnitTest assembleRelease --continue` (Windows) → 1345 test, 0 hata, 6 atlanan (`Store*Generator`, mevcut); `assembleRelease` ✅ (`lintVitalRelease` dahil).
+- **Koşuldu:** CI `build-test-lint` (head `e1096af`) ✅.
+- **Koşuldu:** Device Tests (run 45135181346, head `e1096af`) → `gmd-android-test` ✅ 84 test, 0 hata, 0 atlanan; `release-build` ✅.
+- **Koşulmadı:** Roborazzi altın kaydı. Compose sürümü değişmedi; CameraX önizlemesi ve açılış ekranı ekran görüntüsü testlerinde yer almıyor.
+- **Koşulmadı:** Gerçek cihazda kamera ile çekim. Emülatör Device Tests'i kamera akışının ekranlarını kapsıyor, CameraX donanım yolunu değil.
 
 ### 23 Kasım 2026 — #260 Dependabot toolchain: Gradle 9.9.2, AGP 9.5.2 (dal dependabot/gradle/build-toolchain-16f4bfb157)
 
@@ -347,35 +359,6 @@
 |---|---|
 | `verifyRoborazziDebug` | Windows'ta koşulmadı; PR'ın `build-test-lint` koşusunda. Kamera ikonu ve koyu tema gölgesi değiştiği için birkaç altın değişebilir; gerekirse `screenshot-record.yml` ile yenilenir. |
 | Device Tests | Koşulmadı; cihazda fiziksel klavye ile Tab gezinmesi elle denenmedi (JVM odak testiyle doğrulandı). |
-
-### 21 Kasım 2026 (dördüncü giriş) — #241 UI yenileme Faz 3+4a: ortak bileşenler ve Malzemeler ekranı (dal feature/241-ui-yenileme-faz3-malzemeler)
-
-**Ne değişti**
-
-| Kapsam | Değişiklik |
-|---|---|
-| Kapsam kararı | Faz 4 ikiye bölündü. 4a (Malzemeler) burada. Tarif detayı (4b) paralel oturumun #233'ü `RecipeContent`/`RecipesScreen`'e dokunduğu için #233 merge edildikten sonra yapılacak. Kayıtlı listesinin kart ızgarası, tabak illüstrasyonlarıyla (Faz 5) birlikte gelecek; görselsiz ızgara boş görünürdü. |
-| `BrandComponents.kt` (yeni) | `BrandCard` (`surfaceContainerLow`, 20dp, hafif gölge; tıklanabilir sürüm `Surface(onClick)`, rol `Button`, 48dp), `BrandPrimaryCta` (tam genişlik 56dp hap), `BrandIconBadge`. |
-| `IngredientsScreen` | Gradyan başlık → `primaryContainer` hero kart; giriş/kiler/porsiyon+süre/malzeme satırları beyaz kartlarda; harf rozetli malzeme satırları; "Ekle" yeşil ikon düğmesi (erişilebilir adı aynı string); "Tarif önerisi al" hap CTA. `KitchenReadinessCard` ve `QuotaIndicator` kart stili uyarlandı. |
-| `NeverZeroProgress` | İz rengi varsayılanı `outlineVariant` (`secondaryContainer` izi açık temada ~1,1:1 görünmüyordu, koyu temada kahverengiydi — #241 yorumundaki önceden var olan bulgu kapandı). |
-| İkonlar | `ic_auto_awesome`, `ic_photo_camera` — Material Icons (Apache-2.0) resmî path verisi; `material-icons-extended` eklenmedi. `docs/licenses.md` güncellendi. |
-| Altınlar | `screenshot-record.yml` (Linux, run 44890464015, `record-goldens: success`) 56 görüntüyü yeniledi; ardından dal `develop`'a (b60a510, #244 sonrası) rebase edildi — #244 altınlara dokunmadığı için altınlar geçerli. |
-
-**Nasıl doğrulandı (`feature/241-ui-yenileme-faz3-malzemeler`)**
-
-| Kapsam | Sonuç |
-|---|---|
-| `gradlew.bat :app:testDebugUnitTest lintDebug assembleRelease` (Windows, son kod) | ✅ 1114 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut, ilgisiz); `lintDebug` ✅; `assembleRelease` ✅. |
-| Yeni testler | `TraversalOrderTest`'e giriş kartının odak sırası (ad → miktar → birim → ekle → fotoğraftan tanı) — negatif doğrulandı (traversal indeksleri eşitlenince kırmızı); `IngredientsInitialTest` ("incir"/tr → "İ", "incir"/en → "I", "ılık" → "I", "şeker" → "Ş", boş → `null`, emoji bölünmez). |
-| Görsel kontrol | Ekran yerelde `recordRoborazziDebug` ile render edilip açık/koyu ve %200 font ölçeğinde gözle incelendi (yerel görüntüler commit'lenmedi); bulunan dört sorun (amber "Ekle", görünmeyen ilerleme izi, ikon eksikliği/yanıltıcı yıldız ikonu, yardım metni boşluğu) düzeltildi. |
-| Çapraz inceleme | Claude Sonnet (kodu OpenCode big-pickle yazdı; Antigravity havuzlarının dördü ve DeepSeek kotası dolu). Bulgular düzeltildi: TalkBack odak sırası değişmişti (Ekle, miktar/birimden önce okunuyordu); rozet baş harfi Türkçe büyük harfi bilmiyordu; tıklanabilir kartın ripple'ı köşeye kırpılmıyordu; eskimiş yorum. |
-
-**Koşulmayanlar**
-
-| Koşulmayan | Neden |
-|---|---|
-| `verifyRoborazziDebug` | Windows'ta koşulmadı (altınlar Linux'ta üretilir); doğrulama PR'ın `build-test-lint` koşusunda. |
-| Device Tests | Koşulmadı; `IngredientsScreen`'in davranışı/testTag'leri değişmedi, yalnız düzen. Cihazda TalkBack ile elle okuma sırası denenmedi (JVM `TraversalOrderTest` ile doğrulandı). |
 
 ## Coverage Geçmişi
 
