@@ -32,7 +32,7 @@
 | KSP | 2.3.14 — Kotlin 2.4.x destekli (KSP, Kotlin ile lockstep değildir) |
 | Compose BOM | 2026.09.00 |
 | Paging | 3.5.3 — `paging-runtime-ktx`, `paging-compose`, `room-paging`, `paging-testing` (issue #34) |
-| CameraX | 1.6.1 |
+| CameraX | 1.7.0 |
 | Compile / target / minimum SDK | 37 / 37 / 24 |
 | Kota sayacı testi Redis'i | `redis:7-alpine` — CI'da servis konteyneri, yerelde Docker (issue #82, ADR-0018) |
 | Activity Compose | 1.13.0 |
