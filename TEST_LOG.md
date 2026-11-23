@@ -1,7 +1,7 @@
 # Buzdolabı Sihirbazı — Test Günlüğü
 
 > Bu belge; her kod, kütüphane entegrasyonu ve özellik değişikliğiyle birlikte güncellenir.  
-> Son güncelleme: 19 Kasım 2026
+> Son güncelleme: 23 Kasım 2026
 
 ## Test Politikası
 
@@ -25,8 +25,8 @@
 
 | Bileşen | Sürüm |
 |---|---:|
-| Android Gradle Plugin | 9.5.1 — IDE sync için Android Studio Rabbit 2 (2026.2.2) veya üstü şart |
-| Gradle Wrapper | 9.9.1 |
+| Android Gradle Plugin | 9.5.2 — IDE sync için Android Studio Rabbit 2 (2026.2.2) veya üstü şart |
+| Gradle Wrapper | 9.9.2 |
 | JDK runtime / bytecode hedefi | Temurin 17.0.19 / Java 17 |
 | Kotlin / Compose Compiler | 2.4.21 |
 | KSP | 2.3.14 — Kotlin 2.4.x destekli (KSP, Kotlin ile lockstep değildir) |
@@ -42,6 +42,16 @@
 ## Son Durum
 
 > Son 15 giriş burada; daha eskileri ay ay [`docs/test-log-arsiv/`](docs/test-log-arsiv/) altında. Giriş eklenince en alttaki giriş ilgili ay dosyasının en üstüne taşınır.
+
+### 23 Kasım 2026 — #260 Dependabot toolchain: Gradle 9.9.2, AGP 9.5.2 (dal dependabot/gradle/build-toolchain-16f4bfb157)
+
+- **Değişti:**
+  - Dependabot: Gradle wrapper 9.9.1 → 9.9.2; `com.android.tools.build:gradle`, `com.android.application`, `com.android.test` 9.5.1 → 9.5.2.
+  - Elle eşitleme (`852d046`): `libs.versions.toml` `[versions] gradle` 9.9.2 ve bu dosyadaki sürüm tablosu (AGP 9.5.2, Gradle 9.9.2). İlk CI koşusunda `ToolchainVersionConsistencyTest` bu iki eksiği yakaladı (2 hata); kapı beklendiği gibi çalıştı.
+- **Koşuldu:** `gradlew.bat :app:testDebugUnitTest --tests "*ToolchainVersionConsistencyTest*" assembleRelease --rerun-tasks` (Windows) → 3 test, 0 hata, 0 atlanan; `assembleRelease` ✅ (`lintVitalRelease` dahil).
+- **Koşuldu:** CI `build-test-lint` (run 45129301302, head `852d046`) ✅. Aynı app paketi ilk koşuda 1345 test, 6 atlanan (`Store*Generator`, mevcut) sayıyordu; başarılı koşu Gradle çıktısında sayı basmıyor.
+- **Koşuldu:** Device Tests (run 45129295724, head `852d046`) → `gmd-android-test` ✅ 84 test, 0 hata, 0 atlanan; `release-build` ✅.
+- **Koşulmadı:** Roborazzi altın kaydı. Yalnız patch düzeyinde toolchain değişti; ekran kodu ve Compose sürümü aynı.
 
 ### 22 Kasım 2026 (sekizinci giriş) — #106 Web hesap ve veri silme sayfası (dal docs/106-web-silme-sayfasi)
 
@@ -366,34 +376,6 @@
 |---|---|
 | `verifyRoborazziDebug` | Windows'ta koşulmadı (altınlar Linux'ta üretilir); doğrulama PR'ın `build-test-lint` koşusunda. |
 | Device Tests | Koşulmadı; `IngredientsScreen`'in davranışı/testTag'leri değişmedi, yalnız düzen. Cihazda TalkBack ile elle okuma sırası denenmedi (JVM `TraversalOrderTest` ile doğrulandı). |
-
-### 21 Kasım 2026 (ikinci giriş) — #231 backend-deploy: env.json beş değişkeni silmesin, staging paket adı ortama göre (dal fix/231-backend-deploy-env)
-
-**Ne değişti**
-
-| Kapsam | Değişiklik |
-|---|---|
-| `.github/workflows/backend-deploy.yml` | `ANDROID_PACKAGE_NAME` `DEPLOY_ENV`'e göre üretiliyor: staging `com.fridgewizard.app.staging`, production `com.fridgewizard.app`. `GOOGLE_WEB_CLIENT_ID`, `ACCOUNT_ID_SALT`, `ACCOUNT_QUOTA_REQUESTS`, `LLM_DAILY_REQUEST_LIMIT`, `LLM_THINKING_BUDGET` `env.json`'a eklendi (`--env-vars-file` bunları her dağıtımda siliyordu). |
-| `${{ cond && X_PROD \|\| X_STAGING }}` deseni | Önceden var olan hata: `X_PROD` boşsa production'a sessizce staging değeri veriliyordu (`QUOTA_KEY_SALT` dahil 9 çift). Değerler artık `_PROD`/`_STAGING` olarak ayrı geçiyor, seçim betikte `DEPLOY_ENV`'e göre; production'da `_PROD` boşsa boş kalır. Desen sözleşme testiyle yasaklandı. |
-| `Application.kt` | `checkDeploymentReadiness`: `APP_ENV=production`'da `LLM_DAILY_REQUEST_LIMIT` zorunlu (fail-closed); `verify` işi eksikliği imaj gönderilmeden yakalar. |
-| `BackendDeployEnvContractTest` (yeni) | Backend'in okuduğu env anahtarları ile `env.json` karşılaştırılır; gerekçeli izin listesi; gerçek tarayıcı + `env.json` ayrıştırıcısı üzerinden mutasyon testi; secrets/vars `_PROD`/`_STAGING` eşlemesi testi. |
-| Test güncellemeleri | `DeploymentReadinessTest`, `BackendDeploySecretCoverageTest` güncellendi; `docs/backend-secrets.md`. |
-| Çapraz inceleme | Gemini 4 Neon (kod Gemini 4 Argon'dan; Antigravity Claude kotası dolu olduğu için yerine) yüksek önemli `&& \|\|` sızmasını ve sözleşme testindeki tarama açıklarını buldu, düzeltildi; DeepSeek ikinci inceleme yaptı (`verify` işinin ortam düzeyi değişkenleri göremediği notu belgeye eklendi). |
-
-**Nasıl doğrulandı (`fix/231-backend-deploy-env`)**
-
-| Kapsam | Sonuç |
-|---|---|
-| `gradlew.bat :shared:test :backend:test :app:testDebugUnitTest --rerun-tasks` (Windows, develop b60a510 üzerine rebase sonrası) | ✅ shared 7/7; backend 533 test, 0 hata, 12 atlanan (canlı eval ve Redis entegrasyonu — mevcut, ortam koşullu); app 1114 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut); `BackendDeployEnvContractTest` 10/10. |
-
-**Koşulmayanlar**
-
-| Koşulmayan | Neden |
-|---|---|
-| Staging uçtan uca doğrulaması (staging APK ile `/api/v1/auth/token` → `/api/v1/recipes/generate`, `backend-deploy: success`) | #178 secret'ları tanımlı olmadığı için koşulamadı; backend-deploy işi hâlâ `skipped`. |
-| Workflow betiği gerçek bir GitHub runner'da koşması | Koşmadı (dağıtım atlanıyor); doğrulama metin tabanlı sözleşme testleriyle sınırlı. |
-| Atlanan 12 backend testi | `LiveModelEvalTest`/`LiveRecognitionEvalTest` (ücretli anahtar), `RedisQuotaStoreIntegrationTest` (Redis) — mevcut, bu işle ilgisiz. App'te 6 atlanan `Store*Generator` — mevcut. |
-| Device Tests | Koşulmadı; istemci davranışı değişmedi. |
 
 ## Coverage Geçmişi
 
