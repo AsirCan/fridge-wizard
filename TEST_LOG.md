@@ -30,10 +30,10 @@
 | JDK runtime / bytecode hedefi | Temurin 17.0.19 / Java 17 |
 | Kotlin / Compose Compiler | 2.4.21 |
 | KSP | 2.3.14 — Kotlin 2.4.x destekli (KSP, Kotlin ile lockstep değildir) |
-| Compose BOM | 2026.09.00 |
+| Compose BOM | 2026.11.01 |
 | Paging | 3.5.3 — `paging-runtime-ktx`, `paging-compose`, `room-paging`, `paging-testing` (issue #34) |
 | CameraX | 1.7.0 |
-| Compile / target / minimum SDK | 37 / 37 / 24 |
+| Compile / target / minimum SDK | 37.1 / 37 / 24 |
 | Kota sayacı testi Redis'i | `redis:7-alpine` — CI'da servis konteyneri, yerelde Docker (issue #82, ADR-0018) |
 | Activity Compose | 1.13.0 |
 | Lifecycle | 2.11.0 |
@@ -42,6 +42,17 @@
 ## Son Durum
 
 > Son 15 giriş burada; daha eskileri ay ay [`docs/test-log-arsiv/`](docs/test-log-arsiv/) altında. Giriş eklenince en alttaki giriş ilgili ay dosyasının en üstüne taşınır.
+
+### 23 Kasım 2026 (üçüncü giriş) — #262 compileSdk 37.1 ve Compose BOM 2026.11.01 (dal chore/compilesdk-37-1-compose-bom)
+
+- **Değişti:**
+  - `build-logic`: `COMPILE_SDK_MINOR = 1`; uygulama ve test modülü eklentileri `release(37) { minorApiLevel = 1 }` ile derleniyor. `targetSdk` 37 ve `minSdk` 24 değişmedi.
+  - `composeBom` 2026.09.00 → 2026.11.01 (Compose 1.13.0). Bu BOM compileSdk 37.1 istediği için #261'den ayrılmıştı.
+  - Sürüm tablosu (Compose BOM, Compile SDK 37.1) ve README platform satırı.
+- **Koşuldu:** `gradlew.bat :app:testDebugUnitTest lintDebug assembleRelease compileDebugAndroidTestKotlin --continue` (Windows) → 1345 test, 0 hata, 6 atlanan (`Store*Generator`, mevcut); `checkDebugAarMetadata` ✅; lint ✅; `assembleRelease` ✅. SDK Platform 37.1 AGP tarafından kuruldu.
+- **Koşuldu:** CI `build-test-lint` (run 45141366168, head `8345093`) ✅. "Görsel regresyon kapısı" adımı (`verifyRoborazziDebug`, Linux) koştu ve geçti; Compose 1.13 hiçbir altını değiştirmedi.
+- **Koşuldu:** Device Tests (run 45141333824, head `8345093`) → `gmd-android-test` ✅ 84 test, 0 hata, 0 atlanan; `release-build` ✅.
+- **Koşulmadı:** Altın yeniden kaydı. Doğrulama kapısı farksız geçtiği için gerekmedi.
 
 ### 23 Kasım 2026 (ikinci giriş) — #261 Dependabot minor-and-patch, Compose BOM hariç (dal dependabot/gradle/minor-and-patch-342dd1b214)
 
@@ -334,31 +345,6 @@
 | `workflow_dispatch` ile boş secret'lı `release.yml` koşusu | Koşulmadı; negatif doğrulama yerel Gradle koşusuyla yapıldı (issue bunu kabul ediyor). |
 | `AccountSignInFlowTest`: 4 test → 2 test (cihaz testleri 81 → 79) | Giriş kullanılamıyorken Ayarlar'daki Hesap bölümü artık gizlendiği için, Hesap ekranına Ayarlar üzerinden giden dört test (`hesapEkraniGirisinIstegeBagliOldugunuSoyler`, `debugDerlemesindeGirisKapaliOlduguYaziyor`, `cikisNotuCikisDugmesiyleBirlikteVarOlur`, `geriDugmesiAyarlaraDoner`) kaldırıldı; yerine Ayarlar davranışını sınayan iki test geldi (`ayarlarHesapGirisiDerlemeUygunlugunaUyar`, `yerelVeriSilmeAyarlardaErisilebilir`). Sonuç: gerçek `AccountScreen` + gezinme + Hilt bileşimi artık hiçbir cihaz testinde koşmuyor. v1.0'da ekran kullanıcıya görünmüyor; giriş v1.1'de yeniden açılırken (#236) testler geri getirilmeli — kabul ölçütü #236'ya yazıldı. Testleri şimdi geri getirmek için Hesap ekranına doğrudan ulaşan bir yol ya da Hilt test altyapısı gerekiyordu; bu PR'ın kapsamı dışında bırakıldı. |
 | `verifyRoborazziDebug` | Windows'ta koşulmadı (altınlar Linux'ta); PR'ın `build-test-lint` koşusunda. Ayarlar ekranı görüntüleri varsayılan "giriş kullanılabilir" durumunda çizildiği için altın değişikliği beklenmiyor. |
-
-### 21 Kasım 2026 (beşinci giriş) — #241 düzeltme: Malzemeler giriş kartında klavye odak tuzağı (dal fix/241-odak-tuzagi)
-
-**Ne değişti**
-
-| Kapsam | Değişiklik |
-|---|---|
-| Odak tuzağı (WCAG 2.1.2, yüksek) | #246'da TalkBack okuma sırasını korumak için eklenen `focusProperties`, malzeme giriş kartında kapalı döngü kuruyordu (`ingredient_name_input.previous = scan_button`, `scan_button.next = ingredient_name_input`). Klavye Tab / IME "Sonraki" ile karttan çıkılamıyor; porsiyon, süre ve "Tarif önerisi al"a ulaşılamıyordu. İki döngüsel atama kaldırıldı; kart içi geçiş ve `traversalIndex` ile okuma sırası korundu. |
-| Bulan | #246 merge edildikten sonra Gemini 4 Neon salt-okunur denetimi (kodu OpenCode big-pickle yazmıştı; Claude Sonnet incelemesi ve birim testleri yakalamamıştı — testler yalnız okuma sırasına bakıyordu). |
-| Aynı denetimden | `ic_photo_camera.xml`'de eksik kopyalanan merkez lens dairesi eklendi; `BrandCard` gölgesi koyu temada 0dp (KDoc ile davranış eşitlendi); kullanılmayan `BrandIconBadge(imageVector)` aşırı yüklemesi, yinelenen `minimumInteractiveComponentSize`, kullanılmayan import ve varsayılanla özdeş `trackColor` argümanı kaldırıldı; `IngredientCard` yerel ayarı `ConfigurationCompat` ile null'a karşı korundu. |
-| `HeroHeader` | İki madde (açıklama metninin renk rolü, ters anlamlı KDoc) Faz 5 dalında düzeltiliyor (o bölge orada yeniden yazıldı). |
-
-**Nasıl doğrulandı (`fix/241-odak-tuzagi`)**
-
-| Kapsam | Sonuç |
-|---|---|
-| Yeni test `TraversalOrderTest.malzemeGirisKartiOdakTuzagiKurmazVeKartDisinaCikar` | Düzeltme ÖNCESİ kırmızı (`scan_button` üzerinde `moveFocus(Next)` odağı `ingredient_name_input`'a sardı), sonrası yeşil. |
-| `gradlew.bat :app:testDebugUnitTest lintDebug assembleRelease` (Windows, son kod) | ✅ 1120 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut, ilgisiz); `lintDebug` ✅; `assembleRelease` ✅. |
-
-**Koşulmayanlar**
-
-| Koşulmayan | Neden |
-|---|---|
-| `verifyRoborazziDebug` | Windows'ta koşulmadı; PR'ın `build-test-lint` koşusunda. Kamera ikonu ve koyu tema gölgesi değiştiği için birkaç altın değişebilir; gerekirse `screenshot-record.yml` ile yenilenir. |
-| Device Tests | Koşulmadı; cihazda fiziksel klavye ile Tab gezinmesi elle denenmedi (JVM odak testiyle doğrulandı). |
 
 ## Coverage Geçmişi
 

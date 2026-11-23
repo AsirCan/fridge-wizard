@@ -646,7 +646,7 @@ fiyat" olarak sunulmaz.
 | Performans | Macrobenchmark 1.5.0-rc02, Baseline Profile, ProfileInstaller 1.4.1 |
 | Build | Gradle 9.7.1, AGP 9.3.2, Kotlin DSL, Version Catalog, `build-logic` convention plugin'leri |
 | Java | JDK 17 |
-| Android | minSdk 24, targetSdk 37, compileSdk 37 |
+| Android | minSdk 24, targetSdk 37, compileSdk 37.1 |
 
 Sabitlenmiş sürümlerin tamamı [`gradle/libs.versions.toml`](gradle/libs.versions.toml)
 içinde yönetilir ve `ToolchainVersionConsistencyTest` ile [`TEST_LOG.md`](TEST_LOG.md)

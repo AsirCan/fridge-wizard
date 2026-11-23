@@ -15,6 +15,13 @@ import org.gradle.kotlin.dsl.withType
  * görülür.
  */
 internal const val COMPILE_SDK = 37
+
+/**
+ * `compileSdk` ara sürümü (37.1). Compose 1.13 (BOM 2026.11.01) AAR
+ * metadata'sında 37.1 ister; 37.0 ile `checkDebugAarMetadata` düşer.
+ * Yalnız derleme API'sini açar; `targetSdk` ve çalışma zamanı davranışı değişmez.
+ */
+internal const val COMPILE_SDK_MINOR = 1
 internal const val MIN_SDK = 24
 internal const val TARGET_SDK = 37
 
