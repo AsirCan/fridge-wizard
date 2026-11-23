@@ -25,8 +25,8 @@
 
 | Bileşen | Sürüm |
 |---|---:|
-| Android Gradle Plugin | 9.5.1 — IDE sync için Android Studio Rabbit 2 (2026.2.2) veya üstü şart |
-| Gradle Wrapper | 9.9.1 |
+| Android Gradle Plugin | 9.5.2 — IDE sync için Android Studio Rabbit 2 (2026.2.2) veya üstü şart |
+| Gradle Wrapper | 9.9.2 |
 | JDK runtime / bytecode hedefi | Temurin 17.0.19 / Java 17 |
 | Kotlin / Compose Compiler | 2.4.21 |
 | KSP | 2.3.14 — Kotlin 2.4.x destekli (KSP, Kotlin ile lockstep değildir) |
