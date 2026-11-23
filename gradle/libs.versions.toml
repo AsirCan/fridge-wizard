@@ -4,9 +4,9 @@ agp = "9.5.1"
 gradle = "9.9.1"
 jdk = "17"
 kotlin = "2.4.21"
-composeBom = "2026.09.00"
+composeBom = "2026.11.01"
 coreKtx = "1.19.1"
-coreSplashscreen = "1.0.1"
+coreSplashscreen = "1.2.0"
 activityCompose = "1.13.0"
 appcompat = "1.8.0"
 lifecycle = "2.11.0"
@@ -43,10 +43,10 @@ navigationCompose = "2.10.2"
 hiltNavigationCompose = "1.4.0"
 materialIconsCore = "1.7.8"
 exifinterface = "1.4.2"
-camerax = "1.6.1"
+camerax = "1.7.0"
 # Üretim BFF'i (ADR-0006). Yalnız :backend modülünde kullanılır.
 ktor = "3.6.1"
-logback = "1.6.6"
+logback = "1.6.8"
 # Android uygulamasında `...plugin.android` marker'ı uygulanır: base plugin
 # yalnız elle çağrılan task'ları (exportLibraryDefinitions) kaydeder, veriyi
 # build'e bağlamaz. 11.2.3'te bu ayrım yoktu ve AGP 9'un variant API'siyle
@@ -56,7 +56,7 @@ aboutlibraries = "15.3.0"
 # ekran görüntüsü testleri emülatör istemez, `build-test-lint` içinde kapı olur.
 roborazzi = "1.79.0"
 # Roborazzi'nin altında Android çalışma zamanını JVM'de canlandıran katman.
-robolectric = "4.18"
+robolectric = "4.18.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
