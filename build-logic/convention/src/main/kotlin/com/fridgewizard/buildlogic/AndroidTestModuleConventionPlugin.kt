@@ -30,7 +30,7 @@ class AndroidTestModuleConventionPlugin : Plugin<Project> {
 
         extensions.configure<TestExtension> {
             compileSdk {
-                version = release(COMPILE_SDK)
+                version = release(COMPILE_SDK) { minorApiLevel = COMPILE_SDK_MINOR }
             }
 
             defaultConfig {
