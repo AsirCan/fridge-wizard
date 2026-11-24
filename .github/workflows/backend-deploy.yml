@@ -17,11 +17,13 @@
 #   QUOTA_KEY_SALT_STAGING / QUOTA_KEY_SALT_PROD (Redis varsa zorunlu)
 #   ACCOUNT_ID_SALT_STAGING / ACCOUNT_ID_SALT_PROD (Google ile giriş açıksa zorunlu)
 #
-# Ortam başına Actions variables (docs/backend-secrets.md, issue #231):
+# Ortam başına Actions variables (docs/backend-secrets.md, issue #231, #237):
 #   LLM_DAILY_REQUEST_LIMIT_STAGING / LLM_DAILY_REQUEST_LIMIT_PROD (production'da zorunlu)
 #   LLM_THINKING_BUDGET_STAGING / LLM_THINKING_BUDGET_PROD
 #   ACCOUNT_QUOTA_REQUESTS_STAGING / ACCOUNT_QUOTA_REQUESTS_PROD
 #   GOOGLE_WEB_CLIENT_ID_STAGING / GOOGLE_WEB_CLIENT_ID_PROD
+#   MIN_SUPPORTED_VERSION_CODE_STAGING / MIN_SUPPORTED_VERSION_CODE_PROD
+#   DISABLED_FEATURES_STAGING / DISABLED_FEATURES_PROD
 
 name: Backend Deploy
 
@@ -356,6 +358,10 @@ jobs:
           LLM_DAILY_REQUEST_LIMIT_STAGING: ${{ vars.LLM_DAILY_REQUEST_LIMIT_STAGING }}
           LLM_THINKING_BUDGET_PROD: ${{ vars.LLM_THINKING_BUDGET_PROD }}
           LLM_THINKING_BUDGET_STAGING: ${{ vars.LLM_THINKING_BUDGET_STAGING }}
+          MIN_SUPPORTED_VERSION_CODE_PROD: ${{ vars.MIN_SUPPORTED_VERSION_CODE_PROD }}
+          MIN_SUPPORTED_VERSION_CODE_STAGING: ${{ vars.MIN_SUPPORTED_VERSION_CODE_STAGING }}
+          DISABLED_FEATURES_PROD: ${{ vars.DISABLED_FEATURES_PROD }}
+          DISABLED_FEATURES_STAGING: ${{ vars.DISABLED_FEATURES_STAGING }}
           GOOGLE_SERVICE_ACCOUNT_EMAIL: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_EMAIL }}
           GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY }}
         run: |
@@ -439,6 +445,10 @@ jobs:
               "TRUSTED_PROXY_HOPS": "1",
               "QUOTA_REDIS_URL": pick_env("QUOTA_REDIS_URL"),
               "QUOTA_KEY_SALT": pick_env("QUOTA_KEY_SALT"),
+              # Zorunlu güncelleme kapısı ve özellik bazlı kill switch (issue #237);
+              # boşsa kapalı kalır, production asla staging değerine düşmez.
+              "MIN_SUPPORTED_VERSION_CODE": pick_env("MIN_SUPPORTED_VERSION_CODE"),
+              "DISABLED_FEATURES": pick_env("DISABLED_FEATURES"),
           }
           with open(env_path, "w", encoding="utf-8") as f:
               json.dump(env, f)
@@ -503,18 +513,170 @@ jobs:
 
       # Üretim modunda paylaşılan anahtarın kabul edilmediğini doğrular
       # (ADR-0008 Karar 1). Yanlış AUTH_MODE ile dağıtım burada yakalanır.
+      #
+      # `X-App-Version: 2147483647` sürüm kapısını geçip doğrudan kimlik
+      # doğrulama ve kill switch katmanlarını sınar (issue #237):
+      # - Kimlik doğrulama denetimi `DISABLED_FEATURES` içinde olmayan ilk
+      #   korumalı uca (sıra: recipes_generate, recipes_import,
+      #   ingredients_recognize, reports) yapılır ve 401/403 bekler; dördü de
+      #   kapalıysa `/api/v1/auth/token` ucu geçersiz belirteçle sınanır.
+      # - `DISABLED_FEATURES` içindeki her kapalı uç için ayrıca
+      #   503 `FEATURE_DISABLED` yanıtı doğrulanır.
+      # Ortama özgü değişkenler `_PROD` / `_STAGING` olarak ayrı geçirilir;
+      # production'da boşsa asla staging değerine düşmez.
       - name: Smoke test — korumasız istek reddediliyor
+        env:
+          DEPLOY_ENV: ${{ steps.env.outputs.environment }}
+          DISABLED_FEATURES_PROD: ${{ vars.DISABLED_FEATURES_PROD }}
+          DISABLED_FEATURES_STAGING: ${{ vars.DISABLED_FEATURES_STAGING }}
         run: |
           set -euo pipefail
+          if [ "$DEPLOY_ENV" = "production" ]; then
+            ACTIVE_DISABLED_FEATURES="${DISABLED_FEATURES_PROD:-}"
+          else
+            ACTIVE_DISABLED_FEATURES="${DISABLED_FEATURES_STAGING:-}"
+          fi
+
+          feature_path() {
+            case "$1" in
+              recipes_generate) printf '%s' "/api/v1/recipes/generate" ;;
+              recipes_import) printf '%s' "/api/v1/recipes/import" ;;
+              ingredients_recognize) printf '%s' "/api/v1/ingredients/recognize" ;;
+              reports) printf '%s' "/api/v1/reports" ;;
+              *) return 1 ;;
+            esac
+          }
+
+          feature_payload() {
+            case "$1" in
+              recipes_generate) printf '%s' '{"ingredients":[{"name":"yumurta"}]}' ;;
+              recipes_import) printf '%s' '{"url":"https://ornek.test/tarif"}' ;;
+              ingredients_recognize) printf '%s' '{"imageBase64":"aGVsbG8="}' ;;
+              reports) printf '%s' '{}' ;;
+              *) return 1 ;;
+            esac
+          }
+
+          is_feature_disabled() {
+            local target="$1"
+            if [ -z "$ACTIVE_DISABLED_FEATURES" ]; then
+              return 1
+            fi
+            local raw_feature trimmed
+            local -a FEATURES=()
+            IFS=',' read -ra FEATURES <<< "$ACTIVE_DISABLED_FEATURES"
+            for raw_feature in "${FEATURES[@]}"; do
+              trimmed="$(printf '%s' "$raw_feature" | tr -d '[:space:]')"
+              if [ "$trimmed" = "$target" ]; then
+                return 0
+              fi
+            done
+            return 1
+          }
+
           URL="${{ steps.deploy.outputs.url }}"
-          STATUS=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 \
-            -X POST "$URL/api/v1/recipes/generate" \
+          RESP_FILE=$(mktemp)
+          trap 'rm -f "$RESP_FILE"' EXIT
+
+          # 1) Kimlik doğrulama denetimi: kapalı olmayan ilk korumalı uç; dördü de
+          # kapalıysa `/api/v1/auth/token` geçersiz belirteçle sınanır.
+          AUTH_TARGET=""
+          for candidate in recipes_generate recipes_import ingredients_recognize reports; do
+            if ! is_feature_disabled "$candidate"; then
+              AUTH_TARGET="$candidate"
+              break
+            fi
+          done
+
+          if [ -n "$AUTH_TARGET" ]; then
+            AUTH_PATH="$(feature_path "$AUTH_TARGET")"
+            AUTH_PAYLOAD="$(feature_payload "$AUTH_TARGET")"
+            STATUS=$(curl -sS -o "$RESP_FILE" -w '%{http_code}' --max-time 20 \
+              -X POST "$URL$AUTH_PATH" \
+              -H 'X-App-Version: 2147483647' \
+              -H 'Content-Type: application/json' \
+              -H 'X-API-Key: gecersiz' \
+              -d "$AUTH_PAYLOAD" || true)
+            BODY=$(cat "$RESP_FILE")
+            if [ "$STATUS" != "401" ] && [ "$STATUS" != "403" ]; then
+              echo "HATA: korumasız istek ($AUTH_PATH) $STATUS döndü (yanıt: $BODY); 401/403 bekleniyordu."
+              echo "AUTH_MODE yanlış yapılandırılmış olabilir."
+              exit 1
+            fi
+            echo "Kimlik doğrulama zorunlu ($AUTH_PATH -> $STATUS)."
+          else
+            STATUS=$(curl -sS -o "$RESP_FILE" -w '%{http_code}' --max-time 20 \
+              -X POST "$URL/api/v1/auth/token" \
+              -H 'X-App-Version: 2147483647' \
+              -H 'Content-Type: application/json' \
+              -d '{"integrityToken":"gecersiz!belirtec"}' || true)
+            BODY=$(cat "$RESP_FILE")
+            if [ "$STATUS" != "401" ] && [ "$STATUS" != "403" ]; then
+              echo "HATA: tüm özellikler kapalıyken /api/v1/auth/token geçersiz belirteçle $STATUS döndü (yanıt: $BODY); 401/403 bekleniyordu."
+              echo "AUTH_MODE yanlış yapılandırılmış olabilir."
+              exit 1
+            fi
+            echo "Kimlik doğrulama zorunlu (/api/v1/auth/token -> $STATUS; tüm korumalı özellikler kapalı)."
+          fi
+
+          # 2) Kill switch denetimi: kapalı olan her uç 503 FEATURE_DISABLED dönmeli.
+          for feature in recipes_generate recipes_import ingredients_recognize reports; do
+            if is_feature_disabled "$feature"; then
+              FEATURE_PATH="$(feature_path "$feature")"
+              FEATURE_PAYLOAD="$(feature_payload "$feature")"
+              STATUS=$(curl -sS -o "$RESP_FILE" -w '%{http_code}' --max-time 20 \
+                -X POST "$URL$FEATURE_PATH" \
+                -H 'X-App-Version: 2147483647' \
+                -H 'Content-Type: application/json' \
+                -H 'X-API-Key: gecersiz' \
+                -d "$FEATURE_PAYLOAD" || true)
+              BODY=$(cat "$RESP_FILE")
+              if [ "$STATUS" != "503" ] || ! printf '%s' "$BODY" | grep -q '"FEATURE_DISABLED"'; then
+                echo "HATA: $feature kill switch açıkken ($FEATURE_PATH) $STATUS döndü (yanıt: $BODY); 503 ve FEATURE_DISABLED bekleniyordu."
+                exit 1
+              fi
+              echo "Kill switch etkin: $feature ($FEATURE_PATH) 503 FEATURE_DISABLED döndü."
+            fi
+          done
+
+      # Sürüm tabanı tanımlıysa başlıksız istek 426 UPGRADE_REQUIRED almalı,
+      # `/health` ise muaf kalarak 200 dönmelidir (issue #237, ADR-0026 Karar 2).
+      # Ortama özgü değişkenler `_PROD` / `_STAGING` olarak ayrı geçirilir;
+      # production'da boşsa asla staging değerine düşmez.
+      - name: Smoke test — zorunlu güncelleme kapısı
+        env:
+          DEPLOY_ENV: ${{ steps.env.outputs.environment }}
+          MIN_SUPPORTED_VERSION_CODE_PROD: ${{ vars.MIN_SUPPORTED_VERSION_CODE_PROD }}
+          MIN_SUPPORTED_VERSION_CODE_STAGING: ${{ vars.MIN_SUPPORTED_VERSION_CODE_STAGING }}
+        run: |
+          set -euo pipefail
+          if [ "$DEPLOY_ENV" = "production" ]; then
+            ACTIVE_MIN_VERSION="${MIN_SUPPORTED_VERSION_CODE_PROD:-}"
+          else
+            ACTIVE_MIN_VERSION="${MIN_SUPPORTED_VERSION_CODE_STAGING:-}"
+          fi
+          ACTIVE_MIN_VERSION="$(printf '%s' "$ACTIVE_MIN_VERSION" | tr -d '[:space:]')"
+          if [ -z "$ACTIVE_MIN_VERSION" ]; then
+            echo "MIN_SUPPORTED_VERSION_CODE boş ($DEPLOY_ENV); zorunlu güncelleme kapısı smoke testi atlandı."
+            exit 0
+          fi
+
+          URL="${{ steps.deploy.outputs.url }}"
+          RESP_FILE=$(mktemp)
+          trap 'rm -f "$RESP_FILE"' EXIT
+          STATUS=$(curl -sS -o "$RESP_FILE" -w '%{http_code}' --max-time 20 \
+            -X POST "$URL/api/v1/auth/token" \
             -H 'Content-Type: application/json' \
-            -H 'X-API-Key: gecersiz' \
-            -d '{"ingredients":[{"name":"yumurta"}]}' || true)
-          if [ "$STATUS" != "401" ] && [ "$STATUS" != "403" ]; then
-            echo "HATA: korumasız istek $STATUS döndü; 401/403 bekleniyordu."
-            echo "AUTH_MODE yanlış yapılandırılmış olabilir."
+            -d '{"integrityToken":"smoke"}' || true)
+          BODY=$(cat "$RESP_FILE")
+          if [ "$STATUS" != "426" ] || ! printf '%s' "$BODY" | grep -q '"UPGRADE_REQUIRED"'; then
+            echo "HATA: MIN_SUPPORTED_VERSION_CODE=$ACTIVE_MIN_VERSION iken başlıksız POST /api/v1/auth/token $STATUS döndü (yanıt: $BODY); 426 ve UPGRADE_REQUIRED bekleniyordu."
             exit 1
           fi
-          echo "Kimlik doğrulama zorunlu ($STATUS)."
+
+          HEALTH_STATUS=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$URL/health" || true)
+          if [ "$HEALTH_STATUS" != "200" ]; then
+            echo "HATA: sürüm kapısı açıkken /health $HEALTH_STATUS döndü; 200 bekleniyordu."
+            exit 1
+          fi
+          echo "Zorunlu güncelleme kapısı etkin (MIN_SUPPORTED_VERSION_CODE=$ACTIVE_MIN_VERSION; /api/v1/auth/token -> 426 UPGRADE_REQUIRED, /health -> 200)."
