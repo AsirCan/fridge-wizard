@@ -14,6 +14,9 @@ on:
   # PR taranmadan merge edilirse, sızan sır ancak haftalık zamanlanmış koşuda
   # ya da develop'a ulaştığında görülür.
   pull_request:
+  # Push koşusu bilinçli olarak filtresiz kalıyor: koşu başına <1 dk ve
+  # develop'ta admin bypass açık; PR'sız bir push'u anında tarayan tek kapı bu
+  # (bkz. docs/ci-cd.md § Merge sonrası push koşusu).
   push:
     branches: [develop, main]
   schedule:

@@ -1,7 +1,8 @@
 # PR doğrulama pipeline'ı (issue #5)
 #
-# Her PR'da ve develop/main push'unda koşar: unit test + lint + debug derleme.
-# Coverage raporu artefakt olarak yüklenir. `main` ve `develop` üzerindeki
+# Her PR'da koşar: unit test + lint + debug derleme. develop/main push'unda
+# yalnız Gradle önbellek anahtarını değiştiren dosyalar değiştiyse koşar
+# (aşağısı). Coverage raporu artefakt olarak yüklenir. `main` ve `develop` üzerindeki
 # branch protection bu workflow'un job adını ("build-test-lint") required
 # check olarak bekler — job adını değiştirirsen korumayı da güncelle
 # (bkz. docs/ci-cd.md).
@@ -19,8 +20,31 @@ on:
   # doğrulanmış gibi durur — filtrenin tasarruf ettiği CI dakikası bu riski
   # karşılamıyor.
   pull_request:
+  # Push koşusunun asıl görevi Gradle önbelleğini **yazmak**: PR koşuları
+  # `cache-read-only`, bu yüzden önbelleğin tek yazıcısı develop/main push'u.
+  # Önbellek anahtarı (`setup-java-Linux-x64-gradle-<hash>`) yalnız aşağıdaki
+  # derleme dosyalarının hash'inden üretilir ve tam eşleşme ister; bu dosyalar
+  # değişmeyen bir merge'de anahtar zaten vardır, push koşusu hiçbir şey
+  # yazmaz ve PR'da doğrulanmış kodu ikinci kez doğrular. Kasım 2026'da 35
+  # push koşusunun 25'i böyleydi (~250 dk). Karar ve kalan risk:
+  # docs/ci-cd.md § Merge sonrası push koşusu.
+  #
+  # Liste setup-java'nın gradle anahtar desenlerinin aynısı + bu workflow
+  # dosyası. Bir anahtar dosyası eksik kalırsa doğrulama kırılmaz; yalnız PR
+  # koşuları soğuk önbellekle (~2 kat uzun) koşar.
   push:
     branches: [develop, main]
+    paths:
+      - "**/*.gradle*"
+      - "**/gradle-wrapper.properties"
+      - "buildSrc/**/Versions.kt"
+      - "buildSrc/**/Dependencies.kt"
+      - "gradle/*.versions.toml"
+      - "**/versions.properties"
+      - ".github/workflows/pr-validation.yml"
+  # Önbellek 7 gün okunmazsa GitHub siler. Uzun bir aradan sonra PR'lar soğuk
+  # koşarsa önbelleği yeniden yazmak için: gh workflow run pr-validation.yml --ref develop
+  workflow_dispatch:
 
 concurrency:
   group: pr-validation-${{ github.workflow }}-${{ github.ref }}
