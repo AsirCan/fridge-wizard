@@ -46,11 +46,15 @@ import io.ktor.server.response.respond
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
+import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.time.Duration
 
@@ -76,14 +80,32 @@ private const val MAX_REPORT_TEXT_CHARS =
 private const val MAX_REPORT_BODY_BYTES = MAX_REPORT_TEXT_CHARS * 3 + 8 * 1024
 private const val MAX_IMAGE_BYTES = 4 * 1024 * 1024
 
+/**
+ * Görsel tanıma ucu ham gövde üst sınırı: Base64 genişlemesi (~%37) ve JSON
+ * çerçevesi nedeniyle [MAX_IMAGE_BYTES]'tan ~%40 yüksektir (~5,6 MB).
+ */
+private const val MAX_RECOGNIZE_BODY_BYTES = (MAX_IMAGE_BYTES * 7) / 5
+
 /** Gövde okuma parça boyutu. */
 private const val READ_CHUNK_BYTES = 8 * 1024
 
 /**
- * Sınırı aşan gövdede boşa okunacak en fazla bayt. Boşaltma istemcinin 413'ü
- * okuyabilmesi içindir; sınırsız olması sınırın kendisini anlamsız kılar.
+ * Sınırı aşan gövdede (413 akışı) boşa okunacak en fazla bayt. Boşaltma
+ * istemcinin 413'ü okuyabilmesi içindir; sınırsız olması sınırın kendisini
+ * anlamsız kılar.
  */
 private const val MAX_DRAIN_BYTES = 1024 * 1024
+
+/**
+ * Erken 426/503 reddinden önce gövde boşaltmanın en uzun süresi (issue #237).
+ *
+ * Sürüm kapısı ve kill switch IP hız sınırından **önce** çalışır; yavaş veya
+ * duraklayan bir istemcinin bağlantıyı süresiz tutmasını engellemek için süre
+ * sınırı zorunludur. 5 saniye, mobil bağlantıda meşru bir fotoğraf gövdesinin
+ * (~3-5 MB) akıp istemcinin 426/503 yanıtını temiz okumasına pay bırakırken
+ * yavaş saldırı etkisini dar tutar.
+ */
+private const val GATE_DRAIN_TIMEOUT_MILLIS = 5_000L
 
 private val bodyJson = Json { ignoreUnknownKeys = true }
 
@@ -167,7 +189,20 @@ fun Application.configureRouting(
         ReportRequestLimits.MAX_REPORTS_PER_HOUR_PER_IP,
         Duration.ofHours(1),
     ),
+    /**
+     * İstemcinin desteklenen en düşük `versionCode` değeri (issue #237).
+     * `null` ise sürüm kapısı kapalıdır; `>= 1` ise `/health` hariç
+     * `/api/v1` altındaki uçlarda kimlik doğrulama ve kotadan **önce** uygulanır.
+     */
+    minSupportedVersionCode: Int? = null,
+    /**
+     * Yönetimsel kill switch ile kapatılan özellikler (issue #237).
+     * Sürüm kapısından hemen sonra, kimlik doğrulama ve kotadan **önce**
+     * uygulanır; kapalı uç `503 FEATURE_DISABLED` (Retry-After'sız) döner.
+     */
+    disabledFeatures: Set<Feature> = emptySet(),
 ) {
+    FeatureGate.validateConfig(minSupportedVersionCode, disabledFeatures)
     val contentReportRecorder = ContentReportRecorder(contentReportStore)
     routing {
         get("/health") {
@@ -185,11 +220,12 @@ fun Application.configureRouting(
             /**
              * Bütünlük belirtecini kısa ömürlü erişim belirteciyle takas eder.
              *
-             * Kota **kimlik doğrulamadan önce** adres bazında uygulanır: aksi
-             * halde bu uç nokta, bütünlük doğrulamasını (ve dolayısıyla Play
-             * Integrity kotasını) sınırsız zorlamak için kullanılabilirdi.
+             * Sürüm kapısı en başta, ardından kota **kimlik doğrulamadan önce**
+             * adres bazında uygulanır: aksi halde eski istemciler ya da saldırganlar
+             * bütünlük doğrulamasını (ve Play Integrity kotasını) zorlayabilirdi.
              */
             post("/api/v1/auth/token") {
+                call.enforceVersionGate(minSupportedVersionCode)
                 ipRateLimiter.enforce(call.addressKey(clientAddressResolver))
                 val body = call.receiveJson<AuthTokenRequest>(MAX_JSON_BODY_BYTES)
                 val integrityToken = body.integrityToken
@@ -215,13 +251,12 @@ fun Application.configureRouting(
             /**
              * Google ile giriş için tek kullanımlık nonce üretir (issue #103).
              *
-             * Kota burada da **kimlik doğrulamadan önce** adres bazında
-             * uygulanır: `/auth/token` ile birebir aynı gerekçe. Nonce üretimi
-             * ucuz olsa da korumasız bir uç nokta, giriş akışının ilk adımını
-             * bedava bir yüzeye çevirirdi.
+             * Sürüm kapısı en başta, ardından kota **kimlik doğrulamadan önce**
+             * adres bazında uygulanır: `/auth/token` ile birebir aynı gerekçe.
              */
             if (nonceService != null) {
                 post("/api/v1/auth/nonce") {
+                    call.enforceVersionGate(minSupportedVersionCode)
                     ipRateLimiter.enforce(call.addressKey(clientAddressResolver))
                     val issued = nonceService.issue()
                     call.respond(
@@ -237,12 +272,12 @@ fun Application.configureRouting(
              * Play Integrity belirtecini sunucuya bağlayan tek kullanımlık nonce
              * üretir (denetim bulgusu K6).
              *
-             * Kota `/api/v1/auth/nonce` ile aynı şekilde **kimlik doğrulamadan
-             * önce** adres bazında uygulanır: aksi halde uç nokta sınırsız
-             * zorlanabilirdi.
+             * Sürüm kapısı en başta, ardından kota `/api/v1/auth/nonce` ile aynı
+             * şekilde **kimlik doğrulamadan önce** adres bazında uygulanır.
              */
             if (integrityNonceService != null) {
                 post("/api/v1/auth/integrity-nonce") {
+                    call.enforceVersionGate(minSupportedVersionCode)
                     ipRateLimiter.enforce(call.addressKey(clientAddressResolver))
                     val issued = integrityNonceService.issue()
                     call.respond(
@@ -256,6 +291,7 @@ fun Application.configureRouting(
         }
 
         post("/api/v1/recipes/generate") {
+            call.enforceGates(minSupportedVersionCode, disabledFeatures, Feature.RECIPES_GENERATE)
             call.guard(authenticator, rateLimiter, accountQuota, ipRateLimiter, clientAddressResolver)
             val body = call.receiveJson<GenerateRecipeRequest>(MAX_JSON_BODY_BYTES)
             val validated = RecipeRequestValidator.validate(body)
@@ -270,14 +306,15 @@ fun Application.configureRouting(
             /**
              * Bağlantıdan tarif içe aktarır (issue #150, ADR-0023).
              *
-             * `guard()` **ilk satırda**: bu uç nokta dışarıya istek yapan tek
-             * uç nokta ve kotasız bırakılırsa sunucu, isteyenin isteğini
-             * taşıyan bir vekile döner (ADR-0023 Karar 1'in gerekçesi).
+             * Sürüm kapısı ve kill switch en başta, ardından `guard()`: bu uç
+             * nokta dışarıya istek yapan tek uç nokta ve kotasız bırakılırsa
+             * sunucu, isteyenin isteğini taşıyan bir vekile döner (ADR-0023 Karar 1).
              *
              * Reddin nedeni tek kodla dönüyor; hangi kuralın ısırdığını
              * söylemek iç ağ hakkında bilgi sızdırırdı (Karar 2).
              */
             post("/api/v1/recipes/import") {
+                call.enforceGates(minSupportedVersionCode, disabledFeatures, Feature.RECIPES_IMPORT)
                 call.guard(authenticator, rateLimiter, accountQuota, ipRateLimiter, clientAddressResolver)
                 val body = call.receiveJson<ImportRecipeRequest>(MAX_JSON_BODY_BYTES)
                 val url = body.url?.trim()
@@ -338,9 +375,15 @@ fun Application.configureRouting(
             }
         }
         post("/api/v1/ingredients/recognize") {
+            call.enforceGates(
+                minSupportedVersionCode = minSupportedVersionCode,
+                disabledFeatures = disabledFeatures,
+                feature = Feature.INGREDIENTS_RECOGNIZE,
+                maxBodyBytes = MAX_RECOGNIZE_BODY_BYTES,
+            )
             call.guard(authenticator, rateLimiter, accountQuota, ipRateLimiter, clientAddressResolver)
             // Base64 genişlemesi (~%37) nedeniyle ham gövde sınırı daha yüksek.
-            val body = call.receiveJson<RecognizeRequest>((MAX_IMAGE_BYTES * 1.4).toInt())
+            val body = call.receiveJson<RecognizeRequest>(MAX_RECOGNIZE_BODY_BYTES)
             val image = body.imageBase64
             if (image.isNullOrEmpty()) {
                 throw ApiException(
@@ -377,14 +420,21 @@ fun Application.configureRouting(
          * AI ile üretilen bir tarifi uygulamadan çıkmadan bildirme ucu
          * (issue #235, ADR-0025).
          *
-         * Mevcut kimlik doğrulamadan geçer; kurulum başına (saatte 10) ve ek
-         * olarak IP başına (saatte 30) bildirim sınırını uygular. [ClientIdentity]
-         * ve IP adresi yalnızca istek anında HMAC'li hız sınırı anahtarı için
-         * kullanılır, bildirim kaydına **yazılmaz**. Günlük tarif kotası
-         * ([accountQuota]) ve LLM bütçesi bu uca uygulanmaz: kotasını dolduran
-         * kullanıcı az önce ürettiği sorunlu tarifi yine bildirebilmeli.
+         * Sürüm kapısı ve kill switch en başta; ardından mevcut kimlik doğrulamadan
+         * geçer, kurulum başına (saatte 10) ve ek olarak IP başına (saatte 30)
+         * bildirim sınırını uygular. [ClientIdentity] ve IP adresi yalnızca istek
+         * anında HMAC'li hız sınırı anahtarı için kullanılır, bildirim kaydına
+         * **yazılmaz**. Günlük tarif kotası ([accountQuota]) ve LLM bütçesi bu uca
+         * uygulanmaz: kotasını dolduran kullanıcı az önce ürettiği sorunlu tarifi
+         * yine bildirebilmeli.
          */
         post("/api/v1/reports") {
+            call.enforceGates(
+                minSupportedVersionCode = minSupportedVersionCode,
+                disabledFeatures = disabledFeatures,
+                feature = Feature.REPORTS,
+                maxBodyBytes = MAX_REPORT_BODY_BYTES,
+            )
             val identity = call.guard(
                 authenticator = authenticator,
                 rateLimiter = rateLimiter,
@@ -413,6 +463,111 @@ private const val REPORT_RATE_LIMIT_PREFIX = "report:"
 private const val REPORT_IP_RATE_LIMIT_PREFIX = "report-ip:"
 
 private val BASE64_PATTERN = Regex("""[A-Za-z0-9+/=\r\n]+""")
+
+/**
+ * Zorunlu güncelleme kapısı (`MIN_SUPPORTED_VERSION_CODE`) ve özellik bazlı
+ * kill switch (`DISABLED_FEATURES`) denetimi (issue #237).
+ *
+ * Sıra bilinçlidir: sürüm kapısı → kill switch → (IP hız sınırı, kimlik
+ * doğrulama, kota, LLM bütçesi). Her ikisi de auth ve kota sayaçlarını
+ * tüketmeden çalışır; erken reddetmeden önce sınırlı gövde boşaltma (drain)
+ * uygulanır (QA №2 bulgusu: büyük gövdeli isteklerde bağlantı istemci
+ * `IOException`'a düşecek biçimde kesilmez).
+ */
+private suspend fun ApplicationCall.enforceGates(
+    minSupportedVersionCode: Int?,
+    disabledFeatures: Set<Feature>,
+    feature: Feature,
+    maxBodyBytes: Int = MAX_JSON_BODY_BYTES,
+) {
+    enforceVersionGate(minSupportedVersionCode, maxBodyBytes)
+    enforceFeatureGate(disabledFeatures, feature, maxBodyBytes)
+}
+
+/**
+ * `MIN_SUPPORTED_VERSION_CODE` tabanını denetler (issue #237).
+ *
+ * Taban açıksa `X-App-Version` başlığı tam olarak bir adet pozitif tam sayı
+ * olmalı ve tabandan küçük olmamalıdır; aksi halde ek yanıt başlığı olmadan
+ * `426 UPGRADE_REQUIRED` döner.
+ */
+private suspend fun ApplicationCall.enforceVersionGate(
+    minSupportedVersionCode: Int?,
+    maxBodyBytes: Int = MAX_JSON_BODY_BYTES,
+) {
+    if (minSupportedVersionCode == null) return
+    val appVersion = FeatureGate.parseRequestAppVersion(request.headers.getAll(APP_VERSION_HEADER))
+    if (appVersion == null || appVersion < minSupportedVersionCode) {
+        drainRequestBodyBounded(maxBodyBytes)
+        FeatureGate.recordUpgradeRequired(this, minSupportedVersionCode)
+        throw ApiException(
+            ApiErrorCode.UPGRADE_REQUIRED,
+            "This app version is no longer supported. Please update the app.",
+        )
+    }
+}
+
+/**
+ * Özellik kill switch'ini denetler (issue #237).
+ *
+ * Kapalı uç `503 FEATURE_DISABLED` döner; `Retry-After` başlığı bilinçli olarak
+ * gönderilmez (istemci otomatik yeniden deneme yapmaz).
+ */
+private suspend fun ApplicationCall.enforceFeatureGate(
+    disabledFeatures: Set<Feature>,
+    feature: Feature,
+    maxBodyBytes: Int = MAX_JSON_BODY_BYTES,
+) {
+    if (feature !in disabledFeatures) return
+    drainRequestBodyBounded(maxBodyBytes)
+    FeatureGate.recordFeatureDisabled(this, feature)
+    throw ApiException(
+        ApiErrorCode.FEATURE_DISABLED,
+        "This feature is temporarily unavailable.",
+    )
+}
+
+/**
+ * Erken 426/503 reddinden önce kalan istek gövdesini ucun kendi gövde sınırına
+ * ([maxBytes]) ve süre sınırına ([GATE_DRAIN_TIMEOUT_MILLIS]) bağlı olarak
+ * boşaltır (issue #237, QA koşusu №2 bulgusu).
+ *
+ * `Content-Length` başlığı zaten [maxBytes] üstündeyse (istek normal akışta
+ * 413 alacaktı) gövde hiç boşaltılmaz ve doğrudan erken yanıt dönülür.
+ * Askıya alan [ByteReadChannel] kullanıldığı için yavaş istemci IO iş
+ * parçacığı kilitlemez ve süre sınırı dolduğunda boşaltma kesilir.
+ */
+private suspend fun ApplicationCall.drainRequestBodyBounded(maxBytes: Int) {
+    val declaredLength = request.contentLength()
+    if (declaredLength != null && (declaredLength <= 0L || declaredLength > maxBytes)) return
+    drainChannelBounded(request.receiveChannel(), maxBytes)
+}
+
+/**
+ * Gelen [ByteReadChannel] gövdesini en fazla [maxBytes] bayt ve en fazla
+ * [timeoutMillis] milisaniye boyunca okuyup atar.
+ */
+internal suspend fun drainChannelBounded(
+    channel: ByteReadChannel,
+    maxBytes: Int,
+    timeoutMillis: Long = GATE_DRAIN_TIMEOUT_MILLIS,
+) {
+    if (maxBytes <= 0) return
+    val chunk = ByteArray(READ_CHUNK_BYTES)
+    var drained = 0
+    withTimeoutOrNull(timeoutMillis) {
+        try {
+            while (drained < maxBytes) {
+                val toRead = minOf(chunk.size, maxBytes - drained)
+                val read = channel.readAvailable(chunk, 0, toRead)
+                if (read <= 0) break
+                drained += read
+            }
+        } catch (_: IOException) {
+            // İstemci bağlantıyı zaten kapattıysa erken 426/503 cevabı 500'e dönmez.
+        }
+    }
+}
 
 /**
  * Kota + kimlik doğrulama; her korumalı rotanın ilk adımı.

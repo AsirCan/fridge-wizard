@@ -46,6 +46,18 @@ enum class ApiErrorCode(val status: HttpStatusCode) {
 
     /** Gıda dışı/zararlı istek veya model safety reddi (issue #10). */
     CONTENT_BLOCKED(HttpStatusCode.UnprocessableEntity),
+
+    /**
+     * İstemci sürümü sunucunun zorunlu alt sınırının (`MIN_SUPPORTED_VERSION_CODE`)
+     * altında veya `X-App-Version` başlığı eksik/geçersiz (issue #237).
+     *
+     * Durum kodu bilerek 426 (`UpgradeRequired`) ve ek yanıt başlığı yoktur:
+     * kodu tanımayan eski istemciler 426'yı `AppError.Unknown`'a düşürür
+     * (yetki hatası 401 ya da sunucu kesintisi 5xx ile karıştırılmaz ve
+     * otomatik yeniden denenmez); güncel istemciler ise kullanıcıyı güncelleme
+     * ekranına yönlendirir.
+     */
+    UPGRADE_REQUIRED(HttpStatusCode.UpgradeRequired),
     AI_GENERATION_FAILED(HttpStatusCode.BadGateway),
     RATE_LIMITED(HttpStatusCode.TooManyRequests),
 
@@ -61,6 +73,18 @@ enum class ApiErrorCode(val status: HttpStatusCode) {
      * kullanıcıya servise özgü mesaj gösterir.
      */
     SERVICE_CAPACITY_EXHAUSTED(HttpStatusCode.TooManyRequests),
+
+    /**
+     * Uç nokta yönetimsel kill switch (`DISABLED_FEATURES`) ile geçici olarak
+     * kapatıldı (issue #237).
+     *
+     * Durum kodu bilerek 503 (`ServiceUnavailable`) ve `Retry-After` başlığı
+     * gönderilmez: istemci `FEATURE_DISABLED` kodunu görünce otomatik yeniden
+     * deneme yapmaz ve kullanıcıya özelliğin geçici olarak kapalı olduğunu
+     * bildirir. Gerçek 5xx arızalarından ayrıştırılabilmesi için ayrı yapısal
+     * olay logu bırakılır.
+     */
+    FEATURE_DISABLED(HttpStatusCode.ServiceUnavailable),
     UPSTREAM_TIMEOUT(HttpStatusCode.GatewayTimeout),
     INTERNAL_ERROR(HttpStatusCode.InternalServerError),
 }

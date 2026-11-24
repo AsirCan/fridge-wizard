@@ -42,7 +42,7 @@ async function postGenerate(body, headers = {}) {
     },
     body: JSON.stringify(body),
   });
-  return { status: res.status, json: await res.json() };
+  return { status: res.status, headers: res.headers, json: await res.json() };
 }
 
 describe("sağlık ve temel kontrat", () => {
@@ -151,6 +151,30 @@ describe("içerik güvenliği (422 CONTENT_BLOCKED)", () => {
     assert.equal(status, 422);
     assert.equal(json.error.code, "CONTENT_BLOCKED");
   });
+});
+
+describe("sürüm kapısı ve kill switch simülasyonları (issue #237)", () => {
+  for (const scenario of ["upgrade-required", "upgrade_required"]) {
+    it(`X-Debug-Simulate: ${scenario} deterministik 426 UPGRADE_REQUIRED döner`, async () => {
+      const { status, headers, json } = await postGenerate(validRequest(), {
+        "X-Debug-Simulate": scenario,
+      });
+      assert.equal(status, 426);
+      assert.equal(json.error.code, "UPGRADE_REQUIRED");
+      assert.equal(headers.get("retry-after"), null);
+    });
+  }
+
+  for (const scenario of ["feature-disabled", "feature_disabled"]) {
+    it(`X-Debug-Simulate: ${scenario} deterministik 503 FEATURE_DISABLED döner ve Retry-After içermez`, async () => {
+      const { status, headers, json } = await postGenerate(validRequest(), {
+        "X-Debug-Simulate": scenario,
+      });
+      assert.equal(status, 503);
+      assert.equal(json.error.code, "FEATURE_DISABLED");
+      assert.equal(headers.get("retry-after"), null);
+    });
+  }
 });
 
 describe("echo nötrleştirme (defense in depth)", () => {

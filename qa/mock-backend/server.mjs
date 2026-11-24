@@ -27,8 +27,11 @@
  *   405 METHOD_NOT_ALLOWED   413 PAYLOAD_TOO_LARGE   415 UNSUPPORTED_MEDIA_TYPE
  *   422 CONTENT_BLOCKED (gıda dışı/zararlı istek veya model safety reddi —
  *       issue #10; istemci kontrollü yerelleştirilmiş hata gösterir)
+ *   426 UPGRADE_REQUIRED (zorunlu güncelleme kapısı — issue #237; ek yanıt
+ *       başlığı yok)
  *   429 RATE_LIMITED (only when header X-Debug-Simulate: rate-limit is sent —
  *       deterministic on purpose so automated tests are not flaky)
+ *   503 FEATURE_DISABLED (özellik kill switch — issue #237; Retry-After yok)
  *
  * Debug simulations (X-Debug-Simulate header, deterministic):
  *   rate-limit         -> 429 + Retry-After: 30
@@ -36,6 +39,10 @@
  *                         then 504 UPSTREAM_TIMEOUT
  *   malformed-response -> 200 with syntactically broken JSON body
  *   content-safety     -> 422 CONTENT_BLOCKED (model safety reddi senaryosu)
+ *   upgrade-required   -> 426 UPGRADE_REQUIRED (zorunlu güncelleme senaryosu;
+ *                         `upgrade_required` de eşanlamlı olarak kabul edilir)
+ *   feature-disabled   -> 503 FEATURE_DISABLED (kill switch senaryosu, Retry-After yok;
+ *                         `feature_disabled` de eşanlamlı olarak kabul edilir)
  *
  * Units: request units may be canonical (g, kg, ml, l, piece, tbsp, tsp, cup,
  * clove, slice, bunch) or localized TR/EN names (bardak, yemek kaşığı, diş…).
@@ -247,6 +254,28 @@ async function checkSimulations(req, res) {
     // Model safety reddi senaryosu (issue #10): istemcinin güvenli, kontrollü
     // ve yerelleştirilmiş hata gösterimi bu deterministik yolla test edilir.
     sendError(res, 422, "CONTENT_BLOCKED", "Simulated model safety refusal.");
+    return false;
+  }
+  if (simulate === "upgrade-required" || simulate === "upgrade_required") {
+    // Zorunlu uygulama güncellemesi senaryosu (issue #237): 426 UPGRADE_REQUIRED,
+    // ek yanıt başlığı gönderilmez.
+    sendError(
+      res,
+      426,
+      "UPGRADE_REQUIRED",
+      "Simulated minimum app version gate rejection. Please update the app."
+    );
+    return false;
+  }
+  if (simulate === "feature-disabled" || simulate === "feature_disabled") {
+    // Özellik kill switch senaryosu (issue #237): 503 FEATURE_DISABLED,
+    // Retry-After başlığı gönderilmez (istemci otomatik yeniden denemez).
+    sendError(
+      res,
+      503,
+      "FEATURE_DISABLED",
+      "Simulated feature kill switch rejection. This feature is temporarily unavailable."
+    );
     return false;
   }
   if (simulate === "malformed-response") {
