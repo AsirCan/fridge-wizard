@@ -151,10 +151,16 @@ hedefi tutmazsa `min-instances` artırılır.
 | `/api/v1/recipes/generate` | < 15 sn | < 8 sn | Son ölçüm p95 27,5 sn (ücretsiz katman, yapılandırılmış JSON + onarım turu). 15 sn, `LLM_THINKING_BUDGET=0` ve aşamalı ilerleme arayüzü varsayımıyla ölçümün yaklaşık yarısı |
 | `/api/v1/ingredients/recognize` | < 20 sn (öneri) | — | En pahalı ve en yavaş uç; bugün gerçek p95 yok. Eşik ilk staging ölçümüyle doğrulanır, ölçüm yoksa "kesin" sayılmaz |
 
+Canlı eval raporları (`backend/build/reports/ai-eval/report.md` ve
+`recognition-report.md`) p95 gecikmeyi bu eşiklerle karşılaştırır; sabitler
+`RolloutLatencyThresholds` içindedir ve `docs/rollout-izleme.md` ile
+`RolloutLatencyThresholdsTest` üzerinden bağlıdır.
+
 > [!WARNING]
-> Ayar açık PR #229 (Refs #11) ile geliyor ve henüz `develop`'a merge
-> edilmedi. 15 sn kapısı, o PR merge edilip **ücretli anahtarla**
-> `LLM_THINKING_BUDGET=0` ölçümü alınana kadar **varsayımdır**.
+> `LLM_THINKING_BUDGET` ayarı PR #229 ile 22 Kas 2026'da `develop`'a girdi;
+> 15 sn kapısı, **ücretli anahtarla** `LLM_THINKING_BUDGET=0` eval ölçümü
+> alınıp raporun "Rollout eşikleriyle karşılaştırma" bölümüne bakılana kadar
+> **varsayımdır**.
 
 **`recognize` uyarı politikası:** 1 saatlik pencerede `ALIGN_PERCENTILE_95`
 ile okunur; p95 **30 dakika boyunca** 20 sn üstünde kalırsa uyarı üretilir.

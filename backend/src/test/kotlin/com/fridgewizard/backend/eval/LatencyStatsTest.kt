@@ -97,11 +97,17 @@ class LatencyStatsTest {
             assertTrue(markdown.contains("| p95 gecikme — tümü | 120000 ms |"))
             assertTrue(markdown.contains("| p50 gecikme — yalnız başarılı (hata/istisna dışı) | 500 ms |"))
             assertTrue(markdown.contains("| p95 gecikme — yalnız başarılı (hata/istisna dışı) | 900 ms |"))
+            assertTrue(markdown.contains("## Rollout eşikleriyle karşılaştırma"))
+            assertTrue(markdown.contains("| p95 — tümü | 120000 ms | < 15000 ms | < 8000 ms | kapı aşıldı |"))
+            assertTrue(markdown.contains("| p95 — yalnız başarılı | 900 ms | < 15000 ms | < 8000 ms | hedefin altında |"))
+            assertTrue(markdown.contains("15 sn kapısı `LLM_THINKING_BUDGET=0` varsayımına dayanır"))
 
             assertEquals(900L, jsonPayload.summary.p50LatencyMs)
             assertEquals(120_000L, jsonPayload.summary.p95LatencyMs)
             assertEquals(500L, jsonPayload.summary.successfulP50LatencyMs)
             assertEquals(900L, jsonPayload.summary.successfulP95LatencyMs)
+            assertEquals("KAPI_ASILDI", jsonPayload.summary.p95RolloutStatus)
+            assertEquals("HEDEFIN_ALTINDA", jsonPayload.summary.successfulP95RolloutStatus)
         } finally {
             tempDir.deleteRecursively()
         }

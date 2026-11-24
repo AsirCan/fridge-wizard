@@ -179,6 +179,10 @@ class LiveModelEvalTest {
         val totalThoughtsTokens: Long,
         val totalEstimatedCostUsd: String,
         val averageCaseCostUsd: String,
+        val p95RolloutStatus: String = RolloutLatencyThresholds.Status.OLCUM_YOK.name,
+        val successfulP95RolloutStatus: String = RolloutLatencyThresholds.Status.OLCUM_YOK.name,
+        val rolloutLatencyEvaluationAll: String = p95RolloutStatus,
+        val rolloutLatencyEvaluationSuccessful: String = successfulP95RolloutStatus,
     )
 
     @Serializable
@@ -237,6 +241,11 @@ class LiveModelEvalTest {
         val successfulP50 = LatencyStats.percentile(successfulLatencies, 50)
         val successfulP95 = LatencyStats.percentile(successfulLatencies, 95)
 
+        val measuredP95 = if (latencies.isEmpty()) null else p95
+        val measuredSuccessfulP95 = if (successfulLatencies.isEmpty()) null else successfulP95
+        val allP95Status = RolloutLatencyThresholds.evaluateGenerate(measuredP95)
+        val successfulP95Status = RolloutLatencyThresholds.evaluateGenerate(measuredSuccessfulP95)
+
         val totalCases = results.size
         val passedCases = results.count { it.report?.passed == true }
         val contractViolationCases = results.count { it.hasContractViolation }
@@ -285,8 +294,36 @@ class LiveModelEvalTest {
                 appendLine("| Toplam tahmini maliyet (USD) | ${totalCostUsd.toPlainString()} |")
                 appendLine("| Vaka başı ortalama maliyet (USD) | ${averageCaseCostUsd.toPlainString()} |")
                 appendLine()
-                appendLine("> Eşikler **ürün sahibi tarafından onaylanmadı** (issue #11 kabul ölçütü).")
+                appendLine(
+                    "> Kalite eşikleri **ürün sahibi tarafından onaylanmadı** (issue #11 kabul ölçütü); " +
+                        "rollout gecikme eşikleri aşağıda ayrı karşılaştırılır.",
+                )
                 appendLine("> Bu rapor ölçüm sunar, kapı kurmaz.")
+                appendLine()
+                appendLine("## Rollout eşikleriyle karşılaştırma")
+                appendLine()
+                appendLine("| Metrik | Ölçüm (ms) | Kapı (< 15 sn) | Hedef/alarm (< 8 sn) | Sonuç |")
+                appendLine("|---|---:|---|---|---|")
+                appendLine(
+                    "| p95 — tümü | ${measuredP95?.let { "$it ms" } ?: "—"} | " +
+                        "< ${RolloutLatencyThresholds.GENERATE_GATE_MS} ms | " +
+                        "< ${RolloutLatencyThresholds.GENERATE_TARGET_MS} ms | ${allP95Status.label} |",
+                )
+                appendLine(
+                    "| p95 — yalnız başarılı | ${measuredSuccessfulP95?.let { "$it ms" } ?: "—"} | " +
+                        "< ${RolloutLatencyThresholds.GENERATE_GATE_MS} ms | " +
+                        "< ${RolloutLatencyThresholds.GENERATE_TARGET_MS} ms | ${successfulP95Status.label} |",
+                )
+                appendLine()
+                appendLine(
+                    "> **Not:** Rollout kapısı Cloud Monitoring'deki tüm istekler p95'ine uygulanır " +
+                        "(kaynak: `docs/rollout-izleme.md`); birincil karşılaştırma **\"p95 — tümü\"** satırıdır. " +
+                        "Eval örneklemi küçüktür; bu rapor kapı kurmaz ve koşuyu düşürmez.",
+                )
+                appendLine(
+                    "> **Düşünme bütçesi:** $thinkingBudgetLabel " +
+                        "(15 sn kapısı `LLM_THINKING_BUDGET=0` varsayımına dayanır).",
+                )
                 appendLine()
                 appendLine("## Vaka Tablosu")
                 appendLine()
@@ -354,6 +391,10 @@ class LiveModelEvalTest {
                 totalThoughtsTokens = totalSnapshot.thoughtsTokens,
                 totalEstimatedCostUsd = totalCostUsd.toPlainString(),
                 averageCaseCostUsd = averageCaseCostUsd.toPlainString(),
+                p95RolloutStatus = allP95Status.name,
+                successfulP95RolloutStatus = successfulP95Status.name,
+                rolloutLatencyEvaluationAll = allP95Status.name,
+                rolloutLatencyEvaluationSuccessful = successfulP95Status.name,
             ),
             cases = results.map { result ->
                 EvalCaseJson(
