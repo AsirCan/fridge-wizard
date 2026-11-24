@@ -43,6 +43,15 @@
 
 > Son 15 giriş burada; daha eskileri ay ay [`docs/test-log-arsiv/`](docs/test-log-arsiv/) altında. Giriş eklenince en alttaki giriş ilgili ay dosyasının en üstüne taşınır.
 
+### 24 Kasım 2026 (üçüncü giriş) — #238 Eval raporları p95'i rollout eşikleriyle karşılaştırıyor (dal feature/238-eval-p95-esik-karsilastirma)
+
+- **Değişti:** `RolloutLatencyThresholds` (backend test kaynak seti) `generate` için 15 sn kapı / 8 sn hedef, `recognize` için 20 sn öneri kapı sabitlerini ve katı `<` kuralıyla sınıflandırmayı tutar. `LiveModelEvalTest` raporu "Rollout eşikleriyle karşılaştırma" bölümünde p95 tümü ve yalnız başarılıyı karşılaştırır; sonuçlar `report.json` özetine ASCII enum adıyla yazılır. Vaka yoksa sonuç "ölçüm yok" olur; `LatencyStats`'ın boş listede döndürdüğü 0 hedef altı sayılmaz. Tanıma raporu aynı bölümü 20 sn öneri ve #178 notuyla basar. Rapor kapı kurmaz, koşuyu düşürmez. `docs/rollout-izleme.md` ve `docs/backend-monitoring.md`'deki "PR #229 henüz merge edilmedi" uyarısı güncellendi: PR 22 Kas'ta girdi, 15 sn kapısı ücretli ölçüme kadar varsayım. Kod Gemini 4 Hydrogen'den (DeepSeek limitte).
+- **Koşuldu:** `gradlew.bat :backend:test :app:testDebugUnitTest --tests "*RolloutGateThresholdsTest*"` → backend 647 test, 0 hata, 13 atlanan (canlı eval ve Redis entegrasyonu, ortama bağlı, mevcut); yeni `RolloutLatencyThresholdsTest` 7/7, `LatencyStatsTest` 7/7, `RecognitionMetricsTest` 12/12.
+- **Koşuldu:** `RolloutGateThresholdsTest` belge değişikliğinden sonra Gradle'ca UP-TO-DATE geçildiği için `--rerun` ile zorla → 5 test, 0 hata.
+- **Koşuldu:** Negatif deneme: `docs/rollout-izleme.md`'de `generate` satırı geçici olarak "< 16 sn" yapıldı → `RolloutLatencyThresholdsTest` belge tutarlılık testi kırmızı; belge geri yüklendi.
+- **Koşulmadı:** Ücretli anahtarla canlı eval (`LiveModelEvalTest`, `LLM_THINKING_BUDGET=0`) — ücretli `LLM_API_KEY` yok. 15 sn kapısının ölçümle sınanması bu koşuyu bekliyor.
+- **Koşulmadı:** `assembleRelease`, Device Tests, Roborazzi — yalnız backend test kaynak seti ve belgeler değişti; uygulama kodu ve toolchain aynı.
+
 ### 24 Kasım 2026 (ikinci giriş) — Süreç: merge sonrası PR Validation push koşusu daraltıldı (dal chore/ci-push-dakika-tasarrufu)
 
 - **Değişti:** `pr-validation.yml`'nin `push` tetiklemesi yalnız Gradle önbellek anahtarı dosyalarına (`**/*.gradle*`, `gradle-wrapper.properties`, `gradle/*.versions.toml` …) ve workflow dosyasına dokunan merge'lerde koşar. `workflow_dispatch` eklendi, önbelleği elle yeniden yazmak için. `security-scan.yml` davranışı aynı, gerekçe yorumu eklendi. Karar notu: `docs/ci-cd.md` § Merge sonrası push koşusu. Push koşusunun tek yazıcısı olduğu önbellek korunuyor. Kasım verisiyle tahmini tasarruf ~250 dk/ay.
@@ -279,36 +288,6 @@
 | `verifyRoborazziDebug` | Windows'ta koşulmadı; PR'ın `build-test-lint` koşusunda. |
 | Device Tests | Koşulmadı; düzen değişti, davranış ve testTag'ler aynı. Büyük ekranda (tablet) çok sütunlu ızgara cihazda elle görülmedi (`AdaptiveLayoutTest` JVM'de yeşil). |
 | Bilinen görsel kalıntılar (Faz 4b'de ele alınacak) | Kayıtlı kartlardaki "Senin sürümün" rozeti hâlâ mor (`tertiaryContainer`); Kayıtlı/Geçmiş segment düğmesinin seçili hâli amber. |
-
-### 21 Kasım 2026 (sekizinci giriş) — #233 Deterministik alerjen kontrolü; "her tarifte vurgulanır" vaadi yumuşatıldı (dal fix/233-alerjen-deterministik)
-
-**Ne değişti**
-
-| Kapsam | Değişiklik |
-|---|---|
-| Neden | Alerjen koruması yalnız modele bağlıydı; model `allergenWarnings`'i boş dönerse uyarı bölümü hiç çizilmiyordu, ayarlar ise "her tarifte vurgulanır" diye kesin güvence veriyordu. |
-| Karar (ADR-0024) | Eşleşmede tarif reddedilmez, `allergenWarnings`'e deterministik uyarı enjekte edilir; ek LLM çağrısı/maliyet yok. |
-| `:shared` `AllergenMatcher` | TR/EN eş anlamlılar sözlüğü (AB 14 ana alerjen + yemiş alt grupları), Türkçe İ/ı normalizasyonu, yığılan ekler ve kaynaştırma harfleri, unla- fiilleri, t→d yumuşaması, kelime sınırı; dışlamalar (patates unu, badem sütü, peanut butter…) yalnız noktalama/bağlaçla ayrılmış tek ifade parçasında uygulanır; yer fıstığı / Antep fıstığı ayrımı, belirsiz yalın "fıstık" ikisine de uyarır; aynı gruptaki tüm kullanıcı alerjenleri uyarıda anılır; modelin olumsuz beyanı ("kullanılmamıştır") deterministik uyarıyı bastırmaz; deterministik uyarılar kapsama sayılmaz. |
-| Backend | `LlmResponseValidator` başlık, açıklama, malzeme ve adımları tarar; cuisine/disclaimer/malzeme adı yedekleri ve tarifin dili istek dilinden gelir; `DeterministicRecipeGenerator` (QA mock) da `AllergenMatcher` kullanır. |
-| İstemci | Kayıtlı, geçmiş ve içe aktarılan tarifler kullanıcının GÜNCEL alerjen listesiyle yeniden taranır (`RecipeAllergenScanner`; görünen başlık ve kişisel not dahil); eşleşmeyen alerjenler için "otomatik kontrol sınırlıdır" hatırlatması (ayrı başlık + ikon, renk tek sinyal değil); pişirme modunda alerjen uyarısı; içe aktarma taraması ana iş parçacığı dışında, 150 ms debounce. |
-| Metin ve altın set | `settings_allergen_note` TR/EN kesin güvence vermez. Altın sete iki alerjen vakası eklendi. |
-| Çapraz incelemeler | DeepSeek (1. tur, 10 bulgu), Gemini 4 Argon (2. tur, 7 yüksek yanlış negatif), Gemini 4 Argon (3. tur, 2 yüksek + 2 orta), Gemini 4 Argon (4. tur: "Bulgu yok"). Kod Gemini 4 Neon'dan; Antigravity Claude kotası doluydu. |
-
-**Nasıl doğrulandı (`fix/233-alerjen-deterministik`)**
-
-| Kapsam | Sonuç |
-|---|---|
-| `gradlew.bat :shared:test :backend:test :app:testDebugUnitTest lintDebug compileDebugAndroidTestKotlin --rerun-tasks` (Windows, develop f58da13 üzerine (#249 sonrası) rebase sonrası) | ✅ shared 39/39; backend 542 test, 0 hata, 12 atlanan (canlı eval ve Redis entegrasyonu — mevcut, ortam koşullu); app 1208 test, 0 hata, 6 atlanan (`Store*Generator` — mevcut); lint ✅. |
-| `gradlew.bat assembleRelease` (Windows) | ✅. |
-| Altınlar (`screenshot-record.yml`, Linux, run 44936528986, `record-goldens: success`) | Yalnız `settings_full.png` değişti (yumuşatılan `settings_allergen_note` metni); commit 44a8691. Ürün sahibinin görsel incelemesine sunuldu. |
-
-**Koşulmayanlar**
-
-| Koşulmayan | Neden |
-|---|---|
-| Altın setin ücretli anahtarla canlı eval'i (#11, `LiveModelEvalTest`) | Ücretli `LLM_API_KEY` yok; vakalar `golden-cases.json`'a eklendi. |
-| Device Tests | PR açıldıktan sonra `workflow_dispatch` ile koşulacak; sonuç PR'a yazılacak. |
-| Bilinen sınır | Sözlük tabanlı tarama tüm ürün adlarını ve yazım biçimlerini yakalayamaz; bu yüzden hatırlatma metni kesin güvence vermez. |
 
 ## Coverage Geçmişi
 
