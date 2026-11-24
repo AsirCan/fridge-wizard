@@ -6,7 +6,7 @@
 
 | Workflow | Dosya | Tetikleyici | İçerik |
 |---|---|---|---|
-| PR Validation | `.github/workflows/pr-validation.yml` | PR (develop/main) + push (develop/main) | `testDebugUnitTest` → `createDebugUnitTestCoverageReport` → `verifyRoborazziDebug` → `lintDebug` → `assembleDebug`; JDK 17 + Gradle cache; coverage raporu ve görsel farklar artefakt |
+| PR Validation | `.github/workflows/pr-validation.yml` | Her PR + develop/main push'u (yalnız Gradle önbellek anahtarı dosyaları değiştiyse, [aşağısı](#merge-sonrası-push-koşusu)) + elle | `testDebugUnitTest` → `createDebugUnitTestCoverageReport` → `verifyRoborazziDebug` → `lintDebug` → `assembleDebug`; JDK 17 + Gradle cache; coverage raporu ve görsel farklar artefakt |
 | Security Scan | `.github/workflows/security-scan.yml` | PR + push + haftalık cron (Pzt 06:17 UTC) + elle | gitleaks ile tam git geçmişi sır taraması |
 | Device Tests | `.github/workflows/device-tests.yml` | Nightly cron (02:43 UTC) + elle | Gradle Managed Devices ile instrumented testler; nightly `ciPixel8`, elle tetiklemede `gradle_task` girdisiyle büyük ekran matrisi (`ciPixelTablet`, `ciPixelFold`) |
 | Release | `.github/workflows/release.yml` | Tag push (`v*`) | Tag ↔ versionName kontrolü → unit test + lint → `bundleRelease` + `assembleRelease` (imzalı, `requireReleaseSigning` + `requireProductionConfig`) → imza doğrulama (AAB: jarsigner, APK: apksigner) → `mapping.txt` private artefakt → GitHub Release |
@@ -43,6 +43,83 @@ gh api -X PUT repos/AsirCan/fridge-wizard/branches/main/protection \
 gh api -X PUT repos/AsirCan/fridge-wizard/branches/develop/protection \
   --input docs/ci/branch-protection-develop.json
 ```
+
+## Merge sonrası push koşusu
+
+> Karar: 24 Kas 2026. Neden: Actions kotası (3.000 dk/ay, private depo) ayın
+> 24'ünde %90'a ulaştı. Kasım'da PR Validation'ın push tetiklemesi 35 koşu,
+> ~390 dk yedi.
+
+**Karar.** `pr-validation.yml`'nin `push` tetiklemesi kaldırılmadı;
+`paths` filtresiyle yalnız Gradle önbellek anahtarını değiştiren dosyalara
+(`**/*.gradle*`, `gradle-wrapper.properties`, `gradle/*.versions.toml` …) ve
+workflow dosyasının kendisine dokunan merge'lerde koşuyor. Önbelleği elle
+yeniden yazmak için `workflow_dispatch` eklendi. `security-scan.yml`
+değişmedi.
+
+**Push koşusu neyi koruyordu?** İki şeyi:
+
+1. **Gradle önbelleğinin tek yazıcısı.** Bütün workflow'lar
+   `cache-read-only`; yalnız develop/main push'u yazar. Anahtar
+   (`setup-java-Linux-x64-gradle-<hash>`) yalnız derleme dosyalarının
+   hash'idir ve tam eşleşme ister: kısmi eşleşmeye düşmez, bulamazsa boş
+   başlar. Ölçüm: önbellek isabetli koşu ~7–13 dk, isabetsiz ~13–19 dk.
+   Push tamamen kaldırılsaydı her PR koşusu soğuk başlardı. Ayda ~67 PR
+   koşusunda bu fark tasarrufu yer, Device Tests ve Release de soğuk
+   kalırdı. Bu yüzden **tamamen kaldırmak reddedildi.**
+2. **Birleşik hâlin doğrulanması.** Branch protection'da "require branches
+   to be up to date" **kapalı** (`strict: false`, develop ve main). İki PR
+   ayrı ayrı yeşilken birleşimleri kırık olabilir; bunu merge anında gören
+   tek koşu push koşusuydu. Pratikte hiç tetiklenmedi: push koşusunun
+   bütün geçmişinde (170 koşu) **tek bir kırmızı yok**; 142 başarılı,
+   27 iptal (yeni push eskisini iptal eder).
+
+**Filtre neden bu dosyalar?** Bu dosyalar değişmediyse anahtar zaten
+vardır. Push koşusu bu durumda önbelleğe hiçbir şey yazmaz ve PR'da
+doğrulanmış kodu ikinci kez doğrular. Kasım'da 35 push'un 10'u anahtar
+dosyalarına dokundu (toolchain/Dependabot), 25'i dokunmadı. Tahmini tasarruf
+~250 dk/ay, push maliyetinin ~%65'i. Anahtar değiştiren merge'ler zaten en
+riskli olanlar (AGP/Kotlin/Gradle), push doğrulaması onlarda sürüyor.
+
+**Reddedilen seçenekler**
+
+| Seçenek | Neden olmadı |
+|---|---|
+| Push'u tamamen kaldırmak | Önbellek yazıcısı kalmaz, PR'lar soğuk koşar (yukarıda madde 1). Net kazanç belirsiz, büyük ihtimalle eksi. |
+| `paths-ignore` ile salt doküman değişikliklerini atlamak | Kasım'daki 35 push'un **hiçbiri** salt doküman değildi; kazanç ~0. Ayrıca dokümanlar testlere girdi: `ToolchainVersionConsistencyTest` `TEST_LOG.md`'yi, `AccountDeletionPageTest` ve `RolloutGateThresholdsTest` `docs/` altını okur. "Salt doküman" değişikliği de derlemeyi kırabilir. |
+| Push'ta ucuz alt küme (ör. yalnız derleme) | Önbelleğe yalnız o alt kümenin bağımlılıkları yazılır. Anahtar dolu sayıldığı için lint/Roborazzi bağımlılıkları bir sonraki anahtar değişimine kadar hiçbir PR'da önbelleğe girmez. Anahtar değişmeyen merge'lerde ise koşmaya hiç gerek yok. |
+
+**Kalan risk ve telafisi.** Anahtar dosyalarına dokunmayan iki paralel PR'ın
+birleşimi kırılırsa bunu merge anında gören koşu artık yok. Görülme yolları:
+
+- Sonraki PR'ın koşusu: `pull_request` güncel develop ile birleşik
+  `merge` ref'inde koşar ve kırığı ilk sonraki PR'da kırmızı gösterir.
+  Kırmızının kaynağı o PR değilse develop'ın son merge'lerine bak.
+- Her PR `TEST_LOG.md`'de aynı yere giriş ekler. Paralel PR'lar bu yüzden
+  metin çakışmasına düşer ve güncellenip yeniden koşar. Bu, Dependabot
+  dışındaki PR'larda fiilî bir "up to date" kuralı yerine geçer.
+- `release.yml` tag'de unit test + lint koşar; kırık develop sürüme çıkmaz.
+- Nightly Device Tests develop'ı derler (1 Ara 2026'ya kadar kota için
+  kapalı).
+
+Riski tamamen kapatmak gerekirse doğru araç `strict: true`'dur ("require
+branches to be up to date"); push koşusunu geri açmak değil. Bu bir
+branch-protection kararıdır ve depo sahibine aittir. Bedeli: develop
+ilerledikçe açık PR'ların güncellenip yeniden koşması.
+
+**Önbellek düşerse.** GitHub 7 gün okunmayan önbelleği siler. Uzun bir
+aradan sonra PR koşularında `Basic caching did not find an entry to
+restore` görünürse önbelleği yeniden yazdır:
+
+```bash
+gh workflow run pr-validation.yml --ref develop
+```
+
+**Security Scan push'u neden aynen kaldı?** gitleaks koşusu <1 dk sürüyor
+(Kasım'da 35 koşu ≈ 35 dk). develop'ta admin bypass açık; PR'sız doğrudan
+bir push'u anında tarayan tek kapı bu koşu. Haftalık tam tarama bu açığı
+ancak 7 güne kadar gecikmeyle kapatır. Sızan bir sır için bu bedel
+tasarruftan büyük.
 
 ## Bağımlılık zafiyet taraması ve güncelleme politikası
 
