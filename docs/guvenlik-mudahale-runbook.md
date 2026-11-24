@@ -46,7 +46,80 @@ Düzeltmeden **önce** yapılacaklar — hangileri geçerliyse:
 - [ ] Sır sızıntısı varsa iptal/rotasyon: [`backend-secrets.md`](backend-secrets.md).
       Para harcanan sır (`LLM_API_KEY`) her zaman ilk sırada.
 - [ ] Devam eden bir istismar varsa backend'de ilgili uç noktayı kapat ya da
-      sıkı hız sınırına al (issue #82 ile bağlantılı).
+      sıkı hız sınırına al (issue #82 ile bağlantılı). Uç kapatma
+      `DISABLED_FEATURES` kill switch'iyle yapılır (aşağıda, ADR-0026).
+- [ ] Sorun belirli istemci sürümlerindeyse o sürümleri **zorunlu
+      güncellemeye al** (aşağıda, ADR-0026).
+
+### Bir ucu geçici olarak kapat (kill switch)
+
+Prompt-injection, maliyet açığı ya da yanlış AI çıktısı tek bir uçla
+sınırlıysa önce o ucu kapat. Kapalı uç istemcide "Bu özellik geçici olarak
+kullanılamıyor" mesajı gösterir. Kayıtlı tarifler ve alışveriş listesi
+çalışmaya devam eder.
+
+| Özellik adı | Uç |
+|---|---|
+| `recipes_generate` | `POST /api/v1/recipes/generate` |
+| `recipes_import` | `POST /api/v1/recipes/import` |
+| `ingredients_recognize` | `POST /api/v1/ingredients/recognize` |
+| `reports` | `POST /api/v1/reports` |
+
+```bash
+# Örnek: tarif üretimini ve tanımayı kapat (virgülle, boşluksuz)
+gh variable set DISABLED_FEATURES_PROD --body "recipes_generate,ingredients_recognize"
+gh workflow run backend-deploy.yml -f environment=production
+```
+
+- `reports` tek başına **kapatılamaz**. AI çıktısı üretilirken bildirim yolu
+  açık kalmalı (Play politikası, ADR-0025). Sunucu bu yapılandırmayla
+  başlamayı reddeder. Aynı şey bilinmeyen bir ad için de geçerli: dağıtım
+  yeni revizyonu açamaz ve eski revizyon trafikte kalır. Dağıtım loguna bak.
+- Geri açmak için değişkeni boşalt (`--body ""`) ve dağıtımı yeniden koş.
+- Kapalı uç 503 döner. Cloud Run 5xx alarmı tetiklenirse logda
+  `FEATURE_DISABLED` satırlarını olaydan ayır.
+
+### Eski sürümleri zorunlu güncellemeye al
+
+Taban, altındaki her sürüme `426 UPGRADE_REQUIRED` döndürür. İstemci
+"Güncelleme gerekli" ekranını gösterir ve Play güncellemesine yönlendirir.
+Çevrimdışı özellikler açık kalır.
+
+1. Düzeltmeyi içeren sürümün `versionCode`'unu not et
+   (`app/build.gradle.kts`).
+2. **Bu sürüm Play'de %100 yayılıma ulaşmadan tabanı yükseltme.** Aksi
+   halde kullanıcı göremediği bir sürüme yönlendirilir ve güncelleme ekranında
+   takılı kalır. Güvenlik hotfix'inde aşamalı rollout zaten atlanıyor (§ 4).
+3. Önce staging'de dene:
+
+   ```bash
+   gh variable set MIN_SUPPORTED_VERSION_CODE_STAGING --body "<versionCode>"
+   gh workflow run backend-deploy.yml -f environment=staging
+   ```
+
+   Eski bir staging APK'sıyla güncelleme ekranının açıldığını, yeni
+   APK'nın normal çalıştığını doğrula.
+4. Production:
+
+   ```bash
+   gh variable set MIN_SUPPORTED_VERSION_CODE_PROD --body "<versionCode>"
+   gh workflow run backend-deploy.yml -f environment=production
+   ```
+
+5. Doğrula. Başlıksız istek de 426 almalı, `/health` 200 dönmeli:
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<bff>/api/v1/auth/token \
+     -H 'X-App-Version: 1'          # beklenen: 426
+   curl -s -o /dev/null -w '%{http_code}\n' https://<bff>/health   # beklenen: 200
+   ```
+
+- **Geri alma:** Yanlış taban verdiysen değişkeni eski değerine ya da boşa
+  çek ve dağıtımı yeniden koş. İstemci durumu diske yazmadığı için kullanıcı bir
+  sonraki açılışta ya da "Tekrar dene" ile kendiliğinden kurtulur (ADR-0026
+  Karar 5).
+- Taban yalnız yukarı gider. Düşürmek yalnız yanlış yükseltmeyi geri almak
+  içindir.
 - [ ] Play'de aşamalı rollout sürüyorsa **rollout'u durdur** (Play Console →
       Release → Halt rollout). Bu, yayılmayı durdurur ama **kurulu sürümü
       geri almaz** — Android'de geri alma yoktur, düzeltme her zaman ileri

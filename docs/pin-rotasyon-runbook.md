@@ -99,6 +99,28 @@ istemciler düşer.
 
 Her adımda `TEST_LOG.md`'ye tarih ve pin sayısı yazılır.
 
+## Eski pinli sürümleri zorunlu güncellemeye al
+
+Pin listesi değişen her rotasyonda eski pinli istemcileri **kilitlenme olmadan
+önce** sahadan çek. Mekanizma ADR-0026'da tanımlı: BFF,
+`MIN_SUPPORTED_VERSION_CODE` altındaki sürümlere `426` döner, istemci
+"Güncelleme gerekli" ekranını açar.
+
+> [!IMPORTANT]
+> Bu yalnız **önleyicidir.** Pin gerçekten kilitlendiğinde eski istemci BFF'e
+> TLS el sıkışmasında bile ulaşamaz, yani 426'yı da göremez. Taban, eski pin
+> hâlâ geçerliyken yükseltilmelidir.
+
+1. Yeni pin listesini içeren sürümü yayımla ve notunu al: `versionCode`.
+2. Sürüm Play'de **%100 yayılıma** ulaşana kadar bekle.
+3. Tabanı bu `versionCode`'a çek: önce staging, sonra production
+   ([`guvenlik-mudahale-runbook.md` § Eski sürümleri zorunlu güncellemeye al](guvenlik-mudahale-runbook.md#eski-sürümleri-zorunlu-güncellemeye-al)).
+4. Ancak bundan sonra sunucuda sertifikayı/ara CA'yı yeni anahtara geçir.
+   Eski pinli istemciler bu noktada zaten güncelleme ekranına yönlenmiş olur.
+
+Planlı rotasyonda pin listesi değişmiyorsa (yalnız yaprak sertifika yenilenip
+aynı ara CA kullanılıyorsa) bu adım gerekmez.
+
 ## Acil durum: pin kilitlenmesi
 
 **Belirti:** Kullanıcılar "Sunucuyla güvenli bağlantı doğrulanamadı" görüyor;
