@@ -134,6 +134,7 @@ object RecognitionMetrics {
         val medianLatencyMillis: Long?,
         val successfulP95LatencyMillis: Long? = null,
         val successfulMedianLatencyMillis: Long? = null,
+        val rolloutLatencyEvaluation: String? = null,
     ) {
         val evaluatedCount: Int get() = images.count { it.error == null && it.allCandidates != null }
         val errorCount: Int get() = images.count { it.error != null }
@@ -432,16 +433,19 @@ object RecognitionMetrics {
 
         val latencies = imageResults.map { it.elapsedMillis }
         val successfulLatencies = imageResults.filter { it.error == null }.map { it.elapsedMillis }
+        val p95 = latencies.takeIf { it.isNotEmpty() }?.let { LatencyStats.percentile(it, 95) }
+        val rolloutStatus = RolloutLatencyThresholds.evaluateRecognize(p95)
 
         return EvaluationSummary(
             images = imageResults,
             allCandidates = ThresholdSummary(tp = allTp, fp = allFp, fn = allFn),
             aboveThreshold = ThresholdSummary(tp = highTp, fp = highFp, fn = highFn),
             buckets = buckets,
-            p95LatencyMillis = latencies.takeIf { it.isNotEmpty() }?.let { LatencyStats.percentile(it, 95) },
+            p95LatencyMillis = p95,
             medianLatencyMillis = latencies.takeIf { it.isNotEmpty() }?.let { LatencyStats.percentile(it, 50) },
             successfulP95LatencyMillis = successfulLatencies.takeIf { it.isNotEmpty() }?.let { LatencyStats.percentile(it, 95) },
             successfulMedianLatencyMillis = successfulLatencies.takeIf { it.isNotEmpty() }?.let { LatencyStats.percentile(it, 50) },
+            rolloutLatencyEvaluation = rolloutStatus.name,
         )
     }
 
@@ -520,6 +524,25 @@ object RecognitionMetrics {
             appendLine(
                 "> Kalite metriklerinin (precision/recall) eşikleri **ürün sahibi tarafından onaylanmadı** " +
                     "(issue #3, #11). Bu metrikler koşuyu düşürmez; yalnızca sözleşme ihlalleri ve çağrı hataları düşürür.",
+            )
+            appendLine()
+
+            val p95Status = RolloutLatencyThresholds.evaluateRecognize(summary.p95LatencyMillis)
+            val measuredP95Text = summary.p95LatencyMillis?.let { "$it ms" } ?: "—"
+
+            appendLine("## Rollout eşikleriyle karşılaştırma")
+            appendLine()
+            appendLine("| Metrik | Ölçüm (ms) | Kapı (< 20 sn, öneri) | Hedef/alarm | Sonuç |")
+            appendLine("|---|---:|---|---|---|")
+            appendLine(
+                "| p95 — tümü | $measuredP95Text | < ${RolloutLatencyThresholds.RECOGNIZE_GATE_MS} ms (öneri) | — | ${p95Status.label} |",
+            )
+            appendLine()
+            appendLine(
+                "> **Not:** 20 sn kapısı **öneridir** ve ilk staging ölçümüyle (#178) doğrulanacaktır " +
+                    "(kaynak: `docs/rollout-izleme.md`). Rollout kapısı Cloud Monitoring'deki tüm istekler p95'ine uygulanır; " +
+                    "eval örneklemi küçüktür, bu rapor kapı kurmaz ve koşuyu düşürmez. " +
+                    "Düşünme bütçesi (`${LlmThinkingBudget.ENV}`): $thinkingLabel.",
             )
             appendLine()
 

@@ -112,9 +112,15 @@ yaklaşık yarısı: 15 sn. Bu bir **varsayımdır**; ilk staging ölçümü 15 
 tutmazsa eşik gizlice yükseltilmez, ölçüm ve gerekçe bu tabloya yazılır.
 
 > [!WARNING]
-> Ayar açık PR #229 (Refs #11) ile geliyor ve henüz `develop`'a merge
-> edilmedi. 15 sn kapısı, o PR merge edilip **ücretli anahtarla**
-> `LLM_THINKING_BUDGET=0` ölçümü alınana kadar **varsayımdır**.
+> `LLM_THINKING_BUDGET` ayarı PR #229 ile 22 Kas 2026'da `develop`'a girdi;
+> 15 sn kapısı, **ücretli anahtarla** `LLM_THINKING_BUDGET=0` eval ölçümü
+> alınıp raporun "Rollout eşikleriyle karşılaştırma" bölümüne bakılana kadar
+> **varsayımdır**.
+
+Canlı eval raporları (`backend/build/reports/ai-eval/report.md` ve
+`recognition-report.md`) p95 gecikmeyi bu eşiklerle karşılaştırır; sabitler
+`RolloutLatencyThresholds` içindedir ve bu belgeyle
+`RolloutLatencyThresholdsTest` üzerinden bağlıdır.
 
 **8 sn neden kaldı:** Uzun vadeli hedef ve alarm eşiği olarak duruyor.
 Kapıdan düşmesi hedefin terk edildiği anlamına gelmez; model, prompt ve soğuk
