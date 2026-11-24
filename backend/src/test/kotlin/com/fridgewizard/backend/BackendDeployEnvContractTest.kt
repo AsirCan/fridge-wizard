@@ -526,6 +526,222 @@ class BackendDeployEnvContractTest {
         )
     }
 
+    /**
+     * Issue #237 smoke test adımları:
+     * - Korumasız istek testi her `curl` çağrısında `X-App-Version: 2147483647`
+     *   gönderir; `DISABLED_FEATURES` içinde olmayan ilk korumalı uca
+     *   (`recipes_generate`, `recipes_import`, `ingredients_recognize`, `reports`)
+     *   401/403 kimlik doğrulama denetimi yapar, dördü de kapalıysa
+     *   `/api/v1/auth/token` ucunu geçersiz belirteçle (401/403) sınar ve
+     *   kapalı uçlar için ayrıca 503 `FEATURE_DISABLED` doğrular.
+     * - Zorunlu güncelleme kapısı testi `MIN_SUPPORTED_VERSION_CODE` doluysa başlıksız
+     *   `POST /api/v1/auth/token` için 426 `UPGRADE_REQUIRED` ve `/health` için 200 bekler;
+     *   boşsa sessizce değil `echo` ile atlar.
+     * - Her iki adımda da ortama özgü `vars.*_PROD` / `vars.*_STAGING` ayrı bağlanır ve
+     *   production'da boş `*_PROD` asla `*_STAGING` değerine düşmez.
+     */
+    @Test
+    fun `smoke test adimlari dogru vars kaynaklarina bagli ve production staginge dusmez`() {
+        val bashFallbacks = findForbiddenBashFallbackExpressions(workflow)
+        assertEquals(
+            "Workflow içinde production değerini staging'e düşüren bash fallback bulundu: $bashFallbacks",
+            emptyList<String>(),
+            bashFallbacks,
+        )
+
+        val syntheticBashFallback = """
+            ACTIVE_DISABLED_FEATURES="${'$'}{DISABLED_FEATURES_PROD:-${'$'}DISABLED_FEATURES_STAGING}"
+            ACTIVE_MIN_VERSION="${'$'}{MIN_SUPPORTED_VERSION_CODE_PROD:-${'$'}{MIN_SUPPORTED_VERSION_CODE_STAGING}}"
+        """.trimIndent()
+        assertEquals(
+            "Yasaklı bash PROD->STAGING fallback desenleri mutasyonda yakalanmalıydı",
+            2,
+            findForbiddenBashFallbackExpressions(syntheticBashFallback).size,
+        )
+
+        // 1) Smoke test — korumasız istek reddediliyor
+        val smokeAuthStep = extractNamedStep(workflow, SMOKE_AUTH_STEP_ANCHOR)
+        val authBindings = parseStepEnvBindings(smokeAuthStep)
+        assertEquals(
+            "Smoke auth adımı DEPLOY_ENV çıktısına bağlı olmalıdır",
+            "\${{ steps.env.outputs.environment }}",
+            authBindings["DEPLOY_ENV"],
+        )
+        assertFalse(
+            "DISABLED_FEATURES adım env bloğunda çıplak adla değil _PROD/_STAGING çifti olarak geçirilmelidir",
+            "DISABLED_FEATURES" in authBindings,
+        )
+        assertEquals("\${{ vars.DISABLED_FEATURES_PROD }}", authBindings["DISABLED_FEATURES_PROD"])
+        assertEquals("\${{ vars.DISABLED_FEATURES_STAGING }}", authBindings["DISABLED_FEATURES_STAGING"])
+
+        val authRun = smokeAuthStep.substringAfter("run: |")
+        val disabledSelector = parseBashEnvSelector(authRun, "DISABLED_FEATURES")
+        assertEquals(
+            "Production'da DISABLED_FEATURES_PROD boşsa asla staging değerine düşmemeli",
+            "",
+            disabledSelector.pick(
+                deployEnv = "production",
+                baseName = "DISABLED_FEATURES",
+                env = mapOf("DISABLED_FEATURES_PROD" to "", "DISABLED_FEATURES_STAGING" to "recipes_generate"),
+            ),
+        )
+        assertEquals(
+            "Production'da DISABLED_FEATURES_PROD doluysa kendi değerini seçmeli",
+            "recipes_generate",
+            disabledSelector.pick(
+                deployEnv = "production",
+                baseName = "DISABLED_FEATURES",
+                env = mapOf("DISABLED_FEATURES_PROD" to "recipes_generate", "DISABLED_FEATURES_STAGING" to ""),
+            ),
+        )
+        assertEquals(
+            "Staging'de DISABLED_FEATURES_STAGING boşsa asla production değerine düşmemeli",
+            "",
+            disabledSelector.pick(
+                deployEnv = "staging",
+                baseName = "DISABLED_FEATURES",
+                env = mapOf("DISABLED_FEATURES_PROD" to "recipes_generate", "DISABLED_FEATURES_STAGING" to ""),
+            ),
+        )
+        assertEquals(
+            "DISABLED_FEATURES_PROD yalnız PROD/STAGING seçim bloğunda kullanılmalıdır",
+            1,
+            Regex("""\bDISABLED_FEATURES_PROD\b""").findAll(authRun).count(),
+        )
+        assertEquals(
+            "DISABLED_FEATURES_STAGING yalnız PROD/STAGING seçim bloğunda kullanılmalıdır",
+            1,
+            Regex("""\bDISABLED_FEATURES_STAGING\b""").findAll(authRun).count(),
+        )
+        val expectedFeatureOrder = listOf(
+            "recipes_generate",
+            "recipes_import",
+            "ingredients_recognize",
+            "reports",
+        )
+        assertEquals(
+            "Feature enum sırası smoke test sırasıyla eşleşmelidir",
+            expectedFeatureOrder,
+            Feature.entries.map { it.wireName },
+        )
+        val authCandidateLoop = Regex("""for\s+candidate\s+in\s+([^;]+);""").find(authRun)
+        assertTrue(
+            "Smoke auth adımı kapalı olmayan ilk korumalı ucu sırayla seçmelidir",
+            authCandidateLoop != null,
+        )
+        assertEquals(
+            "Kimlik doğrulama aday uç sırası sözleşmeye uymalıdır",
+            expectedFeatureOrder,
+            authCandidateLoop!!.groupValues[1].trim().split(Regex("""\s+""")),
+        )
+        val killSwitchLoop = Regex("""for\s+feature\s+in\s+([^;]+);""").find(authRun)
+        assertTrue(
+            "Smoke auth adımı kapalı uçlar için ayrı kill switch doğrulama döngüsü içermelidir",
+            killSwitchLoop != null,
+        )
+        assertEquals(
+            "Kill switch doğrulama döngüsü tüm korumalı özellikleri kapsamalıdır",
+            expectedFeatureOrder,
+            killSwitchLoop!!.groupValues[1].trim().split(Regex("""\s+""")),
+        )
+        Feature.entries.forEach { feature ->
+            assertTrue(
+                "Smoke auth adımı '${feature.wireName}' için '${feature.routePath}' yolunu eşlemelidir",
+                authRun.contains(feature.wireName) && authRun.contains(feature.routePath),
+            )
+        }
+        assertTrue(
+            "Tüm korumalı özellikler kapalıyken /api/v1/auth/token geçersiz belirteçle sınanmalıdır",
+            authRun.contains("/api/v1/auth/token") && authRun.contains("\"integrityToken\""),
+        )
+        val curlCount = Regex("""\bcurl\s+-sS\b""").findAll(authRun).count()
+        val versionHeaderCount = Regex("""-H 'X-App-Version: 2147483647'""").findAll(authRun).count()
+        assertEquals(
+            "Smoke auth adımında korumalı auth, /api/v1/auth/token yedeği ve kill switch için 3 curl çağrısı olmalıdır",
+            3,
+            curlCount,
+        )
+        assertEquals(
+            "Smoke auth adımındaki her curl çağrısı X-App-Version: 2147483647 göndermelidir",
+            curlCount,
+            versionHeaderCount,
+        )
+        val auth401403Checks = Regex("""\[\s*"\${'$'}STATUS"\s*!=\s*"401"\s*\]\s*&&\s*\[\s*"\${'$'}STATUS"\s*!=\s*"403"\s*\]""")
+            .findAll(authRun)
+            .count()
+        assertEquals(
+            "Hem açık korumalı uç hem de /api/v1/auth/token yedeği 401/403 doğrulamalıdır",
+            2,
+            auth401403Checks,
+        )
+        assertTrue(
+            "Smoke auth adımı kapalı uçlar için ayrıca 503 ve FEATURE_DISABLED doğrulamalıdır",
+            authRun.contains("\"\$STATUS\" != \"503\"") && authRun.contains("'\"FEATURE_DISABLED\"'"),
+        )
+
+        // 2) Smoke test — zorunlu güncelleme kapısı
+        val smokeVersionStep = extractNamedStep(workflow, SMOKE_VERSION_GATE_STEP_ANCHOR)
+        val versionBindings = parseStepEnvBindings(smokeVersionStep)
+        assertEquals(
+            "Smoke sürüm kapısı adımı DEPLOY_ENV çıktısına bağlı olmalıdır",
+            "\${{ steps.env.outputs.environment }}",
+            versionBindings["DEPLOY_ENV"],
+        )
+        assertFalse(
+            "MIN_SUPPORTED_VERSION_CODE adım env bloğunda çıplak adla değil _PROD/_STAGING çifti olarak geçirilmelidir",
+            "MIN_SUPPORTED_VERSION_CODE" in versionBindings,
+        )
+        assertEquals("\${{ vars.MIN_SUPPORTED_VERSION_CODE_PROD }}", versionBindings["MIN_SUPPORTED_VERSION_CODE_PROD"])
+        assertEquals(
+            "\${{ vars.MIN_SUPPORTED_VERSION_CODE_STAGING }}",
+            versionBindings["MIN_SUPPORTED_VERSION_CODE_STAGING"],
+        )
+
+        val versionRun = smokeVersionStep.substringAfter("run: |")
+        val minVersionSelector = parseBashEnvSelector(versionRun, "MIN_SUPPORTED_VERSION_CODE")
+        assertEquals(
+            "Production'da MIN_SUPPORTED_VERSION_CODE_PROD boşsa asla staging değerine düşmemeli",
+            "",
+            minVersionSelector.pick(
+                deployEnv = "production",
+                baseName = "MIN_SUPPORTED_VERSION_CODE",
+                env = mapOf("MIN_SUPPORTED_VERSION_CODE_PROD" to "", "MIN_SUPPORTED_VERSION_CODE_STAGING" to "10"),
+            ),
+        )
+        assertEquals(
+            "Production'da MIN_SUPPORTED_VERSION_CODE_PROD doluysa kendi değerini seçmeli",
+            "15",
+            minVersionSelector.pick(
+                deployEnv = "production",
+                baseName = "MIN_SUPPORTED_VERSION_CODE",
+                env = mapOf("MIN_SUPPORTED_VERSION_CODE_PROD" to "15", "MIN_SUPPORTED_VERSION_CODE_STAGING" to "10"),
+            ),
+        )
+        assertEquals(
+            "Staging'de MIN_SUPPORTED_VERSION_CODE_STAGING boşsa asla production değerine düşmemeli",
+            "",
+            minVersionSelector.pick(
+                deployEnv = "staging",
+                baseName = "MIN_SUPPORTED_VERSION_CODE",
+                env = mapOf("MIN_SUPPORTED_VERSION_CODE_PROD" to "15", "MIN_SUPPORTED_VERSION_CODE_STAGING" to ""),
+            ),
+        )
+        assertTrue(
+            "Smoke sürüm kapısı adımı /api/v1/auth/token için 426 ve UPGRADE_REQUIRED doğrulamalıdır",
+            versionRun.contains("/api/v1/auth/token") &&
+                versionRun.contains("426") &&
+                versionRun.contains("UPGRADE_REQUIRED"),
+        )
+        assertTrue(
+            "Smoke sürüm kapısı adımı /health için 200 doğrulamalıdır",
+            versionRun.contains("/health") && versionRun.contains("200"),
+        )
+        assertTrue(
+            "Smoke sürüm kapısı adımı değişken boşsa sessizce değil echo ile atlamalıdır",
+            versionRun.contains("echo \"MIN_SUPPORTED_VERSION_CODE boş") && versionRun.contains("exit 0"),
+        )
+    }
+
     private fun evaluatePackageName(line: String, selector: PythonEnvSelector, deployEnv: String): String {
         val match = PACKAGE_NAME_TERNARY_PATTERN.find(line)
         assertTrue(
@@ -547,6 +763,18 @@ class BackendDeployEnvContractTest {
         }
     }
 
+    internal data class BashEnvSelector(
+        val prodEnvValue: String,
+        val targetVar: String,
+        val prodSuffix: String,
+        val stagingSuffix: String,
+    ) {
+        fun pick(deployEnv: String, baseName: String, env: Map<String, String>): String {
+            val suffix = if (deployEnv == prodEnvValue) prodSuffix else stagingSuffix
+            return env["${baseName}_$suffix"].orEmpty()
+        }
+    }
+
     internal companion object {
         const val WORKFLOW_PATH = ".github/workflows/backend-deploy.yml"
         const val BACKEND_MAIN_DIR = "backend/src/main/kotlin"
@@ -555,6 +783,8 @@ class BackendDeployEnvContractTest {
         const val DEPLOY_JOB_ANCHOR = "\n  deploy:"
         const val DEPLOY_STEP_ANCHOR = "- name: Cloud Run'a dağıt"
         const val CLEANUP_STEP_ANCHOR = "- name: Sırları temizle"
+        const val SMOKE_AUTH_STEP_ANCHOR = "- name: Smoke test — korumasız istek reddediliyor"
+        const val SMOKE_VERSION_GATE_STEP_ANCHOR = "- name: Smoke test — zorunlu güncelleme kapısı"
         const val PYTHON_HEREDOC_START_ANCHOR = "python3 - <<'PY'"
         const val ENV_DICT_START_ANCHOR = "env = {"
         const val ENV_DICT_END_ANCHOR = "with open(env_path"
@@ -589,6 +819,8 @@ class BackendDeployEnvContractTest {
             "ACCOUNT_QUOTA_REQUESTS",
             "LLM_DAILY_REQUEST_LIMIT",
             "LLM_THINKING_BUDGET",
+            "MIN_SUPPORTED_VERSION_CODE",
+            "DISABLED_FEATURES",
         )
 
         /**
@@ -669,6 +901,17 @@ class BackendDeployEnvContractTest {
             return workflowText.substring(start, end)
         }
 
+        fun extractNamedStep(workflowText: String, stepAnchor: String): String {
+            val start = workflowText.indexOf(stepAnchor)
+            assertTrue(
+                "'$stepAnchor' çapası bulunamadı. Adım adı değiştiyse bu kapı " +
+                    "yanlış bölümü tarar ve sessizce yeşil kalır.",
+                start >= 0,
+            )
+            val nextStep = workflowText.indexOf("\n      - name: ", start + stepAnchor.length)
+            return if (nextStep >= 0) workflowText.substring(start, nextStep) else workflowText.substring(start)
+        }
+
         fun extractEnvJsonPythonScript(deployStepText: String): String {
             val start = deployStepText.indexOf(PYTHON_HEREDOC_START_ANCHOR)
             assertTrue("'$PYTHON_HEREDOC_START_ANCHOR' çapası bulunamadı.", start >= 0)
@@ -742,6 +985,45 @@ class BackendDeployEnvContractTest {
                 .toList()
         }
 
+        /**
+         * Bash içinde `${X_PROD:-$X_STAGING}` biçiminde production değerini
+         * staging'e düşüren fallback ifadelerini arar.
+         */
+        fun findForbiddenBashFallbackExpressions(workflowText: String): List<String> {
+            val scanned = workflowText.lines()
+                .filterNot { it.trimStart().startsWith("#") }
+                .joinToString("\n")
+            return FORBIDDEN_BASH_FALLBACK_PATTERN.findAll(scanned)
+                .map { it.value.trim() }
+                .toList()
+        }
+
+        fun parseBashEnvSelector(runScript: String, baseName: String): BashEnvSelector {
+            val escaped = Regex.escape(baseName)
+            val pattern = Regex(
+                """if\s+\[\s*"\${'$'}DEPLOY_ENV"\s*=\s*"([^"]+)"\s*\]\s*;\s*then\s+""" +
+                    """([A-Z][A-Z0-9_]*)="\${'$'}\{${escaped}_(PROD):-\}"\s+""" +
+                    """else\s+""" +
+                    """\2="\${'$'}\{${escaped}_(STAGING):-\}"\s+""" +
+                    """fi""",
+            )
+            val match = pattern.find(runScript)
+            assertTrue(
+                "Bash betiğinde '$baseName' için fallback'siz PROD/STAGING seçimi bulunamadı.",
+                match != null,
+            )
+            val (prodEnvValue, targetVar, prodSuffix, stagingSuffix) = match!!.destructured
+            assertEquals("production", prodEnvValue)
+            assertEquals("PROD", prodSuffix)
+            assertEquals("STAGING", stagingSuffix)
+            return BashEnvSelector(
+                prodEnvValue = prodEnvValue,
+                targetVar = targetVar,
+                prodSuffix = prodSuffix,
+                stagingSuffix = stagingSuffix,
+            )
+        }
+
         fun parsePythonEnvSelector(pythonScript: String): PythonEnvSelector {
             val isProdMatch = PYTHON_IS_PROD_PATTERN.find(pythonScript)
             assertTrue(
@@ -813,6 +1095,7 @@ class BackendDeployEnvContractTest {
         val ENV_JSON_KEY_PATTERN = Regex("""^\s+"([A-Z][A-Z0-9_]+)"\s*:""", RegexOption.MULTILINE)
         val STEP_ENV_ENTRY_PATTERN = Regex("""^\s{10}([A-Z][A-Z0-9_]+)\s*:\s*(.*)$""")
         val FORBIDDEN_AND_OR_EXPRESSION_PATTERN = Regex("""\$\{\{[^}]*&&[^}]*\|\|[^}]*\}\}""")
+        val FORBIDDEN_BASH_FALLBACK_PATTERN = Regex("""\${'$'}\{[A-Z0-9_]+_PROD:-[^}]*STAGING[^}]*\}""")
         val PYTHON_OS_ENVIRON_GET_PATTERN = Regex("""os\.environ\.get\(\s*"([A-Z][A-Z0-9_]+)"""")
         val PYTHON_PICK_ENV_CALL_PATTERN = Regex("""pick_env\(\s*"([A-Z][A-Z0-9_]+)"\s*\)""")
         val ENV_JSON_PICK_ENV_ASSIGN_PATTERN = Regex(

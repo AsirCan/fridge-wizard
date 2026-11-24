@@ -41,6 +41,9 @@ fun AppError.toMessageRes(): Int = when (this) {
     AppError.ImportRefusedBySite -> R.string.error_import_refused_by_site
     AppError.ImportPageNotFound -> R.string.error_import_page_not_found
     AppError.ImportSiteError -> R.string.error_import_site_error
+    // Zorunlu güncelleme kapısı ve kill switch (issue #237).
+    AppError.UpdateRequired -> R.string.error_update_required
+    AppError.FeatureTemporarilyUnavailable -> R.string.error_feature_temporarily_unavailable
     is AppError.Unknown -> R.string.error_unknown
 }
 

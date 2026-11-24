@@ -182,6 +182,17 @@ data class ServerConfig(
      * tutulmalıdır; kullanıcılar güncellendikten sonra `true`'ya çevrilir.
      */
     val requireIntegrityNonce: Boolean = false,
+    /**
+     * İstemcinin desteklenen en düşük `versionCode` değeri (issue #237).
+     * `null` ise sürüm kapısı kapalıdır; `>= 1` ise `/health` dışındaki
+     * `/api/v1` altındaki uçlar `X-App-Version` başlığıyla denetlenir.
+     */
+    val minSupportedVersionCode: Int? = null,
+    /**
+     * Yönetimsel kill switch ile kapatılan özellik uçları (issue #237).
+     * Boş küme ise tüm uçlar açıktır.
+     */
+    val disabledFeatures: Set<Feature> = emptySet(),
 ) {
     companion object {
         fun fromEnvironment(env: Map<String, String> = System.getenv()): ServerConfig {
@@ -300,6 +311,15 @@ data class ServerConfig(
                 normalized == "true"
             } ?: false
 
+            // Zorunlu güncelleme kapısı ve özellik kill switch'i (issue #237).
+            // Geçersiz değerler sessizce "kapalı" sayılmaz; başlangıçta fail-fast.
+            val minSupportedVersionCode = FeatureGate.parseMinSupportedVersionCode(
+                env["MIN_SUPPORTED_VERSION_CODE"],
+            )
+            val disabledFeatures = FeatureGate.parseDisabledFeatures(
+                env["DISABLED_FEATURES"],
+            )
+
             return ServerConfig(
                 port = env["PORT"]?.toIntOrNull() ?: DEFAULT_PORT,
                 authMode = authMode,
@@ -328,6 +348,8 @@ data class ServerConfig(
                 appEnv = appEnv,
                 llmDailyRequestLimit = llmDailyRequestLimit,
                 requireIntegrityNonce = requireIntegrityNonce,
+                minSupportedVersionCode = minSupportedVersionCode,
+                disabledFeatures = disabledFeatures,
             )
         }
 
@@ -571,6 +593,16 @@ fun main() {
     val recipeImporter = RecipeImporter(httpClient)
     val contentReportStore = buildContentReportStore(config, logger)
 
+    if (config.minSupportedVersionCode != null) {
+        logger.info("Sürüm kapısı etkin: MIN_SUPPORTED_VERSION_CODE={}.", config.minSupportedVersionCode)
+    }
+    if (config.disabledFeatures.isNotEmpty()) {
+        logger.warn(
+            "Kill switch etkin; kapalı özellikler: {}.",
+            config.disabledFeatures.joinToString(",") { it.wireName },
+        )
+    }
+
     embeddedServer(Netty, port = config.port) {
         bffModule(
             authenticator = authenticator,
@@ -588,6 +620,8 @@ fun main() {
             contentReportStore = contentReportStore,
             reportRateLimiter = quota.reportLimiter,
             reportIpRateLimiter = quota.reportIpLimiter,
+            minSupportedVersionCode = config.minSupportedVersionCode,
+            disabledFeatures = config.disabledFeatures,
         )
     }.start(wait = true)
 }
@@ -934,6 +968,10 @@ fun Application.bffModule(
         ServerConfig.DEFAULT_REPORT_IP_RATE_LIMIT_REQUESTS,
         ServerConfig.DEFAULT_REPORT_RATE_LIMIT_WINDOW,
     ),
+    /** Desteklenen en düşük istemci `versionCode` değeri (issue #237); `null` ise kapı kapalı. */
+    minSupportedVersionCode: Int? = null,
+    /** Kill switch ile kapatılan özellikler (issue #237); boşsa tüm uçlar açık. */
+    disabledFeatures: Set<Feature> = emptySet(),
 ) {
     // İstek kimliği, gecikme ve erişim satırı bu eklentide (bkz. Plugins.kt).
     install(RequestContext)
@@ -955,5 +993,7 @@ fun Application.bffModule(
         contentReportStore = contentReportStore,
         reportRateLimiter = reportRateLimiter,
         reportIpRateLimiter = reportIpRateLimiter,
+        minSupportedVersionCode = minSupportedVersionCode,
+        disabledFeatures = disabledFeatures,
     )
 }

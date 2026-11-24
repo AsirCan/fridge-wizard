@@ -116,5 +116,25 @@ sealed interface AppError {
     /** Site hata döndürdü; büyük olasılıkla geçici (issue #150). */
     data object ImportSiteError : AppError
 
+    /**
+     * İstemci sürümü sunucunun kabul ettiği taban sürümün altında (426
+     * `UPGRADE_REQUIRED` — issue #237).
+     *
+     * Kimlik doğrulama ve kotadan önce gelir; otomatik yeniden deneme yapılmaz
+     * ve kullanıcıya güncelleme ekranı gösterilir. Kayıtlı tarifler, alışveriş
+     * listesi, kiler ve pişirme modu gibi çevrimdışı özellikler çalışmaya devam
+     * eder.
+     */
+    data object UpdateRequired : AppError
+
+    /**
+     * Sunucu tarafındaki kill switch nedeniyle özellik geçici olarak kapatıldı
+     * (503 `FEATURE_DISABLED` — issue #237).
+     *
+     * `Retry-After` taşımaz ve otomatik yeniden deneme yapılmaz; kullanıcıya
+     * çevrimdışı özelliklerin çalışmaya devam ettiği bildirilir.
+     */
+    data object FeatureTemporarilyUnavailable : AppError
+
     data class Unknown(val cause: Throwable? = null) : AppError
 }

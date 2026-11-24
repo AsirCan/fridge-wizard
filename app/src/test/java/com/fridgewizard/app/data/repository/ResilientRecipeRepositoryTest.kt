@@ -253,6 +253,34 @@ class ResilientRecipeRepositoryTest {
     }
 
     @Test
+    fun `zorunlu guncelleme hatasi yeniden denenmez`() = runTest {
+        val delegate = ScriptedRecipeRepository(
+            AppResult.failure(AppError.UpdateRequired),
+        )
+        val repository = resilient(delegate)
+
+        val result = repository.generateRecipe(request)
+
+        assertEquals(AppResult.failure(AppError.UpdateRequired), result)
+        assertEquals(1, delegate.callCount)
+        assertEquals(0L, currentTime)
+    }
+
+    @Test
+    fun `gecici olarak kapali ozellik hatasi yeniden denenmez`() = runTest {
+        val delegate = ScriptedRecipeRepository(
+            AppResult.failure(AppError.FeatureTemporarilyUnavailable),
+        )
+        val repository = resilient(delegate)
+
+        val result = repository.generateRecipe(request)
+
+        assertEquals(AppResult.failure(AppError.FeatureTemporarilyUnavailable), result)
+        assertEquals(1, delegate.callCount)
+        assertEquals(0L, currentTime)
+    }
+
+    @Test
     fun `request is passed to the delegate unchanged`() = runTest {
         val delegate = ScriptedRecipeRepository(AppResult.success(recipe))
         val repository = resilient(delegate)

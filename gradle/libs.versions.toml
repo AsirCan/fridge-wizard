@@ -29,6 +29,8 @@ okhttp = "5.5.1"
 # Play Integrity: istemcinin "bu istek gerçek uygulamamızdan geliyor" kanıtını
 # üretmesi (issue #7, ADR-0006 Karar 4 / ADR-0008).
 playIntegrity = "1.6.0"
+# Play In-App Updates: zorunlu güncelleme kapısında IMMEDIATE akışı (issue #237).
+playAppUpdate = "2.1.0"
 # Credential Manager: "Google ile Giriş" (issue #103, ADR-0021). Eski
 # `com.google.android.gms.auth.api.signin` paketi tamamen deprecated; Google yeni
 # entegrasyonları buraya yönlendiriyor. `credentials` ve
@@ -95,6 +97,7 @@ retrofit = { group = "com.squareup.retrofit2", name = "retrofit", version.ref = 
 retrofit-converter-kotlinx-serialization = { group = "com.squareup.retrofit2", name = "converter-kotlinx-serialization", version.ref = "retrofit" }
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 play-integrity = { group = "com.google.android.play", name = "integrity", version.ref = "playIntegrity" }
+play-app-update = { group = "com.google.android.play", name = "app-update", version.ref = "playAppUpdate" }
 androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
 # Android 14 altındaki cihazlarda sağlayıcı köprüsü. Olmadan
 # `GetCredentialProviderConfigurationException` alınır.

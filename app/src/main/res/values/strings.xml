@@ -531,6 +531,9 @@
     <string name="error_payload_too_large">The request is too large to send. Try shortening the text and try again.</string>
     <string name="error_suspicious_ingredient">Ingredient names should be plain food names. Please remove instruction-like text and try again.</string>
     <string name="error_content_blocked">This request could not be processed for safety reasons. Please try again with different ingredients.</string>
+    <!-- Zorunlu güncelleme kapısı ve özellik kill switch hataları (issue #237). -->
+    <string name="error_update_required">Please update the app to continue using online features. Your saved recipes, pantry and shopping list still work offline.</string>
+    <string name="error_feature_temporarily_unavailable">This feature is temporarily unavailable. Your saved recipes and shopping list continue to work offline.</string>
     <string name="error_unknown">Something went wrong. Please try again.</string>
 
     <!-- Pantry (issue #21) -->
@@ -757,4 +760,12 @@
     <string name="report_hide_dialog_confirm">Delete</string>
     <string name="report_hide_dialog_cancel">Cancel</string>
     <string name="history_delete_failed_snackbar">The recipe could not be removed from history. Please try again.</string>
+
+    <!-- Force update screen (issue #237) -->
+    <string name="update_required_title">Update required</string>
+    <string name="update_required_description">This version of Fridge Wizard no longer supports online features. Update the app to keep generating recipes and using online tools.</string>
+    <string name="update_required_offline_note">Your saved recipes, shopping list, pantry and cooking mode continue to work offline.</string>
+    <string name="update_required_update_button">Update</string>
+    <string name="update_required_saved_button">Go to my saved recipes</string>
+    <string name="update_required_retry_button">Try again</string>
 </resources>

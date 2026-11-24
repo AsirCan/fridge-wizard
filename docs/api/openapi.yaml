@@ -82,6 +82,8 @@ paths:
         korumasız olsaydı Play Integrity kotası ve faturası sınırsız
         zorlanabilirdi.
       security: []
+      parameters:
+        - $ref: "#/components/parameters/AppVersion"
       requestBody:
         required: true
         content:
@@ -103,6 +105,7 @@ paths:
               schema: { $ref: "#/components/schemas/ErrorBody" }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "426": { $ref: "#/components/responses/UpgradeRequired" }
         "429": { $ref: "#/components/responses/RateLimited" }
         "404": { $ref: "#/components/responses/NotFound" }
         "405": { $ref: "#/components/responses/MethodNotAllowed" }
@@ -135,6 +138,8 @@ paths:
         Uç nokta kimlik doğrulaması gerektirmez ama **kotaya tabidir**:
         `/auth/token` ile aynı gerekçe.
       security: []
+      parameters:
+        - $ref: "#/components/parameters/AppVersion"
       responses:
         "200":
           description: Nonce üretildi
@@ -144,6 +149,7 @@ paths:
                 $ref: "#/components/schemas/AuthNonceResponse"
         "404": { $ref: "#/components/responses/NotFound" }
         "405": { $ref: "#/components/responses/MethodNotAllowed" }
+        "426": { $ref: "#/components/responses/UpgradeRequired" }
         "429": { $ref: "#/components/responses/RateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
@@ -151,6 +157,8 @@ paths:
     post:
       tags: [recipes]
       summary: Malzemelerden yerelleştirilmiş tarif üretir
+      parameters:
+        - $ref: "#/components/parameters/AppVersion"
       requestBody:
         required: true
         content:
@@ -174,6 +182,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorBody" }
+        "426": { $ref: "#/components/responses/UpgradeRequired" }
         "429": { $ref: "#/components/responses/LlmRateLimited" }
         "404": { $ref: "#/components/responses/NotFound" }
         "405": { $ref: "#/components/responses/MethodNotAllowed" }
@@ -183,6 +192,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorBody" }
+        "503": { $ref: "#/components/responses/FeatureDisabled" }
         "504":
           description: Model zaman aşımı (`UPSTREAM_TIMEOUT`)
           content:
@@ -199,6 +209,8 @@ paths:
 
         Çözülmüş görsel 4 MB'ı aşamaz. Base64 genişlemesi (~%37) nedeniyle ham
         gövde sınırı daha yüksektir.
+      parameters:
+        - $ref: "#/components/parameters/AppVersion"
       requestBody:
         required: true
         content:
@@ -217,10 +229,12 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "426": { $ref: "#/components/responses/UpgradeRequired" }
         "429": { $ref: "#/components/responses/LlmRateLimited" }
         "404": { $ref: "#/components/responses/NotFound" }
         "405": { $ref: "#/components/responses/MethodNotAllowed" }
         "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/FeatureDisabled" }
 
   /api/v1/reports:
     post:
@@ -238,6 +252,8 @@ paths:
 
         Kimlik doğrulama mevcut `SharedKey` / `AccessToken` akışıyla yapılır;
         kurulum başına saatte en fazla 10 bildirim kabul edilir (`429 RATE_LIMITED`).
+      parameters:
+        - $ref: "#/components/parameters/AppVersion"
       requestBody:
         required: true
         content:
@@ -256,10 +272,12 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "426": { $ref: "#/components/responses/UpgradeRequired" }
         "429": { $ref: "#/components/responses/RateLimited" }
         "404": { $ref: "#/components/responses/NotFound" }
         "405": { $ref: "#/components/responses/MethodNotAllowed" }
         "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/FeatureDisabled" }
 
 components:
   securitySchemes:
@@ -275,6 +293,22 @@ components:
       description: |
         `AUTH_MODE=integrity-token` modu. Belirteç `/api/v1/auth/token`
         uç noktasından alınır, varsayılan ömrü 15 dakikadır.
+
+  parameters:
+    AppVersion:
+      name: X-App-Version
+      in: header
+      required: false
+      description: |
+        İstemcinin Android `versionCode` tamsayısı (issue #237, ADR-0026 Karar 2).
+
+        `MIN_SUPPORTED_VERSION_CODE` ortam değişkeni tanımlıyken başlığın
+        eksik, boş, birden fazla, tamsayı-dışı, `<= 0` ya da tabandan küçük
+        olması `426` (`UPGRADE_REQUIRED`) döndürür. Taban kapalıyken başlık
+        yok sayılır.
+      schema:
+        type: integer
+        minimum: 1
 
   responses:
     BadRequest:
@@ -315,6 +349,18 @@ components:
           schema: { $ref: "#/components/schemas/ErrorBody" }
     UnsupportedMediaType:
       description: "`Content-Type` `application/json` olmalı (`UNSUPPORTED_MEDIA_TYPE`)"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorBody" }
+    UpgradeRequired:
+      description: |
+        İstemci sürümü sunucunun zorunlu alt sınırının
+        (`MIN_SUPPORTED_VERSION_CODE`) altında ya da `X-App-Version` başlığı
+        eksik, boş, birden fazla, tamsayı-dışı veya `<= 0`
+        (`UPGRADE_REQUIRED`, issue #237, ADR-0026 Karar 2).
+
+        Kapı kimlik doğrulama ve kotadan önce uygulanır; ek yanıt başlığı
+        gönderilmez.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorBody" }
@@ -362,6 +408,20 @@ components:
       description: |
         Beklenmeyen sunucu hatası (`INTERNAL_ERROR`). İç detay istemciye
         sızmaz; `X-Request-Id` başlığı sunucu loguyla eşleştirmek içindir.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorBody" }
+    FeatureDisabled:
+      description: |
+        Uç nokta yönetimsel kill switch (`DISABLED_FEATURES`) ile geçici
+        olarak kapatıldı (`FEATURE_DISABLED`, issue #237, ADR-0026 Karar 3).
+        Kapsanan özellikler: `recipes_generate` (`/api/v1/recipes/generate`),
+        `recipes_import` (`/api/v1/recipes/import`), `ingredients_recognize`
+        (`/api/v1/ingredients/recognize`) ve `reports` (`/api/v1/reports`).
+
+        `Retry-After` başlığı bilinçli olarak gönderilmez: istemci otomatik
+        yeniden deneme yapmaz. Kontrol sürüm kapısından sonra, kimlik
+        doğrulama ve kotadan önce yapılır.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorBody" }

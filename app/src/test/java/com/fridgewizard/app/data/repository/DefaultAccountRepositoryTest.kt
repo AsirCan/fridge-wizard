@@ -7,14 +7,20 @@ import com.fridgewizard.app.data.remote.auth.AccessTokenManager
 import com.fridgewizard.app.data.remote.auth.AuthNonceApi
 import com.fridgewizard.app.data.remote.auth.AuthNonceResponseDto
 import com.fridgewizard.app.data.remote.auth.AuthTokenResponseDto
+import com.fridgewizard.app.data.remote.auth.IntegrityNonceApi
 import com.fridgewizard.app.testing.InMemoryPreferencesDataStore
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import retrofit2.HttpException
+import retrofit2.Response
 
 /**
  * Hesap oturumu deposu (issue #103, ADR-0021).
@@ -151,5 +157,91 @@ class DefaultAccountRepositoryTest {
         repository.clear()
 
         assertEquals("clearCredentialState bir kez çağrılmalı", 1, credentialStateCleared)
+    }
+
+    @Test
+    fun `nonce 426 yaniti UpdateRequired olarak doner`() = runTest {
+        val tokenManager = AccessTokenManager(
+            integrityTokenProvider = { "butunluk" },
+            authApi = { AuthTokenResponseDto("erisim", 900) },
+        )
+        val repository = DefaultAccountRepository(
+            dataStore = dataStore,
+            tokenManager = tokenManager,
+            nonceApi = AuthNonceApi {
+                throw HttpException(
+                    Response.error<AuthNonceResponseDto>(
+                        426,
+                        """{"error":{"code":"UPGRADE_REQUIRED","message":"Update"}}"""
+                            .toResponseBody("application/json".toMediaType()),
+                    ),
+                )
+            },
+            credentialStateCleaner = {},
+        )
+
+        val result = repository.issueNonce()
+
+        assertEquals(AppResult.failure(AppError.UpdateRequired), result)
+    }
+
+    @Test
+    fun `giris sirasinda auth token 426 yaniti UpdateRequired doner ve oturum yazilmaz`() = runTest {
+        val tokenManager = AccessTokenManager(
+            integrityTokenProvider = { "butunluk" },
+            authApi = {
+                throw HttpException(
+                    Response.error<AuthTokenResponseDto>(
+                        426,
+                        """{"error":{"code":"UPGRADE_REQUIRED","message":"Update"}}"""
+                            .toResponseBody("application/json".toMediaType()),
+                    ),
+                )
+            },
+        )
+        val repository = DefaultAccountRepository(
+            dataStore = dataStore,
+            tokenManager = tokenManager,
+            nonceApi = AuthNonceApi { AuthNonceResponseDto("nonce", 120) },
+            credentialStateCleaner = {},
+        )
+
+        val result = repository.signIn("id-token", "nonce-1", "ornek@gmail.com")
+
+        assertEquals(AppResult.failure(AppError.UpdateRequired), result)
+        assertNull("426 sonrası oturum yazılmamalı", repository.session.first())
+    }
+
+    @Test
+    fun `giris sirasinda integrity-nonce 426 yaniti UpdateRequired doner ve Play Integrity cagrilmaz`() = runTest {
+        val integrityCalls = AtomicInteger()
+        val tokenManager = AccessTokenManager(
+            integrityTokenProvider = {
+                integrityCalls.incrementAndGet()
+                "butunluk"
+            },
+            authApi = { AuthTokenResponseDto("erisim", 900) },
+            integrityNonceApi = IntegrityNonceApi {
+                throw HttpException(
+                    Response.error<AuthNonceResponseDto>(
+                        426,
+                        """{"error":{"code":"UPGRADE_REQUIRED","message":"Update"}}"""
+                            .toResponseBody("application/json".toMediaType()),
+                    ),
+                )
+            },
+        )
+        val repository = DefaultAccountRepository(
+            dataStore = dataStore,
+            tokenManager = tokenManager,
+            nonceApi = AuthNonceApi { AuthNonceResponseDto("nonce", 120) },
+            credentialStateCleaner = {},
+        )
+
+        val result = repository.signIn("id-token", "nonce-1", "ornek@gmail.com")
+
+        assertEquals(AppResult.failure(AppError.UpdateRequired), result)
+        assertEquals("Play Integrity kotası yakılmamalı", 0, integrityCalls.get())
+        assertNull(repository.session.first())
     }
 }

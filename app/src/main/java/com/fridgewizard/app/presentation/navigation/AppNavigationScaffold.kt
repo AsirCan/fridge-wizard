@@ -108,11 +108,12 @@ internal val topLevelRouteNames: Set<String> =
 internal fun AppNavigationScaffold(
     selected: TopLevelDestination?,
     onSelect: (TopLevelDestination) -> Unit,
+    showNavigation: Boolean = selected != null,
     content: @Composable () -> Unit,
 ) {
     val windowSizeClass = rememberAppWindowSizeClass()
     val useRail = windowSizeClass.usesNavigationRail
-    val navigationVisible = selected != null
+    val navigationVisible = showNavigation
     val bottomBarVisible = navigationVisible && !useRail
     val duration = MotionTokens.DURATION_SCREEN_MILLIS
 

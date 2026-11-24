@@ -3,6 +3,7 @@ package com.fridgewizard.app.di
 import android.content.Context
 import com.fridgewizard.app.BuildConfig
 import com.fridgewizard.app.data.remote.ApiErrorMapper
+import com.fridgewizard.app.data.remote.AppVersionInterceptor
 import com.fridgewizard.app.data.remote.CertificatePinningConfig
 import com.fridgewizard.app.data.remote.RecipeApiService
 import com.fridgewizard.app.data.remote.auth.AccessTokenAuthenticator
@@ -19,6 +20,7 @@ import com.fridgewizard.app.data.repository.RemoteRecipeReportRepository
 import com.fridgewizard.app.domain.repository.IngredientRecognitionRepository
 import com.fridgewizard.app.domain.repository.RecipeImportRepository
 import com.fridgewizard.app.domain.repository.RecipeReportRepository
+import com.fridgewizard.app.domain.update.UpdateRequiredState
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -76,27 +78,39 @@ object NetworkModule {
     )
 
     /**
+     * Ortak sürüm başlığı ve 426 algılama interceptor'ı (issue #237).
+     *
+     * Hem ana istemciye hem [AuthTokenService] istemcisine kimlik doğrulama
+     * interceptor'ından **önce** bağlanır.
+     */
+    @Provides
+    @Singleton
+    fun provideAppVersionInterceptor(
+        updateRequiredState: UpdateRequiredState,
+        json: Json,
+    ): AppVersionInterceptor = AppVersionInterceptor(
+        versionCode = BuildConfig.VERSION_CODE,
+        updateRequiredState = updateRequiredState,
+        json = json,
+    )
+
+    /**
      * Belirteç takas istemcisi.
      *
      * Ayrı `OkHttpClient`: takas çağrısı `AuthHeaderInterceptor`'dan geçmemeli,
      * yoksa belirteç almak için belirteç gerekirdi. Interceptor yolu ayrıca
      * atlıyor ama iki istemci bunu yapısal hale getiriyor.
+     *
+     * [AppVersionInterceptor] buraya da eklenir (issue #237): sunucu sürüm
+     * kapısını `/api/v1/auth` altındaki uçlar dahil tüm uçlarda uygular.
      */
     @Provides
     @Singleton
-    fun provideAuthTokenService(json: Json): AuthTokenService {
-        val client = OkHttpClient.Builder()
-            .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .readTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            // Takas, asıl isteğin interceptor'ı içinde ve `AccessTokenManager`
-            // kilidi altında koşar: bu çağrı ne kadar sürerse bekleyen bütün
-            // istekler o kadar bekler. Tek tek zaman aşımları (bağlan + oku)
-            // toplamı sınırlamıyor; `callTimeout` sınırlıyor.
-            .callTimeout(AUTH_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            // Bütünlük belirteci de aynı konağa gider: pinleme burada
-            // atlanırsa MITM, takas çağrısını dinleyebilirdi (issue #37).
-            .applyCertificatePinning()
-            .build()
+    fun provideAuthTokenService(
+        json: Json,
+        appVersionInterceptor: AppVersionInterceptor,
+    ): AuthTokenService {
+        val client = buildAuthOkHttpClient(appVersionInterceptor)
         return Retrofit.Builder()
             .baseUrl(BuildConfig.API_BASE_URL)
             .client(client)
@@ -104,6 +118,22 @@ object NetworkModule {
             .build()
             .create(AuthTokenService::class.java)
     }
+
+    internal fun buildAuthOkHttpClient(
+        appVersionInterceptor: AppVersionInterceptor,
+    ): OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .readTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        // Takas, asıl isteğin interceptor'ı içinde ve `AccessTokenManager`
+        // kilidi altında koşar: bu çağrı ne kadar sürerse bekleyen bütün
+        // istekler o kadar bekler. Tek tek zaman aşımları (bağlan + oku)
+        // toplamı sınırlamıyor; `callTimeout` sınırlıyor.
+        .callTimeout(AUTH_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        // Bütünlük belirteci de aynı konağa gider: pinleme burada
+        // atlanırsa MITM, takas çağrısını dinleyebilirdi (issue #37).
+        .applyCertificatePinning()
+        .addInterceptor(appVersionInterceptor)
+        .build()
 
     @Provides
     @Singleton
@@ -144,22 +174,37 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(tokenManager: AccessTokenManager): OkHttpClient =
+    fun provideOkHttpClient(
+        tokenManager: AccessTokenManager,
+        appVersionInterceptor: AppVersionInterceptor,
+    ): OkHttpClient = buildMainOkHttpClient(
+        tokenManager = tokenManager,
+        appVersionInterceptor = appVersionInterceptor,
+    )
+
+    internal fun buildMainOkHttpClient(
+        tokenManager: AccessTokenManager,
+        appVersionInterceptor: AppVersionInterceptor,
+        authMode: String = BuildConfig.AUTH_MODE,
+        qaMockApiKey: String = BuildConfig.QA_MOCK_API_KEY,
+    ): OkHttpClient =
         OkHttpClient.Builder()
             .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .writeTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .applyCertificatePinning()
+            // Sürüm başlığı kimlik doğrulamadan (ve QA shared-key'den) ÖNCE
+            // eklenir (issue #237).
+            .addInterceptor(appVersionInterceptor)
             .apply {
-                if (BuildConfig.AUTH_MODE == AUTH_MODE_SHARED_KEY) {
+                if (authMode == AUTH_MODE_SHARED_KEY) {
                     // Yalnız QA mock fikstürü için; release/staging'te bu dala
                     // hiç girilmez ve anahtar zaten boştur.
-                    val key = BuildConfig.QA_MOCK_API_KEY
-                    if (key.isNotEmpty()) {
+                    if (qaMockApiKey.isNotEmpty()) {
                         addInterceptor { chain ->
                             chain.proceed(
                                 chain.request().newBuilder()
-                                    .header("X-API-Key", key)
+                                    .header("X-API-Key", qaMockApiKey)
                                     .build(),
                             )
                         }

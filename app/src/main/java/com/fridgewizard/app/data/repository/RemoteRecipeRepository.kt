@@ -22,11 +22,23 @@ import kotlinx.serialization.json.Json
  */
 class RemoteRecipeRepository(
     private val api: RecipeApiService,
-    json: Json,
+    private val errorMapper: ApiErrorMapper,
     private val idGenerator: IdGenerator = UuidIdGenerator(),
 ) : RecipeRepository {
 
-    private val errorMapper = ApiErrorMapper(json)
+    /**
+     * Mevcut test çağrıları için kolaylık kurucusu; üretim DI yolu singleton
+     * [ApiErrorMapper] örneğini birincil kurucudan enjekte eder (issue #237).
+     */
+    constructor(
+        api: RecipeApiService,
+        json: Json,
+        idGenerator: IdGenerator = UuidIdGenerator(),
+    ) : this(
+        api = api,
+        errorMapper = ApiErrorMapper(json),
+        idGenerator = idGenerator,
+    )
 
     override suspend fun generateRecipe(request: RecipeRequest): AppResult<Recipe> {
         val response = try {

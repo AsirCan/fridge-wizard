@@ -521,6 +521,9 @@
     <string name="error_payload_too_large">Gönderilen içerik izin verilen boyut sınırını aşıyor. Metni kısaltıp yeniden deneyin.</string>
     <string name="error_suspicious_ingredient">Malzeme adları yalnız gıda adı olmalıdır. Talimat benzeri metni kaldırıp yeniden deneyin.</string>
     <string name="error_content_blocked">Bu istek güvenlik nedeniyle işlenemedi. Lütfen farklı malzemelerle yeniden deneyin.</string>
+    <!-- Zorunlu güncelleme kapısı ve özellik kill switch hataları (issue #237). -->
+    <string name="error_update_required">Çevrimiçi özellikleri kullanmaya devam etmek için uygulamayı güncelleyin. Kayıtlı tarifleriniz, kileriniz ve alışveriş listeniz çevrimdışı çalışmaya devam eder.</string>
+    <string name="error_feature_temporarily_unavailable">Bu özellik geçici olarak kullanılamıyor. Kayıtlı tarifleriniz ve alışveriş listeniz çevrimdışı çalışmaya devam eder.</string>
     <string name="error_unknown">Bir şeyler ters gitti. Lütfen yeniden deneyin.</string>
 
     <!-- Kiler (issue #21) -->
@@ -741,4 +744,12 @@
     <string name="report_hide_dialog_confirm">Sil</string>
     <string name="report_hide_dialog_cancel">Vazgeç</string>
     <string name="history_delete_failed_snackbar">Tarif geçmişten silinemedi. Lütfen yeniden deneyin.</string>
+
+    <!-- Zorunlu güncelleme ekranı (issue #237) -->
+    <string name="update_required_title">Güncelleme gerekli</string>
+    <string name="update_required_description">Buzdolabı Sihirbazı\'nın bu sürümü artık çevrimiçi özellikleri desteklemiyor. Tarif üretmeye ve çevrimiçi araçları kullanmaya devam etmek için uygulamayı güncelleyin.</string>
+    <string name="update_required_offline_note">Kayıtlı tarifleriniz, alışveriş listeniz, kileriniz ve pişirme modu çevrimdışı çalışmaya devam eder.</string>
+    <string name="update_required_update_button">Güncelle</string>
+    <string name="update_required_saved_button">Kayıtlı tariflerime git</string>
+    <string name="update_required_retry_button">Tekrar dene</string>
 </resources>

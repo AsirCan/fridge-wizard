@@ -69,6 +69,12 @@ val RequestContext = createApplicationPlugin(name = "RequestContext") {
             .asSequence()
             .flatMap { it.splitToSequence(',') }
             .count { it.isNotBlank() }
+        // İstemci sürüm kodu (issue #237): yalnız ASCII rakamlar, en fazla 10
+        // karakter. Kişisel veri değildir; sürüm dağılımı ve 426 izleme içindir.
+        val appVersion = FeatureGate.sanitizeAppVersionForLog(call.request.headers[APP_VERSION_HEADER]) ?: "-"
+        // Sürüm kapısı / kill switch reddi (426 / 503 FEATURE_DISABLED) erişim
+        // logunda da işaretlenir; 5xx alarmları planlı 503'leri filtreleyebilir.
+        val gateErrorCode = call.attributes.getOrNull(GateRejectionCodeKey)
 
         MDC.put("requestId", call.requestId())
         MDC.put("method", method)
@@ -76,6 +82,10 @@ val RequestContext = createApplicationPlugin(name = "RequestContext") {
         MDC.put("status", status)
         MDC.put("durationMs", durationMs.toString())
         MDC.put("forwardedForCount", forwardedForCount.toString())
+        MDC.put("appVersion", appVersion)
+        if (gateErrorCode != null) {
+            MDC.put("errorCode", gateErrorCode)
+        }
         try {
             logger.info("$method $path -> $status ($durationMs ms)")
         } finally {
@@ -87,6 +97,8 @@ val RequestContext = createApplicationPlugin(name = "RequestContext") {
                 "status",
                 "durationMs",
                 "forwardedForCount",
+                "appVersion",
+                "errorCode",
             ).forEach(MDC::remove)
         }
     }

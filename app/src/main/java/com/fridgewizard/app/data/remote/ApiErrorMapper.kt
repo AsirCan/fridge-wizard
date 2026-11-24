@@ -18,9 +18,37 @@ class ApiErrorMapper(private val json: Json) {
         401, 403 -> AppError.Unauthorized
         413 -> AppError.PayloadTooLarge
         422 -> parseUnprocessable(response)
+        426 -> parseUpgradeRequired(response)
         429 -> parseTooManyRequests(response)
+        503 -> parseServiceUnavailable(response)
         else -> AppError.Unknown()
     }
+
+    /**
+     * 426'nın sürüm kapısı anlamı (issue #237):
+     * - `UPGRADE_REQUIRED`: BFF istemci sürümünü reddetti; [AppVersionInterceptor]
+     *   ve `TransportErrors` ile aynı tek kural uygulanır.
+     * - Kodsuz veya farklı kodlu 426: bir ara vekilden (proxy) gelebileceği için
+     *   [AppError.Unknown] olarak eşlenir.
+     */
+    private fun parseUpgradeRequired(response: Response<*>): AppError =
+        when (errorCode(response)) {
+            "UPGRADE_REQUIRED" -> AppError.UpdateRequired
+            else -> AppError.Unknown()
+        }
+
+    /**
+     * 503'ün kill switch anlamı (issue #237):
+     * - `FEATURE_DISABLED`: sunucu tarafında ilgili özellik geçici olarak
+     *   kapatılmıştır (`Retry-After` yoktur, otomatik yeniden deneme yapılmaz).
+     * - Diğer veya kodsuz 503: geçici altyapı arızası olarak mevcut
+     *   [AppError.Unknown] davranışı korunur.
+     */
+    private fun parseServiceUnavailable(response: Response<*>): AppError =
+        when (errorCode(response)) {
+            "FEATURE_DISABLED" -> AppError.FeatureTemporarilyUnavailable
+            else -> AppError.Unknown()
+        }
 
     /**
      * 429'un iki ayrı anlamı vardır (issue #232):

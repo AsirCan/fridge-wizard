@@ -40,6 +40,10 @@ class ResilientRecipeRepository(
      * [AppError.ServiceCapacityExhausted] da listede **yok** (issue #232):
      * servis genelindeki günlük model tavanı dolduğunda yeniden denemek yalnız
      * reddedilecek ikinci bir istek üretir.
+     *
+     * [AppError.UpdateRequired] ve [AppError.FeatureTemporarilyUnavailable] da
+     * yeniden denenmez (issue #237): sürüm kapısı ve kill switch deterministik
+     * sunucu kararlarıdır; tekrar denemek yalnız boşa trafik üretir.
      */
     private fun retryDelayMillis(error: AppError): Long? = when (error) {
         AppError.Network,
@@ -52,7 +56,10 @@ class ResilientRecipeRepository(
                 ?.let { it * MILLIS_PER_SECOND }
                 ?.takeIf { it in 0..maxRetryDelayMillis }
 
-        AppError.ServiceCapacityExhausted -> null
+        AppError.ServiceCapacityExhausted,
+        AppError.UpdateRequired,
+        AppError.FeatureTemporarilyUnavailable,
+        -> null
 
         else -> null
     }

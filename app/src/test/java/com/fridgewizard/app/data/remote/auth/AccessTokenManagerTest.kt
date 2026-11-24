@@ -4,10 +4,14 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import retrofit2.HttpException
+import retrofit2.Response
 
 /**
  * Kısa ömürlü erişim belirtecinin edinilmesi ve yenilenmesi (issue #7).
@@ -242,5 +246,68 @@ class AccessTokenManagerTest {
         manager.accessToken()
 
         assertNull("çıkıştan sonra hesap bilgisi taşınmamalı", lastGoogleToken)
+    }
+
+    // --- Zorunlu güncelleme kapısı (issue #237) ---
+
+    @Test
+    fun `integrity-nonce 426 yutulmaz ve Play Integrity saglayicisi cagrilmaz`() = runTest {
+        val manager = AccessTokenManager(
+            integrityTokenProvider = {
+                integrityCalls.incrementAndGet()
+                "butunluk"
+            },
+            authApi = {
+                exchangeCalls.incrementAndGet()
+                AuthTokenResponseDto("erisim", 900)
+            },
+            clock = { now },
+            integrityNonceApi = IntegrityNonceApi {
+                throw HttpException(
+                    Response.error<AuthNonceResponseDto>(
+                        426,
+                        """{"error":{"code":"UPGRADE_REQUIRED","message":"Update app"}}"""
+                            .toResponseBody("application/json".toMediaType()),
+                    ),
+                )
+            },
+        )
+
+        val failure = runCatching { manager.accessToken() }.exceptionOrNull()
+
+        assertTrue("HttpException(426) bekleniyordu, gelen: $failure", failure is HttpException)
+        assertEquals(426, (failure as HttpException).code())
+        assertEquals("426'da Play Integrity kotası yakılmamalı", 0, integrityCalls.get())
+        assertEquals("426'da /auth/token çağrılmamalı", 0, exchangeCalls.get())
+    }
+
+    @Test
+    fun `integrity-nonce 404 eski sunucu uyumu icin yutulmaya devam eder`() = runTest {
+        var receivedNonce: String? = "dolu"
+        val manager = AccessTokenManager(
+            integrityTokenProvider = { nonce ->
+                receivedNonce = nonce
+                "butunluk-${integrityCalls.incrementAndGet()}"
+            },
+            authApi = {
+                AuthTokenResponseDto("erisim-${exchangeCalls.incrementAndGet()}", 900)
+            },
+            clock = { now },
+            integrityNonceApi = IntegrityNonceApi {
+                throw HttpException(
+                    Response.error<AuthNonceResponseDto>(
+                        404,
+                        """{"error":{"code":"NOT_FOUND","message":"not found"}}"""
+                            .toResponseBody("application/json".toMediaType()),
+                    ),
+                )
+            },
+        )
+
+        val token = manager.accessToken()
+
+        assertEquals("erisim-1", token)
+        assertNull("404'te nonce'suz devam edilmeli", receivedNonce)
+        assertEquals(1, integrityCalls.get())
     }
 }

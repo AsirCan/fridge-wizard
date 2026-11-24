@@ -1,16 +1,23 @@
 package com.fridgewizard.app.data.remote.auth
 
+import com.fridgewizard.app.core.common.AppError
+import com.fridgewizard.app.data.remote.toAppError
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import retrofit2.HttpException
+import retrofit2.Response
 
 /**
  * `Authorization` başlığının eklenmesi ve 401'de yenileme davranışı
@@ -143,5 +150,62 @@ class AuthInterceptorsTest {
 
         assertEquals(1, exchangeCalls.get())
         assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `auth token 426 yaniti Unknown degil UpdateRequired olur`() {
+        val manager = AccessTokenManager(
+            integrityTokenProvider = { "butunluk" },
+            authApi = {
+                throw HttpException(
+                    Response.error<AuthTokenResponseDto>(
+                        426,
+                        """{"error":{"code":"UPGRADE_REQUIRED","message":"Update required"}}"""
+                            .toResponseBody("application/json".toMediaType()),
+                    ),
+                )
+            },
+            clock = { 0L },
+        )
+        val client = client(manager)
+
+        val failure = runCatching { get(client) }.exceptionOrNull()
+
+        assertTrue("TokenExchangeException bekleniyordu, gelen: $failure", failure is TokenExchangeException)
+        val exchange = failure as TokenExchangeException
+        assertEquals(426, exchange.httpStatus)
+        assertEquals("UPGRADE_REQUIRED", exchange.errorCode)
+        assertEquals(AppError.UpdateRequired, (exchange as IOException).toAppError())
+        assertEquals("asıl istek sunucuya hiç gitmemeli", 0, server.requestCount)
+    }
+
+    @Test
+    fun `integrity-nonce 426 yaniti UpdateRequired olur ve Play Integrity cagrilmaz`() {
+        val integrityCalls = AtomicInteger()
+        val manager = AccessTokenManager(
+            integrityTokenProvider = {
+                integrityCalls.incrementAndGet()
+                "butunluk"
+            },
+            authApi = { AuthTokenResponseDto("erisim", 900) },
+            clock = { 0L },
+            integrityNonceApi = IntegrityNonceApi {
+                throw HttpException(
+                    Response.error<AuthNonceResponseDto>(
+                        426,
+                        """{"error":{"code":"UPGRADE_REQUIRED","message":"Update required"}}"""
+                            .toResponseBody("application/json".toMediaType()),
+                    ),
+                )
+            },
+        )
+        val client = client(manager)
+
+        val failure = runCatching { get(client) }.exceptionOrNull()
+
+        assertTrue("TokenExchangeException bekleniyordu, gelen: $failure", failure is TokenExchangeException)
+        assertEquals(AppError.UpdateRequired, (failure as IOException).toAppError())
+        assertEquals("Play Integrity çağrılmamalıydı", 0, integrityCalls.get())
+        assertEquals("asıl istek sunucuya hiç gitmemeli", 0, server.requestCount)
     }
 }

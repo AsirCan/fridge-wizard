@@ -6,6 +6,7 @@ import androidx.core.net.toUri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,8 +33,10 @@ import com.fridgewizard.app.presentation.settings.OssLicensesScreen
 import com.fridgewizard.app.presentation.settings.SettingsScreen
 import com.fridgewizard.app.presentation.share.IncomingShare
 import com.fridgewizard.app.presentation.shopping.ShoppingListScreen
+import com.fridgewizard.app.presentation.update.UpdateRequiredScreen
 import com.fridgewizard.app.presentation.upgrade.QuotaLimitScreen
 import com.fridgewizard.app.ui.theme.LocalReduceMotion
+import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 
 /**
@@ -136,6 +139,19 @@ data object OnboardingRoute
 @Serializable
 data object QuotaLimitRoute
 
+/**
+ * Zorunlu güncelleme ekranı (issue #237).
+ *
+ * Sunucudan 426 `UPGRADE_REQUIRED` geldiğinde `NavHost` seviyesinde açılır
+ * (tanıtım sırasında dahil). Tanıtım tamamlanmışsa (yığında [IngredientsRoute]
+ * varsa) gezinme çubuğu/rayı görünür kalır ki kullanıcı çevrimdışı hedeflere
+ * doğrudan geçebilsin; ilk açılış tanıtımı sırasında gezinme çubuğu ve
+ * çevrimdışı düğmesi gizlenir. Ekrandan çıkan her yol önce bu rotayı yığından
+ * atar; böylece hiçbir sekmenin kaydedilmiş durumuna girmez.
+ */
+@Serializable
+data object UpdateRequiredRoute
+
 @Composable
 fun FridgeWizardNavHost(
     navController: NavHostController = rememberNavController(),
@@ -159,12 +175,14 @@ fun FridgeWizardNavHost(
             startDestination = OnboardingRoute,
             pendingShare = pendingShare,
             onConsumePendingShare = onConsumePendingShare,
+            updateRequiredEvents = appStartViewModel.updateRequiredEvents,
         )
         AppStartState.MAIN -> FridgeWizardNavHostContent(
             navController = navController,
             startDestination = IngredientsRoute,
             pendingShare = pendingShare,
             onConsumePendingShare = onConsumePendingShare,
+            updateRequiredEvents = appStartViewModel.updateRequiredEvents,
         )
     }
 }
@@ -175,12 +193,21 @@ private fun FridgeWizardNavHostContent(
     startDestination: Any,
     pendingShare: IncomingShare?,
     onConsumePendingShare: () -> Unit,
+    updateRequiredEvents: Flow<Unit>,
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+    val hasIngredientsInBackStack = remember(navController, backStackEntry) {
+        navController.hasBackStackEntry<IngredientsRoute>()
+    }
     val selectedTopLevel = topLevelDestinations.firstOrNull { destination ->
         currentDestination?.route == destination.route::class.qualifiedName
     }
+    val showNavigation = shouldShowNavigation(
+        selectedTopLevel = selectedTopLevel,
+        currentDestination = currentDestination,
+        hasIngredientsInBackStack = hasIngredientsInBackStack,
+    )
     // Geçiş lambda'ları `@Composable` değil; tercih burada okunup yakalanır.
     // Kullanıcı ayarı değiştirince bu blok yeniden çalışır ve lambda'lar tazelenir.
     val reduceMotion = LocalReduceMotion.current
@@ -197,10 +224,16 @@ private fun FridgeWizardNavHostContent(
         navigateToTopLevel = navigateToTopLevel,
     )
 
+    ObserveUpdateRequiredEffect(
+        navController = navController,
+        updateRequiredEvents = updateRequiredEvents,
+    )
+
     // Gezinme kabuğu (alt çubuk ↔ ray) ve içerik panosu ayrı bir dosyada:
     // pencere sınıfına bağlı tüm kararlar orada toplanıyor (issue #26).
     AppNavigationScaffold(
         selected = selectedTopLevel,
+        showNavigation = showNavigation,
         onSelect = { destination -> navigateToTopLevel(destination.route) },
     ) {
         NavHost(
@@ -399,6 +432,17 @@ private fun FridgeWizardNavHostContent(
                     onStartPurchase = { /* #105 bağlayacak */ },
                 )
             }
+            composable<UpdateRequiredRoute> {
+                UpdateRequiredScreen(
+                    onNavigateToSavedRecipes = {
+                        navController.navigateFromUpdateRequiredToSavedRecipes()
+                    },
+                    onNavigateBack = {
+                        navController.popUpdateRequiredIfPresent()
+                    },
+                    showOfflineAction = hasIngredientsInBackStack,
+                )
+            }
         }
     }
 }
@@ -407,14 +451,79 @@ private fun FridgeWizardNavHostContent(
  * Alt gezinme sekmeleri arasında durum koruyarak geçiş yapar: mevcut sekmenin
  * yığını [IngredientsRoute] üstünde kaydedilir (`saveState = true`), hedef
  * sekmenin önceden kaydedilmiş yığını varsa geri yüklenir (`restoreState = true`).
+ *
+ * Güncelleme ekranı ([UpdateRequiredRoute]) hiçbir sekmenin kaydedilmiş
+ * durumuna girmesin diye sekme değişiminden önce yığından atılır (issue #237).
  */
 internal fun NavHostController.navigateToTopLevelDestination(route: Any) {
+    popUpdateRequiredIfPresent()
     navigate(route) {
         popUpTo(IngredientsRoute) { saveState = true }
         launchSingleTop = true
         restoreState = true
     }
 }
+
+/**
+ * Zorunlu güncelleme ekranından çevrimdışı [SavedRecipesRoute] hedefine geçer
+ * (issue #237).
+ *
+ * Önce [UpdateRequiredRoute] yığından düşürülür ki hiçbir sekmenin kaydedilmiş
+ * durumuna girmesin. Mevcut yığında zaten [SavedRecipesRoute] varsa (ör.
+ * `SavedRecipesRoute → ImportPreviewRoute` üstünde 426 alındıysa) üstteki
+ * çevrimiçi ekranlar atılarak doğrudan [SavedRecipesRoute]'a inilir; yoksa
+ * `restoreState` kapalı olarak Kayıtlı sekmesine geçilir.
+ */
+internal fun NavHostController.navigateFromUpdateRequiredToSavedRecipes() {
+    popUpdateRequiredIfPresent()
+    if (!hasBackStackEntry<IngredientsRoute>()) return
+    if (currentDestination?.route == SavedRecipesRoute::class.qualifiedName) return
+    if (hasBackStackEntry<SavedRecipesRoute>() &&
+        popBackStack<SavedRecipesRoute>(inclusive = false)
+    ) {
+        return
+    }
+    navigate(SavedRecipesRoute) {
+        popUpTo(IngredientsRoute) { saveState = true }
+        launchSingleTop = true
+        restoreState = false
+    }
+}
+
+/**
+ * Geri yığınında [UpdateRequiredRoute] girişi varsa yığından düşürür (issue #237).
+ *
+ * Rota gezinme grafiğinde kayıtlı değilse (ör. daraltılmış test grafikleri)
+ * veya yığında yer almıyorsa fırlatmaz ve yığına dokunmadan `false` döner.
+ */
+internal fun NavHostController.popUpdateRequiredIfPresent(): Boolean {
+    if (!hasBackStackEntry<UpdateRequiredRoute>()) return false
+    return popBackStack<UpdateRequiredRoute>(inclusive = true)
+}
+
+/**
+ * Belirtilen rotanın geçerli geri yığınında bulunup bulunmadığını döndürür.
+ *
+ * Grafik henüz kurulmamışsa veya rota grafikte kayıtlı değilse fırlatmak
+ * yerine `false` döner.
+ */
+internal inline fun <reified T : Any> NavHostController.hasBackStackEntry(): Boolean =
+    runCatching { getBackStackEntry<T>() }.isSuccess
+
+/**
+ * Gezinme çubuğunun/rayının görünür olup olmayacağını belirler.
+ *
+ * Üst düzey sekmelerde daima görünür; [UpdateRequiredRoute] üzerinde ise
+ * yalnızca tanıtım tamamlanmışsa (yığında [IngredientsRoute] varsa) gösterilir
+ * (issue #237).
+ */
+internal fun shouldShowNavigation(
+    selectedTopLevel: TopLevelDestination?,
+    currentDestination: NavDestination?,
+    hasIngredientsInBackStack: Boolean,
+): Boolean = selectedTopLevel != null ||
+    (currentDestination?.route == UpdateRequiredRoute::class.qualifiedName &&
+        hasIngredientsInBackStack)
 
 /**
  * Bekleyen `ACTION_SEND` paylaşımını ana akış `NavHost`'u hazır olduğunda
@@ -511,6 +620,30 @@ internal fun NavHostController.deliverCapturedPhotoAndPop(
     } else {
         popBackStack()
         false
+    }
+}
+
+/**
+ * Süreç genelindeki 426 `UPGRADE_REQUIRED` olaylarını gözler ve güncelleme
+ * ekranına yönlendirir (issue #237).
+ *
+ * Tanıtım (`OnboardingRoute`) sırasında da çalışır. Kullanıcı zaten
+ * [UpdateRequiredRoute] üzerindeyse aynı ekranı tekrar yığına itmez
+ * (`launchSingleTop = true`).
+ */
+@Composable
+internal fun ObserveUpdateRequiredEffect(
+    navController: NavHostController,
+    updateRequiredEvents: Flow<Unit>,
+) {
+    LaunchedEffect(navController, updateRequiredEvents) {
+        updateRequiredEvents.collect {
+            if (navController.currentDestination?.route != UpdateRequiredRoute::class.qualifiedName) {
+                navController.navigate(UpdateRequiredRoute) {
+                    launchSingleTop = true
+                }
+            }
+        }
     }
 }
 

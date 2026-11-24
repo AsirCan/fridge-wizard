@@ -540,8 +540,13 @@ private fun FailedStage(
                 Text(text = stringResource(R.string.recipe_edit_ingredients_button))
             }
         }
-        // Günlük servis kapasitesi dolduğunda hemen yeniden denemek boşa gider;
+        // Günlük servis kapasitesi dolduğunda yeniden denemek boşa gider;
         // birincil eylem çevrimdışı kayıtlı tariflere yönlendirir (issue #232).
+        // `UpdateRequired` ve `FeatureTemporarilyUnavailable` için otomatik
+        // yeniden deneme yoktur (`ResilientRecipeRepository`), ancak sunucu
+        // tabanı geri çekildiğinde veya kill switch kalktığında kullanıcı
+        // kalıcı olarak takılmasın diye kullanıcı başlatmalı yeniden deneme
+        // `else` dalında açık kalır (issue #237).
         AppError.ServiceCapacityExhausted -> {
             Button(
                 onClick = onBrowseSavedRecipes,

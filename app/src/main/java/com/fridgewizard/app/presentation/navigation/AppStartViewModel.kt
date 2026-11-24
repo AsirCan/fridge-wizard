@@ -3,8 +3,10 @@ package com.fridgewizard.app.presentation.navigation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fridgewizard.app.domain.repository.OnboardingRepository
+import com.fridgewizard.app.domain.update.UpdateRequiredState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -47,7 +49,16 @@ internal fun shouldKeepSplashOnScreen(state: AppStartState): Boolean =
 @HiltViewModel
 class AppStartViewModel @Inject constructor(
     onboardingRepository: OnboardingRepository,
+    updateRequiredState: UpdateRequiredState = UpdateRequiredState(),
 ) : ViewModel() {
+
+    /**
+     * Süreç genelinde 426 `UPGRADE_REQUIRED` olayları (issue #237).
+     *
+     * `FridgeWizardNavHost` bu akışı gözler ve hangi ekranda (tanıtım dahil)
+     * olunursa olunsun güncelleme ekranını açar.
+     */
+    val updateRequiredEvents: Flow<Unit> = updateRequiredState.events
 
     val state: StateFlow<AppStartState> = flow {
         val completed = onboardingRepository.hasCompletedOnboarding.first()

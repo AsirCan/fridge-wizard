@@ -9,6 +9,7 @@ import com.fridgewizard.app.core.common.IdGenerator
 import com.fridgewizard.app.core.common.SystemEpochClock
 import com.fridgewizard.app.core.common.UuidIdGenerator
 import com.fridgewizard.app.data.image.AndroidImageEncoder
+import com.fridgewizard.app.data.remote.ApiErrorMapper
 import com.fridgewizard.app.data.remote.RecipeApiService
 import com.fridgewizard.app.data.repository.FakeRecipeRepository
 import com.fridgewizard.app.data.repository.RemoteRecipeRepository
@@ -33,7 +34,6 @@ import com.fridgewizard.app.domain.repository.UserPreferencesRepository
 import com.fridgewizard.app.domain.usecase.ClearAllUserDataUseCase
 import com.fridgewizard.app.domain.usecase.GenerateRecipeUseCase
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.serialization.json.Json
 import com.fridgewizard.app.presentation.account.GoogleSignInAvailability
 import com.fridgewizard.app.presentation.common.AppCompatLocaleApplier
 import com.fridgewizard.app.presentation.common.AppLocaleApplier
@@ -68,12 +68,12 @@ object AppModule {
     @Singleton
     fun provideRecipeRepository(
         api: RecipeApiService,
-        json: Json,
+        errorMapper: ApiErrorMapper,
         idGenerator: IdGenerator,
     ): RecipeRepository =
         if (BuildConfig.USE_REMOTE_RECIPES) {
             // Debug: QA mock backend'e gerçek HTTP + tek kontrollü retry (ROADMAP 10.4).
-            ResilientRecipeRepository(RemoteRecipeRepository(api, json, idGenerator))
+            ResilientRecipeRepository(RemoteRecipeRepository(api, errorMapper, idGenerator))
         } else {
             // Release, gerçek backend kararı (Faz 4) verilene kadar deterministik fake kullanır.
             FakeRecipeRepository(idGenerator = idGenerator)
