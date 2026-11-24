@@ -4,6 +4,7 @@ import com.fridgewizard.app.core.common.AppError
 import com.fridgewizard.app.core.common.AppResult
 import com.fridgewizard.app.core.common.IdGenerator
 import com.fridgewizard.shared.contract.ValidationCode
+import com.fridgewizard.app.data.remote.ApiErrorMapper
 import com.fridgewizard.app.data.remote.RecipeApiService
 import com.fridgewizard.app.core.model.Ingredient
 import com.fridgewizard.app.core.model.RecipeLanguage
@@ -57,7 +58,7 @@ class RemoteRecipeRepositoryTest {
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
             .create(RecipeApiService::class.java)
-        repository = RemoteRecipeRepository(api, json, IdGenerator { "local-1" })
+        repository = RemoteRecipeRepository(api, ApiErrorMapper(json), IdGenerator { "local-1" })
     }
 
     @After
@@ -156,6 +157,24 @@ class RemoteRecipeRepositoryTest {
     fun `500 maps to Unknown`() = runTest {
         enqueue(500, """{"error":{"code":"INTERNAL","message":"m"}}""")
         assertTrue((repository.generateRecipe(request()) as AppResult.Failure).error is AppError.Unknown)
+    }
+
+    @Test
+    fun `426 UPGRADE_REQUIRED UpdateRequired hatasina eslenir`() = runTest {
+        enqueue(426, """{"error":{"code":"UPGRADE_REQUIRED","message":"Please update"}}""")
+        assertEquals(
+            AppError.UpdateRequired,
+            (repository.generateRecipe(request()) as AppResult.Failure).error,
+        )
+    }
+
+    @Test
+    fun `503 FEATURE_DISABLED FeatureTemporarilyUnavailable hatasina eslenir`() = runTest {
+        enqueue(503, """{"error":{"code":"FEATURE_DISABLED","message":"Feature disabled"}}""")
+        assertEquals(
+            AppError.FeatureTemporarilyUnavailable,
+            (repository.generateRecipe(request()) as AppResult.Failure).error,
+        )
     }
 
     @Test

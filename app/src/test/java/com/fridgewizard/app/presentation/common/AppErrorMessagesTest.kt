@@ -30,6 +30,8 @@ class AppErrorMessagesTest {
         AppError.ContentBlocked,
         AppError.ImageUnreadable,
         AppError.CameraUnavailable,
+        AppError.UpdateRequired,
+        AppError.FeatureTemporarilyUnavailable,
         AppError.Unknown(),
     )
 
@@ -152,5 +154,39 @@ class AppErrorMessagesTest {
             R.string.error_network,
             AppError.Network.toReportMessageRes(),
         )
+        assertEquals(
+            R.string.error_feature_temporarily_unavailable,
+            AppError.FeatureTemporarilyUnavailable.toReportMessageRes(),
+        )
+    }
+
+    @Test
+    fun `zorunlu guncelleme ve kill switch hatalari kendi mesajlarina ve TR EN kaynaklara sahiptir`() {
+        assertEquals(R.string.error_update_required, AppError.UpdateRequired.toMessageRes())
+        assertEquals(
+            R.string.error_feature_temporarily_unavailable,
+            AppError.FeatureTemporarilyUnavailable.toMessageRes(),
+        )
+
+        val enStrings = File("src/main/res/values/strings.xml").readText()
+        val trStrings = File("src/main/res/values-tr/strings.xml").readText()
+        listOf(
+            "error_update_required",
+            "error_feature_temporarily_unavailable",
+            "update_required_title",
+            "update_required_description",
+            "update_required_offline_note",
+            "update_required_update_button",
+            "update_required_saved_button",
+            "update_required_retry_button",
+        ).forEach { key ->
+            val pattern = Regex("""<string\s+name="$key"\s*>([^<]+)</string>""")
+            val enMatch = pattern.find(enStrings)
+            val trMatch = pattern.find(trStrings)
+            assertTrue("EN strings.xml içinde $key tanımlı olmalı", enMatch != null)
+            assertTrue("TR strings.xml içinde $key tanımlı olmalı", trMatch != null)
+            assertTrue("EN $key boş olmamalı", enMatch!!.groupValues[1].isNotBlank())
+            assertTrue("TR $key boş olmamalı", trMatch!!.groupValues[1].isNotBlank())
+        }
     }
 }

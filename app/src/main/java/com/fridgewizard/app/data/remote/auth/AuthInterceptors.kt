@@ -1,8 +1,10 @@
 package com.fridgewizard.app.data.remote.auth
 
+import com.fridgewizard.app.data.remote.dto.ErrorResponseDto
 import java.io.IOException
 import java.io.InterruptedIOException
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import okhttp3.Authenticator
 import okhttp3.Interceptor
 import okhttp3.Request
@@ -49,6 +51,8 @@ class TokenExchangeException(
     /** 429'da sunucunun bildirdiği bekleme süresi. */
     val retryAfterSeconds: Int?,
     cause: Throwable,
+    /** BFF hata zarfındaki makine kodu (ör. `UPGRADE_REQUIRED`, `FEATURE_DISABLED`); yoksa `null`. */
+    val errorCode: String? = null,
 ) : IOException("Belirteç takası başarısız (${httpStatus ?: cause::class.simpleName})", cause)
 
 /**
@@ -82,6 +86,9 @@ class AuthHeaderInterceptor(
             runBlocking { tokenManager.accessToken() }
         } catch (_: IntegrityUnavailableException) {
             null
+        } catch (exchange: TokenExchangeException) {
+            // 426 gibi sunucu retleri ağ hatası gibi yutulmamalı (issue #237).
+            throw exchange
         } catch (_: IOException) {
             null
         } catch (failure: Exception) {
@@ -121,6 +128,8 @@ class AccessTokenAuthenticator(
             runBlocking { tokenManager.refresh(stale) }
         } catch (_: IntegrityUnavailableException) {
             return null
+        } catch (exchange: TokenExchangeException) {
+            throw exchange
         } catch (_: IOException) {
             return null
         } catch (failure: Exception) {
@@ -143,6 +152,7 @@ class AccessTokenAuthenticator(
  * yanıt değil, sürecin sağlığıyla ilgili bir sinyaldir ve örtülmemeli.
  */
 internal fun Exception.asTransportFailure(): IOException {
+    if (this is TokenExchangeException) return this
     if (this is InterruptedException) {
         // Kesme bayrağı yutulmaz: iş parçacığını bekleyen taraf onu görmeli.
         Thread.currentThread().interrupt()
@@ -153,7 +163,17 @@ internal fun Exception.asTransportFailure(): IOException {
         httpStatus = http?.code(),
         retryAfterSeconds = http?.response()?.headers()?.get(RETRY_AFTER_HEADER)?.trim()?.toIntOrNull(),
         cause = this,
+        errorCode = http?.extractErrorCode(),
     )
+}
+
+private val authErrorJson = Json { ignoreUnknownKeys = true }
+
+private fun HttpException.extractErrorCode(): String? {
+    val rawBody = runCatching { response()?.errorBody()?.string() }.getOrNull() ?: return null
+    return runCatching {
+        authErrorJson.decodeFromString<ErrorResponseDto>(rawBody).error.code
+    }.getOrNull()
 }
 
 private fun Request.withBearer(token: String): Request =

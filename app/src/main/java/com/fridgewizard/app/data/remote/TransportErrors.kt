@@ -10,7 +10,11 @@ import kotlinx.serialization.SerializationException
 
 private const val HTTP_UNAUTHORIZED = 401
 private const val HTTP_FORBIDDEN = 403
+private const val HTTP_UPGRADE_REQUIRED = 426
 private const val HTTP_TOO_MANY_REQUESTS = 429
+private const val HTTP_SERVICE_UNAVAILABLE = 503
+private const val ERROR_CODE_UPGRADE_REQUIRED = "UPGRADE_REQUIRED"
+private const val ERROR_CODE_FEATURE_DISABLED = "FEATURE_DISABLED"
 
 /**
  * Taşıma katmanı istisnalarını ortak [AppError] modeline eşler (ROADMAP 10.4).
@@ -35,7 +39,21 @@ private const val HTTP_TOO_MANY_REQUESTS = 429
 fun IOException.toAppError(): AppError = when (this) {
     is TokenExchangeException -> when (httpStatus) {
         HTTP_UNAUTHORIZED, HTTP_FORBIDDEN -> AppError.Unauthorized
+        // Zorunlu güncelleme kapısı (issue #237): `AppVersionInterceptor` ve
+        // `ApiErrorMapper` ile tek kural — yalnız `UPGRADE_REQUIRED` gövdeli
+        // 426 `UpdateRequired` olur; kodsuz/farklı kodlu 426 ara vekilden
+        // gelebileceği için `Unknown` kalır.
+        HTTP_UPGRADE_REQUIRED -> if (errorCode == ERROR_CODE_UPGRADE_REQUIRED) {
+            AppError.UpdateRequired
+        } else {
+            AppError.Unknown()
+        }
         HTTP_TOO_MANY_REQUESTS -> AppError.RateLimited(retryAfterSeconds)
+        HTTP_SERVICE_UNAVAILABLE -> if (errorCode == ERROR_CODE_FEATURE_DISABLED) {
+            AppError.FeatureTemporarilyUnavailable
+        } else {
+            AppError.Unknown()
+        }
         // Durum kodu yoksa yanıt hiç çözümlenemedi (ör. gövde JSON değil).
         null -> if (cause is SerializationException) AppError.InvalidResponse else AppError.Unknown(cause)
         else -> AppError.Unknown()

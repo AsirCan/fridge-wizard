@@ -34,6 +34,8 @@ import com.fridgewizard.app.presentation.settings.SettingsContent
 import com.fridgewizard.app.presentation.settings.SettingsUiState
 import com.fridgewizard.app.presentation.shopping.ShoppingListContent
 import com.fridgewizard.app.presentation.shopping.ShoppingListUiState
+import com.fridgewizard.app.presentation.update.UpdateRequiredContent
+import com.fridgewizard.app.presentation.update.UpdateRequiredUiState
 import com.fridgewizard.app.presentation.upgrade.QuotaLimitContent
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -595,6 +597,16 @@ class ScreenScreenshotTest {
                 onHideRecipe = {},
             )
         }
+    }
+
+    // -- Zorunlu güncelleme ekranı (issue #237) ------------------------------
+
+    @Test
+    fun updateRequired() = captureScreenshotMatrix("update_required") {
+        UpdateRequiredContent(
+            state = UpdateRequiredUiState(),
+            onAction = {},
+        )
     }
 }
 

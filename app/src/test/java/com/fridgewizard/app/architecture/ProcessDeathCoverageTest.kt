@@ -170,6 +170,12 @@ class ProcessDeathCoverageTest {
                     "tek kelimelik bir giriş ve ekran listeyi zaten gösteriyor, " +
                     "yeniden yazmanın maliyeti Bundle bütçesini harcamaya değmez " +
                     "(ADR-0014 Karar 3).",
+            "UpdateRequiredViewModel" to
+                "Zorunlu güncelleme durumu Konsey kararı gereği yalnız bellek " +
+                    "içidir (DataStore/Bundle'a yazılmaz; taban geri çekilirse " +
+                    "kalıcı bayrak istemciyi kilitlemesin diye). Tek alan olan " +
+                    "isLaunchingUpdate süreçle birlikte ölen geçici akış " +
+                    "durumudur (issue #237, ADR-0014 Karar 2).",
         )
     }
 }

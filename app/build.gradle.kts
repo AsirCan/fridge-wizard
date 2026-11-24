@@ -72,7 +72,11 @@ val ANDROID_SDK_LICENSED_LIBRARIES = listOf(
     "com.google.android.gms:play-services-identity-credentials",
     "com.google.android.libraries.identity.googleid:googleid",
 )
-val PLAY_CORE_LICENSED_LIBRARIES = listOf("com.google.android.play:core-common")
+val PLAY_CORE_LICENSED_LIBRARIES = listOf(
+    "com.google.android.play:core-common",
+    // Play In-App Updates (issue #237): Play Core SDK Terms of Service ile gelir.
+    "com.google.android.play:app-update",
+)
 val PLAY_INTEGRITY_LIBRARIES = listOf("com.google.android.play:integrity")
 
 /**
@@ -867,6 +871,8 @@ dependencies {
     // İstemci bütünlük kanıtı (issue #7): Play Integrity belirteci alınıp
     // BFF'in kısa ömürlü erişim belirteciyle takas edilir (ADR-0008).
     implementation(libs.play.integrity)
+    // Zorunlu uygulama güncellemesi (issue #237): 426 yanıtında IMMEDIATE akışı.
+    implementation(libs.play.app.update)
     // "Google ile Giriş" (issue #103, ADR-0021). Play Integrity "bu gerçek
     // uygulamamız mı", Credential Manager "hangi hesap" sorusunu yanıtlar; iki
     // ayrı soru, ikisi de gerekli.

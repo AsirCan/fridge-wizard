@@ -43,6 +43,8 @@ import com.fridgewizard.app.presentation.settings.SettingsContent
 import com.fridgewizard.app.presentation.settings.SettingsUiState
 import com.fridgewizard.app.presentation.shopping.ShoppingListContent
 import com.fridgewizard.app.presentation.shopping.ShoppingListUiState
+import com.fridgewizard.app.presentation.update.UpdateRequiredContent
+import com.fridgewizard.app.presentation.update.UpdateRequiredUiState
 import com.fridgewizard.app.presentation.upgrade.QuotaLimitContent
 import com.fridgewizard.app.screenshot.ScreenshotFixtures
 import com.fridgewizard.app.screenshot.pagingItemsOf
@@ -658,6 +660,16 @@ class ScreenA11yTest {
             )
         }
     }
+
+    // -- Zorunlu güncelleme ekranı (issue #237) ------------------------------
+
+    @Test
+    fun updateRequired() = auditScreen {
+        UpdateRequiredContent(
+            state = UpdateRequiredUiState(),
+            onAction = {},
+        )
+    }.assertNoViolations("Zorunlu güncelleme ekranı")
 
     @OptIn(ExperimentalTestApi::class)
     private fun assertSelectionSemantics(

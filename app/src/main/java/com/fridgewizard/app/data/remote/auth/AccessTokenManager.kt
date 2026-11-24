@@ -6,6 +6,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
+import retrofit2.HttpException
 
 /** BFF'in `POST /api/v1/auth/token` isteği (ADR-0008). */
 @Serializable
@@ -147,8 +148,12 @@ class AccessTokenManager(
      * Sunucudan tek kullanımlık bütünlük nonce'u alır (denetim bulgusu K6).
      *
      * Uç nokta eski sunucuda henüz yoksa (404), ağ kesilirse ya da süre
-     * aşılırsa sessizce `null` döner ve istemci nonce'suz devam eder; yalnız
-     * koroutin iptali yukarı taşınır.
+     * aşılırsa sessizce `null` döner ve istemci nonce'suz devam eder.
+     *
+     * **426 `UPGRADE_REQUIRED` yutulmaz (issue #237):** sürüm kapısı zaten
+     * reddediyorken `null` dönüp devam etmek, boşa Play Integrity kotası
+     * yakar ve ancak `/auth/token` adımında yine 426 alır. Koroutin iptali
+     * ve 426 yukarı taşınır.
      */
     private suspend fun fetchIntegrityNonceOrNull(): String? {
         val api = integrityNonceApi ?: return null
@@ -158,6 +163,12 @@ class AccessTokenManager(
             }
         } catch (cancellation: CancellationException) {
             throw cancellation
+        } catch (http: HttpException) {
+            if (http.code() == HTTP_UPGRADE_REQUIRED) throw http
+            null
+        } catch (exchange: TokenExchangeException) {
+            if (exchange.httpStatus == HTTP_UPGRADE_REQUIRED) throw exchange
+            null
         } catch (_: Exception) {
             null
         }
@@ -194,6 +205,7 @@ class AccessTokenManager(
          */
         const val DEFAULT_INTEGRITY_TIMEOUT_MILLIS = 15_000L
 
+        private const val HTTP_UPGRADE_REQUIRED = 426
         private const val MILLIS_PER_SECOND = 1_000L
         private const val REFRESH_MARGIN_MILLIS = 30_000L
     }
