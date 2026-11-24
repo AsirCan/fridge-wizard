@@ -43,6 +43,25 @@
 
 > Son 15 giriş burada; daha eskileri ay ay [`docs/test-log-arsiv/`](docs/test-log-arsiv/) altında. Giriş eklenince en alttaki giriş ilgili ay dosyasının en üstüne taşınır.
 
+### 24 Kasım 2026 — #237 Zorunlu güncelleme (sürüm alt sınırı) ve uç bazlı kill switch (dal feature/237-zorunlu-guncelleme-kill-switch)
+
+- **Değişti:**
+  - ADR-0026. Tel sözleşmesi v1.0 sonrası değiştirilemeyeceği için Seviye 4 Konseyi'nden (Gemini 4 Carbon + Gemini 4 Neon) geçti. İki üye de taslağın iki maddesini değiştirdi: taban açıkken başlıksız istek de 426 alır; "güncelleme gerekli" durumu diske yazılmaz, yalnız bellekte tutulur. Auth yolundaki 426 kör noktasını da Konsey buldu.
+  - Backend: `MIN_SUPPORTED_VERSION_CODE`, `/health` dışındaki tüm `/api/v1` uçlarında `X-App-Version` denetler (426 `UPGRADE_REQUIRED`). `DISABLED_FEATURES` dört özelliği kapatır (503 `FEATURE_DISABLED`, `Retry-After` yok). `reports` yalnız iki AI özelliği de kapalıyken kapanabilir. İki kapı da IP hız sınırı, auth, kota ve LLM bütçesinden önce çalışır; erken retten önce gövde ucun kendi sınırına kadar ve 5 sn süre sınırıyla boşaltılır. `RoutingGateCoverageTest` kapısız yeni bir uçta kırmızıya döner. OpenAPI ve QA mock (`X-Debug-Simulate`) güncellendi.
+  - Dağıtım: iki değişken `env.json`'a `vars.*_PROD`/`*_STAGING` ile girer. Smoke adımı `X-App-Version` gönderir. Aksi halde taban yükseltildiği anda dağıtım kırılırdı. Auth denetimi kapalı olmayan ilk uca yapılır. Yeni smoke adımı tabanı doğrular.
+  - İstemci: `AppVersionInterceptor` iki OkHttp istemcisinde. 426 token takası, integrity-nonce (Play Integrity kotası yanmaz) ve Google girişinde de tanınır. Kodsuz 426 `Unknown` kalır. "Güncelleme gerekli" ekranı Play In-App Updates `IMMEDIATE` dener, olmazsa mağaza sayfasını açar. İptalde döngü yok, sonuç döndürmeden sağ çıkar. Çevrimdışı ekranlar açık kalır. Kill switch'te otomatik yeniden deneme yok, kullanıcının başlattığı deneme açık. Yeni bağımlılık: `com.google.android.play:app-update` 2.1.0.
+  - Runbook'lar: uç kapatma ve eski sürümleri zorunlu güncellemeye alma (staging önce, %100 rollout şartı, geri alma). Pin runbook'u: taban önleyicidir; gerçek kilitlenmede 426 görünmez.
+  - Çapraz-aile review: Gemini 4 Carbon (kodu Neon yazdı; AGY Claude kotası 25 Kas'a kadar dolu). 6 bulgu: gezinmede `restoreState` kilidi, "Tekrar dene" sonrası alt ekranda deneme kilidi, döndürmede "Güncelle" kilidi, 1 MB drain sınırının büyük fotoğrafta 426'yı yutması, kodsuz 426 tutarsızlığı, kill switch açıkken smoke'ta auth denetiminin atlanması. Hepsini bu değişiklik getirmişti ve hepsi düzeltildi. Yönetici bulguları: iki ajanın KDoc'ta `/api/v1/*` yazıp iç içe yorumla derlemeyi kırması; olay akışının abone yokken kaybolması (soğuk açılıştaki ilk `/auth/token` 426'sı ekranı açmıyordu).
+- **Koşuldu:** `gradlew.bat :shared:test :core:common:test :backend:test :app:testDebugUnitTest :app:lintDebug :app:compileDebugAndroidTestKotlin :app:assembleRelease --rerun-tasks --continue` (Windows) → shared 40 test, 0 hata; core:common 5 test, 0 hata; backend 640 test, 0 hata, 13 atlanan (canlı eval ve Redis entegrasyonu, ortama bağlı, mevcut); lint 0 hata; `assembleRelease` ✅.
+- **Koşuldu:** Son düzeltmeden sonra istemci yeniden: `:core:common:test :app:testDebugUnitTest :app:lintDebug :app:compileDebugAndroidTestKotlin :app:assembleRelease --rerun-tasks` → 1400 test, 1 hata. Hata yeni eklenen bir gezinme testinin yanlış beklentisiydi; test düzeltildi, ardından `--tests "com.fridgewizard.app.presentation.navigation.*"` → 31 test, 0 hata. Sonuç: app 1400 test, 0 hata, 6 atlanan (`Store*Generator`, mevcut).
+- **Koşuldu:** `node --test qa/mock-backend/server.test.mjs` → 38 test, 0 hata.
+- **Koşuldu:** Device Tests (run 45350670230, head `4b3f31d`) → `gmd-android-test` ✅ 84 test, 0 hata, 0 atlanan; `release-build` ✅.
+- **Koşuldu:** Altınlar (`screenshot-record.yml`, Linux; run 45350664445) → yalnız 8 yeni `update_required` görüntüsü; mevcut altınların hiçbiri değişmedi.
+- **Koşulmadı:** Gerçek Play In-App Updates akışı. Yalnız Play'den yüklenmiş bir sürümde çalışır (iç test kanalı); fallback ve iptal yolları sahte başlatıcıyla birim testinde.
+- **Koşulmadı:** Canlı BFF'te 426/503 uçtan uca. Backend henüz dağıtılmadı (#178). Rota, gerçek TCP bağlantısı (3 MB gövde) ve smoke betiği sözleşme testleriyle doğrulandı.
+- **Not:** Kapsam dışı, önceden var olan durum: `docs/api/openapi.yaml`'da `recipes/import` ve `auth/integrity-nonce` uçları hiç tanımlı değil.
+
+
 ### 23 Kasım 2026 (üçüncü giriş) — #262 compileSdk 37.1 ve Compose BOM 2026.11.01 (dal chore/compilesdk-37-1-compose-bom)
 
 - **Değişti:**
@@ -314,38 +333,6 @@
 | `verifyRoborazziDebug` | Windows'ta koşulmadı (altınlar Linux'ta); PR'ın `build-test-lint` koşusunda doğrulanır. |
 | IO iş parçacığından `setState`/`SavedStateHandle` yazımı | develop'taki birçok ViewModel'de mevcut kalıp; bu işle gelmedi, kapsam dışı bırakıldı (ayrı takip). |
 
-### 21 Kasım 2026 (altıncı giriş) — #230 Release hattı fail-closed: üretim girdileri eksikse imzalı paket üretilmez (dal fix/230-release-fail-closed)
-
-**Ne değişti**
-
-| Kapsam | Değişiklik |
-|---|---|
-| `-PrequireProductionConfig=true` | API_URL_PRODUCTION veya PRIVACY_POLICY_URL yer tutucuda/geçersizse yapılandırma aşamasında derleme kırılır. URL `java.net.URI` ile ayrıştırılır: https zorunlu; `.invalid` ve `localhost` alan adları (sondaki nokta ve sorgu dizesi dahil) reddedilir; hata mesajı ham değeri basmaz. |
-| `-PsignInEnabled=true\|false` | Açık kararı ("unutuldu" ile "kapatıldı" ayrılır); `false` yalnız release varyantında `GOOGLE_WEB_CLIENT_ID`'yi boşaltır, debug/staging etkilenmez. |
-| `release.yml` | Bayrakları açar (v1.0: `signInEnabled=false`, #236) ve `PRIVACY_POLICY_URL` / `GOOGLE_WEB_CLIENT_ID` secret'larını geçirir. |
-| Ayarlar | Giriş kullanılamıyorken Hesap bölümü gizlenir (önceden ölü "Bu derlemede Google ile giriş kullanılamıyor" ekranına götürüyordu); yerel veri silme Ayarlar'da erişilebilir kalır. `AccountSignInFlowTest` (androidTest) buna göre güncellendi. |
-| `buildInput` | `local.properties`'teki boş değer ortam değişkenini gölgelemez. |
-| `ProductionConfigGate.kt` | Saf kapı `build-logic/convention/src/gate/kotlin/.../ProductionConfigGate.kt`; app birim testine `kotlin.srcDir` ile bağlı (AGP 9'da `java.srcDir` .kt dosyalarını sessizce yok sayıyor). Bilinen sınır: aynı kaynak kökü iki projede, IDE'de duplicate content root uyarısı verebilir. |
-| Çapraz inceleme | Gemini 4 Neon (kod Gemini 4 Argon + DeepSeek'ten) iki yüksek bulgu verdi (yer tutucu kapısı sondaki nokta/sorgu dizesiyle atlatılıyordu; giriş kapalıyken ölü hesap ekranı) ve üç orta bulgu; hepsi düzeltildi. |
-
-**Nasıl doğrulandı (`fix/230-release-fail-closed`)**
-
-| Kapsam | Sonuç |
-|---|---|
-| `gradlew.bat :app:testDebugUnitTest lintDebug compileDebugAndroidTestKotlin --rerun-tasks` (Windows, develop `fcfbe4e` üzerine rebase sonrası; ardından #246 sonrası `da84ab4` üzerine çakışmasız yeniden rebase; ardından #248 sonrası 0d3799a üzerine yeniden rebase ve aynı testler yeniden koşuldu) | ✅ 1138 test (develop 0d3799a üzerinde, #248 sonrası; önceki rebase'lerde 1137 / 1132), 0 hata, 6 atlanan (`Store*Generator` — mevcut); `ProductionConfigGateTest` 13/13; lint ✅; androidTest derleniyor. |
-| Negatif: `bundleRelease -PrequireProductionConfig=true -PsignInEnabled=false --dry-run` | Boş girdiyle, yalnız politika URL'si boşken, karar verilmemişken, `https://api.invalid.` ve `https://privacy.invalid?v=1` ile → beşi de yapılandırma aşamasında kırmızı. |
-| Pozitif: geçerli iki adresle | #230 kapısı geçiliyor, derleme bir sonraki kapıda (pin, ADR-0016) duruyor. |
-| `gradlew.bat assembleRelease` (bayrak kapalı) | ✅ |
-| Device Tests (`gh workflow run device-tests.yml --ref fix/230-release-fail-closed`, run 44894082617, commit 3fb4d96) | ✅ `release-build` ve `gmd-android-test` success; **79 test**, 0 hata, 0 atlanan. develop'un aynı günkü nightly'si (run 44893102833) **81 test** koşuyor; fark aşağıda ayrı satırda. |
-
-**Koşulmayanlar**
-
-| Koşulmayan | Neden |
-|---|---|
-| `workflow_dispatch` ile boş secret'lı `release.yml` koşusu | Koşulmadı; negatif doğrulama yerel Gradle koşusuyla yapıldı (issue bunu kabul ediyor). |
-| `AccountSignInFlowTest`: 4 test → 2 test (cihaz testleri 81 → 79) | Giriş kullanılamıyorken Ayarlar'daki Hesap bölümü artık gizlendiği için, Hesap ekranına Ayarlar üzerinden giden dört test (`hesapEkraniGirisinIstegeBagliOldugunuSoyler`, `debugDerlemesindeGirisKapaliOlduguYaziyor`, `cikisNotuCikisDugmesiyleBirlikteVarOlur`, `geriDugmesiAyarlaraDoner`) kaldırıldı; yerine Ayarlar davranışını sınayan iki test geldi (`ayarlarHesapGirisiDerlemeUygunlugunaUyar`, `yerelVeriSilmeAyarlardaErisilebilir`). Sonuç: gerçek `AccountScreen` + gezinme + Hilt bileşimi artık hiçbir cihaz testinde koşmuyor. v1.0'da ekran kullanıcıya görünmüyor; giriş v1.1'de yeniden açılırken (#236) testler geri getirilmeli — kabul ölçütü #236'ya yazıldı. Testleri şimdi geri getirmek için Hesap ekranına doğrudan ulaşan bir yol ya da Hilt test altyapısı gerekiyordu; bu PR'ın kapsamı dışında bırakıldı. |
-| `verifyRoborazziDebug` | Windows'ta koşulmadı (altınlar Linux'ta); PR'ın `build-test-lint` koşusunda. Ayarlar ekranı görüntüleri varsayılan "giriş kullanılabilir" durumunda çizildiği için altın değişikliği beklenmiyor. |
-
 ## Coverage Geçmişi
 
 | Tarih | Kapsam | Line coverage | Branch coverage | Rapor |
@@ -432,6 +419,7 @@ katman kırılımıdır; iş kuralının yaşadığı yer bugün şöyle:
 | Tanıma doğruluk ölçümü (precision/recall) | Etiketli, temsilî buzdolabı görsel seti gerekiyor | Issue #3, #108 |
 | Android vitals uçtan uca doğrulama | Play Console + internal testing kanalı gerektiriyor | Issue #12, `docs/rollout-izleme.md` |
 | Sertifika pinlemesinin **NSC katmanı** | Gerçek pinlenmiş bir konak gerekiyor; doğrulanan katman yalnız OkHttp pinleyicisi | Issue #37 → #17, ADR-0016 |
+| Play In-App Updates `IMMEDIATE` akışı ve canlı BFF'te 426/503 | Güncelleme akışı yalnız Play'den yüklenmiş bir sürümde açılır (internal testing kanalında daha yüksek bir `versionCode` gerekir); fallback ve iptal yolları sahte başlatıcıyla birim testinde. Prosedür: staging tabanı eski APK'nın `versionCode`'unun üstüne çekilir | Issue #237, ADR-0026, `docs/guvenlik-mudahale-runbook.md` |
 | Temel akış tamamlama oranı | Uygulamada analitik yok (ADR-0020); closed testing'de testçilere sorularak toplanır | Issue #17 |
 | Ekranın gerçekten kararmaması (`FLAG_KEEP_SCREEN_ON`) | Robolectric yalnız görünüm bayrağının kurulup temizlendiğini görür; ekranın zaman aşımıyla kapanıp kapanmadığı gerçek cihaz davranışıdır | Issue #149, `KeepScreenOnTest` |
 | Pişirme sayacı alarmının gerçekten çalması ve Doze gecikmesi | Robolectric alarmın kurulduğunu görür, tetiklendiğini değil; kesin olmayan alarmın derin Doze gecikmesi yalnız gerçek donanımda ölçülür | Issue #164 |
