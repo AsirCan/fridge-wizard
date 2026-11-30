@@ -1,5 +1,5 @@
 [versions]
-agp = "9.5.2"
+agp = "9.5.3"
 # gradle-wrapper.properties ile elle eşitlenir; Dependabot yalnız .properties'i günceller.
 gradle = "9.9.2"
 jdk = "17"
