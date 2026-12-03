@@ -20,18 +20,10 @@ Rapor yalnız depo sahiplerine görünür. Kanal
 [`.github/ISSUE_TEMPLATE/config.yml`](.github/ISSUE_TEMPLATE/config.yml)
 üzerinden issue açma ekranında da gösterilir.
 
-> [!IMPORTANT]
-> **Bugünkü durum (14 Ağustos 2026): depo `private`.** GitHub'ın Private
-> Vulnerability Reporting özelliği **yalnız herkese açık depolarda**
-> kullanılabilir — özel depoda ayar API'si 404 döner, dolayısıyla anahtar
-> henüz açılamıyor. Şu an bağlantıyı yalnız depo erişimi olanlar
-> kullanabilir; dışarıdan rapor gelmesi zaten mümkün değil, çünkü bu belge de
-> dışarıya görünmüyor.
->
-> Bu politika **depo herkese açıldığı gün yürürlüğe girmek üzere** hazırdır;
-> aşağıdaki [açılış kontrol listesine](#depo-herkese-açıldığında--açılış-kontrol-listesi)
-> bakın. Beta yayını depo herkese açılmadan başlarsa, geçici kanal Play
-> Console destek adresidir (issue #8, #17).
+> [!NOTE]
+> Depo 3 Aralık 2026'da herkese açıldı ve Private Vulnerability Reporting
+> anahtarı açıldı. Kalan doğrulama adımları aşağıdaki
+> [açılış kontrol listesindedir](#depo-herkese-açıldığında--açılış-kontrol-listesi).
 
 > [!NOTE]
 > Bilinçli olarak **hiçbir e-posta adresi yayımlanmıyor.** Kişisel adres
@@ -56,7 +48,7 @@ Aşağıdakiler ne kadar tamsa triage o kadar hızlı olur:
 
 Bu politikanın fiilen işler hâle gelmesi için gereken, tek seferlik adımlar:
 
-- [ ] Depo **public** yapıldıktan sonra PVR anahtarını aç — Settings →
+- [x] Depo **public** yapıldıktan sonra PVR anahtarını aç (3 Ara 2026) — Settings →
       Security → *Private vulnerability reporting* → **Enable**, ya da:
 
   ```bash

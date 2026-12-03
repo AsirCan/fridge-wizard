@@ -1007,9 +1007,7 @@ Gizlilik politikası: [TR](docs/gizlilik-politikasi.md) · [EN](docs/privacy-pol
 > Bir güvenlik açığı bulduysanız **herkese açık issue açmayın.**
 
 Bildirim [GitHub Private Vulnerability Reporting](https://github.com/AsirCan/fridge-wizard/security/advisories/new)
-üzerinden yapılır; rapor yalnız depo sahiplerine görünür. (Depo şu an `private`;
-bu özellik yalnız public depolarda etkinleştirilebildiği için anahtar depo
-herkese açıldığında açılır.)
+üzerinden yapılır; rapor yalnız depo sahiplerine görünür.
 
 Kapsam, desteklenen sürümler, yanıt SLA'i (**72 saat içinde ilk yanıt**) ve
 sorumlu ifşa politikası: **[`SECURITY.md`](SECURITY.md)**. Operasyonel müdahale
@@ -1131,7 +1129,7 @@ işaretlenmemelidir.
 - [x] Production cleartext trafiği kapalı; politika `network_security_config.xml`'de ve testle sabit (ADR-0016).
 - [x] Sertifika pinning altyapısı kurulu: SPKI pin-set + zorunlu yedek pin + rotasyon runbook'u. Pin **değerleri** servis dağıtıldığında girilir.
 - [x] Güvenlik açığı bildirim politikası tanımlı: kapsam, kanal, 72 saatlik SLA, sorumlu ifşa (`SECURITY.md`).
-- [ ] GitHub Private Vulnerability Reporting anahtarı açık — **depo herkese açılana kadar açılamaz**.
+- [x] GitHub Private Vulnerability Reporting anahtarı açık (depo 3 Ara 2026'da herkese açıldı).
 - [x] Görsel saklama/silme politikası uygulama davranışıyla aynı (issue #9).
 - [x] Loglarda token, görsel, prompt veya kişisel veri bulunmuyor.
 - [x] Yedekleme ve yerel hassas veri politikası gözden geçirildi (açık allowlist).
@@ -1250,9 +1248,8 @@ tek kaynak: **[`CONTRIBUTING.md`](CONTRIBUTING.md)**.
 | Güvenlik açığı bildirimi ve müdahale | [`SECURITY.md`](SECURITY.md) · [`docs/guvenlik-mudahale-runbook.md`](docs/guvenlik-mudahale-runbook.md) |
 
 > [!NOTE]
-> Proje geliştirme aşamasındadır; **harici katkı henüz alınmamaktadır.** Güvenlik
-> açığı bildirim süreci tanımlıdır ([`SECURITY.md`](SECURITY.md)); davranış
-> kuralları (Code of Conduct) depo herkese açılmadan önce eklenecektir.
+> Bu bir portföy projesidir; **harici katkı alınmamaktadır.** Güvenlik açığı
+> bildirim süreci tanımlıdır ([`SECURITY.md`](SECURITY.md)).
 
 ### Lisans
 
