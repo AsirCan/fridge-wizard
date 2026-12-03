@@ -35,10 +35,12 @@ Fotoğraftan malzeme tanıma, kişiselleştirilmiş tarif, çevrimdışı alış
 
 ---
 
-> [!WARNING]
-> **Bu uygulama henüz mağazada değil.** Aşağıdaki durum tablosu, projenin bugün
-> nerede durduğunu abartmadan anlatır — "hazır" ile "kod hazır, ölçülmedi"
-> ayrımı bu depoda bilinçli olarak korunur.
+> [!NOTE]
+> **Bu bir portföy projesidir; Google Play'de yayınlanması planlanmıyor.**
+> Release hattı, imzalama prosedürü ve mağaza hazırlıkları referans olarak
+> depoda duruyor. Aşağıdaki durum tablosu, projenin bugün nerede durduğunu
+> abartmadan anlatır — "hazır" ile "kod hazır, ölçülmedi" ayrımı bu depoda
+> bilinçli olarak korunur.
 
 | | Durum |
 |---|---|
@@ -46,7 +48,7 @@ Fotoğraftan malzeme tanıma, kişiselleştirilmiş tarif, çevrimdışı alış
 | **Üretim backend'i (BFF)** | ✅ Yazıldı ve testli — kimlik doğrulama, kota, payload sınırları, guardrail'ler, maliyet raporlama |
 | **Gerçek AI (Gemini)** | 🟡 Canlı koştu (3 Eyl 2026) ve **beş üretim kusuru buldu**. Doğruluk oranı hâlâ **ölçülmedi**; p95 gecikme 27,5 sn ölçüldü → [bilinen sınırlar](#bilinen-sınırlar) |
 | **Varsayılan istemci davranışı** | Debug → QA mock backend (gerçek HTTP) · Release → deterministik fake (`USE_REMOTE_RECIPES=false`) |
-| **Play yayını** | ⏳ Üretim adresi, imza anahtarları ve go/no-go ürün sahibi kararlarını bekliyor |
+| **Play yayını** | ⛔ Planlanmıyor — portföy projesi; release derlemesi (R8) CI'da doğrulanmaya devam ediyor |
 
 **Son doğrulanan durum:** 4 Eylül 2026 · **Sürüm:** `1.0.0` (`versionCode 1`) · **Paket:** `com.fridgewizard.app`
 
@@ -244,12 +246,13 @@ bozulur. Altın görüntü matrisi **17 ekran × 2 dil × 2 tema × 2 yazı öl�
 | Bulut senkronu | ⏳ Planlandı | Hesap kimliği hazır (#103); senkron #104. |
 | Market fiyat karşılaştırma | ⚠️ Koşullu | Yasal ve sürdürülebilir sağlayıcı bulunursa. |
 | Release sertleştirme (R8, cleartext) | ✅ Hazır | Kod+kaynak küçültme etkin, cleartext kapalı, sertifika pinleme altyapısı kurulu. |
-| Google Play yayını | ⏳ Planlandı | İmza anahtarları, mağaza varlıkları ve go/no-go ürün sahibi kararları. |
+| Google Play yayını | ⛔ Planlanmıyor | Portföy projesi olarak yayın kapsam dışı; imzalama ve mağaza hazırlıkları referans olarak duruyor. |
 
 **Durum açıklamaları:** ✅ **Hazır** — uygulanmış ve mevcut kapsamda doğrulanmış ·
 🟡 **Kısmi** — kod hazır, ölçüm veya sağlama eksik ·
 ⏳ **Planlandı** — yol haritasında var, uygulanmadı ·
-⚠️ **Koşullu** — teknik çalışmadan önce ürün, yasal uygunluk veya sağlayıcı kararı gerekiyor.
+⚠️ **Koşullu** — teknik çalışmadan önce ürün, yasal uygunluk veya sağlayıcı kararı gerekiyor ·
+⛔ **Planlanmıyor** — kapsam dışına alındı.
 
 ---
 
@@ -1047,7 +1050,7 @@ Ayrıntılı iş paketleri, kabul ölçütleri, riskler ve çıkış kapıları 
 | 4 | Güvenli backend ve AI tarif motoru | 🟡 BFF ve LLM entegrasyonu yazıldı ve canlı koştu; kalite eşikleri ölçülmedi |
 | 5 | Design system, ekranlar ve navigasyon | ✅ 13 rota, erişilebilirlik/adaptif/görsel kapılar aktif |
 | 6 | Alışveriş listesi ve koşullu fiyat pilotu | 🟡 Liste hazır; fiyat pilotu sağlayıcıya bağlı |
-| 7 | Test, performans, güvenlik ve Play yayını | 🟡 Kalite temeli kurulu; imzalı AAB ve go/no-go bekliyor |
+| 7 | Test, performans, güvenlik ve Play yayını | 🟡 Kalite temeli kurulu; Play yayını ⛔ planlanmıyor |
 
 ### Yakın dönem öncelikleri
 
@@ -1057,7 +1060,6 @@ Ayrıntılı iş paketleri, kabul ölçütleri, riskler ve çıkış kapıları 
 - [ ] Ücretli LLM katmanı ve Redis kota sayacının sağlanması.
 - [ ] Üretim API adresi, pin değerleri ve release signing anahtarları.
 - [ ] Gizlilik politikasının yayına alınması ve uygulama içinden bağlanması.
-- [ ] Play internal testing kanalında vitals doğrulama koşusu.
 
 ### MVP dışında veya koşullu kapsam
 
@@ -1075,6 +1077,11 @@ Ayrıntılı iş paketleri, kabul ölçütleri, riskler ve çıkış kapıları 
 
 Aşağıdaki kontrol listesi tamamlanmadan proje "production-ready" olarak
 işaretlenmemelidir.
+
+> [!NOTE]
+> Mağaza yayını planlanmadığı için Play'e özgü maddeler (imzalı AAB, store
+> listing, internal testing, go/no-go) açık kalacaktır; liste referans olarak
+> korunuyor.
 
 <details>
 <summary><b>Ürün</b></summary>
@@ -1219,11 +1226,10 @@ rıza adımı gerekmiyor, Data Safety beyanına yeni veri türü eklenmiyor.
 
 - **Tanıma doğruluğu ölçüldüğünde:** precision/recall sonuçları, eşik doğrulaması ve Faz 3 çıkış kapısı.
 - **Üretim BFF'i dağıtıldığında:** API kurulumu, pin değerleri, OpenAPI bağlantısı ve `quotaMode: shared` durumu.
-- **Play yayını yapıldığında:** mağaza bağlantısı, indirme rozeti, release notes ve production metrikleri.
 - **Fiyat sağlayıcısı bulunursa:** birleştirme kuralları, güncellik politikası ve fiyat formülü testleri.
 
 Belge güncellenirken planlanan bir özellik "hazır" gibi yazılmamalı;
-`✅ Hazır`, `🟡 Kısmi`, `⏳ Planlandı` ve `⚠️ Koşullu` ayrımı korunmalıdır.
+`✅ Hazır`, `🟡 Kısmi`, `⏳ Planlandı`, `⚠️ Koşullu` ve `⛔ Planlanmıyor` ayrımı korunmalıdır.
 
 ---
 
